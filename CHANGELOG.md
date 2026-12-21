@@ -17,7 +17,8 @@ The first release of Hopscura, an independent companion for [Obscura VPN](https:
 - Keep both hops outside your Windows region, exclude specific countries, or require a different country for each hop.
 - **Strict mode** checks the exit before connecting and disconnects if the monitor later sees a country violation. It is not a kill switch.
 - **Relay firewall** limits which first-hop relays Obscura can use. Inspect, refresh or reset it from any interface. The block affects the official app and persists across restarts.
-- **Profiles** save a route setup by name. Link one to a network and it applies when Windows joins that network.
+- **Choose countries by name** from a searchable list in the app. Codes such as `NL, BE` work too.
+- **Profiles** save a route setup by name. The app remembers the last one you chose and asks before discarding changes. Link one to a network and it applies when Windows joins that network.
 
 ### Understand your connection
 
@@ -26,6 +27,14 @@ The first release of Hopscura, an independent companion for [Obscura VPN](https:
 - **Set the latency limit** in the app or in a Fastest exit key's settings. Both share one value. The app shows the baseline, limit, current latency and reason for any warning.
 - **Route history and benchmarks** record latency, jitter and failures on your PC.
 - **Exit and DNS check** shows the public IP address, country and DNS servers in use, through Mullvad's check service.
+
+### Desktop app
+
+- **Find a new exit** skips the current exit and those used in the last 30 minutes. It appears next to any SLOW or LOSS warning.
+- **Favourite exits** keep up to 12 servers one click away.
+- The main banner shows each step and a progress bar while connecting or benchmarking, with a Cancel button.
+- **Tray icon** shows whether you are connected or have a warning. Its menu connects, disconnects, finds a new exit and opens your profiles and favourites.
+- **Settings** has Start with Windows, Close to tray, the update check and the slow connection limit.
 
 ### Stream Deck
 

@@ -31,6 +31,7 @@ param(
     [string]$RelayCountries = '', [string]$ExcludeRelays = '', [switch]$ClearRelayFilter,
     [switch]$History,                            # Show local sessions without requesting elevation
     [switch]$Learned,                            # Apply Stream Deck history and temporary exclusions
+    [switch]$NewExit,                            # Prefer exits not used in the last 30 minutes
     [switch]$RankOnly,                           # Rank without Administrator rights. No connecting.
     [string]$ExitCountries = '',                 # Only exits in these countries, e.g. 'DE,NL'. Overrides Local/International
     [string]$ExcludeCountries = '',              # Never exits in these countries, e.g. 'US,GB'
@@ -904,6 +905,18 @@ function Get-LearnedOrder($Rows,$Servers,[long]$Now) {
     }
 }
 
+# "Find a new exit": leave out the current exit and those measured in the last 30 minutes, as long as something is left.
+function Select-NewExit($Exits) {
+    $current = if ($Control) { try { [string](Get-ObscuraState).Exit.provider_id } catch {} }
+    $since = [DateTimeOffset]::Now.AddMinutes(-30).ToUnixTimeMilliseconds()
+    $used = @(Read-LocalList 'RouteSamples' | Where-Object { [long]$_.time -gt $since } | ForEach-Object { [string]$_.exit }) + $current
+    foreach ($skip in $used,@($current)) {
+        $left = @($Exits | Where-Object { $_.Server -notin $skip })
+        if ($left.Count) { return $left }
+    }
+    return $Exits
+}
+
 function Get-Ranking([bool]$WantLocal) {
     Write-Host 'Reading Obscura relay and exit lists...'
     Write-Status 'lists'
@@ -961,6 +974,7 @@ function Get-Ranking([bool]$WantLocal) {
         if ($WantLocal -and !$filtered) { throw "Obscura has no Mullvad exits in $($Origin.EnglishName). Choose 'Fastest exits outside $($Origin.EnglishName)' instead." }
         throw "No exits $side $placeName match. $filtered removed by filters."
     }
+    if ($NewExit) { $exits = @(Select-NewExit $exits) }
     if ($PrivacyMode) {
         Write-Host 'Privacy Mode: no direct pings. Recent tunnel history first, then nearest to your Windows region.'
         $relay = @{ID='automatic'}

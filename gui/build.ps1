@@ -13,5 +13,5 @@ if ($Preview) {
 } else {
     $flags+='/target:winexe',"/out:$PSScriptRoot\..\Hopscura.exe"
 }
-& "$framework\csc.exe" @flags "$PSScriptRoot\App.cs" "$PSScriptRoot\Skyline.cs"
+& "$framework\csc.exe" @flags "$PSScriptRoot\App.cs" "$PSScriptRoot\Countries.cs" "$PSScriptRoot\Tray.cs" "$PSScriptRoot\Skyline.cs"
 if ($LASTEXITCODE) { throw 'Desktop build failed' }

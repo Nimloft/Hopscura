@@ -100,8 +100,14 @@
     <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
      <Button x:Name="Tray" Content="Minimize to tray" Margin="0,0,0,12" Background="#28282B"/>
      <Button x:Name="Update" Visibility="Collapsed" Padding="10,7" Margin="0,0,0,8" Background="#FF6025" Foreground="#180E0B"/>
-     <CheckBox x:Name="UpdateCheck" Content="Check for updates" Margin="0,0,0,12"/>
-     <TextBlock Text="Nimloft    ·    v1.0.0" FontSize="11" FontWeight="SemiBold" Foreground="#A7A4A1"/>
+     <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#A7A4A1"><Hyperlink x:Name="Website" ToolTip="Open nimloft.com">
+      <Hyperlink.Style><Style TargetType="Hyperlink">
+       <Setter Property="Foreground" Value="#A7A4A1"/><Setter Property="TextDecorations" Value="{x:Null}"/><Setter Property="Cursor" Value="Hand"/>
+       <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#FF946C"/><Setter Property="TextDecorations" Value="Underline"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Foreground" Value="#FF946C"/><Setter Property="TextDecorations" Value="Underline"/></Trigger>
+       </Style.Triggers>
+      </Style></Hyperlink.Style>Nimloft</Hyperlink><Run Text="    ·    v1.0.0"/></TextBlock>
     </StackPanel>
     <StackPanel x:Name="Nav"/>
    </DockPanel>
@@ -116,7 +122,7 @@
    </Border>
    <DockPanel DockPanel.Dock="Top" Margin="32,24,32,17">
     <StackPanel x:Name="PageActions" DockPanel.Dock="Right" Orientation="Horizontal"/>
-    <Button x:Name="Setup" DockPanel.Dock="Right" Content="Set up helper" Background="#FF6025" Foreground="#190D09" Visibility="Collapsed" VerticalAlignment="Center"/>
+    <Button x:Name="Setup" DockPanel.Dock="Right" Content="Set up helper" Background="#FF6025" Foreground="#190D09" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,9,0"/>
     <TextBlock x:Name="TitleText" FontWeight="SemiBold" FontSize="28"/>
    </DockPanel>
    <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

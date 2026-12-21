@@ -74,6 +74,7 @@ try {
             if ($request.clearRelayFilter -is [bool] -and $request.clearRelayFilter) { $common.ClearRelayFilter = $true }
         }
     }
+    if ($action -eq 'connect' -and $request.newExit -is [bool] -and $request.newExit) { $common.NewExit=$true }
     if ($action -eq 'connect' -and $request.method -eq 'compare') { $common.CompareRoutes=$true }
     if ($action -ne 'privacy') {
         try { Start-Transcript -LiteralPath (Join-Path $data 'last-run.log') -Force | Out-Null; $transcribing=$true } catch {}

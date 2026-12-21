@@ -94,3 +94,15 @@ $RuleProgram='test-program'
 Get-FirewallReport *> $null
 Assert-True ($report.enabled -and $report.blocked.Count -eq 2 -and !$report.blocked[1].listed) 'Failed to identify missing block'
 'Monitor and firewall checks passed'
+
+# "Find a new exit" skips the current exit and recent ones, but never runs out of choices.
+$Control=$true
+$state.Exit.provider_id='a'
+$recent=[DateTimeOffset]::Now.AddMinutes(-5).ToUnixTimeMilliseconds();$old=[DateTimeOffset]::Now.AddMinutes(-45).ToUnixTimeMilliseconds()
+$samples=@(@{time=$recent;exit='b'},@{time=$old;exit='c'})
+function Read-LocalList { $samples }
+$four=@('a','b','c','d' | ForEach-Object { [pscustomobject]@{Server=$_} })
+Assert-True (((Select-NewExit $four).Server -join '') -eq 'cd') 'Recent exits were offered as new'
+Assert-True (((Select-NewExit $four[0..1]).Server -join '') -eq 'b') 'The current exit was offered as new'
+Assert-True (((Select-NewExit $four[0..0]).Server -join '') -eq 'a') 'The only exit was dropped'
+'New exit checks passed'
