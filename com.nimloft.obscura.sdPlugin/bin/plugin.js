@@ -17,6 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const https = require('https');
 const { execFile } = require('child_process');
 const { Socket } = require('./ws');
 const { renderKey, renderStrip, wrap, dataUrl } = require('./render');
@@ -126,6 +127,11 @@ const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 /* ------------------------------------------------------------------ setup */
 async function setupIsCurrent() {
   for (const t of [TASK, MONITOR_TASK]) if ((await run(SCHTASKS, ['/query', '/tn', t])).code !== 0) return false;
+  // The app and the plugin share the helper. Keep one installed by a newer version of either.
+  try {
+    const [mine, theirs] = [BUNDLED, INSTALLED].map((d) => fs.readFileSync(path.join(d, 'run.ps1')).toString('utf8'));
+    if (L.isNewer(theirs, mine)) return true;
+  } catch (_) { return false; }
   for (const f of ELEVATED_FILES) {
     try {
       if (!fs.readFileSync(path.join(BUNDLED, f)).equals(fs.readFileSync(path.join(INSTALLED, f)))) return false;
@@ -185,7 +191,14 @@ async function keepMonitor() {
 /* ------------------------------------------------------------------ elevated runs */
 function busyElsewhere(){
   const info=readJson(RUNINFO);
-  return !!(info && info.pid && Date.now()-info.time<1200000 && L.processAlive(info.pid));
+  if(!info?.pid || Date.now()-info.time>=1200000) return false;
+  if(info.done) return Math.abs(Date.now()-info.done)<1500;     // Windows needs a moment to mark the task ready again.
+  if(info.time<Date.now()-os.uptime()*1000-5000) return false;  // From before a restart. The id may be another program's now.
+  return L.processAlive(info.pid);
+}
+// A request nobody picked up would block every later one.
+function dropStaleRequest(){
+  try { if(Math.abs(Date.now()-fs.statSync(REQUEST).mtimeMs)>20000) remove(REQUEST); } catch(_){ /* none waiting */ }
 }
 async function start(kind, settings, extra = {}) {
   if (job || installing) return;
@@ -212,9 +225,13 @@ async function start(kind, settings, extra = {}) {
       if (!setupOk) throw new Error('Setup did not finish');
       keepMonitor();
     }
+    for (let i = 0; i < 8 && busyElsewhere(); i++) await new Promise((r) => setTimeout(r, 250));
     if (busyElsewhere()) throw new Error('Another VPN task is running');
-    fs.writeFileSync(REQUEST, JSON.stringify(request), {flag:'wx'});
-    remove(STATUS); remove(CANCEL);
+    dropStaleRequest();
+    remove(CANCEL);
+    try { fs.writeFileSync(REQUEST, JSON.stringify(request), {flag:'wx'}); }
+    catch (e) { throw e.code === 'EEXIST' ? new Error('Another VPN task is starting') : e; }
+    remove(STATUS);
     job.started = Date.now();
     job.phase = 'run';
     const r = await run(SCHTASKS, ['/run', '/tn', TASK]);
@@ -239,6 +256,7 @@ function finish(status) {
   const was = job;
   job = null;
   if(was?.extra.reason==='Pause' && status.stage!=='disconnected') sessions.stop();
+  if(was?.extra.reason==='Pause ended' && status.stage==='cancelled'){ sessions.stop(); saveSessions(); }
   if(status.stage==='firewall'){
     flash={until:Date.now()+6000,view:{mode:'error',label:'FIREWALL',lines:[status.enabled?'Enabled':'Inactive',(status.count||0)+' IPs'],color:'#55e3be'}};
   } else if(status.stage==='leak'){
@@ -292,6 +310,7 @@ function pollJob() {
     const again = readStatus();
     finish(again && TERMINAL.includes(again.stage) ? again : { stage: 'error', text: 'The tool stopped. See last-run.log' });
   } else if (!job.pid && now - job.started > 15000) {
+    remove(REQUEST);
     finish({ stage: 'error', text: 'The task did not start. Press again to repeat setup' });
     setupOk = false;
   } else if (now - job.started > 20 * 60000) {
@@ -332,7 +351,7 @@ function automate(){
     const time=Date.now();
     if(job || generation!==commandNumber || original!==sessions.active || sessions.db.timer ||
        ![...actions.values()].includes(key) || key.settings!==settings ||
-       obscura.source!=='monitor' || obscura.state!=='connected' || time-obscura.time>6000) return;
+       obscura.source!=='monitor' || obscura.state!=='connected' || time-obscura.time>12000) return;
     const trial=sessions.candidate(exits,time);
     if(trial) start('connectExit',settings,{exit:trial.target,reason:'Sustained slowdown',trial});
   });
@@ -376,6 +395,7 @@ function keyView(a) {
   if (job) return L.stageView(job, Date.now() - job.pressed);
   if (flash && Date.now() < flash.until) return flash.view;
   if(a.action!==KEY) return utilityKey(a.action.split('.').pop(),a,sessions,obscura,Date.now());
+  if (obscura.missing) return {mode:'error',label:'OBSCURA',lines:['Not','installed'],color:'#ffb020'};
   if (obscura.blocked) return {mode:'error',label:'STRICT',lines:['Blocked',obscura.blocked],color:'#ff5a4f'};
   if (obscura.state === 'connecting') {
     return { mode: 'connecting', pulse: Math.floor(Date.now() / 600) % 2 === 0, label: obscura.connectError ? 'RETRYING' : 'CONNECTING' };
@@ -517,19 +537,47 @@ function onDial(event, context, a, payload) {
   renderAll();
 }
 
+// Asks GitHub for the latest release at most once a day, and only while a settings page is open.
+const RELEASES = 'https://api.github.com/repos/Nimloft/Hopscura/releases/latest';
+const VERSION = readJson(path.join(__dirname, '..', 'manifest.json'))?.Version;
+let updateCheck = { at: 0, version: null };
+function latestVersion() {
+  if (!VERSION || Date.now() - updateCheck.at < 86400000) return Promise.resolve(updateCheck.version);
+  updateCheck = { at: Date.now(), version: null };
+  return new Promise((resolve) => {
+    const req = https.get(RELEASES, { timeout: 8000, headers: { 'User-Agent': 'Hopscura', Accept: 'application/vnd.github+json' } }, (res) => {
+      let body = '';
+      res.on('data', (d) => { body += d; if (body.length > 1e6) req.destroy(); });
+      res.on('error', () => resolve(null));
+      res.on('end', () => {
+        try {
+          const tag = JSON.parse(body).tag_name;
+          if (L.isNewer(tag, VERSION)) updateCheck.version = L.parseVersion(tag).join('.');
+        } catch (_) { /* no release, or no answer */ }
+        resolve(updateCheck.version);
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(null));
+    req.on('close', () => resolve(updateCheck.version));
+  });
+}
+
 // What the settings page shows besides the key's own settings: saved profile names and the shared latency limit.
 const SETTINGS_KEY = 'HKCU:\\Software\\Hopscura';
 const LEGACY_KEY = 'HKCU:\\Software\\ObscuraTool';   // until the helper has moved it
 function sendInspectorData(action, context) {
   return ps(`$k='${SETTINGS_KEY}'; $p="$k\\Profiles"; if(!(Test-Path $p)){$p='${LEGACY_KEY}\\Profiles'}; ` +
-    '$v=Get-ItemProperty $k -ErrorAction SilentlyContinue; "limits=$($v.SlowPercent),$($v.SlowExtraMs)"; ' +
+    '$v=Get-ItemProperty $k -ErrorAction SilentlyContinue; "limits=$($v.SlowPercent),$($v.SlowExtraMs)"; "updates=$($v.CheckUpdates)"; ' +
     '(Get-Item -LiteralPath $p -ErrorAction SilentlyContinue).Property').then(({ stdout }) => {
     const lines = stdout.split(/\r?\n/);
     const saved = /^limits=(\d+),(\d+)$/.exec(lines[0] || '');
     const slowLimits = (saved && L.slowLimits({ percent: saved[1], extra: saved[2] })) || { percent: 50, extra: 20 };
-    const profiles = lines.slice(1).filter(name => /^[a-z0-9_-]{1,32}$/i.test(name)).sort();
+    const profiles = lines.slice(2).filter(name => /^[a-z0-9_-]{1,32}$/i.test(name)).sort();
     const baseline = obscura.source === 'monitor' && obscura.state === 'connected' ? obscura.baseline ?? null : null;
     send({ event: 'sendToPropertyInspector', action, context, payload: { profiles, slowLimits, baseline } });
+    if (lines[1] === 'updates=0') return;           // Turned off in the app.
+    latestVersion().then((update) => { if (update) send({ event: 'sendToPropertyInspector', action, context, payload: { update } }); });
   });
 }
 

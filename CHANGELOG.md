@@ -10,7 +10,7 @@ The first release of Hopscura, an independent companion for [Obscura VPN](https:
 - **Benchmark three routes** through the tunnel and connect to the best one measured. Benchmarking briefly interrupts the VPN.
 - **Test the top five** for latency, jitter, failures and download speed. Cancelling restores the previous connection.
 - **Filter exits** by country, region, hosting company, Mullvad-owned hardware, RAM-only servers, DAITA or number per city.
-- **Privacy Mode** ranks without direct pings or a lookup of your physical connection's country.
+- **Privacy Mode** ranks without direct pings or a lookup of your physical connection's country. It uses past sessions, then the exits nearest your Windows region.
 
 ### Control both hops
 
@@ -30,9 +30,9 @@ The first release of Hopscura, an independent companion for [Obscura VPN](https:
 ### Stream Deck
 
 - **Fastest exit** connects or disconnects with a press. Hold it to find another route or cancel a job. The key shows the exit and latency.
-- **Choose what a slow or failing connection does:** show the warning, switch to the fastest exit, or do nothing. Settings are confirmed with Stream Deck after each change.
+- **Choose what a slow or failing connection does:** show the warning, switch to the fastest exit, or do nothing. Switching works for LOSS as well as SLOW, and with Privacy Mode on. Settings are confirmed with Stream Deck after each change.
 - **Instant connect** returns to the last healthy exit and **Favourite exit** connects to one server.
-- **VPN timer** disconnects after a delay or pauses the VPN and reconnects later. Traffic can leave outside the VPN during a pause.
+- **VPN timer** disconnects after a delay or pauses the VPN and reconnects later, even if the PC was asleep when the pause ended. Traffic can leave outside the VPN during a pause.
 - **Privacy check** and **Relay firewall** keys run the same checks as the app.
 - On Stream Deck +, **Exit picker** lists the fastest exits on the touch strip. **Session dashboard** shows latency, traffic, history, switches, route and benchmarks.
 - **Optional recovery** retries a dropped connection while a Fastest exit key is visible.
@@ -41,6 +41,10 @@ The first release of Hopscura, an independent companion for [Obscura VPN](https:
 
 - Use NextDNS over HTTPS with servers near your exit, any custom DNS servers, or your own network's DNS.
 - Reach Obscura's content blocking and experimental settings from the terminal menu.
+
+### Updates
+
+- The app and plugin tell you when GitHub has a newer version. You choose when to download it, and can turn the check off in the app.
 
 ### Requirements
 

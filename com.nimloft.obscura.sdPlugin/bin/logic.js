@@ -158,4 +158,16 @@ function slowLimits(value) {
     ? { percent, extra } : null;
 }
 
-module.exports = { REGIONS, normalizeCountries, buildRequest, routesConnected, processAlive, clock, stageView, badgeText, slowLimits };
+// "v1.2.0" or a longer text holding "Helper version: 1.2.0" -> [1,2,0]; null when there is none.
+function parseVersion(text) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:\.\d+)?$/.exec(String(text || '').trim()) || /Helper version: (\d+)\.(\d+)\.(\d+)/.exec(String(text || ''));
+  return m ? m.slice(1, 4).map(Number) : null;
+}
+function isNewer(a, b) {
+  const x = parseVersion(a), y = parseVersion(b);
+  if (!x || !y) return false;
+  const i = x.findIndex((v, n) => v !== y[n]);
+  return i >= 0 && x[i] > y[i];
+}
+
+module.exports = { parseVersion, isNewer, REGIONS, normalizeCountries, buildRequest, routesConnected, processAlive, clock, stageView, badgeText, slowLimits };

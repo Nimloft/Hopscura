@@ -10,7 +10,9 @@ const uuid='com.nimloft.obscura';
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
 test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   let socket,now=Date.now();
-  const frames=[],loops=[],files=new Map(),scripts=[];
+  const frames=[],loops=[],files=new Map(),scripts=[],written=new Map(),asked=[];
+  const helper={mine:'installed',theirs:'installed'};
+  files.set('manifest.json','{"Version":"1.0.0.0"}');
   let inspector='';
   class Socket extends EventEmitter{
     constructor(){super();socket=this}
@@ -20,18 +22,23 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   const fakeFs={
     mkdirSync(){},existsSync(){return false},
     readFileSync(f){
-      if(f.endsWith('.cmd')||f.endsWith('.ps1'))return Buffer.from('installed');
+      if(f.endsWith('.cmd')||f.endsWith('.ps1'))return Buffer.from(f.endsWith('run.ps1')?helper[f.includes('sdPlugin')?'mine':'theirs']:'installed');
       if(!files.has(name(f))) throw Error('missing');
       return files.get(name(f));
     },
     writeFileSync(f,data,opts){
       if(opts?.flag==='wx' && files.has(name(f))) throw Error('A VPN job is pending');
-      files.set(name(f),data)
+      files.set(name(f),data);written.set(name(f),now)
     },
+    statSync(f){if(!files.has(name(f)))throw Error('missing');return {mtimeMs:written.get(name(f))??now}},
     renameSync(f,to){files.set(name(to),files.get(name(f)));files.delete(name(f))},
     unlinkSync(f){files.delete(name(f))}
   };
-  const imports={'./ws':{Socket},fs:fakeFs,child_process:{execFile:(file,argv,options,cb)=>{
+  const imports={'./ws':{Socket},fs:fakeFs,https:{get(url,options,cb){
+    asked.push(url);const res=new EventEmitter();
+    setImmediate(()=>{cb(res);res.emit('data','{"tag_name":"v1.2.0"}');res.emit('end')});
+    return new EventEmitter();
+  }},child_process:{execFile:(file,argv,options,cb)=>{
     const at=argv.indexOf('-EncodedCommand');
     if(at>=0)scripts.push(Buffer.from(argv[at+1],'base64').toString('utf16le'));
     cb(null,at>=0?inspector:'','');
@@ -39,7 +46,7 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   vm.runInNewContext(fs.readFileSync(path.join(dir,'plugin.js'),'utf8'),{
     process:{env:{LOCALAPPDATA:dir},argv:[]},__dirname:dir,Buffer,
     console:{log(){}},Date:class extends Date{static now(){return now}},
-    setInterval:f=>loops.push(f),
+    setInterval:f=>loops.push(f),setTimeout:f=>setImmediate(f),
     require:k=>imports[k]||require(k.startsWith('.')?path.join(dir,k):k)
   });
   const send=(event,id,payload={})=>socket.emit('message',JSON.stringify({event,context:id,action:uuid+'.'+id,payload}));
@@ -107,16 +114,41 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   assert.doesNotMatch(key(),/SLOW|LOSS/);
   assert.equal(files.has('request.json'),false,'"Do nothing" must not switch exits');
   // The shared limit: only valid numbers reach the registry.
-  inspector='limits=100,40\r\nTravel\r\n';scripts.length=0;
+  inspector='limits=100,40\r\nupdates=\r\nTravel\r\n';scripts.length=0;
   send('sendToPlugin','connect',{slowLimits:{percent:"1'; calc",extra:40}});await wait();
   assert.ok(!scripts.some(s=>s.includes('calc')));
   send('sendToPlugin','connect',{slowLimits:{percent:100,extra:40}});await wait();
   assert.ok(scripts.some(s=>/SlowPercent '100'.*SlowExtraMs '40'/.test(s)));
-  const reply=frames.filter(f=>f.event==='sendToPropertyInspector').at(-1).payload;
+  await wait();await wait();
+  const replies=()=>frames.filter(f=>f.event==='sendToPropertyInspector').map(f=>f.payload);
+  const reply=replies().filter(p=>p.profiles).at(-1);
+  // Updates: one question a day, and none when turned off in the app.
+  assert.equal(replies().at(-1).update,'1.2.0');
+  send('sendToPlugin','connect',{listProfiles:true});await wait();await wait();
+  assert.equal(asked.length,1);assert.match(asked[0],/^https:\/\/api\.github\.com\/repos\/Nimloft\/Hopscura\//);
+  now+=2*86400000;inspector=inspector.replace('updates=','updates=0');
+  send('sendToPlugin','connect',{listProfiles:true});await wait();await wait();
+  assert.equal(asked.length,1);assert.equal(replies().at(-1).update,undefined);
   assert.deepEqual({...reply.slowLimits},{percent:100,extra:40});assert.deepEqual([...reply.profiles],['Travel']);
   send('willAppear','firewall',{settings:{firewallMode:'reset'}});
   send('keyUp','firewall');await wait();
   assert.equal(files.has('request.json'),false);
   send('keyDown','firewall');now+=2100;
   assert.equal((await request('firewall')).mode,'reset');
+  await finish({stage:'firewall',enabled:false,count:0});
+  // A request that Windows never picked up does not block the next one.
+  files.set('request.json','{"action":"connect"}');written.set('request.json',now);now+=25000;
+  assert.equal((await request('privacy')).action,'privacy');
+  now+=16000;files.set('request.json','unclaimed');loops[0]();await wait();
+  assert.equal(files.has('request.json'),false,'an unclaimed request is removed');
+  // A helper from a newer app is kept, an older one is replaced.
+  const setups=()=>scripts.filter(s=>s.includes('setup.ps1')).length,before2=setups();
+  helper.mine='# Helper version: 1.0.0';helper.theirs='# Helper version: 1.1.0';
+  now+=16000;loops[0]();await wait();
+  assert.equal((await request('privacy')).action,'privacy');assert.equal(setups(),before2);
+  await finish({stage:'error',text:'x'});
+  helper.theirs='# Helper version: 0.9.0';send('keyUp','privacy');await wait();await wait();
+  assert.equal(setups(),before2+1);
+  await tick({state:'unknown',missing:true});now+=20000;await tick({state:'unknown',missing:true});
+  assert.match(key(),/installed/);
 });

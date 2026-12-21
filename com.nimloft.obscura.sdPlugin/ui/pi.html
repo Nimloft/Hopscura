@@ -12,18 +12,21 @@
   p { color: #969696; margin: 10px 0 0 104px; line-height: 1.45; }
   b { color: #d8d8d8; font-weight: 600; }
   .hidden { display: none; }
+  #update { margin: 0 0 8px; color: #d8d8d8; }
+  button { background: #3d3d3d; color: #d8d8d8; border: none; border-radius: 3px; padding: 4px 8px; font: inherit; }
   #saveState { margin: 0 0 8px; padding: 6px 8px; background: #4a3415; color: #ffd08a; border-radius: 3px; }
   input[type=number] { width: 56px; background: #3d3d3d; color: #d8d8d8; border: none; border-radius: 3px; padding: 4px; font: inherit; }
 </style>
 </head>
 <body>
   <p id="saveState" class="hidden" role="alert"></p>
+  <p id="update" class="hidden"><span id="updateText"></span> <button type="button" id="updateLink">See what's new</button></p>
   <div class="row"><label for="profile">Saved profile</label><input id="profile" list="profiles" type="text" maxlength="32" placeholder="Optional name from tool"></div>
   <datalist id="profiles"></datalist>
   <p>Save profiles in Hopscura or press S in the terminal. A name overrides the connection settings below, including the persistent relay filter.</p>
   <section id="custom">
   <div class="row"><label for="privacyMode">Privacy Mode</label><span class="check"><input type="checkbox" id="privacyMode">Skip direct ranking probes</span></div>
-  <p id="privacyHint">Uses Windows region and history. Server lists still download. Obscura still tests relays.</p>
+  <p id="privacyHint">Uses past sessions, then the exits nearest your Windows region. Server lists still download. Obscura still tests relays.</p>
   <div class="row"><label for="separateCountries">Separation</label><span class="check"><input type="checkbox" id="separateCountries">Different countries for each hop</span></div>
   <div class="row"><label for="strictCountries">Strict mode</label><span class="check"><input type="checkbox" id="strictCountries">Disconnect on country mismatch</span></div>
   <p>Strict mode checks exits before connecting. Keep Stream Deck or the app running to detect later country changes. External switches can connect briefly before disconnection. Other traffic can resume after disconnect.</p>
@@ -99,7 +102,7 @@
   </div>
   <div class="row keyOnly">
     <label for="slowPercent">SLOW limit</label>
-    <span class="check">+<input type="number" id="slowPercent" min="0" max="300" step="5" disabled>% and<input type="number" id="slowExtra" min="5" max="500" step="5" disabled>ms</span>
+    <span class="check">+<input type="number" id="slowPercent" min="0" max="300" step="1" disabled>% and<input type="number" id="slowExtra" min="5" max="500" step="1" disabled>ms</span>
   </div>
   <p class="keyOnly" id="limitHint">Loading the shared limit...</p>
   <div class="row keyOnly">
@@ -248,11 +251,16 @@
           showLimit();
         }
       }
+      if (m.event === 'sendToPropertyInspector' && m.payload.update) {
+        $('updateText').textContent = 'Hopscura ' + m.payload.update + ' is available.';
+        $('update').classList.toggle('hidden', false);
+      }
       if (m.event === 'didReceiveSettings') received(m.payload.settings || {});
     };
     for (const k of ['bothHops','avoidCountries','profile','relayMode','separateCountries','strictCountries','privacyMode','where', 'speed', 'method', 'slowAction', 'showExit', 'showRoute', 'recover']) $(k).addEventListener('change', save);
     for (const k of ['countries', 'exclude', 'relayCountries', 'excludeRelays']) $(k).addEventListener('change', save);
     for (const k of ['slowPercent', 'slowExtra']) { $(k).addEventListener('change', saveLimit); }
+    $('updateLink').addEventListener('click', () => socket.send(JSON.stringify({ event: 'openUrl', payload: { url: 'https://github.com/Nimloft/Hopscura/releases/latest' } })));
     $('region').addEventListener('change', () => {
       if ($('region').value) { $('countries').value = $('region').value; $('region').value = ''; save(); }
     });

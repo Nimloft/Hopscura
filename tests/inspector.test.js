@@ -5,8 +5,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
-const html=fs.readFileSync(path.join(__dirname,'../com.nimloft.obscura.sdPlugin/ui/pi.html'),'utf8');
-const script=html.split('<script>')[1].split('</script>')[0];
+const ui=name=>fs.readFileSync(path.join(__dirname,'../com.nimloft.obscura.sdPlugin/ui',name),'utf8');
+const code=html=>html.split('<script>')[1].split('</script>')[0];
+const script=code(ui('pi.html'));
 function open(saved,{drop=0,ready=true}={}){
   const elements={},sent=[],timers=[];
   const element=()=>({value:'',checked:false,disabled:false,textContent:'',on:{},hidden:false,
@@ -30,7 +31,7 @@ function open(saved,{drop=0,ready=true}={}){
   context.connectElgatoStreamDeckSocket(1,'key','register','{}',JSON.stringify({action:'com.nimloft.obscura.connect',payload:{settings:saved,controller:'Keypad'}}));
   const connect=()=>{socket.readyState=1;socket.onopen()};
   if(ready)connect();
-  return {$,deck,sent,connect,close(){socket.readyState=3;socket.onclose()},
+  return {$,deck,sent,connect,message:m=>socket.onmessage({data:JSON.stringify(m)}),close(){socket.readyState=3;socket.onclose()},
     choose(id,value){$(id).value=value;$(id).on.change()},
     answer(){const r=deck.reply;deck.reply=null;r()}};
 }
@@ -76,4 +77,44 @@ test('a lost connection stops editing instead of accepting changes it cannot sav
   const page=open(saved);page.close();
   assert.match(page.$('saveState').textContent,/connection to Stream Deck closed/);
   assert.equal(page.$('slowAction').disabled,true);
+});
+test('the shared limit accepts any whole number, as the app does',()=>{
+  for(const id of ['slowPercent','slowExtra'])assert.match(ui('pi.html'),new RegExp('id="'+id+'"[^>]*step="1"'));
+});
+test('an update notice opens the release page',()=>{
+  const page=open(saved);
+  page.message({event:'sendToPropertyInspector',payload:{update:'1.2.0'}});
+  assert.match(page.$('updateText').textContent,/1\.2\.0/);
+  page.$('updateLink').on.click();
+  assert.equal(page.sent.at(-1).payload.url,'https://github.com/Nimloft/Hopscura/releases/latest');
+});
+
+// Favourite exit, VPN timer and Relay firewall share a smaller page.
+function utility(drop){
+  const field=id=>({id,value:'',disabled:false,reportValidity:()=>true});
+  const fields=[field('mode'),field('minutes')],note={hidden:true},section={hidden:true,querySelectorAll:()=>fields};
+  const deck={settings:{mode:'disconnect',minutes:'30'},drop};
+  let socket;
+  class WebSocket{
+    constructor(){socket=this;this.readyState=0}
+    send(text){
+      const m=JSON.parse(text);
+      if(m.event==='setSettings'){if(deck.drop>0)deck.drop--;else deck.settings=m.payload}
+      if(m.event==='getSettings')deck.reply=()=>this.onmessage({data:JSON.stringify({event:'didReceiveSettings',payload:{settings:deck.settings}})});
+    }
+  }
+  const context=vm.createContext({document:{getElementById:id=>id==='saveState'?note:section},WebSocket,JSON,setTimeout(){},clearTimeout(){}});
+  vm.runInContext(code(ui('utility.html')),context);
+  context.connectElgatoStreamDeckSocket(1,'key','register','{}',JSON.stringify({action:'com.nimloft.obscura.timer',payload:{settings:deck.settings}}));
+  return {deck,note,fields,open(){socket.readyState=1;socket.onopen()},close(){socket.readyState=3;socket.onclose()},
+    choose(value){fields[0].value=value;section.onchange()},answer(){const r=deck.reply;deck.reply=null;r()}};
+}
+test('the timer page confirms saves too: before opening, dropped once, never stored and disconnected',()=>{
+  let page=utility(0);page.choose('pause');page.open();page.answer();
+  assert.equal(page.deck.settings.mode,'pause');assert.equal(page.note.hidden,true);
+  page=utility(1);page.open();page.choose('pause');page.answer();page.answer();
+  assert.equal(page.deck.settings.mode,'pause');
+  page=utility(99);page.open();page.choose('pause');for(let i=0;i<3;i++)page.answer();
+  assert.match(page.note.textContent,/did not save/);assert.equal(page.fields[0].value,'disconnect');
+  page.close();assert.equal(page.fields[0].disabled,true);
 });

@@ -49,6 +49,19 @@ function Write-Status($stage,$data) { if ($stage -eq 'ranked') { $script:rankedD
 $ObscuraApi='api'; $MullvadApi='hosts'; $Top=5; $Filter=@{}; $Origin=@{EnglishName='UK'}
 $r=Get-Ranking $false
 if ($r.Best.Count -ne 1 -or $null -ne $rankedData.ms -or $rankedData.server -ne 'demo') { throw 'Private shortlist' }
+# Without history, a private shortlist starts with the exits nearest the home country, not the first by name.
+& {
+    function Read-Json($url) {
+        if ($url -eq 'api/relays') { return $relays }
+        if ($url -eq 'api/exits2') { return @{exits=@(foreach ($c in 'al-tia','ie-dub','au-syd') { $p=$c.Split('-'); @{id="x-$c";country_code=$p[0];city_code=$p[1];provider_id=$c;city_name=$c} })} }
+        $where=[pscustomobject]@{'gb-lon'=[pscustomobject]@{latitude=51.5;longitude=-0.1};'gb-mnc'=[pscustomobject]@{latitude=53.5;longitude=-2.2};'al-tia'=[pscustomobject]@{latitude=41.3;longitude=19.8}
+            'ie-dub'=[pscustomobject]@{latitude=53.3;longitude=-6.3};'au-syd'=[pscustomobject]@{latitude=-33.9;longitude=151.2}}
+        return @{locations=$where;wireguard=@{relays=@(foreach ($c in 'al-tia','ie-dub','au-syd') { @{hostname=$c;active=$true;ipv4_addr_in='9.9.9.9'} })}}
+    }
+    $OriginCode='GB'; $IncludeSet=ConvertTo-CountrySet '' 'x'; $ExcludeSet=ConvertTo-CountrySet '' 'x'
+    $near=@((Get-Ranking $false).Best | ForEach-Object { $_.Exit.Server }) -join ','
+    if ($near -ne 'ie-dub,al-tia,au-syd') { throw "Private order: $near" }
+}
 $rows=@([pscustomobject]@{Total=$null;Exit=@{ID='unknown'}},[pscustomobject]@{Total=$null;Exit=@{ID='known'}})
 $recent='{"known":{"count":5,"last":2000,"avg":21}}' | ConvertFrom-Json
 if (@(Get-LearnedOrder $rows $recent 3000 | Sort-Object Score)[0].Exit.ID -ne 'known') { throw 'History order' }

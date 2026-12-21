@@ -1,5 +1,9 @@
 'use strict';
 const minute = 60000;
+const day = 1440*minute;
+const pauseTries = 10;
+// A disconnect timer missed by more than a minute is dropped. A pause still has to end, however late the PC wakes.
+const expired = (t,now) => now > (t.mode==='pause' ? (t.end||t.due)+day : t.due+minute);
 const idOK = id => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{2,63}$/.test(id);
 const mean = xs => xs.length ? Math.round(xs.reduce((a,b)=>a+b,0)/xs.length) : null;
 function metrics(points) {
@@ -21,7 +25,7 @@ class Sessions {
     this.lastSave = 0;
     // Never claim continuous monitoring across a long interruption.
     if (this.db.active && now-this.db.active.seen>30000) this.end(this.db.active.seen,'Monitoring stopped');
-    if (this.db.timer?.due < now-minute) delete this.db.timer;
+    if (this.db.timer && expired(this.db.timer,now)) delete this.db.timer;
   }
   get active(){ return this.db.active; }
   end(now, reason){
@@ -87,7 +91,7 @@ class Sessions {
       const after=metrics(this.points).recent;
       const t=this.trial;
       this.trial=null;
-      if(this.points.filter(p=>p.ms==null).length>=2 || after>t.before){
+      if(this.points.filter(p=>p.ms==null).length>=2 || (t.before!=null && after>t.before)){
         this.penalize(m.exit,now);
         this.rollback=t.exit;
       }
@@ -99,10 +103,18 @@ class Sessions {
     s.last=now;
   }
   candidate(exits,now){
+    if(this.slow<3 || !this.active) return;
+    const free=exits.filter(x=>idOK(x.id) && x.id!==this.active.exit && !(this.db.servers[x.id]?.until>now));
+    // Failing probes: latency says nothing about them, so take the best-ranked other exit.
+    if(this.points.slice(-5).filter(p=>!Number.isFinite(p.ms)).length>=3)
+      return free.length ? {exit:this.active.exit,before:null,target:free[0].id} : undefined;
     const before=metrics(this.points).recent;
-    if(this.slow<3 || !this.active || before==null) return;
-    const x=exits.find(x=>idOK(x.id) && x.id!==this.active.exit && Number.isFinite(x.ms)
-      && !(this.db.servers[x.id]?.until>now) && x.ms<=before-Math.max(10,before*0.2));
+    if(before==null) return;
+    const goal=before-Math.max(10,before*0.2);
+    // Privacy Mode has no ping to compare: use past sessions, or try an unmeasured exit. The trial undoes a worse one.
+    const past=x=>{ const s=this.db.servers[x.id]; return s?.count>=3 ? s.avg : null; };
+    const x=free.find(x=>Number.isFinite(x.ms) && x.ms<=goal)
+      || free.find(x=>!Number.isFinite(x.ms) && (past(x)==null || past(x)<=goal));
     if(x) return {exit:this.active.exit,before,target:x.id};
   }
   // Arm only while a fresh monitor confirms a connection. A manual stop disarms retries.
@@ -120,12 +132,16 @@ class Sessions {
     if(m.source!=='monitor' || !['connected','disconnected'].includes(m.state)) return;
     const timer=this.db.timer;
     if(timer){
-      if((timer.mode==='pause' && m.state==='connected') ||
-         (timer.mode==='disconnect' && timer.start!==this.active?.start) || now>timer.due+minute) delete this.db.timer;
+      if((timer.mode==='pause' && (m.state==='connected' || timer.tries>=pauseTries)) ||
+         (timer.mode==='disconnect' && timer.start!==this.active?.start) || expired(timer,now)) delete this.db.timer;
       else if(now>=timer.due){
-        delete this.db.timer;
         this.recovery=null;
-        return timer.mode==='pause'?{exit:timer.exit,reason:'Pause ended'}:{reason:'Timer'};
+        if(timer.mode==='disconnect'){ delete this.db.timer; return {reason:'Timer'}; }
+        // Kept until the monitor sees the connection, so a failed attempt is repeated.
+        timer.end ||= timer.due;
+        timer.tries=(timer.tries||0)+1;
+        timer.due=now+Math.min(5*minute,30000*2**(timer.tries-1));
+        return {exit:timer.exit,reason:'Pause ended'};
       } else return;
     }
     if(m.state==='connected'){

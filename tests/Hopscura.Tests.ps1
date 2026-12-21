@@ -25,7 +25,7 @@ function Assert-Throws([scriptblock]$Body,[string]$What) {
 # --- load functions ----------------------------------------------------------------------------
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseInput($text,[ref]$null,[ref]$errors)
-$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet'
+$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet','Read-Catalog'
 foreach ($f in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
     if ($f.Name -in $wanted) { . ([ScriptBlock]::Create($f.Extent.Text)) }
 }
@@ -99,6 +99,23 @@ Test 'Get-HealthReport: baseline shows before warnings start, and may be missing
     Assert-Equal '31 False ok' "$($r.baseline) $($r.ready) $($r.health)"
     $r = Get-HealthReport @($null,$null,30,30,30,900,900,900,900,900)
     Assert-Equal ' ok' "$($r.baseline) $($r.health)"
+}
+
+Test 'Read-Catalog: saves live lists, uses a recent copy when offline, and never an old one' {
+    $CatalogDir = Join-Path ([IO.Path]::GetTempPath()) ('HopscuraTest' + [guid]::NewGuid().ToString('N'))
+    $file = Join-Path $CatalogDir 'exits.json'
+    try {
+        function Read-Json($Url) { $script:reads++; $script:JsonText = '[{"id":"a"},{"id":"b"}]'; return ($script:JsonText | ConvertFrom-Json) }
+        $script:CatalogOffline = $false; $script:reads = 0
+        Assert-Equal 2 @(Read-Catalog 'x' 'exits').Count 'live'
+        function Read-Json($Url) { $script:reads++; throw 'offline' }
+        Assert-Equal 'a b' "$(@(Read-Catalog 'x' 'exits' 3>$null) | ForEach-Object { $_.id })" 'copy'
+        $null = Read-Catalog 'x' 'exits' 3>$null
+        Assert-Equal 2 $script:reads 'no second wait once offline'
+        Assert-Throws { Read-Catalog 'x' 'other' } 'no copy'
+        [IO.File]::SetLastWriteTimeUtc($file,[datetime]::UtcNow.AddDays(-8)); $script:CatalogOffline = $false
+        Assert-Throws { Read-Catalog 'x' 'exits' } 'old copy'
+    } finally { Remove-Item $CatalogDir -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
 $tempKey = 'HKCU:\Software\HopscuraTest' + [guid]::NewGuid().ToString('N')

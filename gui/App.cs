@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Net;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
@@ -41,7 +43,7 @@ class Desktop {
  readonly List<Button> tabs=new List<Button>();
  int page=-1;
  Map state=new Map(),status=new Map(),policy=new Map();
- bool ready,busy,installing;
+ bool ready,busy,installing,waiting;
  bool preview=false;
  long lastMonitor,requested,feedbackUntil,lastStatus;
  string F(string name){return Path.Combine(dir,name);}
@@ -113,8 +115,43 @@ class Desktop {
  void Note(string message,bool error=false){notice.Text=message;notice.Foreground=B(error?Amber:Peach);feedbackUntil=Now+7000;}
  bool Ask(string message){return MessageBox.Show(window,message,"Hopscura",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes;}
  bool Current(){
-  try{return new[]{"run.ps1","Hopscura.cmd"}.All(n=>File.ReadAllBytes(Path.Combine(bundle,n)).SequenceEqual(File.ReadAllBytes(Path.Combine(installed,n))));}
+  try{
+   // The app and the plugin share the helper. Keep one installed by a newer version of either.
+   var mine=HelperVersion(bundle);var theirs=HelperVersion(installed);
+   if(mine!=null && theirs!=null && theirs>mine)return true;
+   return new[]{"run.ps1","Hopscura.cmd"}.All(n=>File.ReadAllBytes(Path.Combine(bundle,n)).SequenceEqual(File.ReadAllBytes(Path.Combine(installed,n))));}
   catch{return false;}
+ }
+ static Version HelperVersion(string folder){
+  var m=Regex.Match(File.ReadAllText(Path.Combine(folder,"run.ps1")),@"Helper version: (\d+\.\d+\.\d+)");
+  return m.Success?new Version(m.Groups[1].Value):null;
+ }
+ // Asks GitHub for the latest release when the app opens and once a day after that. It only tells the user.
+ const string Releases="Nimloft/Hopscura/releases/latest";
+ long lastUpdateCheck;
+ static string NewerRelease(string json,Version current){
+  var m=Regex.Match(S(Parse(json),"tag_name"),@"^v?(\d+\.\d+\.\d+)$");
+  if(!m.Success)return null;
+  return new Version(m.Groups[1].Value)>new Version(current.Major,current.Minor,current.Build)?m.Groups[1].Value:null;
+ }
+ void CheckForUpdate(){
+  if(preview || Value("CheckUpdates")=="0" || Now-lastUpdateCheck<86400000)return;
+  lastUpdateCheck=Now;
+  var current=Assembly.GetExecutingAssembly().GetName().Version;
+  Task.Run(()=>{
+   string found=null;
+   try{
+    ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
+    using(var web=new WebClient()){
+     web.Headers["User-Agent"]="Hopscura";web.Headers["Accept"]="application/vnd.github+json";
+     found=NewerRelease(web.DownloadString("https://api.github.com/repos/"+Releases),current);
+    }
+   }catch{}
+   if(found==null)return;
+   window.Dispatcher.BeginInvoke(new Action(()=>{
+    var button=Find<Button>("Update");button.Content="Get version "+found;button.Visibility=Visibility.Visible;
+   }));
+  });
  }
  static Process Hidden(string exe,string args){
   return Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,exe),args){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});
@@ -141,23 +178,30 @@ class Desktop {
   if(busy || Running() || Now-requested<2000)throw new Exception("A VPN task is already running.");
   req["origin"]="desktop";
   var path=F("request.json");
+  // A request nobody picked up would block every later one.
+  if(File.Exists(path) && Math.Abs((DateTime.UtcNow-File.GetLastWriteTimeUtc(path)).TotalSeconds)>20)File.Delete(path);
+  File.Delete(F("cancel"));
+  if(File.Exists(path))throw new Exception("Another VPN task is starting. Try again in a moment.");
   using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))
   using(var writer=new StreamWriter(stream)){writer.Write(Json.Serialize(req));}
-  requested=Now;busy=true;
+  requested=Now;busy=true;waiting=true;
   try{
    using(var task=Hidden("schtasks.exe","/Run /TN \""+Job+"\"")){
     if(task.WaitForExit(1500) && task.ExitCode!=0)throw new Exception("Unable to start the VPN task. Run setup again.");
    }
-  }catch{busy=false;ready=false;File.Delete(path);throw;}
+  }catch{busy=false;ready=false;waiting=false;File.Delete(path);throw;}
   Note("Starting "+S(req,"action")+"…");
  }
  bool Running(){
   var r=Read("run.json");if(Now-Num(r,"time")>1200000)return false;
-  try{using(var p=Process.GetProcessById((int)Num(r,"pid"))){return !p.HasExited;}}
+  if(Num(r,"done")>0)return Math.Abs(Now-Num(r,"done"))<1500;
+  // Windows can give the id of an ended run to another program.
+  try{using(var p=Process.GetProcessById((int)Num(r,"pid"))){return p.ProcessName.Equals("powershell",StringComparison.OrdinalIgnoreCase);}}
   catch(ArgumentException){return false;}catch{return true;}
  }
  void Tick(){
   if(preview)return;
+  CheckForUpdate();
   setup.Visibility=ready || page==0?Visibility.Collapsed:Visibility.Visible;
   if(!ready && !installing && Now-lastMonitor>15000){lastMonitor=Now;ready=Current();}
   if(ready && Now-lastMonitor>5000){
@@ -169,6 +213,8 @@ class Desktop {
   else if(Now-Num(state,"time")>13000)state=new Map();
   policy=Parse((string)Registry.GetValue(@"HKEY_LOCAL_MACHINE\"+HK,"RelayPolicy",""));
   busy=Running() || (requested>0 && Now-requested<3500 && Num(Read("run.json"),"time")<requested);
+  if(waiting && !File.Exists(F("request.json")))waiting=false;
+  if(waiting && Now-requested>15000){waiting=false;File.Delete(F("request.json"));Note("Windows did not start the VPN task. Try again, or restart the PC if it keeps happening.",true);}
   cancel.Visibility=busy?Visibility.Visible:Visibility.Collapsed;
   var st=Read("status.json");
   if(Num(st,"time")>lastStatus && Num(st,"time")>=requested && Now-Num(st,"time")<30000){
@@ -353,8 +399,8 @@ class Desktop {
   bool installingNow=!ready && !preview;
   setupCard.Visibility=installingNow?Visibility.Visible:Visibility.Collapsed;
   routeCard.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;
-  link.Text=installingNow?"Set up Hopscura":on?"Connected":state.Count==0?"Checking connection":phase=="disconnected"?"Disconnected":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
-  connectionDetail.Text=installingNow?"Enable live status and silent VPN controls.":on?"Via "+S(state,"relayCity",S(state,"relay"))+" to "+S(state,"city"):phase=="disconnected"?"Choose a profile below to set your route.":"Waiting for the background monitor…";
+  link.Text=installingNow?"Set up Hopscura":on?"Connected":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":phase=="disconnected"?"Disconnected":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
+  connectionDetail.Text=installingNow?"Enable live status and silent VPN controls.":on?"Via "+S(state,"relayCity",S(state,"relay"))+" to "+S(state,"city"):phase=="disconnected"?"Choose a profile below to set your route.":Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):"Waiting for the background monitor…";
   relay.Text=on?S(state,"relayCity",S(state,"relay")):phase=="disconnected"?"No relay":"Unavailable";
   exit.Text=on?S(state,"city"):phase=="disconnected"?"No exit":"Unavailable";
   relay.ToolTip=relay.Text;exit.ToolTip=exit.Text;
@@ -615,6 +661,13 @@ class Desktop {
    btn.Content=line;
   }
   setup.Click+=(o,e)=>Safe(Install);
+  Find<Button>("Update").Click+=(o,e)=>Safe(()=>Process.Start("https://github.com/"+Releases).Dispose());
+  var updates=Find<CheckBox>("UpdateCheck");updates.IsChecked=Value("CheckUpdates")!="0";
+  updates.Click+=(o,e)=>Safe(()=>{
+   bool on=updates.IsChecked==true;Save("CheckUpdates",on?1:0);lastUpdateCheck=0;
+   if(!on)Find<Button>("Update").Visibility=Visibility.Collapsed;
+   Note(on?"Hopscura will check GitHub for updates once a day.":"Update checks are off for the app and Stream Deck.");
+  });
   cancel.Click+=(o,e)=>Safe(()=>{File.WriteAllText(F("cancel"),"");Note("Cancellation requested. Waiting for the current step…");});
  }
  void Run(){

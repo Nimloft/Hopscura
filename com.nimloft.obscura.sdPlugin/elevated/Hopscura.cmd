@@ -54,6 +54,7 @@ $MullvadApi = 'https://api.mullvad.net/app/v1/relays'
 $NrptKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig\{fb157da8-6578-4f53-81ea-0a9168e96c1f}'
 $DnsTaskName = 'Obscura Custom DNS'
 $SettingsKey = 'HKCU:\Software\Hopscura'
+$CatalogDir = Join-Path $env:LOCALAPPDATA 'Hopscura\catalog'   # Last server lists, for when the tunnel stops working
 $StateKey = 'HKLM:\SOFTWARE\Hopscura'         # Written by the SYSTEM DNS task
 $LegacyName = 'ObscuraTool'                  # Earlier name. Only used to move existing settings
 $ServiceLog = Join-Path $env:windir 'System32\config\systemprofile\AppData\Local\Obscura\logs\rust-log.ndjson'
@@ -310,6 +311,8 @@ function Request-NetworkProfile($Name) {
     if ((Get-ScheduledTask -TaskName 'Hopscura' -TaskPath '\').State -ne 'Ready') { return $false }
     $path = Join-Path $dir 'request.json'
     $job = @{action='connect';profile=$Name;origin='network'} | ConvertTo-Json -Compress
+    # A request nobody picked up would block every later one.
+    if ([IO.File]::Exists($path) -and [math]::Abs(([datetime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($path)).TotalSeconds) -gt 20) { [IO.File]::Delete($path) }
     try { $stream = [IO.File]::Open($path,'CreateNew','Write','None') } catch { return $false }
     try { $bytes=[Text.Encoding]::UTF8.GetBytes($job); $stream.Write($bytes,0,$bytes.Length) } finally { $stream.Dispose() }
     Start-ScheduledTask -TaskName 'Hopscura' -TaskPath '\'
@@ -467,15 +470,37 @@ function Select-RouteProfile([string]$Name) {
 }
 
 function Read-Json($Url) {
-    for ($attempt=1; $attempt -le 3; $attempt++) {
+    $last = if ($HaveCatalogCopy) { 1 } else { 3 }
+    $wait = if ($HaveCatalogCopy) { 12 } else { 35 }
+    for ($attempt=1; $attempt -le $last; $attempt++) {
         try {
-            $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 35
-            return ([Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray()) | ConvertFrom-Json)
+            $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec $wait
+            $script:JsonText = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
+            return ($script:JsonText | ConvertFrom-Json)
         } catch {
-            if ($attempt -eq 3) { throw "Cannot read $Url - $($_.Exception.Message)" }
+            if ($attempt -eq $last) { throw "Cannot read $Url - $($_.Exception.Message)" }
             Start-Sleep -Seconds $attempt
         }
     }
+}
+
+# Server lists used to find or name an exit. When the tunnel stops carrying traffic the lists cannot be read either,
+# so a copy up to 7 days old makes it possible to leave that exit. The firewall and strict mode always read live lists.
+function Read-Catalog([string]$Url,[string]$Name) {
+    $file = if ($CatalogDir) { [IO.Path]::Combine($CatalogDir,"$Name.json") }
+    $HaveCatalogCopy = $file -and [IO.File]::Exists($file) -and ([datetime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($file)).TotalDays -lt 7
+    if (!($HaveCatalogCopy -and $script:CatalogOffline)) {
+        $script:JsonText = $null
+        try {
+            $live = Read-Json $Url
+            if ($file -and $script:JsonText) {
+                try { $null = [IO.Directory]::CreateDirectory($CatalogDir); [IO.File]::WriteAllText($file,$script:JsonText) } catch {}
+            }
+            return $live
+        } catch { if (!$HaveCatalogCopy) { throw }; $script:CatalogOffline = $true }
+        Write-Warning 'The server lists cannot be read now. Using the last saved copy.'
+    }
+    return ([IO.File]::ReadAllText($file) | ConvertFrom-Json)
 }
 
 # Only send ICMP to literal public IPv4 addresses. Ignore private and special ranges.
@@ -625,6 +650,7 @@ function Invoke-ObscuraService($Command) {
             $inner = $_.Exception
             while ($inner.InnerException) { $inner = $inner.InnerException }
             if ($inner -is [UnauthorizedAccessException]) { throw 'The Obscura service refused access. Run as Administrator.' }
+            if (!(Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue)) { throw 'Obscura VPN is not installed.' }
             throw 'The Obscura VPN service is not responding. Check that Obscura is installed and running.'
         }
         $length = [BitConverter]::GetBytes([uint32]$body.Length)
@@ -859,14 +885,17 @@ function Read-TunnelSpeed([string]$Source,[int]$MB) {
 # ============================================================================================
 # Ranking
 # ============================================================================================
+# Skips exits that were slow in the last 30 minutes, unless that would leave none.
 function Get-LearnedOrder($Rows,$Servers,[long]$Now) {
     $scores = @{}
     foreach ($entry in $Servers.PSObject.Properties) {
         if ($entry.Name -match '^[a-z0-9-]{3,64}$') { $scores[$entry.Name] = $entry.Value }
     }
+    $resting = { param($Row) $scores[$Row.Exit.ID] -and [long]$scores[$Row.Exit.ID].until -gt $Now }
+    $skip = @($Rows | Where-Object { !(& $resting $_) }).Count -gt 0
     foreach ($row in $Rows) {
         $stat = $scores[$row.Exit.ID]
-        if ($stat -and [long]$stat.until -gt $Now) { continue }
+        if ($skip -and (& $resting $row)) { continue }
         $score = if ($null -eq $row.Total) { [double]::PositiveInfinity } else { $row.Total }
         if ($stat -and $stat.count -ge 3 -and $Now - [long]$stat.last -lt 604800000 -and $stat.avg -gt 0) {
             $score = if ($null -eq $row.Total) { [double]$stat.avg } else { 0.65*$score + 0.35*[double]$stat.avg }
@@ -879,10 +908,11 @@ function Get-Ranking([bool]$WantLocal) {
     Write-Host 'Reading Obscura relay and exit lists...'
     Write-Status 'lists'
     if ($Policy.split) { $Policy = Get-BasePolicy $Policy }
-    $relayList = @(Read-Json "$ObscuraApi/relays")
-    $exitList = @((Read-Json "$ObscuraApi/exits2").exits)
+    $script:CatalogOffline = $false
+    $relayList = @(Read-Catalog "$ObscuraApi/relays" 'relays')
+    $exitList = @((Read-Catalog "$ObscuraApi/exits2" 'exits').exits)
     Write-Host 'Reading Mullvad server details and city coordinates...'
-    $mullvad = Read-Json $MullvadApi
+    $mullvad = Read-Catalog $MullvadApi 'mullvad'
     $hosts = @{}
     foreach ($m in $mullvad.wireguard.relays) { $hosts[[string]$m.hostname] = $m }
     $place = {
@@ -932,10 +962,19 @@ function Get-Ranking([bool]$WantLocal) {
         throw "No exits $side $placeName match. $filtered removed by filters."
     }
     if ($PrivacyMode) {
-        Write-Host 'Privacy Mode: no direct pings. Recent tunnel history first, then server name.'
+        Write-Host 'Privacy Mode: no direct pings. Recent tunnel history first, then nearest to your Windows region.'
         $relay = @{ID='automatic'}
-        $ranked = @(foreach ($x in $exits) { [pscustomobject]@{Exit=$x; Leg=$null; Total=$null} })
-        $ordered = @($ranked | Sort-Object { $_.Exit.Server })
+        # Distance from the middle of the home country's cities. Nothing is sent to work it out.
+        $cities = @(if ($mullvad.locations -and $OriginCode) {
+            $mullvad.locations.PSObject.Properties | Where-Object { $_.Name -like "$OriginCode-*" } | ForEach-Object { $_.Value }
+        })
+        $lat = ($cities | Measure-Object latitude -Average).Average
+        $lon = ($cities | Measure-Object longitude -Average).Average
+        $ranked = @(foreach ($x in $exits) {
+            $km = if ($cities.Count -and $x.Place) { [math]::Round((Get-DistanceKm $lat $lon $x.Place.Lat $x.Place.Lon)) } else { [double]::PositiveInfinity }
+            [pscustomobject]@{Exit=$x; Leg=$null; Total=$null; Km=$km}
+        })
+        $ordered = @($ranked | Sort-Object Km,{ $_.Exit.Server })
     } else {
         $addresses = [string[]]@($targets.Keys)
 
@@ -1003,8 +1042,7 @@ function Get-Ranking([bool]$WantLocal) {
         $historyFile = Join-Path $env:LOCALAPPDATA 'Hopscura\sessions.json'
         if (Test-Path -LiteralPath $historyFile) {
             $history = [IO.File]::ReadAllText($historyFile) | ConvertFrom-Json
-            $ordered = @(Get-LearnedOrder $ordered $history.servers ([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) | Sort-Object Score,Total)
-            if (!$ordered.Count) { throw 'All matching exits are temporarily excluded.' }
+            $ordered = @(Get-LearnedOrder $ordered $history.servers ([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) | Sort-Object Score,Total,Km,{ $_.Exit.Server })
         }
     }
     if ($Filter.MaxPerCity -gt 0) {
@@ -1541,7 +1579,7 @@ function Show-SettingsMenu {
 # ============================================================================================
 function Connect-ExitById([string]$Id) {
     if ($Id -notmatch '^[a-z0-9][a-z0-9-]{2,63}$') { throw "'$Id' is not an Obscura exit id, e.g. mullvad-nl-ams-wg-005." }
-    $x = @((Read-Json "$ObscuraApi/exits2").exits) | Where-Object { $_.id -eq $Id } | Select-Object -First 1
+    $x = @((Read-Catalog "$ObscuraApi/exits2" 'exits').exits) | Where-Object { $_.id -eq $Id } | Select-Object -First 1
     if (!$x) { throw "Obscura has no exit $Id." }
     $code = ([string]$x.country_code).ToUpperInvariant()
     if ($InheritedCountry -and $code -ne $InheritedCountry) {
@@ -1697,7 +1735,10 @@ function Invoke-Monitor {
         $data.network=$network; $data.networkProfile=$binding; $data.networkError=$networkError
         $data.blocked=$blockedReason
         $data.routes=$recentRoutes; $data.benchmarks=$recentBenchmarks
-        if ($err) { $data.text = $err }
+        if ($err) {
+            $data.text = $err
+            if (!(Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue)) { $data.missing = $true }
+        }
         if ($s -and $s.ConnectError) { $data.connectError = [string]$s.ConnectError }
         if ($exitId) {
             $data.exit = $exitId; $data.server = [string]$s.Exit.provider_id; $data.city = [string]$s.Exit.city_name
@@ -1903,6 +1944,12 @@ $country = $Origin.EnglishName
 $ObscuraInstalled = [bool](Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue)
 $Control = $Admin -and $ObscuraInstalled -and !$RankOnly     # Can connect, test and change settings
 if ($Admin -and !$ObscuraInstalled) { Write-Warning 'Obscura VPN is not installed. Ranking works; connecting, testing, DNS and settings need Obscura.' }
+
+if ($StatusFile -and !$RankOnly -and !$ObscuraInstalled) {
+    Write-Status 'error' @{text='Obscura VPN is not installed.'}
+    Write-Host 'Obscura VPN is not installed.' -ForegroundColor Red
+    exit 1
+}
 
 function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
     if ($ProfileName -or $BothHops -or !$StrictCountries) { $InheritedCountry = '' }

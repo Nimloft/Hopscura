@@ -64,10 +64,43 @@ test('timer stops once, pause resumes once, expiry and cancellation',()=>{
   s.schedule('pause',1,80000);s.end(80000,'Pause');
   assert.equal(s.due(off,140000,true).exit,base.exit);
   assert.equal(s.due(off,140001,true),undefined);
+  s.due(base,140002,false);assert.equal(s.db.timer,undefined);
   sample(s,8); s.schedule('disconnect',1,160000); s.stop();
   assert.equal(s.due(base,230000,true),undefined);
   s.schedule('disconnect',1,230000);
   assert.equal(s.due(base,360000,true),undefined);
+});
+test('a pause ends however late the PC wakes, and a failed attempt is repeated',()=>{
+  const paused=()=>{const s=new Sessions();sample(s,1);s.schedule('pause',30,20000);s.end(20000,'Pause');return s};
+  const due=20000+30*60000;
+  let s=paused();
+  assert.equal(s.due(off,due+3*3600000,false).exit,base.exit);
+  s=new Sessions(JSON.parse(JSON.stringify(paused().db)),due+3*3600000);
+  assert.equal(s.due(off,due+3*3600000,false).reason,'Pause ended');
+  assert.equal(new Sessions(JSON.parse(JSON.stringify(paused().db)),due+25*3600000).db.timer,undefined);
+  s=paused();let now=due,tries=0;
+  for(let i=0;i<500 && s.db.timer;i++,now+=10000)if(s.due(off,now,false))tries++;
+  assert.equal(tries,10);
+  s=paused();s.due(off,due,false);s.stop();
+  assert.equal(s.due(off,due+600000,false),undefined);
+});
+test('switching leaves an exit with failing probes, and works without ping estimates',()=>{
+  const slow=values=>{const s=new Sessions();
+    values.forEach((ms,i)=>sample(s,i+1,{ms,health:i>=values.length-3?'slow':'ok'}));return s};
+  const now=300000, options=[{id:base.exit,ms:20},{id:'resting',ms:21},{id:'other',ms:40}];
+  for(const values of [[30,30,30,30,30,null,31,null,30,null],[30,30,30,30,30,null,null,null,null,null]]){
+    const s=slow(values);s.db.servers.resting={count:1,until:now+1000};
+    const trial=s.candidate(options,now);
+    assert.equal(trial.target,'other');
+    s.trial=trial;s.active.exit='other';s.points=[];s.trial=trial;
+    for(let i=11;i<14;i++)sample(s,i,{exit:'other',ms:40});
+    assert.equal(s.rollback,null,'a working exit is kept even if its latency is higher');
+  }
+  const s=slow([30,30,30,30,30,140,140,140,140,140]);
+  s.db.servers.usually={count:5,avg:135};
+  assert.equal(s.candidate([{id:'usually',ms:null},{id:'new-one',ms:null}],now).target,'new-one');
+  s.db.servers.usually.avg=35;
+  assert.equal(s.candidate([{id:'usually',ms:null},{id:'new-one',ms:null}],now).target,'usually');
 });
 test('privacy and favourite requests are constrained',()=>{
   assert.deepEqual(buildRequest('privacy'),{action:'privacy'});

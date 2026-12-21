@@ -15,6 +15,8 @@ $stats='{"server1":{"until":5000},"server2":{"avg":200,"count":3,"last":2000}}' 
 $rank=@(Get-LearnedOrder $rows $stats 3000 | Sort-Object Score)
 if ($rank.Count -ne 2 -or $rank[0].Exit.ID -ne 'server3'){throw 'history ranking failed'}
 if (@(Get-LearnedOrder $rows $stats 6000).Count -ne 3){throw 'exclusion did not expire'}
+$allSlow='{"server1":{"until":5000},"server2":{"until":5000},"server3":{"until":5000}}' | ConvertFrom-Json
+if (@(Get-LearnedOrder $rows $allSlow 3000).Count -ne 3){throw 'no exit left when all were slow'}
 if ((Get-Health @(30,32,31,95,96,98,94,93)) -ne 'slow'){throw 'slow detection'}
 $stats=Get-TunnelCounters
 if($stats) { "Adapter counters available: $($stats.BytesReceived -ge 0 -and $stats.BytesSent -ge 0)" }

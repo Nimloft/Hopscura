@@ -9,6 +9,16 @@ const L = require(path.join(bin, 'logic'));
 const { renderKey, renderStrip, wrap, fit, dataUrl } = require(path.join(bin, 'render'));
 const { GRID, PALETTES, logoRects } = require(path.join(bin, 'logo'));
 
+test('versions: helper lines, tags, and which is newer', () => {
+  assert.deepEqual(L.parseVersion('v1.2.3'), [1, 2, 3]);
+  assert.equal(L.isNewer('v1.10.0', '1.9.0.0'), true);
+  assert.equal(L.isNewer('v1.0.0', '1.0.0.0'), false);
+  assert.equal(L.isNewer('nightly', '1.0.0.0'), false);
+  // A release that changes the helper has to carry its own number, or the app and plugin replace each other's.
+  const read = (f) => fs.readFileSync(path.join(bin, '..', f), 'utf8');
+  assert.equal(L.parseVersion(read('elevated/run.ps1')).join('.') + '.0', JSON.parse(read('manifest.json')).Version);
+});
+
 test('normalizeCountries: codes, separators, UK, regions, junk', () => {
   assert.equal(L.normalizeCountries('de, nl;UK  de'), 'DE,NL,GB');
   assert.equal(L.normalizeCountries(''), '');

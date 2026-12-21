@@ -20,7 +20,9 @@ Install and sign in to the official Obscura VPN app on 64-bit Windows first. Hop
 | Stream Deck | With Stream Deck 6.4 or later open, double-click the `.streamDeckPlugin` file. Drag **Hopscura → Fastest exit** onto a key. The plugin runs silently with the desktop app closed. |
 | Terminal | Open `Hopscura.bat` from the extracted ZIP. Option **2** opens the VPN controls. Option **4** previews a private shortlist without connecting. |
 
-The app and plugin work independently and share two Windows scheduled tasks. Approve the administrator prompt to install or update the helper. Use matching versions if you install both.
+The app and plugin work independently and share two Windows scheduled tasks. Approve the administrator prompt to install or update the helper. They keep whichever helper is newer, but use matching versions if you install both.
+
+The app checks GitHub for a newer version when it opens and once a day. The plugin does the same when you open a Fastest exit or Exit picker key's settings. Nothing is downloaded until you choose to. Turn off **Check for updates** in the app's sidebar to stop both.
 
 ## A one-press route outside your country
 
@@ -51,7 +53,7 @@ For example, if your Windows region is the UK, a route through **Brussels → Am
 | Compare latency before a call or game | **Benchmark 3 routes and connect** | Visits up to three exits, takes five TCP measurements per visit, and connects to the winner. Each visit briefly interrupts connectivity. |
 | Compare download speeds too | **Test Top 5 through Obscura** | Revisits shortlisted exits over several rounds and includes a download test. This takes longer and uses more data. |
 
-**Privacy Mode** skips direct ranking probes and the physical-adapter IP lookup. Without recent measurements, eligible exits are ordered by name. You can still benchmark them through the tunnel. The winning exit is the best of the routes tested. Obscura may choose a different relay on reconnection.
+**Privacy Mode** skips direct ranking probes and the physical-adapter IP lookup. Without recent measurements, the exits nearest your Windows region come first. You can still benchmark them through the tunnel. The winning exit is the best of the routes tested. Obscura may choose a different relay on reconnection.
 
 ## More ways to use it
 
@@ -65,7 +67,7 @@ Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A s
 
 ### Keep a favourite exit or investigate a slow connection
 
-- Assign **Favourite exit** to a particular server, or use **Instant connect** to reuse a known good exit. **VPN timer** can disconnect or pause the VPN for a set period.
+- Assign **Favourite exit** to a particular server, or use **Instant connect** to reuse a known good exit. **VPN timer** can disconnect or pause the VPN for a set period. A pause that ends while the PC is asleep reconnects when it wakes, and a failed reconnection is tried up to ten times.
 - On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for benchmarks. Press on a history page to browse entries.
 - In the desktop app, compare **Route history** with **Benchmarks**. Look at jitter and failed probes alongside median latency. Use **Check exit & DNS** for a separate check of the public exit and DNS.
 
@@ -80,7 +82,9 @@ The monitor probes the tunnel about every 20 seconds and takes the first three r
 
 The limit starts at the baseline plus 50% plus 20 ms, so a 30 ms baseline warns above 65 ms. Change it under **Overview → Slow connection warning** in the app or **SLOW limit** in a Fastest exit key's settings. The app and all keys share it. The overview also shows the baseline, the limit and the reason for any warning.
 
-**Slow or failing** in the key's settings chooses what each key does: show the warning, switch to the fastest exit, or do nothing.
+**Slow or failing** in the key's settings chooses what each key does: show the warning, switch to the fastest exit, or do nothing. On **SLOW** it switches only when another exit should be clearly faster. On **LOSS** it moves to the best-ranked other exit, and works from a saved server list if the tunnel has stopped. Strict mode and relay filters need a live list, so they can keep it on the failing exit. It goes back if the new exit is worse, and waits ten minutes between switches.
+
+Exits that were slow are skipped for 30 minutes, unless every exit you allow was slow.
 
 ## Route controls and limits
 
@@ -116,7 +120,7 @@ From the launcher, **4** produces a private international shortlist without elev
 
 ## What the controls verify
 
-Privacy Mode skips the physical-adapter IP lookup and direct relay and exit pings. It uses the Windows region and recent measured history. Unmeasured exits sort by server name. It still fetches Obscura and Mullvad server lists through the normal network route. Obscura performs its own relay handshakes. Other keys with ordinary ranking enabled can still make direct probes.
+Privacy Mode skips the physical-adapter IP lookup and direct relay and exit pings. It uses the Windows region and recent measured history. Unmeasured exits sort by distance from that region, worked out on your PC. It still fetches Obscura and Mullvad server lists through the normal network route. Obscura performs its own relay handshakes. Other keys with ordinary ranking enabled can still make direct probes.
 
 The firewall filter blocks outbound traffic from the standard installation of `Obscura VPN\obscura.exe` to disallowed IPv4 addresses in the published relay list. The rule is named `Nimloft.Hopscura.RelayBlock`. It affects the official app too, including after disconnect or reboot. Applying a filter can interrupt an existing connection. Clear it with **C** before uninstalling. A manual recovery command in administrator PowerShell is `Remove-NetFirewallRule -Name Nimloft.Hopscura.RelayBlock`. Clear the stored policy with **C** as well to prevent reapplication.
 

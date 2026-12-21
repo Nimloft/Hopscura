@@ -1,4 +1,7 @@
 # Hopscura for Stream Deck: runs elevated, started by the scheduled tasks that setup.ps1 registers.
+# Helper version: 1.0.0
+# The app and the plugin both install this file, and neither replaces a newer version. So a newer helper
+# must keep accepting the requests older versions send.
 # Installed to C:\ProgramData\Hopscura, which only Administrators can change.
 #   "Hopscura"          run.ps1           one run: reads request.json, accepts only the fixed choices below
 #   "Hopscura Monitor"  run.ps1 -Monitor  reports Obscura's state and latency while the plugin is running
@@ -22,8 +25,13 @@ function Set-Status([string]$Stage,[string]$Text) {
     try { [IO.File]::WriteAllText($status,$json) } catch {}
 }
 # The plugin follows this process id to know when the run has ended, whatever the Windows language.
-[IO.File]::WriteAllText((Join-Path $data 'run.json'),(ConvertTo-Json @{pid=$PID; time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds()} -Compress))
-Remove-Item -LiteralPath $cancelFile -Force -ErrorAction SilentlyContinue
+$runFile = Join-Path $data 'run.json'
+$runInfo = @{pid=$PID; time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds()}
+[IO.File]::WriteAllText($runFile,(ConvertTo-Json $runInfo -Compress))
+# Drop a cancel left by an earlier run, but keep one made while this run was starting.
+if ([IO.File]::Exists($cancelFile) -and [IO.File]::GetLastWriteTimeUtc($cancelFile) -lt [IO.File]::GetLastWriteTimeUtc($requestFile)) {
+    Remove-Item -LiteralPath $cancelFile -Force -ErrorAction SilentlyContinue
+}
 $transcribing = $false
 try {
     if (!(Test-Path -LiteralPath $requestFile)) { throw 'No request from the Stream Deck key.' }
@@ -109,4 +117,7 @@ try {
     } catch { Set-Status 'error' 'The tool stopped before finishing. See last-run.log' }
     Remove-Item -LiteralPath $cancelFile -Force -ErrorAction SilentlyContinue
     if ($transcribing) { try { Stop-Transcript | Out-Null } catch {} }
+    # Say this run has ended: Windows can give its process id to another program.
+    $runInfo.done = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+    try { [IO.File]::WriteAllText($runFile,(ConvertTo-Json $runInfo -Compress)) } catch {}
 }
