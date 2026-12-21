@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 8px 12px; background: #2d2d2d; color: #d8d8d8; font: 9pt "Segoe UI", sans-serif; }
+  .row { display: flex; align-items: center; margin: 6px 0; }
+  .row > label { width: 104px; flex: none; color: #969696; }
+  select, input[type=text] { flex: 1; min-width: 0; background: #3d3d3d; color: #d8d8d8; border: none; border-radius: 3px; padding: 4px; font: inherit; }
+  input[type=text].bad { outline: 1px solid #ff5a4f; }
+  .check { flex: 1; display: flex; align-items: center; gap: 6px; }
+  p { color: #969696; margin: 10px 0 0 104px; line-height: 1.45; }
+  b { color: #d8d8d8; font-weight: 600; }
+  .hidden { display: none; }
+  #saveState { margin: 0 0 8px; padding: 6px 8px; background: #4a3415; color: #ffd08a; border-radius: 3px; }
+  input[type=number] { width: 56px; background: #3d3d3d; color: #d8d8d8; border: none; border-radius: 3px; padding: 4px; font: inherit; }
+</style>
+</head>
+<body>
+  <p id="saveState" class="hidden" role="alert"></p>
+  <div class="row"><label for="profile">Saved profile</label><input id="profile" list="profiles" type="text" maxlength="32" placeholder="Optional name from tool"></div>
+  <datalist id="profiles"></datalist>
+  <p>Save profiles in Hopscura or press S in the terminal. A name overrides the connection settings below, including the persistent relay filter.</p>
+  <section id="custom">
+  <div class="row"><label for="privacyMode">Privacy Mode</label><span class="check"><input type="checkbox" id="privacyMode">Skip direct ranking probes</span></div>
+  <p id="privacyHint">Uses Windows region and history. Server lists still download. Obscura still tests relays.</p>
+  <div class="row"><label for="separateCountries">Separation</label><span class="check"><input type="checkbox" id="separateCountries">Different countries for each hop</span></div>
+  <div class="row"><label for="strictCountries">Strict mode</label><span class="check"><input type="checkbox" id="strictCountries">Disconnect on country mismatch</span></div>
+  <p>Strict mode checks exits before connecting. Keep Stream Deck or the app running to detect later country changes. External switches can connect briefly before disconnection. Other traffic can resume after disconnect.</p>
+  <div class="row"><label for="bothHops">Route</label><select id="bothHops">
+    <option value="Separate">Set each hop separately</option>
+    <option value="Abroad">Both outside my country</option>
+    <option value="Exclude">Exclude countries on both</option>
+  </select></div>
+  <div id="shared">
+    <div class="row"><label for="avoidCountries">Exclude both</label><input type="text" id="avoidCountries" placeholder="GB, US or EU"></div>
+    <p id="homeHint">Your Windows region is always excluded. Extra exclusions are optional.</p>
+    <p>Connecting replaces the persistent Obscura firewall filter. Obscura races eligible relays.</p>
+  </div>
+  <div id="separate">
+  <div class="row"><label for="relayMode">First hop</label><select id="relayMode">
+    <option value="inherit">Keep active filter</option><option value="filter">Set country filter</option><option value="clear">Clear filter on connect</option>
+  </select></div>
+  <div id="relayFields">
+    <div class="row"><label for="relayCountries">Allow relays</label><input type="text" id="relayCountries" placeholder="DE, NL or blank for any"></div>
+    <div class="row"><label for="excludeRelays">Exclude relays</label><input type="text" id="excludeRelays" placeholder="GB, US"></div>
+  </div>
+  <p>Windows Firewall changes apply to Obscura across the PC and persist after disconnect.</p>
+  <div class="row">
+    <label for="where">Exit location</label>
+    <select id="where">
+      <option value="International">Outside my country</option>
+      <option value="Local">In my country</option>
+      <option value="Countries">Only these countries</option>
+    </select>
+  </div>
+  <div class="row" id="countriesRow">
+    <label for="countries">Countries</label>
+    <input type="text" id="countries" placeholder="e.g. DE, NL or EU">
+  </div>
+  <div class="row" id="regionRow">
+    <label for="region">Or a region</label>
+    <select id="region">
+      <option value="">Choose to fill in...</option>
+      <option value="EU">European Union</option>
+      <option value="NORDICS">Nordics</option>
+      <option value="NORTH-AMERICA">North America</option>
+      <option value="ASIA-PACIFIC">Asia-Pacific</option>
+    </select>
+  </div>
+  <div class="row">
+    <label for="exclude">Never use</label>
+    <input type="text" id="exclude" placeholder="e.g. US, GB (optional)">
+  </div>
+  </div>
+  <div class="row">
+    <label for="speed">Ranking</label>
+    <select id="speed">
+      <option value="normal">Normal: 5 ping rounds</option>
+      <option value="quick">Quick: 3 ping rounds</option>
+    </select>
+  </div>
+  <div class="row keyOnly">
+    <label for="method">Choose by</label>
+    <select id="method">
+      <option value="fastest">Fastest estimate (about 30 s)</option>
+      <option value="compare">Benchmark 3 routes and connect</option>
+      <option value="test">Test Top 5 through Obscura (a few minutes)</option>
+    </select>
+  </div>
+  </section>
+  <div class="row keyOnly">
+    <label for="slowAction">Slow or failing</label>
+    <select id="slowAction">
+      <option value="show">Show SLOW or LOSS on the key</option>
+      <option value="switch">Switch to the fastest exit</option>
+      <option value="off">Do nothing</option>
+    </select>
+  </div>
+  <div class="row keyOnly">
+    <label for="slowPercent">SLOW limit</label>
+    <span class="check">+<input type="number" id="slowPercent" min="0" max="300" step="5" disabled>% and<input type="number" id="slowExtra" min="5" max="500" step="5" disabled>ms</span>
+  </div>
+  <p class="keyOnly" id="limitHint">Loading the shared limit...</p>
+  <div class="row keyOnly">
+    <label for="showExit">While connected</label>
+    <span class="check"><input type="checkbox" id="showExit"><span>Show country and latency</span></span>
+  </div>
+  <div class="row keyOnly">
+    <label for="showRoute">Route badge</label>
+    <span class="check"><input type="checkbox" id="showRoute">Show hops and transport instead</span>
+  </div>
+  <div class="row keyOnly">
+    <label for="recover">Recovery</label>
+    <span class="check"><input type="checkbox" id="recover">Reconnect after a drop</span>
+  </div>
+  <p class="keyOnly">While this key is visible, recovery retries up to three times. Disconnect from Stream Deck to stay offline. Stops from the Obscura app may be treated as drops.</p>
+  <p>Ranking learns from recent sessions and skips slow exits for 30 minutes.</p>
+  <p class="keyOnly"><b>Press</b> to connect to the fastest exit, or to disconnect when connected.<br>
+     <b>Hold</b> to switch to the fastest exit, or to cancel a run.<br>
+     The first press asks Windows for Administrator rights once, to set up.</p>
+  <p class="dialOnly hidden"><b>Turn</b> to choose an exit, <b>press</b> to connect to it.<br>
+     <b>Tap</b> the strip to rank again, <b>hold</b> it to disconnect.<br>
+     Pressing while working cancels.</p>
+<script>
+  const REGIONS = {
+    EU: 'AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE',
+    NORDICS: 'DK,FI,NO,SE,IS', 'NORTH-AMERICA': 'US,CA,MX', 'ASIA-PACIFIC': 'AU,NZ,JP,SG,HK,KR,MY,ID,PH,TH',
+  };
+  const DEFAULTS = { bothHops:'Separate', avoidCountries:'', profile:'', relayMode:'inherit', relayCountries:'', excludeRelays:'', where: 'International', countries: '', exclude: '', speed: 'normal', method: 'fastest', slowAction: 'show', showExit: true };
+  const $ = (id) => document.getElementById(id);
+  const codes = (t) => !t.trim() || REGIONS[t.trim().toUpperCase()] || /^\s*[A-Za-z]{2}([\s,;]+[A-Za-z]{2})*\s*$/.test(t);
+  let socket, uuid, action, settings = {};
+  let asked = 0, tries = 0, unsaved = false, timer, baseline = null;
+
+  const same = (a, b) => Object.keys(a).every((k) => a[k] === (b || {})[k]);
+  function warn(text) { $('saveState').textContent = text; $('saveState').classList.toggle('hidden', !text); }
+
+  // Stream Deck does not confirm setSettings, so ask for the settings back and compare. A choice that was
+  // not stored is sent again, and if that fails the page says so and shows what is really saved.
+  function push() {
+    unsaved = true;
+    if (!socket || socket.readyState !== 1) {
+      if (socket && socket.readyState > 1) lost();
+      return;                                        // Still connecting: sent on open.
+    }
+    socket.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }));
+    socket.send(JSON.stringify({ event: 'getSettings', context: uuid }));
+    asked++;
+    clearTimeout(timer);
+    timer = setTimeout(() => { asked = 0; retry(null); }, 2000);
+  }
+  function retry(stored) {
+    if (++tries < 3) { push(); return; }
+    tries = 0; unsaved = false;
+    if (stored) { settings = stored; show(); }
+    warn('Stream Deck did not save the last change. ' + (stored ? 'The saved settings are shown below.' : 'Select the key again to check it.'));
+  }
+  function received(stored) {
+    if (asked > 0) asked--;
+    if (unsaved && asked > 0) return;                // An older answer. A newer change is on its way.
+    if (unsaved && !same(settings, stored)) { clearTimeout(timer); retry(stored); return; }
+    clearTimeout(timer);
+    if (unsaved) warn('');
+    unsaved = false; tries = 0; settings = stored; show();
+  }
+  function lost() {
+    clearTimeout(timer);
+    warn((unsaved ? 'The last change was not saved. ' : '') + 'The connection to Stream Deck closed. Select the key again to edit it.');
+    document.querySelectorAll('select, input').forEach((e) => { e.disabled = true; });
+  }
+
+  function showLimit() {
+    const percent = Number($('slowPercent').value), extra = Number($('slowExtra').value), base = baseline ?? 30;
+    $('limitHint').textContent = 'SLOW appears above ' + Math.round(base * (1 + percent / 100) + extra) + ' ms with ' +
+      (baseline == null ? 'a 30 ms baseline' : 'your current ' + baseline + ' ms baseline') +
+      '. LOSS appears when 3 of the last 5 probes fail. The limit is shared by every key and the Hopscura app.';
+  }
+  function saveLimit() {
+    if (!$('slowPercent').checkValidity() || !$('slowExtra').checkValidity() || !$('slowPercent').value || !$('slowExtra').value) {
+      $('limitHint').textContent = 'Use 0 to 300 % and 5 to 500 ms.'; return;
+    }
+    showLimit();
+    socket.send(JSON.stringify({ event: 'sendToPlugin', action, context: uuid,
+      payload: { slowLimits: { percent: Number($('slowPercent').value), extra: Number($('slowExtra').value) } } }));
+  }
+
+  function show() {
+    const s = { ...DEFAULTS, ...settings };
+    for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction']) $(k).value = s[k];
+    $('profile').classList.toggle('bad',!!s.profile && !/^[a-z0-9_-]{1,32}$/i.test(s.profile.trim()));
+    $('custom').classList.toggle('hidden',!!s.profile.trim());
+    const shared = s.bothHops !== 'Separate';
+    $('shared').classList.toggle('hidden',!shared);
+    $('separate').classList.toggle('hidden',shared);
+    $('homeHint').classList.toggle('hidden',s.bothHops !== 'Abroad');
+    $('avoidCountries').classList.toggle('bad',!codes(s.avoidCountries) || (s.bothHops==='Exclude' && !s.avoidCountries.trim()));
+    $('relayFields').classList.toggle('hidden',s.relayMode!=='filter');
+    for (const k of ['separateCountries','strictCountries']) $(k).checked = !!s[k];
+    $('privacyMode').checked = !!s.privacyMode;
+    $('speed').disabled = !!s.privacyMode;
+    $('privacyHint').classList.toggle('hidden',!s.privacyMode);
+    $('showRoute').checked = !!s.showRoute;
+    $('recover').checked = !!s.recover;
+    $('showExit').checked = s.showExit !== false;
+    const only = s.where === 'Countries';
+    $('countriesRow').classList.toggle('hidden', !only);
+    $('regionRow').classList.toggle('hidden', !only);
+    for (const id of ['countries', 'exclude', 'relayCountries', 'excludeRelays']) $(id).classList.toggle('bad', !codes($(id).value));
+  }
+
+  function save() {
+    for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction']) settings[k] = $(k).value;
+    for (const k of ['separateCountries','strictCountries']) settings[k] = $(k).checked;
+    settings.privacyMode = $('privacyMode').checked;
+    settings.showRoute = $('showRoute').checked;
+    settings.recover = $('recover').checked;
+    settings.showExit = $('showExit').checked;
+    show();
+    tries = 0;
+    push();
+  }
+
+  // Called by the Stream Deck app.
+  function connectElgatoStreamDeckSocket(port, propertyInspectorUUID, registerEvent, info, actionInfo) {
+    uuid = propertyInspectorUUID;
+    let controller = 'Keypad';
+    try { const a = JSON.parse(actionInfo); action = a.action; settings = a.payload.settings || {}; controller = a.payload.controller || controller; } catch (_) { settings = {}; }
+    const dial = controller === 'Encoder';
+    document.querySelectorAll('.keyOnly').forEach((e) => e.classList.toggle('hidden', dial));
+    document.querySelectorAll('.dialOnly').forEach((e) => e.classList.toggle('hidden', !dial));
+    show();
+    socket = new WebSocket('ws://127.0.0.1:' + port);
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ event: registerEvent, uuid }));
+      socket.send(JSON.stringify({event:'sendToPlugin',action,context:uuid,payload:{listProfiles:true}}));
+      if (unsaved) push();
+    };
+    socket.onclose = lost;
+    socket.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.event === 'sendToPropertyInspector' && Array.isArray(m.payload.profiles)) {
+        $('profiles').replaceChildren(...m.payload.profiles.map(name => new Option(name,name)));
+        if (m.payload.slowLimits) {
+          baseline = m.payload.baseline ?? null;
+          $('slowPercent').value = m.payload.slowLimits.percent; $('slowExtra').value = m.payload.slowLimits.extra;
+          $('slowPercent').disabled = $('slowExtra').disabled = false;
+          showLimit();
+        }
+      }
+      if (m.event === 'didReceiveSettings') received(m.payload.settings || {});
+    };
+    for (const k of ['bothHops','avoidCountries','profile','relayMode','separateCountries','strictCountries','privacyMode','where', 'speed', 'method', 'slowAction', 'showExit', 'showRoute', 'recover']) $(k).addEventListener('change', save);
+    for (const k of ['countries', 'exclude', 'relayCountries', 'excludeRelays']) $(k).addEventListener('change', save);
+    for (const k of ['slowPercent', 'slowExtra']) { $(k).addEventListener('change', saveLimit); }
+    $('region').addEventListener('change', () => {
+      if ($('region').value) { $('countries').value = $('region').value; $('region').value = ''; save(); }
+    });
+  }
+</script>
+</body>
+</html>

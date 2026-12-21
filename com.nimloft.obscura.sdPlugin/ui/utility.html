@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<style>
+body{background:#2d2d2d;color:#ddd;font:12px "Segoe UI";margin:14px}
+label{display:flex;align-items:center;margin-bottom:10px;gap:12px}
+input,select{margin-left:auto;width:65%;padding:6px;border:0;border-radius:4px;background:#414141;color:white;box-sizing:border-box}
+p{color:#bbb;line-height:1.55}input:invalid{outline:1px solid coral}
+</style>
+<section hidden id="favorite">
+<label>Server<input id="server" required placeholder="nl-ams-wg-006" pattern="(mullvad-)?[a-zA-Z]{2}-[a-zA-Z]{3}-wg-[0-9]+"></label>
+<p>Pin one exit per key. A press connects to this exact exit, even if temporarily excluded from ranking.</p>
+</section>
+<section hidden id="firewall">
+<label>Relay firewall<select id="firewallMode"><option value="inspect">Inspect blocked addresses</option><option value="refresh">Refresh relay addresses</option><option value="reset">Restore defaults (hold)</option></select></label>
+<p>Applies to all Obscura connections on this PC. Hold for two seconds to restore defaults, including strict mode and separation.</p>
+</section>
+<section hidden id="timer">
+<label>Action<select id="mode"><option value="disconnect">Disconnect after delay</option><option value="pause">Pause now, then resume</option></select></label>
+<label>Minutes<input id="minutes" type="number" min="1" max="1440" step="1" required></label>
+<p>Keep Stream Deck running. Tap again to cancel. Cancelling a pause leaves the VPN disconnected. During a pause, traffic may go outside the VPN.</p>
+</section>
+<script>
+function connectElgatoStreamDeckSocket(port,uuid,registerEvent,info,actionInfo){
+ const a=JSON.parse(actionInfo), section=document.getElementById(a.action.split('.').pop());
+ section.hidden=false;
+ const ws=new WebSocket('ws://127.0.0.1:'+port);
+ ws.onopen=()=>ws.send(JSON.stringify({event:registerEvent,uuid}));
+ const fields=section.querySelectorAll('input,select');
+ function update(s){
+   for(const field of fields) field.value=s[field.id]??({firewallMode:'inspect',minutes:30,mode:'disconnect',server:''})[field.id];
+ }
+ update(a.payload.settings||{});
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.event==='didReceiveSettings')update(m.payload.settings||{})};
+ section.onchange=()=>{
+   const payload={};
+   for(const field of fields){
+     if(!field.reportValidity())return;
+     payload[field.id]=field.value;
+   }
+   ws.send(JSON.stringify({event:'setSettings',context:uuid,payload}));
+ };
+}
+</script></html>

@@ -1,0 +1,122 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const {EventEmitter}=require('node:events');
+const dir=path.resolve(__dirname,'../com.nimloft.obscura.sdPlugin/bin');
+const uuid='com.nimloft.obscura';
+const wait=()=>new Promise(resolve=>setImmediate(resolve));
+test('Stream Deck event loop with simulated scheduled tasks',async()=>{
+  let socket,now=Date.now();
+  const frames=[],loops=[],files=new Map(),scripts=[];
+  let inspector='';
+  class Socket extends EventEmitter{
+    constructor(){super();socket=this}
+    send(s){frames.push(JSON.parse(s))}
+  }
+  const name=f=>path.basename(f);
+  const fakeFs={
+    mkdirSync(){},existsSync(){return false},
+    readFileSync(f){
+      if(f.endsWith('.cmd')||f.endsWith('.ps1'))return Buffer.from('installed');
+      if(!files.has(name(f))) throw Error('missing');
+      return files.get(name(f));
+    },
+    writeFileSync(f,data,opts){
+      if(opts?.flag==='wx' && files.has(name(f))) throw Error('A VPN job is pending');
+      files.set(name(f),data)
+    },
+    renameSync(f,to){files.set(name(to),files.get(name(f)));files.delete(name(f))},
+    unlinkSync(f){files.delete(name(f))}
+  };
+  const imports={'./ws':{Socket},fs:fakeFs,child_process:{execFile:(file,argv,options,cb)=>{
+    const at=argv.indexOf('-EncodedCommand');
+    if(at>=0)scripts.push(Buffer.from(argv[at+1],'base64').toString('utf16le'));
+    cb(null,at>=0?inspector:'','');
+  }}};
+  vm.runInNewContext(fs.readFileSync(path.join(dir,'plugin.js'),'utf8'),{
+    process:{env:{LOCALAPPDATA:dir},argv:[]},__dirname:dir,Buffer,
+    console:{log(){}},Date:class extends Date{static now(){return now}},
+    setInterval:f=>loops.push(f),
+    require:k=>imports[k]||require(k.startsWith('.')?path.join(dir,k):k)
+  });
+  const send=(event,id,payload={})=>socket.emit('message',JSON.stringify({event,context:id,action:uuid+'.'+id,payload}));
+  const tick=async(data={})=>{
+    now+=20000;
+    files.set('state.json',JSON.stringify({state:'connected',stage:'monitor',exit:'mullvad-nl-ams-wg-006',time:now,sampleAt:now,ms:32,health:'ok',...data}));
+    loops[0]();await wait();
+  };
+  const finish=async data=>{
+    files.set('status.json',JSON.stringify({...data,time:now}));loops[0]();await wait();
+  };
+  const request=async id=>{
+    send('keyUp',id);await wait();
+    const r=JSON.parse(files.get('request.json'));
+    files.delete('request.json'); // The scheduled task claims the request.
+    return r;
+  };
+  socket.emit('open');await wait();
+  files.set('picker.json',JSON.stringify({time:now,exits:[{id:'mullvad-nl-ams-wg-005',country:'NL',city:'Amsterdam',server:'nl-ams-wg-005',ms:27}]}));
+  for(const id of ['connect','stats','timer','favorite','instant','privacy','picker'])
+    send('willAppear',id,{settings:{server:'nl-ams-wg-005',minutes:1}});
+  await tick();await tick();await tick();
+  send('dialRotate','stats',{ticks:1});
+  assert.ok(frames.some(f=>f.context==='stats' && f.event==='setFeedback' &&
+    Buffer.from(f.payload.canvas.split(',')[1],'base64').toString().includes('LATENCY')));
+  assert.equal((await request('privacy')).action,'privacy');
+  await finish({stage:'leak',connected:true,exit:'mullvad-nl-ams-wg-006',mullvad:true,dnsOk:true});
+  assert.equal((await request('favorite')).exit,'mullvad-nl-ams-wg-005');
+  const before=frames.length;
+  await finish({stage:'connected',exit:'mullvad-nl-ams-wg-005',city:'Amsterdam',ms:{}});
+  const results=frames.slice(before).map(f=>Buffer.from((f.payload.image||f.payload.canvas).split(',')[1],'base64').toString());
+  assert.equal(results.length,7);
+  for(const svg of results){
+    assert.doesNotMatch(svg,/object Object/);
+    assert.match(svg,/Connected/);
+    assert.match(svg,/Amsterdam/);
+  }
+  await tick({exit:'mullvad-nl-ams-wg-005'});
+  assert.equal((await request('instant')).exit,'mullvad-nl-ams-wg-006');
+  await finish({stage:'connected',exit:'mullvad-nl-ams-wg-006'});await tick();
+  send('keyUp','timer');
+  assert.equal(JSON.parse(files.get('sessions.json')).timer.mode,'disconnect');
+  await tick();await tick();await tick();
+  assert.equal(JSON.parse(files.get('request.json')).action,'disconnect');
+  await finish({stage:'disconnected'});
+  const session=JSON.parse(files.get('sessions.json')).history[0];
+  assert.equal(session.switches,2);assert.equal(session.reason,'Timer');
+  const pending=JSON.stringify({action:'connect',origin:'desktop',profile:'Office'});
+  files.set('request.json',pending);
+  send('keyUp','privacy');await wait();
+  assert.equal(files.get('request.json'),pending,'the plugin must not overwrite a queued desktop request');
+  files.delete('request.json');
+  // Warnings on the key: the reason, and nothing at all with "Do nothing".
+  const key=()=>Buffer.from(frames.filter(f=>f.context==='connect'&&f.event==='setImage').at(-1).payload.image.split(',')[1],'base64').toString();
+  const settings=slowAction=>send('didReceiveSettings','connect',{settings:{slowAction,showExit:false}});
+  now+=60000;
+  const loss={health:'slow',reason:'loss',failedProbes:3,probeWindow:5,ms:36,recent:36};
+  settings('show');await tick(loss);await tick(loss);
+  assert.match(key(),/LOSS 3\/5/);assert.doesNotMatch(key(),/SLOW/);
+  await tick({health:'slow',reason:'latency',ms:36,recent:82,limit:65});
+  assert.match(key(),/SLOW 82 ms/);
+  settings('off');
+  assert.doesNotMatch(key(),/SLOW|LOSS/);
+  await tick(loss);await tick(loss);await tick(loss);
+  assert.doesNotMatch(key(),/SLOW|LOSS/);
+  assert.equal(files.has('request.json'),false,'"Do nothing" must not switch exits');
+  // The shared limit: only valid numbers reach the registry.
+  inspector='limits=100,40\r\nTravel\r\n';scripts.length=0;
+  send('sendToPlugin','connect',{slowLimits:{percent:"1'; calc",extra:40}});await wait();
+  assert.ok(!scripts.some(s=>s.includes('calc')));
+  send('sendToPlugin','connect',{slowLimits:{percent:100,extra:40}});await wait();
+  assert.ok(scripts.some(s=>/SlowPercent '100'.*SlowExtraMs '40'/.test(s)));
+  const reply=frames.filter(f=>f.event==='sendToPropertyInspector').at(-1).payload;
+  assert.deepEqual({...reply.slowLimits},{percent:100,extra:40});assert.deepEqual([...reply.profiles],['Travel']);
+  send('willAppear','firewall',{settings:{firewallMode:'reset'}});
+  send('keyUp','firewall');await wait();
+  assert.equal(files.has('request.json'),false);
+  send('keyDown','firewall');now+=2100;
+  assert.equal((await request('firewall')).mode,'reset');
+});

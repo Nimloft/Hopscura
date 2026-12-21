@@ -1,0 +1,8 @@
+*.log
+*.tmp
+backup/
+/Hopscura.exe
+/Hopscura-*-Windows-x64.zip
+/*.streamDeckPlugin
+/promo/
+/Preview.html

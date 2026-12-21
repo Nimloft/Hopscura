@@ -1,0 +1,149 @@
+'use strict';
+const minute = 60000;
+const idOK = id => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{2,63}$/.test(id);
+const mean = xs => xs.length ? Math.round(xs.reduce((a,b)=>a+b,0)/xs.length) : null;
+function metrics(points) {
+  const ms = points.map(p=>p.ms).filter(Number.isFinite);
+  const pings = points.map(p=>p.ping).filter(v=>typeof v==='boolean');
+  return {
+    jitter: mean(ms.slice(1).map((v,i)=>Math.abs(v-ms[i]))),
+    loss: pings.length ? Math.round(100*pings.filter(v=>!v).length/pings.length) : null,
+    recent: mean(points.slice(-5).map(p=>p.ms).filter(Number.isFinite))
+  };
+}
+
+class Sessions {
+  constructor(saved, now=Date.now()) {
+    this.db = saved?.version===1 ? saved : {version:1, history:[], servers:{}};
+    this.points = [];
+    this.speed = {};
+    this.slow = 0;
+    this.lastSave = 0;
+    // Never claim continuous monitoring across a long interruption.
+    if (this.db.active && now-this.db.active.seen>30000) this.end(this.db.active.seen,'Monitoring stopped');
+    if (this.db.timer?.due < now-minute) delete this.db.timer;
+  }
+  get active(){ return this.db.active; }
+  end(now, reason){
+    if (!this.active) return;
+    this.db.history.unshift({...this.active,end:now,reason});
+    this.db.history.length=Math.min(50,this.db.history.length);
+    delete this.db.active;
+    this.reset();
+  }
+  reset(){
+    this.points=[]; this.slow=0; this.speed={}; this.counter=null;
+    this.rollback=null; this.privacy=null; this.trial=null; this.sample=null;
+  }
+  observe(m,now,reason){
+    if (m.source!=='monitor' || !['connected','disconnected'].includes(m.state)) return;
+    if (m.state==='disconnected') {
+      this.end(now,reason || 'Disconnected outside plugin');
+      return;
+    }
+    if (!idOK(m.exit)) return;
+    if (!this.active) {
+      this.db.active={start:now,seen:now,exit:m.exit,initial:m.exit,events:[],switches:0,rx:0,tx:0};
+      this.reset();
+    }
+    const a=this.active;
+    if (m.exit!==a.exit || (m.relay && a.relay && a.relay!==m.relay)) {
+      const changed=m.exit!==a.exit;
+      a.events.push({time:now,from:a.exit,to:m.exit,oldRelay:a.relay,relay:m.relay,
+        reason:reason || (changed?'External switch':'Relay change')});
+      if (a.events.length>100) a.events.shift();
+      if (changed) a.switches++;
+      a.exit=m.exit;
+      this.reset();
+    }
+    a.seen=now;
+    if(m.relay) a.relay=m.relay;
+    if(Number.isFinite(m.rx)&&Number.isFinite(m.tx)) {
+      const old=this.counter;
+      if(old && m.time>old.time){
+        for(const k of ['rx','tx']){
+          const delta=Math.max(0,m[k]-old[k]);
+          a[k]+=delta;
+          this.speed[k]=delta*8000/(m.time-old.time)/1e6;
+        }
+      }
+      this.counter=m;
+    } else { this.counter=null; this.speed={}; }
+    if(!m.sampleAt || m.sampleAt===this.sample) return;
+    this.sample=m.sampleAt;
+    this.points.push({ms:m.ms,ping:m.ping});
+    if(this.points.length>30) this.points.shift();
+    const s=this.db.servers[m.exit] ||= {count:0};
+    s.last=now;
+    if(Number.isFinite(m.ms)){
+      s.avg=s.count ? Math.round((s.avg*4+m.ms)/5) : m.ms;
+      s.count++;
+      if(m.health==='ok' && this.points.length>=3 && this.points.slice(-3).every(p=>Number.isFinite(p.ms)) && !(s.until>now))
+        this.db.good=m.exit;
+    }
+    this.slow=m.health==='slow'?this.slow+1:0;
+    if(this.slow>=3 && !(s.until>now)) this.penalize(m.exit,now);
+    if(this.trial && this.points.length>=3){
+      const after=metrics(this.points).recent;
+      const t=this.trial;
+      this.trial=null;
+      if(this.points.filter(p=>p.ms==null).length>=2 || after>t.before){
+        this.penalize(m.exit,now);
+        this.rollback=t.exit;
+      }
+    }
+  }
+  penalize(id,now){
+    const s=this.db.servers[id] ||= {count:0};
+    s.until=now+30*minute;
+    s.last=now;
+  }
+  candidate(exits,now){
+    const before=metrics(this.points).recent;
+    if(this.slow<3 || !this.active || before==null) return;
+    const x=exits.find(x=>idOK(x.id) && x.id!==this.active.exit && Number.isFinite(x.ms)
+      && !(this.db.servers[x.id]?.until>now) && x.ms<=before-Math.max(10,before*0.2));
+    if(x) return {exit:this.active.exit,before,target:x.id};
+  }
+  // Arm only while a fresh monitor confirms a connection. A manual stop disarms retries.
+  stop(){
+    this.recovery=null; this.rollback=null; this.trial=null;
+    delete this.db.timer;
+  }
+  schedule(mode,minutes,now){
+    if(!this.active || !['pause','disconnect'].includes(mode) || !Number.isInteger(minutes) || minutes<1 || minutes>1440) return false;
+    this.stop();
+    this.db.timer={mode,due:now+minutes*minute,exit:this.active.exit,start:this.active.start};
+    return true;
+  }
+  due(m,now,recover){
+    if(m.source!=='monitor' || !['connected','disconnected'].includes(m.state)) return;
+    const timer=this.db.timer;
+    if(timer){
+      if((timer.mode==='pause' && m.state==='connected') ||
+         (timer.mode==='disconnect' && timer.start!==this.active?.start) || now>timer.due+minute) delete this.db.timer;
+      else if(now>=timer.due){
+        delete this.db.timer;
+        this.recovery=null;
+        return timer.mode==='pause'?{exit:timer.exit,reason:'Pause ended'}:{reason:'Timer'};
+      } else return;
+    }
+    if(m.state==='connected'){
+      if(this.rollback){
+        const exit=this.rollback; this.rollback=null;
+        return {exit,reason:'Rollback'};
+      }
+      this.recovery=recover && this.active ? {exit:this.active.exit,attempt:0} : null;
+      return;
+    }
+    const r=this.recovery;
+    if(!recover){ this.recovery=null; return; }
+    if(!r || r.attempt>=3) return;
+    r.due ||= now+15000;
+    if(now>=r.due){
+      r.due=now+30000*2**r.attempt++;
+      return {exit:r.exit,reason:'Recovery'};
+    }
+  }
+}
+module.exports={Sessions,metrics,idOK};

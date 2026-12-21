@@ -1,0 +1,96 @@
+$ErrorActionPreference='Stop'
+$file=Join-Path $PSScriptRoot '../com.nimloft.obscura.sdPlugin/elevated/Hopscura.cmd'
+$body=[scriptblock]::Create([IO.File]::ReadAllText($file))
+foreach ($fn in $body.Ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$false)) {
+    . ([scriptblock]::Create($fn.Extent.Text))
+}
+function Assert-True($value,$why) { if (!$value) { throw $why } }
+function Assert-Rejected([scriptblock]$operation) {
+    try { & $operation } catch { return }
+    throw "Expected failure: $operation"
+}
+$base=New-RelayPolicy 'BE,NL' 'US'
+$rules=New-ConnectionPolicy $base 'NL' $true $true
+Assert-True ($rules.only -eq 'BE' -and $rules.exclude -eq 'US,NL') 'Separation lost base restrictions'
+$next=New-ConnectionPolicy (Get-BasePolicy $rules) 'BE' $true $true
+Assert-True ($next.only -eq 'NL' -and $next.exclude -eq 'US,BE') 'Old exit country leaked into next filter'
+Assert-Rejected { New-ConnectionPolicy (New-RelayPolicy 'BE' '') 'BE' $true $false }
+$state=@{State='connected';Relay=@{id='BRU-001';country_code='be'};Exit=@{id='exit-nl';provider_id='nl-server';country_code='nl'};Transport='quic'}
+Assert-True (!(Get-CountryViolation $state $rules)) 'Valid route rejected'
+$state.Exit.country_code='de'
+Assert-True ((Get-CountryViolation $state $rules) -eq 'Exit country mismatch') 'Drift undetected'
+$state.Exit.country_code='be'
+Assert-True ((Get-CountryViolation $state $rules) -eq 'Same country') 'Same country undetected'
+$state.Exit.country_code='nl'
+$sample=New-RouteSample $state @(20,28,$null,24)
+Assert-True ($sample.ms -eq 24 -and $sample.jitter -eq 6 -and $sample.failed -eq 1) 'Bad measured route'
+$timeout=New-RouteSample $state (,$null)
+Assert-True ($null -eq $timeout.ms -and $timeout.failed -eq 1) 'Timeout misreported'
+$bindings=@(@{network='Work';profile='EU'},@{network='Other';profile='invalid name'})
+Assert-True ((Get-NetworkBinding 'Work' $bindings) -eq 'EU') 'Exact network did not select profile'
+Assert-True (!(Get-NetworkBinding 'work' $bindings) -and !(Get-NetworkBinding 'Other' $bindings)) 'Untrusted binding'
+
+# Exercise the command and monitor paths without contacting Obscura, Windows Firewall or real networks.
+function Get-ObscuraState { $state }
+function Read-RoutePolicy { $rules }
+function Set-RelayPolicy($Policy){ $script:applied=$Policy }
+function Set-ObscuraTunnel($Selector,[bool]$Active) { $script:log+= $Active; if($Active){$state.Exit.id=$Selector.exit.id} }
+function Wait-ObscuraDisconnected {}
+function Get-TunnelSource { 'mock' }
+function Start-Sleep {}
+function Get-LastRelayRace {}
+function Read-TunnelSample {
+    $value=@{'exit-nl'=35;'other'=18;'third'=52}[$state.Exit.id]
+    [pscustomobject]@{Ms=$value;Loc='nl'}
+}
+function Write-Status($Stage,$Data){$script:reports[$Stage]=$Data}
+function Add-RouteSample($Name,$Sample){$script:measures+=$Sample}
+function Get-Item { @{LastWriteTime=(Get-Date)} }
+function Get-ScheduledTask { @{State='Ready'} }
+function Get-NetworkName { 'Work' }
+function Read-LocalList($Name){if($Name -eq 'Networks'){$bindings}}
+function Request-NetworkProfile($Name){$script:networkJobs+=$Name;return $true}
+function Get-TunnelCounters {}
+$SettingsKey='HKCU:\Software\HopscuraTestMissing'
+$log=@();$reports=@{};$measures=@();$networkJobs=@()
+$Policy=$base; [switch]$SeparateCountries=$true; [switch]$StrictCountries=$true
+function Read-Json { @{exits=@(foreach ($id in 'exit-nl','other','third','fourth') { @{id=$id;country_code='nl'} })} }
+Assert-Rejected { Connect-ObscuraExit 'exit-nl' 'DE' }
+Assert-Rejected { Connect-ObscuraExit 'missing' 'NL' }
+Assert-True (!$log.Count -and !$applied) 'Invalid strict exit changed the tunnel or policy'
+$null=Connect-ObscuraExit 'exit-nl' 'NL'
+Assert-True ($applied.split -and $applied.strict -and $applied.only -eq 'BE' -and $log[0] -eq $false -and $log[1] -eq $true) 'Failed to re-race'
+$rows=@(foreach($id in 'exit-nl','other','third','fourth'){[pscustomobject]@{Exit=@{ID=$id;Code='NL';Server=$id;City='Test'}}})
+$CompareRoutes=$true
+Invoke-ExitTest $rows *> $null
+Assert-True ($measures.Count -eq 3 -and $reports.connected.exit -eq 'other' -and $measures[0].attempts -eq 5) 'Three-route winner incorrect'
+$state.Relay.country_code='nl'
+$HeartbeatFile='fake'; $StatusFile='fake'; $log=@()
+function Write-Status($Stage,$Data){$script:result=$Data;throw 'end monitor'}
+function Start-Sleep {throw 'end monitor'}
+try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+Assert-True ($log.Count -eq 1 -and !$log[0] -and $result.blocked -eq 'Relay mismatch') 'Strict monitor did not disconnect'
+'Feature checks passed'
+
+# Monitor the same network over several polls. Only one job may be queued.
+$state.Relay.country_code='be'
+$script:ticks=0; $script:clock=[datetime]'2026-01-01'
+function Get-Date { $script:clock }
+function Get-Item { @{LastWriteTime=$script:clock} }
+function Get-TunnelSource { throw 'No adapter in test' }
+function Write-Status($Stage,$Data) {
+    $script:ticks++
+    if ($script:ticks -eq 4) { throw 'end monitor' }
+}
+function Start-Sleep { $script:clock=$script:clock.AddSeconds(12) }
+try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+Assert-True ($networkJobs.Count -eq 1 -and $networkJobs[0] -eq 'EU') 'Recurring network job or missed transition'
+function Get-NetFirewallRule { @{Enabled='True';Action='Block';Direction='Outbound'} }
+function Get-NetFirewallApplicationFilter { @{Program='test-program'} }
+function Get-NetFirewallAddressFilter { @{RemoteAddress=@('8.8.8.8')} }
+function Read-Json { @(@{id='sample';ip_v4='8.8.8.8';country_code='nl'},@{id='stale';ip_v4='1.1.1.1';country_code='us'}) }
+function Save-LocalValue($Name,$Value) { $script:report=$Value | ConvertFrom-Json }
+$RuleProgram='test-program'
+Get-FirewallReport *> $null
+Assert-True ($report.enabled -and $report.blocked.Count -eq 2 -and !$report.blocked[1].listed) 'Failed to identify missing block'
+'Monitor and firewall checks passed'

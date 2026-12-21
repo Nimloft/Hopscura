@@ -1,0 +1,10 @@
+# Preserve Windows launchers and byte-for-byte helper comparisons.
+*.cmd -text
+*.bat -text
+*.ps1 -text
+*.png binary
+*.ico binary
+*.js text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.json text eol=lf

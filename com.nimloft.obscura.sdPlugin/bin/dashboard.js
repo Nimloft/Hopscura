@@ -1,0 +1,74 @@
+'use strict';
+const {metrics}=require('./session');
+const compact=id=>String(id||'').replace(/^mullvad-/,'');
+const duration=ms=>{
+  const min=Math.floor(Math.max(0,ms)/60000);
+  return min>=60 ? Math.floor(min/60)+'h '+min%60+'m' : min+'m '+Math.floor(ms/1000)%60+'s';
+};
+const bytes=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':Math.round(n/1000)+' KB';
+const rate=n=>Number.isFinite(n)?n.toFixed(1):'--';
+const time=t=>new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+const pageCount=9;
+function privacy(p){
+  if(!p) return ['Not checked','Press to test'];
+  return [p.mullvad?'Mullvad exit':'Check exit',p.dnsOk?'DNS expected':p.checked?'Review DNS':'DNS unknown'];
+}
+function dashboard(a,s,m,now){
+  const n=a.selected||0, live=m.source==='monitor' && m.state==='connected' && s.active;
+  const stats=metrics(s.points);
+  const page=(title,value,detail,footer,extra)=>({mode:'dashboard',index:(n+1)+'/'+pageCount,title,value,detail,footer,...extra});
+  if(n===3){
+    const rows=[...(s.active?[s.active]:[]),...s.db.history];
+    const r=rows[(a.row||0)%rows.length];
+    if(!r) return page('HISTORY','No sessions','','Turn to browse panels');
+    return page(r.end?'PAST SESSION':'LIVE SESSION',compact(r.exit),time(r.start)+'  '+duration((r.end||now)-r.start),
+      r.switches+' switches / Press for next');
+  }
+  if(n===4){
+    const events=[...(s.active?[s.active]:[]),...s.db.history].flatMap(r=>r.events.slice().reverse());
+    const e=events[(a.row||0)%events.length];
+    return page('SWITCHES',(live?live.switches:0)+' this session',e?compact(e.to):'No changes',e?time(e.time)+' '+e.reason:'Press to browse');
+  }
+  if(n>=7){
+    const history=n===7?m.routes:m.benchmarks;
+    const r=history?.length && history[(a.row||0)%history.length];
+    const label=n===7?'ROUTE HISTORY':'BENCHMARKS';
+    return r?page(label,(r.entry||'?')+' → '+(r.country||'?')+'   '+(r.ms??'--')+' ms',
+      r.relay+' / '+compact(r.exit),time(r.time)+' · '+r.failed+'/'+r.attempts+' failed')
+      :page(label,'No samples','','Press to browse');
+  }
+  if(!live) return page('HOPSCURA',m.source==='monitor'?m.state:'No live data','', 'Press to refresh monitor',{color:'#ffb020'});
+  if(n===6) return page('LIVE ROUTE', (m.relayCountry||'?')+' → '+(m.country||'?'),
+    (m.transport||'Unknown')+' / '+(m.route||'Unchecked'),(m.relay||'?')+' / '+compact(m.exit),
+    {color:m.route==='Match'?'#55e3be':'#ffb020'});
+  if(n===1) return page(m.health!=='slow'?'LATENCY':m.reason==='loss'?'LOSS '+m.failedProbes+'/'+m.probeWindow:'SLOW / LIMIT '+m.limit+' ms', (m.ms??'--')+' ms',null,'Jitter '+(stats.jitter??'--')+' ms / Loss '+(stats.loss??'--')+'%',{graph:s.points.map(p=>p.ms),...(m.health==='slow'?{color:'#ffb020'}:{})});
+  if(n===2) return page('TRAFFIC / Mbps','↓ '+rate(s.speed.rx)+'  ↑ '+rate(s.speed.tx),'Down '+bytes(live.rx),'Up '+bytes(live.tx));
+  if(n===5){
+    const p=s.privacy;
+    return page('PRIVACY',...privacy(p),p?time(p.time)+' / Press to test':'Mullvad + NextDNS',
+      {color:p?.mullvad && p.dnsOk?'#55e3be':'#ffb020'});
+  }
+  const timer=s.db.timer;
+  if(m.route && /mismatch|Incomplete|Same country/.test(m.route)) return page('CHECK ROUTE',m.route,
+    (m.relayCountry||'?')+' → '+(m.country||'?'),m.transport||'Unknown',{color:'#ff5a4f'});
+  return page(m.city||'HOPSCURA',compact(m.exit),m.relay+' / '+(m.ms??'--')+' ms',
+    timer?'Stop in '+duration(timer.due-now):'Connected '+duration(now-live.start));
+}
+function utilityKey(type,a,s,m,now){
+  const card=(label,lines,active=false)=>({mode:'error',label,lines,color:active?'#55e3be':'#ffb020'});
+  if(type==='firewall') return card('FIREWALL',[a.settings.firewallMode||'inspect',a.settings.firewallMode==='reset'?'Hold 2 sec':'Tap to run']);
+  if(type==='privacy') return card('PRIVACY',privacy(s.privacy),s.privacy?.mullvad&&s.privacy?.dnsOk);
+  if(type==='timer'){
+    const t=s.db.timer;
+    return t?card(t.mode==='pause'?'RESUME':'STOP IN',[duration(t.due-now),'Tap to cancel'],true)
+      :card(a.settings.mode==='pause'?'PAUSE':'TIMER',[(a.settings.minutes||30)+' minutes']);
+  }
+  const id=type==='favorite'?favorite(a.settings):s.db.good;
+  return card(type==='favorite'?'PINNED':'INSTANT',[compact(id)|| (type==='favorite'?'Set server':'Find fastest'),
+    id && m.exit===id?'Connected':'Tap to connect'],id && m.exit===id);
+}
+function favorite(settings){
+  const id=String(settings.server||'').trim().toLowerCase();
+  return id && !id.startsWith('mullvad-')?'mullvad-'+id:id;
+}
+module.exports={dashboard,utilityKey,pageCount,privacy,favorite};

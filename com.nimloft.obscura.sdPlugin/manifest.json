@@ -1,0 +1,187 @@
+{
+  "Name": "Hopscura",
+  "Version": "1.0.0.0",
+  "Author": "Nimloft",
+  "Description": "Independent companion for Obscura VPN. Compare routes, control both hops and track connection health.",
+  "Category": "Hopscura",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "URL": "https://nimloft.com/",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.4"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "20"
+  },
+  "UUID": "com.nimloft.obscura",
+  "Actions": [
+    {
+      "Name": "Fastest exit",
+      "UUID": "com.nimloft.obscura.connect",
+      "Icon": "imgs/actions/connect",
+      "Tooltip": "Press to find the fastest exit and connect, or to disconnect. Hold to switch to the fastest exit, or to cancel a run.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/pi.html",
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/keys/off",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Exit picker",
+      "UUID": "com.nimloft.obscura.picker",
+      "Icon": "imgs/actions/picker",
+      "Tooltip": "Stream Deck +: lists the fastest exits on the touch strip. Turn to choose, press to connect.",
+      "Controllers": [
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/pi.html",
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "Encoder": {
+        "layout": "layouts/picker.json",
+        "Icon": "imgs/actions/picker",
+        "TriggerDescription": {
+          "Rotate": "Choose an exit",
+          "Push": "Connect to it (cancel while working)",
+          "Touch": "Find the fastest exits again",
+          "LongTouch": "Disconnect"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/keys/off",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Session dashboard",
+      "UUID": "com.nimloft.obscura.stats",
+      "Icon": "imgs/actions/picker",
+      "Tooltip": "Turn for connection, latency, traffic, history, switches, privacy and live route. Press to browse or check.",
+      "Controllers": [
+        "Encoder"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "Encoder": {
+        "layout": "layouts/stats.json",
+        "Icon": "imgs/actions/picker",
+        "TriggerDescription": {
+          "Rotate": "Change panel",
+          "Push": "Browse history or run privacy check",
+          "Touch": "Browse history or run privacy check"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/keys/off",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Instant connect",
+      "UUID": "com.nimloft.obscura.instant",
+      "Icon": "imgs/actions/connect",
+      "Tooltip": "Reconnect to your last healthy exit. Rank international exits if no healthy exit is saved.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/keys/off",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Favourite exit",
+      "UUID": "com.nimloft.obscura.favorite",
+      "Icon": "imgs/actions/connect",
+      "Tooltip": "Connect to a specific Mullvad server.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/utility.html",
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/keys/off",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "VPN timer",
+      "UUID": "com.nimloft.obscura.timer",
+      "Icon": "imgs/actions/connect",
+      "Tooltip": "Stop after a delay or pause immediately and reconnect later. Tap again to cancel the timer.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/utility.html",
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/keys/off",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Privacy check",
+      "UUID": "com.nimloft.obscura.privacy",
+      "Icon": "imgs/actions/connect",
+      "Tooltip": "Check the connected exit and DNS using Mullvad and NextDNS.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/keys/off",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Relay firewall",
+      "UUID": "com.nimloft.obscura.firewall",
+      "Icon": "imgs/actions/connect",
+      "Tooltip": "Inspect the active block, refresh relay addresses or hold to restore defaults.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/utility.html",
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/keys/off",
+          "ShowTitle": false
+        }
+      ]
+    }
+  ]
+}

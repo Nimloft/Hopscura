@@ -1,0 +1,112 @@
+# Hopscura for Stream Deck: runs elevated, started by the scheduled tasks that setup.ps1 registers.
+# Installed to C:\ProgramData\Hopscura, which only Administrators can change.
+#   "Hopscura"          run.ps1           one run: reads request.json, accepts only the fixed choices below
+#   "Hopscura Monitor"  run.ps1 -Monitor  reports Obscura's state and latency while the plugin is running
+param([switch]$Monitor)
+$ErrorActionPreference = 'Stop'
+$data = Join-Path $env:LOCALAPPDATA 'Hopscura'
+$status = Join-Path $data 'status.json'
+$null = New-Item -ItemType Directory -Force -Path $data
+$tool = [ScriptBlock]::Create([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Hopscura.cmd')))
+
+if ($Monitor) {
+    # Stops by itself when the plugin stops touching heartbeat (Stream Deck closed).
+    & $tool -Monitor -StatusFile (Join-Path $data 'state.json') -HeartbeatFile (Join-Path $data 'heartbeat') *> $null
+    return
+}
+
+$requestFile = Join-Path $data 'request.json'
+$cancelFile = Join-Path $data 'cancel'
+function Set-Status([string]$Stage,[string]$Text) {
+    $json = ConvertTo-Json @{stage=$Stage; text=$Text; time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds()} -Compress
+    try { [IO.File]::WriteAllText($status,$json) } catch {}
+}
+# The plugin follows this process id to know when the run has ended, whatever the Windows language.
+[IO.File]::WriteAllText((Join-Path $data 'run.json'),(ConvertTo-Json @{pid=$PID; time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds()} -Compress))
+Remove-Item -LiteralPath $cancelFile -Force -ErrorAction SilentlyContinue
+$transcribing = $false
+try {
+    if (!(Test-Path -LiteralPath $requestFile)) { throw 'No request from the Stream Deck key.' }
+    $request = Get-Content -LiteralPath $requestFile -Raw | ConvertFrom-Json
+    Remove-Item -LiteralPath $requestFile -Force
+    $action = [string]$request.action
+    if ($request.origin -eq 'desktop') { $env:HOPSCURA_DESKTOP='1' }
+    $common = @{StatusFile=$status; CancelFile=$cancelFile}
+    if ($action -in 'connect','connectExit') {
+        $profile = [string]$request.profile
+        if ($profile) {
+            if ($profile -notmatch '^[a-z0-9_-]{1,32}$') { throw 'Invalid profile name.' }
+            $common.ProfileName = $profile
+        } else {
+            if ($action -eq 'connectExit') {
+                if ($request.where) {
+                    if ($request.where -notin 'Local','International') { throw 'Unknown exit region.' }
+                    $common.Where = [string]$request.where
+                }
+                foreach ($field in 'countries','exclude') {
+                    $codes = [string]$request.$field
+                    if (!$codes) { continue }
+                    if ($codes -notmatch '^[A-Za-z]{2}(,[A-Za-z]{2}){0,99}$') { throw 'Invalid exit countries.' }
+                    if ($field -eq 'countries') { $common.ExitCountries=$codes } else { $common.ExcludeCountries=$codes }
+                }
+            }
+            if ($request.bothHops) {
+                if ($request.bothHops -notin 'Abroad','Exclude') { throw 'Invalid two-hop selection.' }
+                $common.BothHops = [string]$request.bothHops
+            }
+            foreach ($key in 'relayCountries','excludeRelays','avoidCountries') {
+                $codes = [string]$request.$key
+                if ($codes -and $codes -notmatch '^[A-Za-z]{2}(,[A-Za-z]{2}){0,99}$') { throw 'Invalid relay countries.' }
+                if ($codes) { $common[$key] = $codes }
+            }
+            foreach ($flag in 'SeparateCountries','StrictCountries') {
+                if ($request.$flag -is [bool] -and $request.$flag) { $common[$flag]=$true }
+            }
+            if ($request.privacyMode -is [bool] -and $request.privacyMode) { $common.PrivacyMode = $true }
+            if ($request.clearRelayFilter -is [bool] -and $request.clearRelayFilter) { $common.ClearRelayFilter = $true }
+        }
+    }
+    if ($action -eq 'connect' -and $request.method -eq 'compare') { $common.CompareRoutes=$true }
+    if ($action -ne 'privacy') {
+        try { Start-Transcript -LiteralPath (Join-Path $data 'last-run.log') -Force | Out-Null; $transcribing=$true } catch {}
+    }
+    switch ($action) {
+        'firewall' {
+            $mode = [string]$request.mode
+            if ($mode -notin 'inspect','refresh','reset') { throw 'Unknown firewall action.' }
+            & $tool -FirewallAction $mode @common
+        }
+        'privacy' { $env:HOPSCURA_DECK_CHECK='1'; & $tool -LeakCheck @common *> $null }
+        'disconnect' { & $tool -Disconnect @common }
+        'connectExit' {
+            $id = [string]$request.exit
+            if ($id -notmatch '^[a-z0-9][a-z0-9-]{2,63}$') { throw "Not an exit id: '$id'." }
+            & $tool -ExitId $id @common
+        }
+        'connect' {
+            $where = if ([string]$request.where -eq 'Local') { 'Local' } else { 'International' }
+            $samples = 5
+            if ([string]$request.samples -match '^[0-9]{1,2}$' -and [int]$request.samples -ge 3 -and [int]$request.samples -le 15) { $samples = [int]$request.samples }
+            $codes = '^\s*([A-Za-z]{2}([,; ]+[A-Za-z]{2})*)?\s*$'
+            $only = [string]$request.countries
+            $not = [string]$request.exclude
+            if ($only -notmatch $codes) { throw "Countries must be two-letter codes, e.g. DE,NL: '$only'." }
+            if ($not -notmatch $codes) { throw "Excluded countries must be two-letter codes, e.g. US: '$not'." }
+            $pick = if ([string]$request.method -eq 'test') { 'T' } else { '1' }
+            & $tool -Learned -Where $where -Action $pick -Samples $samples -ExitCountries $only -ExcludeCountries $not @common
+        }
+        default { throw "Unknown request '$action'." }
+    }
+} catch {
+    Write-Host $_.Exception.Message -ForegroundColor Red
+    Set-Status 'error' $_.Exception.Message
+    exit 1
+} finally {
+    # If the tool stopped without saying how it ended, say so.
+    try {
+        $last = Get-Content -LiteralPath $status -Raw -ErrorAction Stop | ConvertFrom-Json
+        if ($last.stage -notin 'connected','disconnected','cancelled','error','leak','firewall') { Set-Status 'error' 'The tool stopped before finishing. See last-run.log' }
+    } catch { Set-Status 'error' 'The tool stopped before finishing. See last-run.log' }
+    Remove-Item -LiteralPath $cancelFile -Force -ErrorAction SilentlyContinue
+    if ($transcribing) { try { Stop-Transcript | Out-Null } catch {} }
+}

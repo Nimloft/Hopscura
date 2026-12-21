@@ -1,0 +1,149 @@
+# Tests for Hopscura.cmd. Nothing to install: runs in Windows PowerShell 5.1 or PowerShell 7.
+#   powershell -ExecutionPolicy Bypass -File .\tests\Hopscura.Tests.ps1
+# Loads only the functions under test from the tool (its main code, which talks to Obscura, never runs).
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$toolPath = Join-Path $root 'com.nimloft.obscura.sdPlugin/elevated/Hopscura.cmd'
+$text = [IO.File]::ReadAllText($toolPath)
+$script:failed = 0
+$script:passed = 0
+
+function Test([string]$Name,[scriptblock]$Body) {
+    try { & $Body; $script:passed++; Write-Host "  ok    $Name" -ForegroundColor Green }
+    catch { $script:failed++; Write-Host "  FAIL  $Name`n        $($_.Exception.Message)" -ForegroundColor Red }
+}
+function Assert-Equal($Expected,$Actual,[string]$What = 'value') {
+    if ("$Expected" -ne "$Actual") { throw "$What`: expected '$Expected', got '$Actual'" }
+}
+function Assert-True($Value,[string]$What) { if (!$Value) { throw "expected true: $What" } }
+function Assert-Throws([scriptblock]$Body,[string]$What) {
+    $threw = $false
+    try { & $Body } catch { $threw = $true }
+    if (!$threw) { throw "expected an error: $What" }
+}
+
+# --- load functions ----------------------------------------------------------------------------
+$errors = $null
+$ast = [Management.Automation.Language.Parser]::ParseInput($text,[ref]$null,[ref]$errors)
+$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet'
+foreach ($f in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+    if ($f.Name -in $wanted) { . ([ScriptBlock]::Create($f.Extent.Text)) }
+}
+
+Write-Host 'Hopscura.cmd'
+Test 'parses without errors' { Assert-Equal 0 $errors.Count 'parse errors' }
+Test 'keeps Windows line endings and the batch header' {
+    Assert-True ($text.StartsWith("<# :`r`n")) 'starts with the batch/PowerShell header'
+    Assert-True (!($text -match "[^`r]`n")) 'every line ends with CRLF'
+}
+Test 'loads every function under test' { foreach ($w in $wanted) { Assert-True (Get-Command $w -ErrorAction SilentlyContinue) $w } }
+
+Test 'Test-PublicAddress accepts public IPv4' { Assert-True (Test-PublicAddress '193.32.126.240') 'public'; Assert-True (Test-PublicAddress '8.8.8.8') '8.8.8.8' }
+Test 'Test-PublicAddress rejects private, shared, reserved and malformed' {
+    foreach ($a in '10.1.2.3','192.168.1.1','172.16.0.1','100.64.0.1','127.0.0.1','169.254.1.1','224.0.0.1','192.0.2.1','198.51.100.7','203.0.113.9','256.1.1.1','1.2.3','01.2.3.4','') {
+        if (Test-PublicAddress $a) { throw "accepted $a" }
+    }
+}
+
+Test 'Get-CountryRegion understands codes, names and UK' {
+    Assert-Equal 'GB' (Get-CountryRegion 'UK').TwoLetterISORegionName 'UK'
+    Assert-Equal 'DE' (Get-CountryRegion 'Germany').TwoLetterISORegionName 'Germany'
+    Assert-Equal 'US' (Get-CountryRegion 'usa').TwoLetterISORegionName 'usa'
+    Assert-Equal 'NL' (Get-CountryRegion 'nl').TwoLetterISORegionName 'nl'
+    Assert-True ($null -eq (Get-CountryRegion 'Atlantis')) 'unknown name'
+}
+
+Test 'Get-Median' {
+    Assert-Equal 2 (Get-Median @(3,1,2)) 'odd count'
+    Assert-Equal 2.5 (Get-Median @(4,1,3,2)) 'even count'
+    Assert-Equal 7 (Get-Median @(7)) 'one value'
+}
+
+Test 'Get-DistanceKm London to Amsterdam is about 357 km' {
+    $km = Get-DistanceKm 51.5074 -0.1278 52.3676 4.9041
+    Assert-True ($km -gt 340 -and $km -lt 375) "got $km"
+}
+
+Test 'ConvertTo-CountrySet normalises and rejects bad codes' {
+    $set = ConvertTo-CountrySet 'de, nl;UK  de' 'x'
+    Assert-Equal 'DE,GB,NL' ((@($set) | Sort-Object) -join ',') 'codes'
+    Assert-Equal 0 (ConvertTo-CountrySet '' 'x').Count 'empty'
+    Assert-Throws { ConvertTo-CountrySet 'DEU' 'x' } 'three letters'
+    Assert-Throws { ConvertTo-CountrySet 'D1' 'x' } 'digit'
+}
+
+Test 'Get-Health: too few samples is ok' { Assert-Equal 'ok' (Get-Health @(20,20,20,90,90,90,90)) }
+Test 'Get-Health: steady latency is ok' { Assert-Equal 'ok' (Get-Health @(20,21,19,22,20,23,21,20,22)) }
+Test 'Get-Health: latency far above the start is slow' { Assert-Equal 'slow' (Get-Health @(20,20,20,21,22,90,95,100,98,97)) }
+Test 'Get-Health: a small rise is ok' { Assert-Equal 'ok' (Get-Health @(20,20,20,25,28,30,31,29,32,30)) }
+Test 'Get-Health: three failures in the last five is slow' { Assert-Equal 'slow' (Get-Health @(20,20,20,21,22,$null,20,$null,$null,21)) }
+Test 'Get-Health: two failures in the last five is ok' { Assert-Equal 'ok' (Get-Health @(20,20,20,21,22,$null,20,$null,21,21)) }
+
+Test 'Get-HealthReport: failed probes give the reason loss, even when the good ones are fast' {
+    $r = Get-HealthReport @(30,30,30,31,30,$null,36,$null,$null,36)
+    Assert-Equal 'slow loss 3 5 36' "$($r.health) $($r.reason) $($r.failedProbes) $($r.probeWindow) $($r.recent)"
+    Assert-Equal 'LOSS: 3 of the last 5 probes failed' (Format-Health $r)
+}
+Test 'Get-HealthReport: high latency gives the reason, baseline, median and limit' {
+    $r = Get-HealthReport @(30,30,30,31,30,80,82,85,81,82)
+    Assert-Equal 'slow latency 30 82 65' "$($r.health) $($r.reason) $($r.baseline) $($r.recent) $($r.limit)"
+}
+Test 'Get-HealthReport: the limit is exclusive and configurable' {
+    Assert-Equal 'ok' (Get-HealthReport @(30,30,30,65,65,65,65,65)).health 'at the default limit'
+    Assert-Equal 'slow' (Get-HealthReport @(30,30,30,66,66,66,66,66)).health 'above the default limit'
+    Assert-Equal 'ok' (Get-HealthReport @(30,30,30,66,66,66,66,66) 100 40).health 'relaxed'
+    Assert-Equal 'slow' (Get-HealthReport @(30,30,30,40,40,40,40,40) 10 5).health 'sensitive'
+}
+Test 'Get-HealthReport: baseline shows before warnings start, and may be missing' {
+    $r = Get-HealthReport @(30,31,32)
+    Assert-Equal '31 False ok' "$($r.baseline) $($r.ready) $($r.health)"
+    $r = Get-HealthReport @($null,$null,30,30,30,900,900,900,900,900)
+    Assert-Equal ' ok' "$($r.baseline) $($r.health)"
+}
+
+$tempKey = 'HKCU:\Software\HopscuraTest' + [guid]::NewGuid().ToString('N')
+try {
+    Test 'Read-SlowLimits: defaults, saved values and out-of-range values' {
+        $SettingsKey = "$tempKey\limits"
+        $l = Read-SlowLimits; Assert-Equal '50 20' "$($l.percent) $($l.extra)" 'missing key'
+        $null = New-Item $SettingsKey -Force
+        Set-ItemProperty $SettingsKey SlowPercent '100'; Set-ItemProperty $SettingsKey SlowExtraMs '40'
+        $l = Read-SlowLimits; Assert-Equal '100 40' "$($l.percent) $($l.extra)" 'saved'
+        Set-ItemProperty $SettingsKey SlowPercent '999'; Set-ItemProperty $SettingsKey SlowExtraMs '0'
+        $l = Read-SlowLimits; Assert-Equal '50 20' "$($l.percent) $($l.extra)" 'invalid'
+    }
+    Test 'Move-RegistryTree keeps profiles, types and newer values, then removes the old key' {
+        $from = "$tempKey\old"; $to = "$tempKey\new"
+        $null = New-Item "$from\Profiles" -Force; $null = New-Item $to -Force
+        Set-ItemProperty "$from\Profiles" 'Travel' '{"where":"Abroad"}'
+        Set-ItemProperty $from Networks '[old]'; Set-ItemProperty $to Networks '[new]'
+        $null = New-ItemProperty $from Path -Value '%TEMP%\x' -PropertyType ExpandString
+        $null = New-ItemProperty $from Count -Value 7 -PropertyType DWord
+        Move-RegistryTree $from $to
+        Assert-Equal '{"where":"Abroad"}' (Get-ItemProperty "$to\Profiles").Travel 'profile'
+        Assert-Equal '[new]' (Get-ItemProperty $to).Networks 'newer value'
+        Assert-Equal 'ExpandString DWord' "$((Get-Item $to).GetValueKind('Path')) $((Get-Item $to).GetValueKind('Count'))" 'types'
+        Assert-Equal $false (Test-Path $from) 'old key'
+        Move-RegistryTree $from $to      # nothing left to move
+    }
+} finally { Remove-Item $tempKey -Recurse -Force -ErrorAction SilentlyContinue }
+
+Write-Host 'Stream Deck elevated scripts'
+foreach ($file in 'run.ps1','setup.ps1') {
+    Test "$file parses without errors" {
+        $e = $null
+        $null = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root "com.nimloft.obscura.sdPlugin\elevated\$file"),[ref]$null,[ref]$e)
+        Assert-Equal 0 $e.Count 'parse errors'
+    }
+}
+Test 'run.ps1 checks every value it takes from request.json' {
+    $run = [IO.File]::ReadAllText((Join-Path $root 'com.nimloft.obscura.sdPlugin\elevated\run.ps1'))
+    foreach ($needle in "-notmatch '^[a-z0-9][a-z0-9-]{2,63}`$'", "-ge 3 -and [int]`$request.samples -le 15", '$only -notmatch $codes', '$not -notmatch $codes', "default { throw `"Unknown request") {
+        Assert-True ($run.Contains($needle)) $needle
+    }
+}
+
+Write-Host ''
+$color = if ($script:failed) { 'Red' } else { 'Green' }
+Write-Host "$($script:passed) passed, $($script:failed) failed" -ForegroundColor $color
+exit $(if ($script:failed) { 1 } else { 0 })
