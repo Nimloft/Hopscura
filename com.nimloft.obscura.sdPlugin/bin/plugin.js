@@ -22,6 +22,7 @@ const { execFile } = require('child_process');
 const { Socket } = require('./ws');
 const { renderKey, renderStrip, wrap, dataUrl } = require('./render');
 const L = require('./logic');
+const { BEATS } = require('./hop');
 
 const UUID = 'com.nimloft.obscura';
 const KEY = `${UUID}.connect`;
@@ -46,7 +47,7 @@ const SCHTASKS = path.join(SYS, 'System32', 'schtasks.exe');
 const ROUTE = path.join(SYS, 'System32', 'ROUTE.EXE');
 const LONG_PRESS_MS = 700;
 const AUTO_SWITCH_COOLDOWN_MS = 10 * 60000;
-const TERMINAL = ['firewall','leak', 'connected', 'disconnected', 'error', 'cancelled'];
+const TERMINAL = ['dns', 'firewall','leak', 'connected', 'disconnected', 'error', 'cancelled'];
 
 const args = {};
 for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^-+/, '')] = process.argv[i + 1];
@@ -62,6 +63,8 @@ let flash = null;             // result shown for a few seconds after a run
 let setupOk = false;          // tasks registered and installed files current
 let lastMonitorStart = 0;
 let lastAutoSwitch = 0;
+let animate = true;           // shared by every key and dial, set on any settings page
+let beat = 0;                 // current frame of the running hare
 const picker = { exits: [], time: 0, ranking: null, error: null };
 
 // An earlier build used another folder name. Renaming it keeps the session history.
@@ -205,7 +208,7 @@ async function start(kind, settings, extra = {}) {
   let request;
   try { request = L.buildRequest(kind, settings, extra); } catch (e) { showError('CHECK SETTINGS', e.message); return; }
   commandNumber++;
-  if(kind!=='privacy' && kind!=='firewall' && !extra.reason) sessions.stop();
+  if(!['privacy','firewall','dns'].includes(kind) && !extra.reason) sessions.stop();
   if(kind==='disconnect') {
     sessions.recovery=null;
     if(extra.reason!=='Pause') sessions.stop();
@@ -259,9 +262,13 @@ function finish(status) {
   if(was?.extra.reason==='Pause ended' && status.stage==='cancelled'){ sessions.stop(); saveSessions(); }
   if(status.stage==='firewall'){
     flash={until:Date.now()+6000,view:{mode:'error',label:'FIREWALL',lines:[status.enabled?'Enabled':'Inactive',(status.count||0)+' IPs'],color:'#55e3be'}};
+  } else if(status.stage==='dns'){
+    const label={set:'DNS SET',pause:'PAUSED',resume:'RESUMED'}[status.mode]||'DNS';
+    flash={until:Date.now()+4000,view:{mode:'error',label:status.ok?label:'CHECK DNS',color:status.ok?'#55e3be':'#ffb020',lines:wrap(status.ok?'Filter: '+(status.mode==='pause'?'off':'on'):'Lookups are failing')}};
+    if(status.mode==='set' && status.ok) flash.view.lines=wrap(String(status.text||'').replace(/^DNS set to /,''));
   } else if(status.stage==='leak'){
     sessions.privacy=status.connected && status.exit===sessions.active?.exit ? status : null;
-    const ok=sessions.privacy && status.mullvad && status.dnsOk;
+    const ok=sessions.privacy && status.mullvad && status.dnsOk && status.ipv6!=='leak';
     flash={until:Date.now()+7000,view:{mode:'error',label:ok?'CHECKED':'REVIEW',color:ok?'#55e3be':'#ffb020',lines:privacy(sessions.privacy)}};
   } else if (status.stage === 'connected') {
     pending={at:Date.now(),exit:status.exit,reason:was.extra.reason || (was.method==='test'?'Top five test':'Manual selection'),trial:was.extra.trial};
@@ -270,6 +277,7 @@ function finish(status) {
     obscura = { ...obscura, state: 'connected', exit:status.exit, server: status.server, city: status.city, country: status.country };
     const ms = lastConnect.ms != null ? `${lastConnect.ms} ms` : 'Connected';
     flash = { until: Date.now() + 5000, view: { mode: 'ok', line1: ms, line2: status.city || status.server || '' } };
+    if (status.killError) flash = { until: Date.now() + 8000, view: { mode: 'error', label: 'NO KILL SW.', color: '#ffb020', lines: wrap('Connected, but the kill switch did not start') } };
   } else if (status.stage === 'disconnected') {
     sessions.end(Date.now(),was.extra.reason||'Manual disconnect');
     pending={at:Date.now(),reason:was.extra.reason||'Manual disconnect'};
@@ -398,8 +406,9 @@ function keyView(a) {
   if (obscura.missing) return {mode:'error',label:'OBSCURA',lines:['Not','installed'],color:'#ffb020'};
   if (obscura.blocked) return {mode:'error',label:'STRICT',lines:['Blocked',obscura.blocked],color:'#ff5a4f'};
   if (obscura.state === 'connecting') {
-    return { mode: 'connecting', pulse: Math.floor(Date.now() / 600) % 2 === 0, label: obscura.connectError ? 'RETRYING' : 'CONNECTING' };
+    return { mode: 'connecting', hop: true, pulse: Math.floor(Date.now() / 600) % 2 === 0, label: obscura.killSwitch === 'blocking' ? 'BLOCKED' : obscura.connectError ? 'RETRYING' : 'CONNECTING' };
   }
+  if (obscura.killSwitch === 'blocking') return {mode:'error',label:'BLOCKED',lines:['Kill switch is on','Tap to reconnect'],color:'#ffb020'};
   if (obscura.state === 'connected') {
     if (obscura.route && /mismatch|Incomplete|Same country/.test(obscura.route))
       return {mode:'error',label:'ROUTE',lines:obscura.route.split(' '),color:'#ff5a4f'};
@@ -447,11 +456,12 @@ function stripView(a) {
 const ws = new Socket(`ws://127.0.0.1:${args.port}`);
 const send = (o) => ws.send(JSON.stringify(o));
 
+const moving = (view) => animate && view.hop ? { ...view, beat } : view;
 function renderAll() {
   for (const [context, a] of actions) {
     const dial=a.action===DIAL || a.action===STATS;
     const view=a.action===STATS && !job && !(flash && Date.now()<flash.until)
-      ? dashboard(a,sessions,obscura,Date.now()) : dial ? stripView(a) : keyView(a);
+      ? dashboard(a,sessions,obscura,Date.now()) : moving(dial ? stripView(a) : keyView(a));
     const image=dataUrl(dial?renderStrip(view):renderKey(view));
     if (lastImage.get(context) === image) continue;
     lastImage.set(context, image);
@@ -474,6 +484,16 @@ function onKeyUp(context, a) {
       return start('firewall',a.settings);
     }
     if(type==='privacy') return start('privacy',{});
+    if(type==='graph'){
+      if(!setupOk) return refreshSetup();
+      if(obscura.source!=='monitor') keepMonitor();
+      a.row=(a.row||0)+1;
+      return renderAll();
+    }
+    if(type==='dns'){
+      const next=L.dnsPress(a.settings,obscura.source==='monitor'?obscura.dns:null,held>=LONG_PRESS_MS);
+      return next?start('dns',a.settings,next):undefined;
+    }
     if(type==='timer'){
       if(!setupOk) return refreshSetup();
       if(sessions.db.timer){ sessions.stop(); saveSessions(); renderAll(); return; }
@@ -583,6 +603,7 @@ function sendInspectorData(action, context) {
 
 ws.on('open', () => {
   send({ event: args.registerEvent, uuid: args.pluginUUID });
+  send({ event: 'getGlobalSettings', context: args.pluginUUID });
   log('registered');
 });
 ws.on('error', (e) => log('socket error', e.message));
@@ -632,6 +653,10 @@ ws.on('message', (text) => {
       }
       break;
     }
+    case 'didReceiveGlobalSettings':
+      animate = payload.settings?.animate !== false;
+      renderAll();
+      break;
     case 'keyDown':
       pressedAt.set(context, Date.now());
       break;
@@ -668,6 +693,13 @@ setInterval(() => {
     }
   })().catch((e) => log('poll', e.message)).finally(() => { polling = false; renderAll(); });
 }, 250);
+
+// Eight frames a second, only while something is moving. Stream Deck asks plugins to stay under ten.
+setInterval(() => {
+  if (!animate || !actions.size || !(job || picker.ranking || obscura.state === 'connecting')) return;
+  beat = (beat + 1) % BEATS;
+  renderAll();
+}, 125);
 
 setInterval(() => { keepMonitor().catch((e) => log('monitor', e.message)); }, 5000);
 

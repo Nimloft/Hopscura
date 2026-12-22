@@ -11,7 +11,7 @@ const time=t=>new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',ho
 const pageCount=9;
 function privacy(p){
   if(!p) return ['Not checked','Press to test'];
-  return [p.mullvad?'Mullvad exit':'Check exit',p.dnsOk?'DNS expected':p.checked?'Review DNS':'DNS unknown'];
+  return [p.mullvad?'Mullvad exit':'Check exit',p.ipv6==='leak'?'IPv6 leaks':p.dnsOk?'DNS expected':p.checked?'Review DNS':'DNS unknown'];
 }
 function dashboard(a,s,m,now){
   const n=a.selected||0, live=m.source==='monitor' && m.state==='connected' && s.active;
@@ -37,6 +37,8 @@ function dashboard(a,s,m,now){
       r.relay+' / '+compact(r.exit),time(r.time)+' · '+r.failed+'/'+r.attempts+' failed')
       :page(label,'No samples','','Press to browse');
   }
+  if(!live && m.source==='monitor' && m.killSwitch==='blocking')
+    return page('KILL SWITCH','Internet blocked','Waiting for the VPN','Turn off in the Hopscura app',{color:'#ffb020'});
   if(!live) return page('HOPSCURA',m.source==='monitor'?m.state:'No live data','', 'Press to refresh monitor',{color:'#ffb020'});
   if(n===6) return page('LIVE ROUTE', (m.relayCountry||'?')+' → '+(m.country||'?'),
     (m.transport||'Unknown')+' / '+(m.route||'Unchecked'),(m.relay||'?')+' / '+compact(m.exit),
@@ -45,8 +47,8 @@ function dashboard(a,s,m,now){
   if(n===2) return page('TRAFFIC / Mbps','↓ '+rate(s.speed.rx)+'  ↑ '+rate(s.speed.tx),'Down '+bytes(live.rx),'Up '+bytes(live.tx));
   if(n===5){
     const p=s.privacy;
-    return page('PRIVACY',...privacy(p),p?time(p.time)+' / Press to test':'Mullvad + NextDNS',
-      {color:p?.mullvad && p.dnsOk?'#55e3be':'#ffb020'});
+    return page('PRIVACY',...privacy(p),p?time(p.time)+' / Press to test':'Mullvad + your DNS',
+      {color:p?.mullvad && p.dnsOk && p.ipv6!=='leak'?'#55e3be':'#ffb020'});
   }
   const timer=s.db.timer;
   if(m.route && /mismatch|Incomplete|Same country/.test(m.route)) return page('CHECK ROUTE',m.route,
@@ -56,8 +58,24 @@ function dashboard(a,s,m,now){
 }
 function utilityKey(type,a,s,m,now){
   const card=(label,lines,active=false)=>({mode:'error',label,lines,color:active?'#55e3be':'#ffb020'});
+  if(type==='graph'){
+    const live=m.source==='monitor' && m.state==='connected' && s.active;
+    if(!live) return card('LATENCY',m.source!=='monitor'?['No live data','Tap to refresh']:[m.killSwitch==='blocking'?'Internet blocked':m.state==='connecting'?'Connecting':'Not connected']);
+    const stats=metrics(s.points), slow=m.health==='slow';
+    // A press swaps the exit for jitter and lost pings.
+    const footer=a.row%2?'±'+(stats.jitter??'--')+' ms  '+(stats.loss??'--')+'% lost':m.city||compact(m.exit);
+    return {mode:'graph',value:m.ms==null?'No reply':m.ms+' ms',slow:slow||m.ms==null,label:slow?m.reason==='loss'?'LOSS':'SLOW':'LATENCY',footer,graph:s.points.map(p=>p.ms)};
+  }
   if(type==='firewall') return card('FIREWALL',[a.settings.firewallMode||'inspect',a.settings.firewallMode==='reset'?'Hold 2 sec':'Tap to run']);
-  if(type==='privacy') return card('PRIVACY',privacy(s.privacy),s.privacy?.mullvad&&s.privacy?.dnsOk);
+  if(type==='dns'){
+    const d=m.source==='monitor' && m.dns;
+    if(!d) return card('DNS',['No live data']);
+    const name=d.name.replace(/^Control D Free, /,'').replace(/,.*$/,'');
+    const status={ok:d.encrypted?'Encrypted':d.provider==='network'?'Outside VPN':'Active',checking:'Checking',applying:'Checking',waiting:'On connect',failing:'No answer',stopped:'Stopped',
+      paused:'Paused '+Math.max(1,Math.ceil((d.pausedUntil-now)/60000))+'m'}[d.health]||'Unknown';
+    return card('DNS',[name.charAt(0).toUpperCase()+name.slice(1),status],d.health==='ok' && d.provider!=='network');
+  }
+  if(type==='privacy') return card('PRIVACY',privacy(s.privacy),s.privacy?.mullvad&&s.privacy?.dnsOk&&s.privacy.ipv6!=='leak');
   if(type==='timer'){
     const t=s.db.timer;
     return t?card(t.mode==='pause'?'RESUME':'STOP IN',[duration(t.due-now),'Tap to cancel'],true)

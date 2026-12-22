@@ -2,7 +2,7 @@
 
 **Two hops. Your rules.** An independent companion for Obscura VPN by [Nimloft](https://nimloft.com/).
 
-Choose a Mullvad exit, control which countries Obscura can use for the first hop, and see the route you actually got. Hopscura works with [Obscura VPN](https://obscura.net/) on Windows. Use the desktop app, a Stream Deck key, or the terminal.
+Choose a Mullvad exit, control which countries Obscura can use for the first hop, and see the route you actually got. Pick your DNS provider, block traffic if the VPN drops and check what sites can see. Hopscura works with [Obscura VPN](https://obscura.net/) on Windows. Use the desktop app, a Stream Deck key, or the terminal.
 
 **[Download the latest release](https://github.com/Nimloft/Hopscura/releases/latest)** · [Release notes](CHANGELOG.md)
 
@@ -16,15 +16,39 @@ Install and sign in to the official Obscura VPN app on 64-bit Windows first. Hop
 
 | Interface | How to start |
 | --- | --- |
-| Desktop | Extract the entire ZIP, keep the folders together and open `Hopscura.exe`. Choose **Set up helper**, then **Connect**. Use **Find a new exit** to move to another server. Minimize to the tray to keep monitoring. |
+| Desktop | Extract the entire ZIP, keep the folders together and open `Hopscura.exe`. The welcome guide sets up the helper, a route, DNS and the kill switch, then connects and tests them. Use **Find a new exit** to move to another server. Minimize to the tray to keep monitoring. |
 | Stream Deck | With Stream Deck 6.4 or later open, double-click the `.streamDeckPlugin` file. Drag **Hopscura → Fastest exit** onto a key. The plugin runs silently with the desktop app closed. |
 | Terminal | Open `Hopscura.bat` from the extracted ZIP. Option **2** opens the VPN controls. Option **4** previews a private shortlist without connecting. |
+
+![Second step of the welcome guide, with three routes to choose from](docs/images/desktop-welcome.png)
+
+You can skip the guide and open it again from **Settings**.
+
+### If Windows shows a warning
+
+Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
+
+```powershell
+(Get-FileHash .\Hopscura-1.1.0-Windows-x64.zip -Algorithm SHA256).Hash
+```
+
+If they match, choose **More info → Run anyway**.
 
 The app and plugin work independently and share two Windows scheduled tasks. Approve the administrator prompt to install or update the helper. They keep whichever helper is newer, but use matching versions if you install both.
 
 The app checks GitHub for a newer version when it opens and once a day. The plugin does the same when you open a Fastest exit or Exit picker key's settings. Nothing is downloaded until you choose to. Turn off **Check for updates** in the app's **Settings** to stop both.
 
-**Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, find a new exit, or choose a profile or favourite.
+### Find your way around
+
+- Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there.
+- **Mini window**, on Overview and in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
+- **Settings → Appearance** has a light theme and text sizes up to 150%. Both follow Windows unless you choose.
+
+![Overview in the light theme](docs/images/desktop-light.png)
+
+**Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, find a new exit, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
+
+**Overview** has a map with your country, the relay and the exit. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
 
 ## A one-press route outside your country
 
@@ -46,6 +70,8 @@ For example, if your Windows region is the UK, a route through **Brussels → Am
 ![Fastest exit settings with Both outside my country, Separation, Strict mode and Benchmark 3 routes and connect selected](docs/images/fastest-exit.png)
 
 </details>
+
+The bunny runs and hops across two servers while a key is connecting or testing. To keep keys still, turn off **Animation** in any Hopscura key's settings. It applies to all of them.
 
 ### Which ranking mode should I use?
 
@@ -70,10 +96,18 @@ Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A s
 ### Keep a favourite exit or investigate a slow connection
 
 - In the app, choose **Add this exit** on **Overview** while connected to keep up to 12 favourites. Connect to them there or from the tray icon. They are separate from Stream Deck keys.
-- **Find a new exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It appears next to the reason when a connection is SLOW or LOSS.
+- **Find a new exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It is in the Overview banner while you are connected, and turns orange when a connection is SLOW or LOSS.
 - Assign **Favourite exit** to a particular server, or use **Instant connect** to reuse a known good exit. **VPN timer** can disconnect or pause the VPN for a set period. A pause that ends while the PC is asleep reconnects when it wakes, and a failed reconnection is tried up to ten times.
 - On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for benchmarks. Press on a history page to browse entries.
-- In the desktop app, compare **Route history** with **Benchmarks**. Look at jitter and failures alongside latency. Use **Check exit & DNS** for a separate check of the public exit and DNS.
+- The **Latency graph** key shows the last ten minutes. Press it for jitter and lost pings.
+- **Route history** shows your last seven days and how each exit does at different times of day. Ranking uses the time of day unless you turn that off there.
+- In the desktop app, compare **Route history** with **Benchmarks**. Look at jitter and failures alongside latency.
+
+### Measure download and upload speed
+
+![Benchmarks page with download, upload and latency for the current exit and a table of recent measurements](docs/images/desktop-benchmarks.png)
+
+In **Benchmarks**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. To compare exits, turn on **Also test download and upload** before **Run benchmark**. That uses about 105 MB for three exits and stays on the one with the fastest download.
 
 ### Know why a connection gets a warning
 
@@ -84,21 +118,98 @@ The monitor probes the tunnel about every 20 seconds and takes the first three r
 | **LOSS** | At least three of the last five probes failed. The probes that succeed can still look fast. | `LOSS 3/5` |
 | **SLOW** | The median of the last five probes is above your limit. | `SLOW 82 ms` |
 
-The limit starts at the baseline plus 50% plus 20 ms, so a 30 ms baseline warns above 65 ms. Change it under **Settings → Slow connection warning** in the app or **SLOW limit** in a Fastest exit key's settings. The app and all keys share it. The overview also shows the baseline as **Normal latency**, the limit and the reason for any warning.
+The limit starts at the baseline plus 50% plus 20 ms, so a 30 ms baseline warns above 65 ms. Change it under **Settings → Slow connection warning** in the app or **SLOW limit** in a Fastest exit key's settings. The app and all keys share it. **Overview** says whether latency is normal for this route and gives the reason for any warning. Point at the latency to see the baseline and the limit.
 
 **Slow or failing** in the key's settings chooses what each key does: show the warning, switch to the fastest exit, or do nothing. On **SLOW** it switches only when another exit should be clearly faster. On **LOSS** it moves to the best-ranked other exit, and works from a saved server list if the tunnel has stopped. Strict mode and relay filters need a live list, so they can keep it on the failing exit. It goes back if the new exit is worse, and waits ten minutes between switches.
 
 Exits that were slow are skipped for 30 minutes, unless every exit you allow was slow.
 
+## Check your privacy
+
+![Checks page showing a passed privacy check and the site check](docs/images/desktop-checks.png)
+
+**Checks → Run check** tests four things and says what to do about any that fail:
+
+| Check | Passes when |
+| --- | --- |
+| Exit | Sites see a Mullvad address. |
+| DNS | Only the provider you chose answers your lookups. |
+| IPv6 | It goes through the VPN, or this connection has none. |
+| Kill switch | It is on. Leaving it off is shown as a note, not a failure. |
+
+**Why won't a site load?** looks up a site, opens it once through the VPN and tells you whether the DNS filter, the exit or the site itself is the likely cause. Hopscura does not save the site.
+
+### See what happened and why
+
+![Timeline with connections, a drop, a DNS change and what caused each one](docs/images/desktop-timeline.png)
+
+**Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It records while the app or Stream Deck is open, stays on this PC, and can be cleared or turned off at the bottom of the page.
+
+## Block traffic if the VPN drops
+
+Turn on the **kill switch** under **Firewall** in the app. While the VPN is connected it does nothing you will notice. If the VPN drops, only Obscura can use the internet until it reconnects.
+
+| To get back online | What happens |
+| --- | --- |
+| Wait | Obscura keeps trying to reconnect. |
+| Choose **Disconnect** in Hopscura | The block is lifted. It returns with your next connection. |
+| Choose **Turn off kill switch** on Overview or in the tray | The kill switch is off until you turn it on again. |
+| Restart Windows | The block is gone until your next connection. Shutting down and starting again may not clear it. |
+
+- Disconnecting in the official Obscura app counts as a drop, so traffic stays blocked.
+- It does not protect the time between starting Windows and your first connection. Virtual machines, WSL and devices sharing this PC's connection are not covered.
+- Profiles with strict mode or a relay filter need a live server list, so they cannot connect while traffic is blocked. Use one without them, or turn the kill switch off first.
+- It cannot be used with **My network's DNS**. While it is on, ranking always uses Privacy Mode.
+
+## Let it run by itself
+
+These work while the app, including in the tray, or Stream Deck is open.
+
+- **Untrusted networks.** In **Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join. Networks are recognised by name, and a name can be copied.
+- **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected.
+- **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped.
+- **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
+- **Keyboard shortcuts.** Set your own for connecting, finding a new exit and pausing the DNS filter. These need the app open or in the tray.
+
+## Choose your DNS
+
+Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another provider instead. Lookups still travel through the VPN, and the provider sees your exit's IP address rather than yours.
+
+![DNS page with Control D Free in use over HTTPS, the provider list and a speed comparison](docs/images/desktop-dns.png)
+
+| Option | What you need |
+| --- | --- |
+| **Control D Free, Quad9, AdGuard, Cloudflare, DNS4EU** | Nothing. Pick a filter and choose **Apply**. |
+| **My Control D** | The resolver ID of an endpoint in your Control D dashboard. |
+| **My NextDNS** | The profile ID from my.nextdns.io under **Setup**. Hopscura uses servers near your exit. |
+| **Custom servers** | IP addresses, and a DNS over HTTPS address for encryption. Windows asks for administrator approval. |
+| **My network's DNS** | Nothing, but lookups leave **outside the VPN**. |
+
+- Encrypted providers use DNS over HTTPS, which needs Windows 11. If a provider stops answering, sites may not load until you choose another. Hopscura never falls back to unencrypted DNS by itself.
+- **Pause for 5 minutes** turns filtering off and uses Mullvad DNS inside the VPN. The **DNS** key on Stream Deck does the same, or switches provider.
+- **Run speed test** compares providers from your current exit.
+- Choose a provider under **DNS** in a profile to apply it whenever that profile connects.
+- To pick from your account, paste a Control D API token with **Read** access or a NextDNS API key. It is encrypted for your Windows account and only used to list your endpoints or profiles. Leave **Allowed IPs** empty for a Control D token, because your exit's address changes.
+
+## Change Obscura’s own settings
+
+**Settings → Obscura** has the same switches as the official app: **Post-quantum tunnel**, **Packet padding**, **TCP/TLS tunnel** for networks that block the usual connection, and **Small MTU compatibility** for sites that never finish loading. They apply from the next connection, so choose **Reconnect now** to use them straight away. You can also rotate the WireGuard key.
+
+![Obscura settings, and the button that closes the official app](docs/images/desktop-obscura.png)
+
+Hopscura doesn’t need the official app to be open. **Quit and Disconnect** in the official app’s tray menu drops the VPN. To close it and stay connected, use **Settings → Close the app** or **Close the Obscura app** in Hopscura’s tray menu.
+
+You still need the official app to install or update Obscura, sign in and manage your subscription. It can’t tell you about updates while it’s closed, so open it now and then. Hopscura shows when your subscription ends or renews, and warns you in the last three days. While you’re connected, its helper asks Obscura for that date once a day if the official app hasn’t. It never shows or saves your account number.
+
 ## Route controls and limits
 
-**Strict mode** checks the exit against Obscura’s catalog before the tool connects. Direct switches and retries inherit the selected country. A new strict ranking, profile, shared two-hop route or reset can change the policy. External switches can connect briefly before the monitor detects a violation and disconnects. **Strict mode is not a kill switch.** Traffic may resume outside the VPN.
+**Strict mode** checks the exit against Obscura’s catalog before the tool connects. Direct switches and retries inherit the selected country. A new strict ranking, profile, shared two-hop route or reset can change the policy. External switches can connect briefly before the monitor detects a violation and disconnects. **Strict mode is not a kill switch.** Traffic may resume outside the VPN unless you also turn the [kill switch](#block-traffic-if-the-vpn-drops) on.
 
 In **Firewall**, use **Check blocked servers**, **Update server list** or **Restore defaults**. On Stream Deck, assign **Relay firewall** to the reset action and hold for two seconds. This clears the active policy and keeps saved profiles.
 
 Keep Stream Deck or the desktop app running for background strict checks, history and network switching. Closing both stops the helper after its heartbeat expires. The firewall rule persists. The desktop app defaults to private ranking for unprofiled connections. Saving a profile does not connect until you apply it or bind it to a network.
 
-The last 720 tunnel samples and 100 benchmark visits, plus any network bindings, are local to the Windows user under `HKCU\Software\Hopscura`. **Clear route data** removes these measurements without removing bindings or Stream Deck session history.
+The last 720 tunnel samples and 100 benchmark visits, plus any network bindings, rules, 35 days of summaries and exit times, are local to the Windows user under `HKCU\Software\Hopscura`. The timeline is `%LOCALAPPDATA%\Hopscura\events.ndjson`, and has its own **Clear timeline** button. **Clear route data** removes the measurements, summaries and exit times without removing bindings or Stream Deck session history.
 
 ## Terminal shortcuts
 
@@ -112,12 +223,13 @@ Run `Hopscura.bat` and choose **2** for VPN controls. Windows asks for administr
 | B / H | Benchmark eligible routes or display recent measurements |
 | F / N | Inspect and refresh the firewall or bind a profile to this network |
 | M | Toggle Privacy Mode for this menu session |
+| K | Turn the kill switch on or off |
 | R | Apply a persistent first-hop country filter immediately |
 | C | Clear the Hopscura firewall rule and relay policy |
 | S | Save or overwrite a named connection profile |
 | P | List profiles and connect using one |
 | 8 | Watch actual hops, transport, route status and tunnel latency |
-| 7 | Run a separate exit and DNS check |
+| 7 | Run a separate exit, DNS and IPv6 check |
 
 From the launcher, **4** produces a private international shortlist without elevation or connecting. Option **3** uses direct network probes.
 
@@ -135,16 +247,19 @@ Filtered tool and plugin connections refresh the address list. Changes to relay 
 
 ## Troubleshooting and removal
 
-- If a key says **FAILED**, check `%LOCALAPPDATA%\Hopscura\last-run.log` and `status.json` in the same folder. Remove personal details, addresses and network names before sharing logs.
+- If a key says **FAILED**, check `%LOCALAPPDATA%\Hopscura\last-run.log` and `status.json` in the same folder. To report a problem, use **Settings → Copy diagnostics**, which removes personal details, and read the result before you share it.
 - If no relays qualify, review both the shared exclusions and separation. To allow exits in a specific country while excluding others, choose separate hop settings and specify the exit list. Use **Exclude countries on both** to block only the countries you list.
-- To uninstall, turn off **Start with Windows**, forget any linked networks and restore firewall defaults first. If you enabled custom DNS, open **2 → 4 → 4** in the launcher to restore Obscura DNS. Remove the plugin from Stream Deck, close the app, and remove the extracted files. Once neither interface needs the helper, an administrator can remove **Hopscura** and **Hopscura Monitor** in Task Scheduler and delete `C:\ProgramData\Hopscura`.
-- Profiles and measurements stay under `HKCU\Software\Hopscura`. The machine policy lives under `HKLM\SOFTWARE\Hopscura`. Session history stays in `%LOCALAPPDATA%\Hopscura`.
+- To uninstall, choose **Settings → Remove from this PC** in the app. It turns off the kill switch, restores Obscura's DNS, clears the relay firewall rule and removes the background helper and its tasks. You can also delete your saved data. Then remove the plugin from Stream Deck and delete the extracted files.
+- Without the app, run `com.nimloft.obscura.sdPlugin\elevated\uninstall.ps1` in administrator PowerShell.
+- If nothing can reach the internet, the kill switch may be blocking it. Turn it off on Overview or in the tray, run `Hopscura.cmd -KillSwitch off` in an administrator Command Prompt, or restart Windows.
+- If DNS stops working, choose **Use Obscura DNS** on the DNS page, or open **2 → 4 → 4** in the launcher.
+- Profiles and measurements stay under `HKCU\Software\Hopscura`. The machine policy lives under `HKLM\SOFTWARE\Hopscura`. Session history and the timeline stay in `%LOCALAPPDATA%\Hopscura`.
 
-See the [terminal and DNS guide](docs/terminal.md) for command-line options, custom DNS and NextDNS.
+See the [terminal and DNS guide](docs/terminal.md) for command-line options, DNS commands and the services Hopscura contacts.
 
 ## Build and test
 
-On x64 Windows with .NET Framework 4.8, run `./gui/build.ps1` in PowerShell. The optional `-Preview` build produces `backup/Preview.exe`, which renders the desktop pages using a sample connection. The plugin requires Node.js 20 or later for tests and Elgato’s CLI for packaging.
+On x64 Windows with .NET Framework 4.8, run `./gui/build.ps1` in PowerShell. The optional `-Preview` build produces `backup/Preview.exe`, which renders the desktop pages using a sample connection. The plugin requires Node.js 20 or later for tests and, if you want to validate it, Elgato’s CLI.
 
 ```powershell
 node --test tests/*.test.js
@@ -152,8 +267,11 @@ node --test tests/*.test.js
 ./tests/tool.ps1
 ./tests/routes.ps1
 ./tests/features.ps1
+./tests/dns.ps1
+./tests/automation.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
-streamdeck pack com.nimloft.obscura.sdPlugin
 ```
+
+`./tools/package.ps1` builds the app, checks that every file has the same version, and creates the ZIP and the `.streamDeckPlugin` file. It prints their SHA-256 fingerprints.
 
 [MIT license](LICENSE)

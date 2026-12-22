@@ -26,6 +26,8 @@ param(
     [switch]$OwnedOnly, [switch]$RamOnly, [switch]$Daita, [string]$Provider = '',
     [ValidateSet('','Abroad','Exclude')][string]$BothHops, [string]$AvoidCountries = '',
     [switch]$SeparateCountries, [switch]$StrictCountries, [switch]$CompareRoutes,
+    [switch]$CompareSpeed,                       # With -CompareRoutes: also measure download and upload, and keep the fastest
+    [switch]$SpeedTest,                          # Measure latency, download and upload on the current exit
     [ValidateSet('inspect','refresh','reset')][string]$FirewallAction,
     [switch]$PrivacyMode, [string]$ProfileName = '',
     [string]$RelayCountries = '', [string]$ExcludeRelays = '', [switch]$ClearRelayFilter,
@@ -44,6 +46,13 @@ param(
     [string]$ResultFile = '',                    # Write the ranked exits as JSON to this file
     [string]$CancelFile = '',                    # Stop early, restoring the previous connection, when this file appears
     [string]$HeartbeatFile = '',                 # With -Monitor: stop when this file is not touched for 20 s
+    [ValidateSet('','set','custom','pause','resume','blocking','speed')][string]$DnsAction = '',
+    [string]$DnsSpec = '',                       # With -DnsAction: the choice as JSON
+    [ValidateSet('','padding','smallMtu','tcp','quantum','autoConnect','rotateKey','reconnect')][string]$ObscuraSetting = '',
+    [switch]$TurnOn,                             # With -ObscuraSetting: on. Without it, off
+    [ValidateSet('','on','off','status','test')][string]$KillSwitch = '',   # Block traffic outside the VPN. 'test' changes nothing
+    [switch]$BlockLan,                           # With -KillSwitch on: block the local network too
+    [switch]$Cleanup,                            # Undo every system change before the helper is removed
     [switch]$Migrate                             # Move settings saved under the old name, then exit (used by setup)
 )
 $ErrorActionPreference = 'Stop'
@@ -286,6 +295,43 @@ function New-RouteSample($State,$Measurements) {
         ms=$median; jitter=$jitter; attempts=$Measurements.Count; failed=($Measurements.Count-$good.Count)}
 }
 
+# The timeline: one JSON line per event, only on this PC. run.ps1 adds the jobs it runs, the monitor everything else.
+function Write-Event([string]$Kind,[hashtable]$Data = @{}) {
+    if ((Read-LocalText 'Timeline') -eq '0') { return }
+    $path = Join-Path $env:LOCALAPPDATA 'Hopscura\events.ndjson'
+    $Data.k = $Kind; $Data.t = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+    try {
+        $file = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+        if ($file -and $file.Length -gt 200000) { [IO.File]::WriteAllLines($path,[string[]]@([IO.File]::ReadAllLines($path) | Select-Object -Last 500)) }
+        [IO.File]::AppendAllText($path,(ConvertTo-Json $Data -Compress)+"`n")
+    } catch {}
+}
+
+# What changed since the last monitor pass. $Expected: a Hopscura job did it, and run.ps1 has already written that down.
+function Get-MonitorEvents([hashtable]$Seen,[string]$State,[string]$Server,[string]$City,[string]$Kill,$Quality,[string]$Blocked,[bool]$Expected) {
+    if ($Expected) { $Seen.dropped = $false }
+    elseif ($Seen.state) {
+        if ($State -eq 'connecting' -and $Seen.state -eq 'connected' -and !$Seen.dropped) { $Seen.dropped = $true; @{k='drop'; server=$Seen.server} }
+        elseif ($State -eq 'connected' -and $Seen.dropped) { $Seen.dropped = $false; @{k='back'; server=$Server; city=$City} }
+        elseif ($State -eq 'connected' -and $Seen.state -eq 'disconnected') { @{k='on'; server=$Server; city=$City} }
+        elseif ($State -eq 'connected' -and $Seen.server -and $Server -ne $Seen.server) { @{k='moved'; server=$Server; city=$City} }
+        elseif ($State -eq 'disconnected' -and $Seen.state -eq 'connected') {
+            $Seen.dropped = $false
+            if ($Blocked) { @{k='strict'; server=$Seen.server; text=$Blocked} } else { @{k='off'; server=$Seen.server} }
+        }
+        if ($Kill -eq 'blocking' -and $Seen.kill -and $Seen.kill -ne 'blocking') { @{k='blocking'} }
+    }
+    if ($State -in 'connected','disconnected') { $Seen.state = $State; if ($State -eq 'connected') { $Seen.server = $Server } }
+    $Seen.kill = $Kill
+    # A connection on the edge of the limit would fill the timeline.
+    $time = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+    if ($Quality -and $Quality.health -eq 'slow' -and $Seen.health -ne 'slow' -and $time - [long]$Seen.slowAt -gt 600000) {
+        $Seen.slowAt = $time
+        @{k=$(if ($Quality.reason -eq 'loss') { 'loss' } else { 'slow' }); server=$Server; city=$City; ms=$Quality.recent; failed=$Quality.failedProbes; of=$Quality.probeWindow}
+    }
+    if ($Quality) { $Seen.health = $Quality.health }
+}
+
 function Add-RouteSample($Name,$Sample) {
     $limit = if ($Name -eq 'RouteSamples') { 720 } else { 100 }
     $all = @($Sample) + @(Read-LocalList $Name | Select-Object -First ($limit-1))
@@ -307,15 +353,19 @@ function Get-NetworkBinding($Network,$Bindings) {
     }
 }
 
-function Request-NetworkProfile($Name) {
+function Request-NetworkProfile($Name,$Network) { Send-Request @{action='connect'; profile=$Name; why='network'; about=[string]$Network} }
+
+# Queue a job for the elevated task, as the app and the keys do. False when another one is running.
+function Send-Request([hashtable]$Job) {
     $dir = Join-Path $env:LOCALAPPDATA 'Hopscura'
     if ((Get-ScheduledTask -TaskName 'Hopscura' -TaskPath '\').State -ne 'Ready') { return $false }
     $path = Join-Path $dir 'request.json'
-    $job = @{action='connect';profile=$Name;origin='network'} | ConvertTo-Json -Compress
+    $Job.origin = 'network'
+    $body = ConvertTo-Json $Job -Compress
     # A request nobody picked up would block every later one.
     if ([IO.File]::Exists($path) -and [math]::Abs(([datetime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($path)).TotalSeconds) -gt 20) { [IO.File]::Delete($path) }
     try { $stream = [IO.File]::Open($path,'CreateNew','Write','None') } catch { return $false }
-    try { $bytes=[Text.Encoding]::UTF8.GetBytes($job); $stream.Write($bytes,0,$bytes.Length) } finally { $stream.Dispose() }
+    try { $bytes=[Text.Encoding]::UTF8.GetBytes($body); $stream.Write($bytes,0,$bytes.Length) } finally { $stream.Dispose() }
     Start-ScheduledTask -TaskName 'Hopscura' -TaskPath '\'
     return $true
 }
@@ -396,6 +446,233 @@ function Set-RelayPolicy($Policy) {
     Write-Host "Obscura firewall: $($blocks.Count) blocked relay IPs. Persists until changed or cleared."
 }
 
+# ============================================================================================
+# Kill switch: while it is held, only Obscura, its tunnel and (optionally) the local network can send traffic
+# ============================================================================================
+# Uses the Windows Filtering Platform directly, so the user's Windows Firewall rules and defaults stay as they are.
+# The block is already in place while the VPN is up, so there is no gap when it drops. The filters are not
+# persistent: restarting Windows removes them, whatever state Hopscura is in.
+function Initialize-KillSwitch {
+    if ('HopscuraGate' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Net;
+using System.Runtime.InteropServices;
+public static class HopscuraGate {
+    [StructLayout(LayoutKind.Sequential)] struct Display { public IntPtr Name, About; }
+    [StructLayout(LayoutKind.Sequential)] struct Blob { public uint Size; public IntPtr Data; }
+    [StructLayout(LayoutKind.Sequential)] struct Value { public uint Type; public IntPtr Data; }
+    [StructLayout(LayoutKind.Sequential)] struct Action { public uint Type; public Guid Callout; }
+    [StructLayout(LayoutKind.Sequential)] struct Condition { public Guid Field; public uint Match; public Value Is; }
+    [StructLayout(LayoutKind.Sequential)] struct Sublayer {
+        public Guid Key; public Display Text; public uint Flags; public IntPtr Provider; public Blob Data; public ushort Weight; }
+    [StructLayout(LayoutKind.Sequential)] struct Filter {
+        public Guid Key; public Display Text; public uint Flags; public IntPtr Provider; public Blob Data; public Guid Layer, Sublayer;
+        public Value Weight; public uint Count; public IntPtr Conditions; public Action Do; public ulong ContextA, ContextB;
+        public IntPtr Reserved; public ulong Id; public Value Effective; }
+    [DllImport("fwpuclnt.dll", CharSet = CharSet.Unicode)] static extern uint FwpmEngineOpen0(string server, uint auth, IntPtr id, IntPtr session, out IntPtr engine);
+    [DllImport("fwpuclnt.dll")] static extern uint FwpmEngineClose0(IntPtr engine);
+    [DllImport("fwpuclnt.dll")] static extern uint FwpmTransactionBegin0(IntPtr engine, uint flags);
+    [DllImport("fwpuclnt.dll")] static extern uint FwpmTransactionCommit0(IntPtr engine);
+    [DllImport("fwpuclnt.dll")] static extern uint FwpmTransactionAbort0(IntPtr engine);
+    [DllImport("fwpuclnt.dll")] static extern uint FwpmSubLayerAdd0(IntPtr engine, ref Sublayer sublayer, IntPtr security);
+    [DllImport("fwpuclnt.dll")] static extern uint FwpmSubLayerDeleteByKey0(IntPtr engine, ref Guid key);
+    [DllImport("fwpuclnt.dll")] static extern uint FwpmFilterAdd0(IntPtr engine, ref Filter filter, IntPtr security, out ulong id);
+    [DllImport("fwpuclnt.dll")] static extern uint FwpmFilterDeleteByKey0(IntPtr engine, ref Guid key);
+    [DllImport("fwpuclnt.dll")] static extern uint FwpmFilterGetByKey0(IntPtr engine, ref Guid key, out IntPtr filter);
+    [DllImport("fwpuclnt.dll", CharSet = CharSet.Unicode)] static extern uint FwpmGetAppIdFromFileName0(string path, out IntPtr id);
+    [DllImport("fwpuclnt.dll")] static extern void FwpmFreeMemory0(ref IntPtr memory);
+
+    const uint FilterMissing = 0x80320003, SublayerMissing = 0x80320007, Block = 0x1001, Permit = 0x1002;
+    const uint U8 = 1, U16 = 2, U32 = 3, BlobType = 12, Net4 = 0x100, Net6 = 0x101, Equal = 0, AllSet = 6;
+    public const int MaxFilters = 100;
+    static readonly Guid Connect4 = new Guid("c38d57d1-05a7-4c33-904f-7fbceee60e82"), Connect6 = new Guid("4a72393b-319f-44bc-84c3-ba54dcb3b6b4");
+    static readonly Guid Accept4 = new Guid("e1cd9fe7-f4b5-4273-96c0-592e487b8650"), Accept6 = new Guid("a3b42c97-9f04-4672-b87e-cee9c483257f");
+    static readonly Guid App = new Guid("d78e1e87-8644-4ea5-9437-d809ecefc971"), Remote = new Guid("b235ae9a-1d64-49b8-a44c-5ff3d9095045");
+    static readonly Guid Protocol = new Guid("3971ef2b-623e-4f9a-8cb1-6e79b806b9a7"), RemotePort = new Guid("c35a604d-d22b-4e1a-91b4-68f674ee674b");
+    static readonly Guid LocalPort = new Guid("0c1ba1af-5765-453f-af22-a8f791ac775b"), Flags = new Guid("632ce23b-5167-435c-86d7-e903684aa80c");
+    static readonly Guid InterfaceType = new Guid("daf8cd14-e09e-4c93-a5ae-c5c13b73ffca");
+    static Guid KeyOf(int n) { return new Guid(0x6d0b6a54, 0x7b1f, 0x4c0e, 0x9d, 0x2a, 0x48, 0x6f, 0x70, 0x73, 0, (byte)n); }
+
+    // One line of the rule list. The highest weight that matches decides.
+    public sealed class Rule {
+        public string Name; public bool V6, Allow; public int Weight; public Guid Layer;
+        public List<object[]> When = new List<object[]>();
+        public Rule Is(Guid field, uint match, uint type, object value) { When.Add(new object[] { field, match, type, value }); return this; }
+        public override string ToString() { return Weight + (Allow ? " allow " : " block ") + Name + (V6 ? " IPv6" : " IPv4"); }
+    }
+    // The whole policy as data, so tests can read it without touching Windows.
+    public static List<Rule> Rules(bool lan) {
+        var all = new List<Rule>();
+        foreach (bool v6 in new[] { false, true }) foreach (bool incoming in new[] { false, true }) {
+            Guid layer = incoming ? (v6 ? Accept6 : Accept4) : (v6 ? Connect6 : Connect4);
+            Func<string, bool, int, Rule> add = (name, allow, weight) => {
+                var r = new Rule { Name = name, Allow = allow, Weight = weight, V6 = v6, Layer = layer }; all.Add(r); return r; };
+            add("everything else", false, 0);
+            add("this PC", true, 15).Is(Flags, AllSet, U32, 1u);
+            add("Obscura", true, 15).Is(App, Equal, BlobType, null);
+            // Obscura's adapter. Matching its type, not its id, survives Obscura creating the adapter again. A tunnel made by
+            // another program matches too, but that program's own traffic to the internet is still blocked.
+            add("VPN tunnel", true, 15).Is(InterfaceType, Equal, U32, 53u);
+            add("DHCP", true, 14).Is(Protocol, Equal, U8, (byte)17).Is(LocalPort, Equal, U16, (ushort)(v6 ? 546 : 68)).Is(RemotePort, Equal, U16, (ushort)(v6 ? 547 : 67));
+            if (v6) { var r = add("neighbour discovery", true, 14).Is(Protocol, Equal, U8, (byte)58); foreach (ushort t in new ushort[] { 133, 134, 135, 136, 137 }) r.Is(LocalPort, Equal, U16, t); }
+            if (!lan) continue;
+            // Lookups sent to a router would leave the VPN, so they stay blocked when the local network is allowed.
+            foreach (ushort port in new ushort[] { 53, 853 }) add("DNS on the local network", false, 12).Is(RemotePort, Equal, U16, port);
+            var near = add("local network", true, 10);
+            foreach (string net in v6 ? new[] { "fe80::/10", "fc00::/7", "ff00::/8" } : new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32" })
+                near.Is(Remote, Equal, v6 ? Net6 : Net4, net);
+        }
+        return all;
+    }
+
+    static void Check(uint code, string what) { if (code != 0) throw new Win32Exception(unchecked((int)code), "Kill switch, " + what + ": 0x" + code.ToString("x8")); }
+    static IntPtr Open() { IntPtr e; Check(FwpmEngineOpen0(null, 10, IntPtr.Zero, IntPtr.Zero, out e), "opening the filter engine"); return e; }
+    static IntPtr Keep(List<IntPtr> memory, int size) { IntPtr p = Marshal.AllocHGlobal(size); memory.Add(p); return p; }
+    static Value Make(uint type, object value, IntPtr app, List<IntPtr> memory) {
+        var v = new Value { Type = type };
+        if (type == BlobType) v.Data = app;
+        else if (type == Net4 || type == Net6) {
+            string[] net = ((string)value).Split('/'); byte[] ip = IPAddress.Parse(net[0]).GetAddressBytes(); int bits = int.Parse(net[1]);
+            v.Data = Keep(memory, 20);
+            if (type == Net6) { Marshal.Copy(ip, 0, v.Data, 16); Marshal.WriteByte(v.Data, 16, (byte)bits); }
+            else {
+                Array.Reverse(ip); Marshal.Copy(ip, 0, v.Data, 4);
+                Marshal.WriteInt32(v.Data, 4, unchecked((int)(bits == 0 ? 0 : uint.MaxValue << (32 - bits))));
+            }
+        } else v.Data = new IntPtr(Convert.ToInt64(value));
+        return v;
+    }
+    static void Remove(IntPtr engine) {
+        for (int n = 1; n <= MaxFilters; n++) { Guid k = KeyOf(n); uint code = FwpmFilterDeleteByKey0(engine, ref k); if (code != FilterMissing) Check(code, "removing a filter"); }
+        Guid s = KeyOf(0); uint done = FwpmSubLayerDeleteByKey0(engine, ref s); if (done != SublayerMissing) Check(done, "removing the filter group");
+    }
+    // All or nothing: Windows applies the whole transaction at once. With "rehearse" it is built, checked and thrown away.
+    public static int Set(string program, bool lan, bool rehearse) {
+        IntPtr engine = Open(), app = IntPtr.Zero, name = Marshal.StringToHGlobalUni("Hopscura kill switch");
+        var memory = new List<IntPtr>(); bool open = false; int count = 0;
+        try {
+            Check(FwpmGetAppIdFromFileName0(program, out app), "finding Obscura");
+            Check(FwpmTransactionBegin0(engine, 0), "starting"); open = true;
+            Remove(engine);
+            var group = new Sublayer { Key = KeyOf(0), Text = new Display { Name = name }, Weight = 0xffff };
+            Check(FwpmSubLayerAdd0(engine, ref group, IntPtr.Zero), "adding the filter group");
+            foreach (var rule in Rules(lan)) {
+                int size = Marshal.SizeOf(typeof(Condition)); IntPtr list = Keep(memory, Math.Max(1, rule.When.Count) * size);
+                for (int i = 0; i < rule.When.Count; i++) {
+                    object[] w = rule.When[i];
+                    Marshal.StructureToPtr(new Condition { Field = (Guid)w[0], Match = (uint)w[1], Is = Make((uint)w[2], w[3], app, memory) }, IntPtr.Add(list, i * size), false);
+                }
+                ulong id;
+                var f = new Filter { Key = KeyOf(++count), Text = new Display { Name = name }, Layer = rule.Layer, Sublayer = KeyOf(0),
+                    Weight = new Value { Type = U8, Data = new IntPtr(rule.Weight) }, Count = (uint)rule.When.Count, Conditions = list,
+                    Do = new Action { Type = rule.Allow ? Permit : Block } };
+                Check(FwpmFilterAdd0(engine, ref f, IntPtr.Zero, out id), "adding '" + rule + "'");
+            }
+            if (!rehearse) { Check(FwpmTransactionCommit0(engine), "applying"); open = false; }
+            return count;
+        } finally {
+            if (open) FwpmTransactionAbort0(engine);
+            FwpmEngineClose0(engine);
+            if (app != IntPtr.Zero) FwpmFreeMemory0(ref app);
+            Marshal.FreeHGlobal(name); foreach (IntPtr p in memory) Marshal.FreeHGlobal(p);
+        }
+    }
+    public static void Clear() {
+        IntPtr engine = Open(); bool open = false;
+        try { Check(FwpmTransactionBegin0(engine, 0), "starting"); open = true; Remove(engine); Check(FwpmTransactionCommit0(engine), "removing"); open = false; }
+        finally { if (open) FwpmTransactionAbort0(engine); FwpmEngineClose0(engine); }
+    }
+    // How many of the filters exist.
+    public static int Count() {
+        IntPtr engine = Open(); int found = 0;
+        try {
+            for (int n = 1; n <= MaxFilters; n++) {
+                Guid k = KeyOf(n); IntPtr f; uint code = FwpmFilterGetByKey0(engine, ref k, out f);
+                if (code == FilterMissing) break;
+                Check(code, "reading"); FwpmFreeMemory0(ref f); found++;
+            }
+            return found;
+        } finally { FwpmEngineClose0(engine); }
+    }
+    public static string Sizes() { return Marshal.SizeOf(typeof(Filter)) + "," + Marshal.SizeOf(typeof(Condition)) + "," + Marshal.SizeOf(typeof(Sublayer)); }
+}
+'@
+}
+# Thin wrappers, so tests can stand in for Windows.
+function Set-KillSwitchFilters([bool]$Lan,[bool]$Rehearse) { Initialize-KillSwitch; [HopscuraGate]::Set($RuleProgram,$Lan,$Rehearse) }
+function Clear-KillSwitchFilters { Initialize-KillSwitch; [HopscuraGate]::Clear() }
+function Get-KillSwitchFilters { Initialize-KillSwitch; [HopscuraGate]::Count() }
+
+# The saved choice. "lan" keeps printers, file shares and casting working while traffic to the internet is blocked.
+function Get-KillSwitch {
+    $raw = (Get-ItemProperty -LiteralPath $StateKey -Name KillSwitch -ErrorAction SilentlyContinue).KillSwitch
+    $saved = if ($raw) { try { $raw | ConvertFrom-Json } catch {} }
+    return @{on=($saved.on -eq $true); lan=($saved.lan -ne $false)}
+}
+
+function Save-KillSwitch([bool]$On,[bool]$Lan) {
+    if (!(Test-Path -LiteralPath $StateKey)) { $null = New-Item -Path $StateKey -Force }
+    Set-ItemProperty -LiteralPath $StateKey -Name KillSwitch -Value (ConvertTo-Json @{on=$On; lan=$Lan} -Compress)
+}
+
+# DNS on the local network leaves the VPN, and the kill switch blocks that.
+function Test-LocalDns {
+    $config = Get-DnsTaskConfig
+    if (!$config -or $config.temp) { return $false }
+    if ($config.provider -eq 'network') { return $true }
+    return [bool]@($config.servers | Where-Object { [string]$_ -match '^(10\.(?!64\.0\.1$)|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|f[cd]|fe80:)' }).Count
+}
+
+# Called once connected. Returns what went wrong, or nothing: a failed kill switch must not undo a working connection.
+function Use-KillSwitch {
+    $choice = Get-KillSwitch
+    if (!$choice.on) { return '' }
+    try { $null = Set-KillSwitchFilters $choice.lan $false; return '' }
+    catch { Write-Warning $_.Exception.Message; return [string]$_.Exception.Message }
+}
+
+# off, ready (starts with the next connection), on, or blocking (the VPN is down and traffic is held)
+function Get-KillSwitchState([string]$VpnState) {
+    $held = (Get-KillSwitchFilters) -gt 0
+    if ($held) { if ($VpnState -eq 'connected') { return 'on' }; return 'blocking' }
+    if ((Get-KillSwitch).on) { return 'ready' }
+    return 'off'
+}
+
+function Invoke-KillSwitch([string]$Mode,[bool]$Lan = $true) {
+    switch ($Mode) {
+        'off' {
+            # The setting first, so the monitor cannot put the filters back.
+            Save-KillSwitch $false (Get-KillSwitch).lan
+            Clear-KillSwitchFilters
+            $text = 'Kill switch is off. Traffic is no longer blocked.'
+        }
+        'on' {
+            if (!(Test-Path -LiteralPath $RuleProgram)) { throw 'Obscura was not found in its usual folder, so the kill switch could not let it through.' }
+            if (Test-LocalDns) { throw 'Your DNS server is on your own network, which the kill switch blocks. Choose another DNS provider first.' }
+            $null = Set-KillSwitchFilters $Lan $true
+            $connected = (Get-ObscuraState).State -eq 'connected'
+            Save-KillSwitch $true $Lan
+            if ($connected) {
+                try { $null = Set-KillSwitchFilters $Lan $false }
+                catch { Save-KillSwitch $false $Lan; throw }
+                $text = 'Kill switch is on.'
+            } else { $text = 'Kill switch is ready. It starts when Obscura connects.' }
+        }
+        'test' { $text = "Windows accepted all $(Set-KillSwitchFilters $Lan $true) filters. Nothing was changed." }
+        'status' {
+            $vpn = try { (Get-ObscuraState).State } catch { 'unknown' }
+            $text = "Kill switch: $(Get-KillSwitchState $vpn)"
+        }
+        default { throw 'Unknown kill switch action.' }
+    }
+    Write-Host $text
+    Write-Status 'killswitch' @{text=$text; on=(Get-KillSwitch).on}
+}
+
 function Get-RouteVerdict($State,$Policy,[string]$Expected) {
     $violation = Get-CountryViolation $State $Policy
     if ($violation) { return $violation }
@@ -440,6 +717,11 @@ function Save-RouteProfile {
     $split = (Read-Choice 'Require different countries on each hop? [Y/N]') -eq 'Y'
     $strict = (Read-Choice 'Disconnect on country changes while monitoring? [Y/N]') -eq 'Y'
     $profile = @{separate=$split;strict=$strict;where=$mode; countries=$only; exclude=$exclude; relay=$relay; privacy=$privateRank; test=$test}
+    if ((Read-Choice "Use the DNS now in use ($((Get-DnsInfo).name)) with this profile? [Y/N, N keeps whatever is set]") -eq 'Y') {
+        $dnsNow = Get-DnsInfo
+        if ($dnsNow.provider -eq 'network') { throw 'A profile cannot use DNS outside the VPN.' }
+        $profile.dns = @{provider=$dnsNow.provider; id=$dnsNow.id; device=($dnsNow.device -replace '--',' ')}
+    }
     if (!(Test-Path $ProfileKey)) { $null = New-Item -Path $ProfileKey -Force }
     Set-ItemProperty -LiteralPath $ProfileKey -Name $name -Value (ConvertTo-Json $profile -Compress)
     Write-Host "Saved $name. Applying a profile replaces the persistent Obscura relay filter."
@@ -450,6 +732,12 @@ function Select-RouteProfile([string]$Name) {
     $raw = (Get-ItemProperty -LiteralPath $ProfileKey -Name $Name -ErrorAction SilentlyContinue).$Name
     if (!$raw) { throw "Unknown profile: $Name" }
     $p = $raw | ConvertFrom-Json
+    $ProfileDns = $null
+    if ($p.dns) {
+        if ($p.dns.provider -eq 'network') { throw 'A profile cannot use DNS outside the VPN.' }
+        $null = Resolve-DnsChoice $p.dns
+        $ProfileDns = $p.dns
+    }
     if ($p.where -notin 'Local','International','Countries','Abroad','Exclude' -or $p.privacy -isnot [bool] -or $p.test -isnot [bool] -or
         $null -eq $p.relay.only -or $null -eq $p.relay.exclude) { throw 'Invalid profile data.' }
     $allow = ConvertTo-CountrySet $p.countries 'Exits'
@@ -479,7 +767,10 @@ function Read-Json($Url) {
             $script:JsonText = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
             return ($script:JsonText | ConvertFrom-Json)
         } catch {
-            if ($attempt -eq $last) { throw "Cannot read $Url - $($_.Exception.Message)" }
+            if ($attempt -eq $last) {
+                $why = if ($Admin -and (Get-KillSwitch).on -and (Get-KillSwitchFilters) -gt 0) { ' The kill switch may be blocking it. Turn it off to connect this way.' }
+                throw "Cannot read $Url - $($_.Exception.Message)$why"
+            }
             Start-Sleep -Seconds $attempt
         }
     }
@@ -632,20 +923,25 @@ function Get-PhysicalAdapter {
 # ============================================================================================
 # Obscura service (pipe). Needs Administrator. The status reply holds the account number: never print it raw.
 # ============================================================================================
-function Read-PipeBytes($Pipe,[int]$Count) {
+# -TimeoutMs gives up on a slow reply, for calls the monitor makes. 0 waits.
+function Read-PipeBytes($Pipe,[int]$Count,[int]$TimeoutMs = 0) {
     $buffer = New-Object byte[] $Count
     $done = 0
     while ($done -lt $Count) {
-        $read = $Pipe.Read($buffer,$done,$Count-$done)
+        if ($TimeoutMs) {
+            $wait = $Pipe.ReadAsync($buffer,$done,$Count-$done)
+            if (!$wait.Wait($TimeoutMs)) { throw 'The Obscura service took too long to answer.' }
+            $read = $wait.Result
+        } else { $read = $Pipe.Read($buffer,$done,$Count-$done) }
         if ($read -le 0) { throw 'The Obscura service closed the connection.' }
         $done += $read
     }
     return ,$buffer
 }
 
-function Invoke-ObscuraService($Command) {
+function Invoke-ObscuraService($Command,[int]$TimeoutMs = 0) {
     $body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Command -Compress -Depth 12))
-    $pipe = [IO.Pipes.NamedPipeClientStream]::new('.','obscuravpn',[IO.Pipes.PipeDirection]::InOut)
+    $pipe = [IO.Pipes.NamedPipeClientStream]::new('.','obscuravpn',[IO.Pipes.PipeDirection]::InOut,[IO.Pipes.PipeOptions]::Asynchronous)
     try {
         try { $pipe.Connect(5000) } catch {
             $inner = $_.Exception
@@ -659,11 +955,11 @@ function Invoke-ObscuraService($Command) {
         $pipe.Write($length,0,4)
         $pipe.Write($body,0,$body.Length)
         $pipe.Flush()
-        $head = Read-PipeBytes $pipe 4
+        $head = Read-PipeBytes $pipe 4 $TimeoutMs
         [Array]::Reverse($head)
         $size = [BitConverter]::ToUInt32($head,0)
         if ($size -gt 10000000) { throw 'The Obscura service reply was too large.' }
-        $reply = [Text.Encoding]::UTF8.GetString((Read-PipeBytes $pipe $size)) | ConvertFrom-Json
+        $reply = [Text.Encoding]::UTF8.GetString((Read-PipeBytes $pipe $size $TimeoutMs)) | ConvertFrom-Json
     } finally { $pipe.Dispose() }
     $names = @($reply.PSObject.Properties.Name)
     if ($names -contains 'Err') { throw "The Obscura service returned an error: $($reply.Err)" }
@@ -746,7 +1042,8 @@ function Wait-ObscuraConnected([string]$ExitId,[int]$Seconds=45) {
         if ($now.ConnectError) { $lastError = $now.ConnectError }
     } while ($clock.Elapsed.TotalSeconds -lt $Seconds)
     $target = if ($ExitId) { " to $ExitId" } else { '' }
-    throw "Obscura did not connect$target within $Seconds s.$(if ($lastError) { " Last error: $lastError." })"
+    $hint = try { if (!(Get-ObscuraStatus).featureFlags.tcpTlsTunnel) { ' If this network restricts VPNs, turn on the TCP/TLS tunnel in Settings.' } } catch {}
+    throw "Obscura did not connect$target within $Seconds s.$(if ($lastError) { " Last error: $lastError." })$hint"
 }
 
 function Wait-ObscuraDisconnected([int]$Seconds=20) {
@@ -805,12 +1102,21 @@ function Invoke-ObscuraReconnect {
     if (!$saved.Active) { Write-Host 'Obscura is disconnected. Changes apply on the next connect.'; return }
     Write-Host 'Reconnecting Obscura...'
     $currentRules = Read-RoutePolicy
-    if ($currentRules.strict) { Assert-StrictExit $saved.Selector.exit.id $currentRules.exitCountry }
+    $selector = $saved.Selector
+    if ($currentRules.strict) {
+        # Every check comes first: with the kill switch on, nothing can be looked up while the VPN is down.
+        Assert-StrictExit $selector.exit.id $currentRules.exitCountry
+        $selector = @{exit=@{id=[string]$selector.exit.id}}
+        Set-RelayPolicy $currentRules
+        $script:RelayReady = $true
+    }
+    $Policy = $currentRules
     Set-ObscuraTunnel $null $false
     Wait-ObscuraDisconnected
-    Set-ObscuraTunnel $saved.Selector $true
+    Set-ObscuraTunnel $selector $true -RankedExit:([bool]$currentRules.strict)
     $s = Wait-ObscuraConnected $null
     Write-Host "Reconnected: $(Format-ObscuraState $s)" -ForegroundColor Green
+    return $s
 }
 
 # ============================================================================================
@@ -875,19 +1181,63 @@ function Read-TunnelSample([string]$Source) {
     [pscustomobject]@{Ms=$ms; Loc=$loc}
 }
 
-# Download from Cloudflare's speed test through the tunnel. Returns Mbps.
+function Get-Mbps([double]$Bytes,[double]$Seconds) {
+    if ($Bytes -le 0 -or $Seconds -le 0) { return }
+    $rate = $Bytes*8/1e6/$Seconds
+    return [math]::Round($rate,$(if ($rate -lt 10) { 1 } else { 0 }))
+}
+
+# curl's "bytes start end". A transfer cut off by the time limit (28) still says how fast it was.
+function Read-CurlRate([int]$Code,$Text) {
+    $n = @(([string]$Text).Trim() -split ' ' | ForEach-Object { $v = 0.0; if ([double]::TryParse($_,'Float',[Globalization.CultureInfo]::InvariantCulture,[ref]$v)) { $v } })
+    if ($Code -notin 0,28 -or $n.Count -ne 3) { return }
+    return Get-Mbps $n[0] ($n[2]-$n[1])
+}
+
+# Download from Cloudflare's speed test through the tunnel. Returns Mbps, without counting the time to connect.
 function Read-TunnelSpeed([string]$Source,[int]$MB) {
     $bytes = [int64]$MB * 1000000
-    $out = & "$env:SystemRoot\System32\curl.exe" -q -4 --silent --fail --noproxy '*' --interface $Source --connect-timeout 5 --max-time 40 -o NUL --write-out '%{speed_download}' "https://speed.cloudflare.com/__down?bytes=$bytes"
-    if ($LASTEXITCODE -ne 0 -or !$out) { return }
-    return [math]::Round([double]::Parse(([string]$out).Trim(),[Globalization.CultureInfo]::InvariantCulture)*8/1e6,0)
+    $out = & "$env:SystemRoot\System32\curl.exe" -q -4 --silent --fail --noproxy '*' --interface $Source --connect-timeout 5 --max-time 30 -o NUL --write-out '%{size_download} %{time_starttransfer} %{time_total}' "https://speed.cloudflare.com/__down?bytes=$bytes"
+    return Read-CurlRate $LASTEXITCODE $out
+}
+
+function Read-TunnelUpload([string]$Source,[int]$MB) {
+    $file = [IO.Path]::GetTempFileName()
+    try {
+        $data = New-Object byte[] ($MB*1000000); (New-Object Random).NextBytes($data); [IO.File]::WriteAllBytes($file,$data)
+        $out = & "$env:SystemRoot\System32\curl.exe" -q -4 --silent --fail --noproxy '*' --interface $Source --connect-timeout 5 --max-time 30 -H 'Expect:' -H 'Content-Type: application/octet-stream' --data-binary "@$file" -o NUL --write-out '%{size_upload} %{time_pretransfer} %{time_total}' 'https://speed.cloudflare.com/__up'
+        return Read-CurlRate $LASTEXITCODE $out
+    } finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+}
+
+# The current exit, without reconnecting.
+function Invoke-SpeedTest {
+    $state = Get-ObscuraState
+    if ($state.State -ne 'connected') { throw 'Connect first' }
+    $source = Get-TunnelSource
+    $where = @{server=[string]$state.Exit.provider_id; city=[string]$state.Exit.city_name}
+    Write-Status 'speedtest' ($where + @{step='latency'})
+    $got = @(foreach ($i in 1..6) { Test-Cancel; $s = Read-TunnelSample $source; if ($i -gt 1) { if ($s) { $s.Ms } else { $null } } })
+    Write-Status 'speedtest' ($where + @{step='download'}); Test-Cancel
+    $down = Read-TunnelSpeed $source 25
+    Write-Status 'speedtest' ($where + @{step='upload'}); Test-Cancel
+    $up = Read-TunnelUpload $source 10
+    $after = Get-ObscuraState
+    if ($after.State -ne 'connected' -or $after.Exit.id -ne $state.Exit.id) { throw 'The connection changed during the test. Try again.' }
+    if ($null -eq $down -and $null -eq $up) { throw 'The speed test server did not answer. It may be refusing this exit.' }
+    $sample = New-RouteSample $state $got
+    $sample | Add-Member -NotePropertyMembers @{down=$down; up=$up}
+    Add-RouteSample 'Benchmarks' $sample
+    $text = "$($where.server): $(if ($null -ne $down) { "$down Mbps down" } else { 'download failed' }), $(if ($null -ne $up) { "$up Mbps up" } else { 'upload failed' })"
+    Write-Host $text -ForegroundColor Green
+    Write-Status 'speed' ($where + @{down=$down; up=$up; ms=$sample.ms; text=$text})
 }
 
 # ============================================================================================
 # Ranking
 # ============================================================================================
 # Skips exits that were slow in the last 30 minutes, unless that would leave none.
-function Get-LearnedOrder($Rows,$Servers,[long]$Now) {
+function Get-LearnedOrder($Rows,$Servers,[long]$Now,[hashtable]$Hours = @{}) {
     $scores = @{}
     foreach ($entry in $Servers.PSObject.Properties) {
         if ($entry.Name -match '^[a-z0-9-]{3,64}$') { $scores[$entry.Name] = $entry.Value }
@@ -900,6 +1250,12 @@ function Get-LearnedOrder($Rows,$Servers,[long]$Now) {
         $score = if ($null -eq $row.Total) { [double]::PositiveInfinity } else { $row.Total }
         if ($stat -and $stat.count -ge 3 -and $Now - [long]$stat.last -lt 604800000 -and $stat.avg -gt 0) {
             $score = if ($null -eq $row.Total) { [double]$stat.avg } else { 0.65*$score + 0.35*[double]$stat.avg }
+        }
+        # This time of day says more than the overall average.
+        $part = if ($row.Exit.Server) { $Hours[[string]$row.Exit.Server] }
+        if ($part) {
+            if ($null -ne $row.Total) { $score = 0.65*$row.Total + 0.35*$part.ms }
+            else { $score = if ($part.busy) { [double]::PositiveInfinity } else { $part.ms } }
         }
         $row | Add-Member -NotePropertyName Score -NotePropertyValue $score -PassThru -Force
     }
@@ -1054,10 +1410,11 @@ function Get-Ranking([bool]$WantLocal) {
     }
     if ($Learned -or $PrivacyMode) {
         $historyFile = Join-Path $env:LOCALAPPDATA 'Hopscura\sessions.json'
-        if (Test-Path -LiteralPath $historyFile) {
-            $history = [IO.File]::ReadAllText($historyFile) | ConvertFrom-Json
-            $ordered = @(Get-LearnedOrder $ordered $history.servers ([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) | Sort-Object Score,Total,Km,{ $_.Exit.Server })
-        }
+        $history = if (Test-Path -LiteralPath $historyFile) { try { [IO.File]::ReadAllText($historyFile) | ConvertFrom-Json } catch {} }
+        $servers = if ($history.servers) { $history.servers } else { [pscustomobject]@{} }
+        $hourly = @{}
+        if ((Read-LocalText 'HourRanking') -ne '0') { try { $hourly = Get-HourScores @(Read-LocalList 'ExitHours') (Get-Date) } catch {} }
+        $ordered = @(Get-LearnedOrder $ordered $servers ([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) $hourly | Sort-Object Score,Total,Km,{ $_.Exit.Server })
     }
     if ($Filter.MaxPerCity -gt 0) {
         $perCity = @{}
@@ -1103,7 +1460,7 @@ function Get-Ranking([bool]$WantLocal) {
 # ============================================================================================
 function Invoke-ExitTest($Rows) {
     $script:TestBest = $null; $script:TestBestServer = $null
-    if ($CompareRoutes) { $Rounds=1; $SpeedMB=0; $PerVisit=5; $Rows=@($Rows | Select-Object -First 3) }
+    if ($CompareRoutes) { $Rounds=1; $SpeedMB=$(if ($CompareSpeed) { 25 } else { 0 }); $PerVisit=5; $Rows=@($Rows | Select-Object -First 3) }
     $n = $Rows.Count
     $speedNote = if ($SpeedMB -gt 0) { ", plus a $SpeedMB MB download each in the last round" } else { '' }
     Write-Host "`nTEST  |  $n exits x $Rounds rounds  |  warm-up + $PerVisit new TCP connections to Cloudflare 1.1.1.1:443 per visit$speedNote" -ForegroundColor Cyan
@@ -1154,12 +1511,16 @@ function Invoke-ExitTest($Rows) {
                 }
                 $after = Get-ObscuraState
                 if ($after.State -ne 'connected' -or $after.Exit.id -ne $row.Exit.ID -or $after.Relay.id -ne $state.Relay.id) { throw 'The Obscura connection changed during the test. Stopping.' }
-                Add-RouteSample 'Benchmarks' (New-RouteSample $state $got)
+                $sample = New-RouteSample $state $got
                 $speed = ''
                 if ($round -eq $Rounds -and $SpeedMB -gt 0) {
                     $st.Speed = Read-TunnelSpeed $source $SpeedMB
                     $speed = if ($null -ne $st.Speed) { "  |  $($st.Speed) Mbps" } else { '  |  speed test failed' }
+                    $up = if ($CompareSpeed) { Read-TunnelUpload $source 10 }
+                    if ($null -ne $up) { $speed += " down, $up up" }
+                    $sample | Add-Member -NotePropertyMembers @{down=$st.Speed; up=$up}
                 }
+                Add-RouteSample 'Benchmarks' $sample
                 $race = Get-LastRelayRace $visitStart.AddSeconds(-1)
                 $relayNote = "relay $($state.Relay.id)"
                 if ($race) { $own = $race.Relays | Where-Object Relay -eq $state.Relay.id | Select-Object -First 1; if ($own) { $relayNote += " ($($own.Ms) ms)" } }
@@ -1184,6 +1545,7 @@ function Invoke-ExitTest($Rows) {
         # Lowest median wins. Results within 2 ms are ties: among ties prefer the faster download, then lower jitter.
         $bestMedian = ($usable | Measure-Object Median -Minimum).Minimum
         $ties = @($usable | Where-Object { $_.Median -le $bestMedian + 2 })
+        if ($CompareSpeed -and @($usable | Where-Object { $null -ne $_.Speed }).Count) { $ties = $usable }    # Speed was asked for, so speed decides.
         $win = $ties | Sort-Object @{Expression={ if ($null -ne $_.Speed) { -$_.Speed } else { 0 } }},Median,Jitter | Select-Object -First 1
         Write-Host "`nMeasured through Obscura  ($Rounds rounds x $PerVisit samples per exit)" -ForegroundColor Cyan
         $index = 0
@@ -1194,7 +1556,7 @@ function Invoke-ExitTest($Rows) {
                 Download=$(if ($null -ne $_.Speed) { "$($_.Speed) Mbps" } else { '-' }); Server=$_.Exit.Server; City=$_.Exit.City
                 Relays=$_.Relays; Pick=$(if ($_ -eq $win) { '<<' } else { '' })}
         } | Format-Table -AutoSize | Out-Host
-        Write-Host 'Lowest median wins. Exits within 2 ms of the best count as ties, and the faster download wins a tie.'
+        Write-Host $(if ($CompareSpeed) { 'The fastest download wins.' } else { 'Lowest median wins. Exits within 2 ms of the best count as ties, and the faster download wins a tie.' })
         $now = Get-ObscuraState
         if ($now.State -ne 'connected' -or $now.Exit.id -ne $win.Exit.ID) {
             Write-Host "Connecting to the winner: $($win.Exit.Server)..."
@@ -1202,8 +1564,10 @@ function Invoke-ExitTest($Rows) {
             $now = Connect-ObscuraExit $win.Exit.ID $win.Exit.Code
         }
         $completed = $true
+        $killError = Complete-Connection $win.Exit.ID
+        $dnsError = Use-ProfileDns
         Write-Host "Connected and verified  |  $(Format-ObscuraState $now)" -ForegroundColor Green
-        Write-Status 'connected' @{exit=$win.Exit.ID; server=$win.Exit.Server; city=$win.Exit.City; country=$win.Exit.Code; ms=[int]$win.Median; measured=$true}
+        Write-Status 'connected' @{killError=$killError; exit=$win.Exit.ID; server=$win.Exit.Server; city=$win.Exit.City; country=$win.Exit.Code; ms=[int]$win.Median; measured=$true; dnsError=$dnsError}
     } finally {
         if (!$completed) {
             Write-Warning 'Test stopped before finishing. Restoring your previous Obscura connection...'
@@ -1226,7 +1590,9 @@ function Invoke-ConnectExit($Row) {
     $start = Get-Date
     $state = Connect-ObscuraExit $Row.Exit.ID $Row.Exit.Code
     Write-Host "Connected and verified  |  $(Format-ObscuraState $state)" -ForegroundColor Green
-    Write-Status 'connected' @{exit=$Row.Exit.ID; server=$Row.Exit.Server; city=$Row.Exit.City; country=$Row.Exit.Code; ms=$estimate}
+    $killError = Complete-Connection $Row.Exit.ID
+    $dnsError = Use-ProfileDns
+    Write-Status 'connected' @{killError=$killError; exit=$Row.Exit.ID; server=$Row.Exit.Server; city=$Row.Exit.City; country=$Row.Exit.Code; ms=$estimate; dnsError=$dnsError}
     $race = Get-LastRelayRace $start.AddSeconds(-1)
     if ($race) { Write-Host "Obscura's relay race: $(Format-RelayRace $race)" }
 }
@@ -1237,6 +1603,115 @@ function Invoke-ConnectExit($Row) {
 # (re)connect. Custom DNS replaces the rule's servers, and a SYSTEM task re-applies them after reconnects.
 # Encrypted DNS uses Windows' own DNS over HTTPS with fallback to plain DNS turned off.
 # ============================================================================================
+$TunnelDns = '10.64.0.1'                      # Mullvad's own DNS inside the tunnel, without filters
+
+# The ids are shared with the app (gui/Dns.cs) and the Stream Deck settings page. tests/dns.ps1 compares them.
+# Control D serves every free filter from the same two addresses. Its per-filter addresses do not all answer over HTTPS.
+function Get-DnsCatalog {
+    $list = [ordered]@{}
+    $free = [ordered]@{'p0'='unfiltered'; 'p1'='blocks malware'; 'p2'='blocks ads and trackers'; 'p3'='blocks ads and social media'; 'family'='family friendly'
+        'x-oisd-basic'='OISD Basic'; 'x-oisd'='OISD Full'; 'x-hagezi-light'='Hagezi Light'; 'x-hagezi-normal'='Hagezi Normal'
+        'x-hagezi-pro'='Hagezi Pro'; 'x-hagezi-proplus'='Hagezi Pro Plus'; 'x-hagezi-ultimate'='Hagezi Ultimate'; 'x-hagezi-tif'='Hagezi Threat Intelligence'}
+    foreach ($k in $free.Keys) {
+        $list["controld-$($k -replace '^x-','')"] = @{name="Control D Free, $($free[$k])"; servers=@('76.76.2.11','76.76.10.11')
+            template="https://freedns.controld.com/$k"; tls="$k.freedns.controld.com"}
+    }
+    $more = @(
+        @('quad9','Quad9, blocks malware','9.9.9.9','149.112.112.112','dns.quad9.net'),
+        @('adguard','AdGuard, blocks ads and trackers','94.140.14.14','94.140.15.15','dns.adguard-dns.com'),
+        @('adguard-family','AdGuard, family filter','94.140.14.15','94.140.15.16','family.adguard-dns.com'),
+        @('cloudflare','Cloudflare, unfiltered','1.1.1.1','1.0.0.1','cloudflare-dns.com'),
+        @('cloudflare-security','Cloudflare, blocks malware','1.1.1.2','1.0.0.2','security.cloudflare-dns.com'),
+        @('cloudflare-family','Cloudflare, family filter','1.1.1.3','1.0.0.3','family.cloudflare-dns.com'),
+        @('dns4eu','DNS4EU, blocks malware','86.54.11.1','86.54.11.201','protective.joindns4.eu'),
+        @('dns4eu-noads','DNS4EU, blocks malware and ads','86.54.11.13','86.54.11.213','noads.joindns4.eu'),
+        @('dns4eu-child','DNS4EU, child protection filter','86.54.11.12','86.54.11.212','child.joindns4.eu'),
+        @('dns4eu-unfiltered','DNS4EU, unfiltered','86.54.11.100','86.54.11.200','unfiltered.joindns4.eu')
+    )
+    foreach ($m in $more) { $list[$m[0]] = @{name=$m[1]; servers=@($m[2],$m[3]); template="https://$($m[4])/dns-query"; tls=$m[4]} }
+    return $list
+}
+
+# The user's own endpoint at NextDNS or Control D, remembered per Windows user in the registry, never in this file.
+function Get-SavedDnsId([string]$Provider) {
+    if ($Provider -eq 'nextdns') { return Get-SavedNextDns }
+    $item = Get-ItemProperty -LiteralPath $SettingsKey -ErrorAction SilentlyContinue
+    if ($item.ControlDResolver -match '\A[a-z0-9]{4,32}\z') { [pscustomobject]@{Profile=[string]$item.ControlDResolver; Device=[string]$item.ControlDDevice} }
+}
+
+function Get-ApprovedDns {
+    $raw = (Get-ItemProperty -LiteralPath $StateKey -Name DnsCustom -ErrorAction SilentlyContinue).DnsCustom
+    if ($raw) { try { $raw | ConvertFrom-Json } catch {} }
+}
+
+function Test-CustomDns($Servers,[string]$Template) {
+    $list = @($Servers | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    if (!$list.Count -or $list.Count -gt 4) { throw 'Enter one to four DNS server IP addresses.' }
+    $clean = @(foreach ($s in $list) {
+        $ip = $null
+        if ($s -notmatch '\A([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)\z' -or ![Net.IPAddress]::TryParse($s,[ref]$ip)) { throw "Not a valid IP address: $s" }
+        $ip.ToString()
+    })
+    if ($Template -and $Template -notmatch '\Ahttps://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~/%?=&{}-]*\z') {
+        throw 'The DNS over HTTPS address must start with https:// and include a path, e.g. https://host/dns-query'
+    }
+    [pscustomobject]@{servers=$clean; template=$Template}
+}
+
+# Turns a choice {provider,id,device} into the servers and template to use. Everything is checked here, because the
+# request comes from a program without Administrator rights. Custom servers are only ever read from the copy an
+# administrator approved, so a request can name them but not change them.
+function Resolve-DnsChoice($Spec) {
+    $provider = [string]$Spec.provider
+    $id = ([string]$Spec.id).Trim().ToLowerInvariant()
+    $device = ([string]$Spec.device -replace '[^A-Za-z0-9 \-]','').Trim()
+    if ($device.Length -gt 40) { $device = $device.Substring(0,40).Trim() }
+    $choice = @{provider=$provider; id=''; device=''; servers=@(); template=''; tls=''; name=''}
+    switch ($provider) {
+        'obscura' { $choice.name = 'Obscura DNS' }
+        { $_ -in 'nextdns','controld' } {
+            if (!$id) {
+                $saved = Get-SavedDnsId $provider
+                if (!$saved) { throw "Add your $(if ($provider -eq 'nextdns') { 'NextDNS profile' } else { 'Control D resolver' }) ID on the DNS page first." }
+                $id = $saved.Profile
+                if (!$Spec.device) { $device = $saved.Device }
+            }
+            $choice.id = $id
+            if ($provider -eq 'nextdns') {
+                if ($id -notmatch '\A[0-9a-z]{6}\z') { throw 'A NextDNS profile ID has 6 characters, from my.nextdns.io > Setup.' }
+                $choice.device = $device -replace ' ','--'
+                $choice.name = 'NextDNS'; $choice.servers = @('45.90.28.0','45.90.30.0'); $choice.tls = "$id.dns.nextdns.io"
+                $choice.template = "https://dns.nextdns.io/$id"
+            } else {
+                if ($id -notmatch '\A[a-z0-9]{4,32}\z') { throw 'A Control D resolver ID has only letters and digits, from the endpoint in your Control D dashboard.' }
+                $choice.device = $device -replace ' ','-'
+                $choice.name = 'Control D'; $choice.servers = @('76.76.2.22','76.76.10.22'); $choice.tls = "$id.dns.controld.com"
+                $choice.template = "https://dns.controld.com/$id"
+            }
+            if ($choice.device) { $choice.template += "/$($choice.device)" }
+        }
+        'custom' {
+            $saved = Get-ApprovedDns
+            if (!$saved) { throw 'Set up your custom DNS servers on the DNS page first.' }
+            $checked = Test-CustomDns $saved.servers ([string]$saved.template)
+            $choice.name = 'Custom DNS'; $choice.servers = @($checked.servers); $choice.template = $checked.template
+            if ($checked.template) { $choice.tls = ([uri]($checked.template -replace '\{.*$','')).Host }
+        }
+        'network' {
+            $physical = Get-PhysicalAdapter
+            $lan = if ($physical) { @((Get-DnsClientServerAddress -InterfaceIndex $physical.Index -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses | Where-Object { $_ }) } else { @() }
+            if (!$lan.Count) { throw 'No DNS server found on your network adapter.' }
+            $choice.name = 'Your network''s DNS'; $choice.servers = $lan
+        }
+        default {
+            $preset = if ($provider) { (Get-DnsCatalog)[$provider] }
+            if (!$preset) { throw 'Unknown DNS provider.' }
+            $choice.name = $preset.name; $choice.servers = @($preset.servers); $choice.template = $preset.template; $choice.tls = $preset.tls
+        }
+    }
+    return $choice
+}
+
 function Get-DnsTaskConfig {
     $task = Get-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue
     if ($task -and $task.Description) { try { return ($task.Description | ConvertFrom-Json) } catch {} }
@@ -1251,24 +1726,70 @@ function Get-ObscuraAdapterDns {
     if ($adapter) { @((Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses) }
 }
 
-function Format-DnsState {
+function Set-DnsState([string]$Name,$Value) {
+    if (!(Test-Path -LiteralPath $StateKey)) { $null = New-Item -Path $StateKey -Force }
+    Set-ItemProperty -LiteralPath $StateKey -Name $Name -Value ([string]$Value)
+}
+
+# True when Windows will use DNS over HTTPS for every one of these servers and never fall back to plain DNS.
+function Test-DnsEncrypted([string]$Servers,[string]$Template) {
+    if (!$Servers -or !$Template) { return $false }
+    foreach ($ip in $Servers.Split(';')) {
+        $doh = Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue
+        if (!$doh -or $doh.DohTemplate -ne $Template -or !$doh.AutoUpgrade -or $doh.AllowFallbackToUdp) { return $false }
+    }
+    return $true
+}
+
+# What the app, the keys and the terminal show.
+#   health  ok, checking, failing, paused, applying, stopped, waiting (Obscura is disconnected)
+function Get-DnsInfo {
     $config = Get-DnsTaskConfig
     $now = Get-NrptServers
-    if ($config) {
-        $obscuraOwn = $now -match '^(10\.64\.0\.1|100\.64\.0\.\d+)$'
-        $ok = if ($null -eq $now) { 'Obscura disconnected, applies on connect' }
-              elseif ($obscuraOwn) { 're-applying' }
-              elseif ($config.nextdns -or $now -eq ($config.servers -join ';')) { 'active' } else { 're-applying' }
-        $servers = ''
-        if ($config.nextdns) {
-            $picked = (Get-ItemProperty -LiteralPath $StateKey -Name NextDnsServers -ErrorAction SilentlyContinue).NextDnsServers
-            if ($picked) { $servers = "  servers: $picked" }
-        }
-        return "$($config.label)  [$ok]$servers"
+    $saved = Get-ItemProperty -LiteralPath $StateKey -ErrorAction SilentlyContinue
+    $time = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $until = 0L
+    $null = [long]::TryParse([string]$saved.DnsPausedUntil,[ref]$until)
+    $info = @{provider='obscura'; name='Obscura DNS'; id=''; device=''; encrypted=$false; servers=[string]$now; note=''; pausedUntil=0; health='ok'}
+    if ($null -eq $now) { $info.health = 'waiting' }
+    if ($config -and !$config.temp) {
+        $info.provider = if ($config.provider) { [string]$config.provider } elseif ($config.nextdns) { 'nextdns' } else { 'custom' }
+        $info.name = if ($config.name) { [string]$config.name } elseif ($config.nextdns) { 'NextDNS' } else { [string]$config.label }
+        $info.id = [string]$config.id; $info.device = [string]$config.device
+        if ($config.nextdns) { $info.note = [string]$(if ($saved.DnsServers) { $saved.DnsServers } else { $saved.NextDnsServers }) }
+        $checked = 0L
+        $null = [long]::TryParse([string]$saved.DnsCheckedAt,[ref]$checked)
+        $ours = $now -and $now -notmatch '^(10\.64\.0\.1|100\.64\.0\.\d+)$' -and ($config.nextdns -or $now -eq (@($config.servers) -join ';'))
+        $info.health = if ($null -eq $now) { 'waiting' }
+            elseif ((Get-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue).State -ne 'Running') { 'stopped' }
+            elseif (!$ours) { 'applying' }
+            elseif ($saved.DnsHealth -and [math]::Abs($time-$checked) -lt 200000) { [string]$saved.DnsHealth } else { 'checking' }
+        if ($ours) { $info.encrypted = Test-DnsEncrypted $now ([string]$config.template) }
     }
-    if ($null -eq $now) { return 'Windows default (Obscura disconnected)' }
-    if ($now -match '^100\.64\.0\.') { return "Obscura with content blocking ($now)" }
-    return "Obscura default ($now)"
+    if ($until -gt $time -and $config) { $info.pausedUntil = $until; $info.health = 'paused'; $info.encrypted = $false }
+    return $info
+}
+
+function Format-DnsState {
+    $i = Get-DnsInfo
+    $text = $i.name + $(if ($i.id) { " $($i.id)" })
+    if ($i.provider -eq 'obscura') {
+        if ($i.health -eq 'waiting') { return 'Windows default (Obscura disconnected)' }
+        if ($i.servers -match '^100\.64\.0\.') { $text = 'Obscura with content blocking' }
+    } elseif ($i.encrypted) { $text += ', encrypted' }
+    $state = switch ($i.health) {
+        'ok' { 'active' } 'checking' { 'active' } 'waiting' { 'applies on connect' } 'applying' { 're-applying' }
+        'paused' { "filter paused until $([DateTimeOffset]::FromUnixTimeMilliseconds($i.pausedUntil).LocalDateTime.ToString('HH:mm'))" }
+        'failing' { 'NOT ANSWERING' } 'stopped' { 'background task stopped, set it again' }
+    }
+    return "$text  [$state]" + $(if ($i.note) { "  servers: $($i.note)" })
+}
+
+# Deleting the key needs write access to its parent, which can be refused. Empty it then, so removal can finish.
+function Remove-MachineState {
+    if (!(Test-Path -LiteralPath $StateKey)) { return }
+    try { Remove-Item -LiteralPath $StateKey -Recurse -Force -ErrorAction Stop }
+    catch { foreach ($name in @((Get-Item -LiteralPath $StateKey).Property)) { Remove-ItemProperty -LiteralPath $StateKey -Name $name -Force -ErrorAction Stop } }
 }
 
 function Remove-CustomDns([switch]$KeepRule) {
@@ -1289,7 +1810,9 @@ function Remove-CustomDns([switch]$KeepRule) {
         # NextDNS entries (anycast and nearest servers) all use the profile's template, which Windows never ships.
         Get-DnsClientDohServerAddress -ErrorAction SilentlyContinue | Where-Object { $_.DohTemplate -eq $config.template } |
             ForEach-Object { Remove-DnsClientDohServerAddress -ServerAddress $_.ServerAddress -ErrorAction SilentlyContinue }
-        Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsServers,NextDnsUpdated -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $StateKey) {
+        Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsServers,NextDnsUpdated,DnsServers,DnsHealth,DnsCheckedAt,DnsPausedUntil -ErrorAction SilentlyContinue
     }
     if (!$KeepRule -and (Test-Path -LiteralPath $NrptKey)) {
         $default = @(Get-ObscuraAdapterDns)
@@ -1310,61 +1833,25 @@ function Register-DnsKeeper([string]$Script,$Description) {
     Start-ScheduledTask -TaskName $DnsTaskName
 }
 
-# Fixed servers. The keeper only changes Obscura's own rule, and only while it exists (Obscura connected).
-function Set-CustomDns([string]$Label,[string[]]$Servers,[string]$Template) {
-    Remove-CustomDns -KeepRule
-    $doh = @()
-    if ($Template) {
-        foreach ($ip in $Servers) {
-            $old = Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue
-            $prev = if ($old) { @{template=$old.DohTemplate; auto=[bool]$old.AutoUpgrade; fallback=[bool]$old.AllowFallbackToUdp} } else { $null }
-            if ($old) { Set-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $Template -AllowFallbackToUdp $false -AutoUpgrade $true | Out-Null }
-            else { Add-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $Template -AllowFallbackToUdp $false -AutoUpgrade $true | Out-Null }
-            $doh += @{ip=$ip; prev=$prev}
-        }
-    }
-    $want = $Servers -join ';'
-    $keeper = @"
-`$k = '$($NrptKey -replace "'","''")'
-`$want = '$want'
-while (`$true) {
-    try {
-        `$v = (Get-ItemProperty -LiteralPath `$k -Name GenericDNSServers -ErrorAction Stop).GenericDNSServers
-        if (`$v -ne `$want) { Set-ItemProperty -LiteralPath `$k -Name GenericDNSServers -Value `$want; Clear-DnsClientCache }
-    } catch {}
-    Start-Sleep -Seconds 2
-}
-"@
-    Register-DnsKeeper $keeper @{label=$Label; servers=$Servers; doh=$doh}
-    if (Test-Path -LiteralPath $NrptKey) { Set-ItemProperty -LiteralPath $NrptKey -Name GenericDNSServers -Value $want }
-    Clear-DnsClientCache
-    Write-Host "Custom DNS set: $Label" -ForegroundColor Green
-    Write-Host "A background task ('$DnsTaskName', runs as SYSTEM) re-applies it within 2 s after Obscura reconnects."
-    Write-Host 'Choose "Obscura default" in this menu to remove it.'
-}
-
-# NextDNS with its nearest servers. NextDNS's anycast addresses can route far away (e.g. Madrid from Amsterdam),
-# so after every Obscura (re)connect the keeper does what ping.nextdns.io does: it fetches NextDNS's list of
-# servers near the VPN exit, times a TCP connection to each through the tunnel, and uses the two fastest,
-# preferring two different hosting companies. Obscura's own DNS still works at that moment, which makes the
-# lookup possible. Anycast is the fallback, and a once-a-minute health check falls back to it if lookups fail.
-function Set-NextDns([string]$Label,[string]$Template) {
-    Remove-CustomDns -KeepRule
-    $anycast = @('45.90.28.0','45.90.30.0')
-    foreach ($ip in $anycast) {
-        if (Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue) {
-            Set-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $Template -AllowFallbackToUdp $false -AutoUpgrade $true | Out-Null
-        } else { Add-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $Template -AllowFallbackToUdp $false -AutoUpgrade $true | Out-Null }
-    }
-    $keeper = @'
-$k = '__NRPT__'
-$template = '__TEMPLATE__'
-$state = '__STATE__'
-$anycast = @('45.90.28.0','45.90.30.0')
+# The SYSTEM task's script. Its settings travel as encoded data, never as code.
+# It only changes Obscura's own rule, and only while that rule exists (Obscura connected).
+# NextDNS's anycast addresses can route far away (e.g. Madrid from Amsterdam), so after every (re)connect it does what
+# ping.nextdns.io does: fetches the servers near the VPN exit, times a TCP connection to each and uses the two fastest,
+# preferring two hosting companies. Anycast is the fallback.
+# Lookups are checked every minute. A provider that stops answering is reported, never replaced with plain DNS.
+function New-DnsKeeperScript($Config) {
+    $data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Config -Compress -Depth 4)))
+    return @'
+$c = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA__')) | ConvertFrom-Json
+$k = $c.nrpt; $state = $c.state; $base = @($c.servers)
 $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
-$current = ''
-$lastCheck = Get-Date
-$fails = 0
+$current = ''; $fails = 0; $lastCheck = Get-Date
+function Now { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+function Save($n,$v) {
+    if (!(Test-Path -LiteralPath $state)) { $null = New-Item -Path $state -Force }
+    Set-ItemProperty -LiteralPath $state -Name $n -Value ([string]$v)
+}
+function Point($servers) { Set-ItemProperty -LiteralPath $k -Name GenericDNSServers -Value $servers; Clear-DnsClientCache }
 function Measure-Edge($ip) {
     $t = @(foreach ($i in 1..3) {
         $o = & $curl -s -o NUL -m 4 -w '%{time_connect}' --resolve "dns.nextdns.io:443:$ip" 'https://dns.nextdns.io/' 2>$null
@@ -1390,69 +1877,299 @@ function Select-Edges {
     @($sorted[0],$second) | Where-Object { $_ }
 }
 function Set-Doh($ip) {
-    if (Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue) {
-        Set-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $template -AllowFallbackToUdp $false -AutoUpgrade $true | Out-Null
-    } else { Add-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $template -AllowFallbackToUdp $false -AutoUpgrade $true | Out-Null }
+    $a = @{ServerAddress=$ip; DohTemplate=$c.template; AllowFallbackToUdp=$false; AutoUpgrade=$true}
+    if (Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue) { $null = Set-DnsClientDohServerAddress @a } else { $null = Add-DnsClientDohServerAddress @a }
+}
+function Test-Lookup {
+    # A name that does not exist still proves the server answered.
+    try { $null = Resolve-DnsName "$([guid]::NewGuid().ToString('N')).$($c.probe)" -Type A -DnsOnly -QuickTimeout -ErrorAction Stop; return $true }
+    catch { return ($_.Exception.NativeErrorCode -in 9003,9501) }
 }
 while ($true) {
     try {
+        $until = 0L
+        $null = [long]::TryParse([string](Get-ItemProperty -LiteralPath $state -Name DnsPausedUntil -ErrorAction SilentlyContinue).DnsPausedUntil,[ref]$until)
+        $left = $until-(Now)
+        $paused = $left -gt 0 -and $left -le 3660000
+        if ($c.temp -and !$paused) {
+            if (Test-Path -LiteralPath $k) {
+                $nic = Get-NetAdapter | Where-Object { $_.InterfaceDescription -like 'Obscura*' -or $_.Name -like 'Obscura*' } | Select-Object -First 1
+                $own = @((Get-DnsClientServerAddress -InterfaceIndex $nic.ifIndex -AddressFamily IPv4).ServerAddresses)
+                if ($own.Count) { Point ($own -join ';') }
+            }
+            Unregister-ScheduledTask -TaskName $c.task -Confirm:$false
+            return
+        }
         $v = (Get-ItemProperty -LiteralPath $k -Name GenericDNSServers -ErrorAction Stop).GenericDNSServers
-        if ($v -ne $current) {
-            Start-Sleep -Seconds 1
-            $edges = @(Select-Edges)
-            $ips = if ($edges.Count) { @($edges.IP) } else { $anycast }
-            foreach ($ip in $ips) { Set-Doh $ip }
-            Get-DnsClientDohServerAddress | Where-Object { $_.DohTemplate -eq $template -and $_.ServerAddress -notin ($ips + $anycast) } |
-                ForEach-Object { Remove-DnsClientDohServerAddress -ServerAddress $_.ServerAddress -ErrorAction SilentlyContinue }
+        if ($paused) {
+            if ($v -ne $c.plain) { Point $c.plain }
+            $current = ''
+        } elseif ($v -ne $current) {
+            $ips = $base; $note = ''
+            if ($c.nextdns) {
+                Start-Sleep -Seconds 1
+                $edges = @(Select-Edges)
+                if ($edges.Count) { $ips = @($edges.IP); $note = ($edges | ForEach-Object { "$($_.Name) $($_.Ms) ms" }) -join ', ' } else { $note = 'anycast fallback' }
+                foreach ($ip in $ips) { Set-Doh $ip }
+                Get-DnsClientDohServerAddress | Where-Object { $_.DohTemplate -eq $c.template -and $_.ServerAddress -notin ($ips + $base) } |
+                    ForEach-Object { Remove-DnsClientDohServerAddress -ServerAddress $_.ServerAddress -ErrorAction SilentlyContinue }
+            }
             $current = $ips -join ';'
-            Set-ItemProperty -LiteralPath $k -Name GenericDNSServers -Value $current
-            Clear-DnsClientCache
-            $note = if ($edges.Count) { ($edges | ForEach-Object { "$($_.Name) $($_.Ms) ms" }) -join ', ' } else { 'anycast fallback' }
-            if (!(Test-Path -LiteralPath $state)) { $null = New-Item -Path $state -Force }
-            Set-ItemProperty -LiteralPath $state -Name NextDnsServers -Value $note
-            Set-ItemProperty -LiteralPath $state -Name NextDnsUpdated -Value (Get-Date -Format o)
+            Point $current
+            Save DnsServers $note
             $fails = 0
-            $lastCheck = Get-Date
+            $lastCheck = (Get-Date).AddSeconds(-57)
         } elseif (((Get-Date) - $lastCheck).TotalSeconds -ge 60) {
             $lastCheck = Get-Date
-            try {
-                $null = Resolve-DnsName -Name "$([guid]::NewGuid().ToString('N')).test.nextdns.io" -Type A -DnsOnly -QuickTimeout -ErrorAction Stop
-                $fails = 0
-            } catch {
+            if (Test-Lookup) { $fails = 0; Save DnsHealth ok; Save DnsCheckedAt (Now) }
+            else {
                 $fails++
-                if ($fails -ge 2 -and $current -ne ($anycast -join ';')) {
-                    $current = $anycast -join ';'
-                    Set-ItemProperty -LiteralPath $k -Name GenericDNSServers -Value $current
-                    Clear-DnsClientCache
-                    if (Test-Path -LiteralPath $state) { Set-ItemProperty -LiteralPath $state -Name NextDnsServers -Value 'anycast fallback (nearest servers stopped answering)' }
-                }
+                if ($fails -ge 2 -and $c.nextdns -and $current -ne ($base -join ';')) {
+                    $current = $base -join ';'; $fails = 0
+                    Point $current
+                    Save DnsServers 'anycast fallback (nearest servers stopped answering)'
+                } elseif ($fails -ge 2) { Save DnsHealth failing; Save DnsCheckedAt (Now) }
+                if ($fails) { $lastCheck = (Get-Date).AddSeconds(-45) }
             }
         }
     } catch {}
     Start-Sleep -Seconds 2
 }
-'@
-    $keeper = $keeper.Replace('__NRPT__',$NrptKey.Replace("'","''")).Replace('__TEMPLATE__',$Template.Replace("'","''")).Replace('__STATE__',$StateKey.Replace("'","''"))
-    Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsUpdated -ErrorAction SilentlyContinue
-    Register-DnsKeeper $keeper @{label=$Label; nextdns=$true; template=$Template; servers=$anycast}
-    Write-Host "NextDNS set: $Label" -ForegroundColor Green
-    if (Test-Path -LiteralPath $NrptKey) {
+'@.Replace('__DATA__',$data)
+}
+
+function New-DnsKeeperConfig($Choice) {
+    @{nrpt=$NrptKey; state=$StateKey; task=$DnsTaskName; plain=$TunnelDns; servers=@($Choice.servers); template=[string]$Choice.template
+        nextdns=($Choice.provider -eq 'nextdns'); temp=($Choice.provider -eq 'temp'); probe=$(if ($Choice.provider -eq 'nextdns') { 'test.nextdns.io' } else { 'example.com' })}
+}
+
+# -NoWait: do not wait for NextDNS's nearest servers. Anycast is used until they are chosen.
+function Set-Dns($Choice,[switch]$NoWait) {
+    if ($Choice.provider -eq 'obscura') { Remove-CustomDns; Write-Host 'Back to Obscura default DNS.' -ForegroundColor Green; return }
+    if ($Choice.template -and !(Get-Command Add-DnsClientDohServerAddress -ErrorAction SilentlyContinue)) {
+        throw 'Encrypted DNS needs Windows 11 or Windows Server 2022. This version of Windows cannot do DNS over HTTPS.'
+    }
+    Remove-CustomDns -KeepRule
+    $want = @($Choice.servers) -join ';'
+    $description = @{ver=2; label=$Choice.name; name=$Choice.name; provider=$Choice.provider; id=$Choice.id; device=$Choice.device
+        servers=@($Choice.servers); template=$Choice.template; nextdns=($Choice.provider -eq 'nextdns'); doh=@()}
+    try {
+        if ($Choice.template) {
+            foreach ($ip in $Choice.servers) {
+                $old = Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue
+                $prev = if ($old) { @{template=$old.DohTemplate; auto=[bool]$old.AutoUpgrade; fallback=[bool]$old.AllowFallbackToUdp} } else { $null }
+                if ($old) { Set-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $Choice.template -AllowFallbackToUdp $false -AutoUpgrade $true | Out-Null }
+                else { Add-DnsClientDohServerAddress -ServerAddress $ip -DohTemplate $Choice.template -AllowFallbackToUdp $false -AutoUpgrade $true | Out-Null }
+                $description.doh += @{ip=$ip; prev=$prev}
+            }
+        }
+        if (Test-Path -LiteralPath $NrptKey) { Set-ItemProperty -LiteralPath $NrptKey -Name GenericDNSServers -Value $want }
+        Clear-DnsClientCache
+        Register-DnsKeeper (New-DnsKeeperScript (New-DnsKeeperConfig $Choice)) $description
+    } catch {
+        # Half-applied DNS would leave plain lookups going to an encrypted provider. Put Obscura's own back.
+        $why = $_.Exception.Message
+        foreach ($d in $description.doh) {
+            if ($d.prev) { Set-DnsClientDohServerAddress -ServerAddress $d.ip -DohTemplate $d.prev.template -AutoUpgrade $d.prev.auto -AllowFallbackToUdp $d.prev.fallback -ErrorAction SilentlyContinue | Out-Null }
+            else { Remove-DnsClientDohServerAddress -ServerAddress $d.ip -ErrorAction SilentlyContinue }
+        }
+        Remove-CustomDns
+        throw "Could not change DNS, so Obscura's own is back in use. $why"
+    }
+    Write-Host "DNS set: $($Choice.name)" -ForegroundColor Green
+    if ($Choice.provider -eq 'nextdns' -and !$NoWait -and (Test-Path -LiteralPath $NrptKey)) {
         Write-Host 'Finding the nearest NextDNS servers through the VPN...'
         $clock = [Diagnostics.Stopwatch]::StartNew()
-        do { Start-Sleep -Milliseconds 500; $done = (Get-ItemProperty -LiteralPath $StateKey -Name NextDnsUpdated -ErrorAction SilentlyContinue) }
-        while (!$done -and $clock.Elapsed.TotalSeconds -lt 30)
-        $picked = (Get-ItemProperty -LiteralPath $StateKey -Name NextDnsServers -ErrorAction SilentlyContinue).NextDnsServers
-        if ($done) { Write-Host "Using: $picked" } else { Write-Warning 'Still choosing servers. Check the DNS line in the menu in a moment.' }
-    } else { Write-Host 'Obscura is disconnected. The nearest servers are chosen when it connects.' }
-    Write-Host "A background task ('$DnsTaskName', runs as SYSTEM) picks the nearest servers again after every Obscura reconnect."
-    Write-Host 'Choose "Obscura default" in this menu to remove it.'
+        do { Start-Sleep -Milliseconds 500; $picked = (Get-ItemProperty -LiteralPath $StateKey -Name DnsServers -ErrorAction SilentlyContinue).DnsServers }
+        while (!$picked -and $clock.Elapsed.TotalSeconds -lt 30)
+        if ($picked) { Write-Host "Using: $picked" } else { Write-Warning 'Still choosing servers. Check the DNS line in the menu in a moment.' }
+    }
+    Write-Host "A background task ('$DnsTaskName', runs as SYSTEM) re-applies it after Obscura reconnects."
+}
+
+function Test-SameDns($Choice) {
+    $config = Get-DnsTaskConfig
+    if ($Choice.provider -eq 'obscura') { return !$config }
+    return [bool]($config -and $config.ver -ge 2 -and !$config.temp -and $config.provider -eq $Choice.provider -and
+        [string]$config.template -eq $Choice.template -and (@($config.servers) -join ';') -eq (@($Choice.servers) -join ';'))
+}
+
+# A profile's DNS, applied once its connection is verified. Returns what went wrong, if anything.
+function Use-ProfileDns {
+    if (!$ProfileDns) { return '' }
+    try {
+        $choice = Resolve-DnsChoice $ProfileDns
+        if (!(Test-SameDns $choice)) { $null = Set-Dns $choice -NoWait }
+        return ''
+    } catch {
+        Write-Warning "DNS: $($_.Exception.Message)"
+        return [string]$_.Exception.Message
+    }
+}
+
+# Tasks registered by 1.0.0 do not report health and cannot pause. Register them again with the same servers.
+function Update-DnsTask {
+    $config = Get-DnsTaskConfig
+    if (!$config -or $config.ver -ge 2) { return }
+    if ($config.nextdns) {
+        if ($config.template -notmatch '\Ahttps://dns\.nextdns\.io/([0-9a-z]{6})(?:/([A-Za-z0-9\-]+))?\z') { return }
+        Set-Dns (Resolve-DnsChoice @{provider='nextdns'; id=$Matches[1]; device=([string]$Matches[2] -replace '--',' ')}) -NoWait
+        return
+    }
+    $template = if ($config.doh) { [string](Get-DnsClientDohServerAddress -ServerAddress @($config.servers)[0] -ErrorAction SilentlyContinue).DohTemplate } else { '' }
+    Save-CustomDns @($config.servers) $template
+    Set-Dns (Resolve-DnsChoice @{provider='custom'}) -NoWait
+}
+
+function Save-CustomDns($Servers,[string]$Template) {
+    $checked = Test-CustomDns $Servers $Template
+    Set-DnsState DnsCustom (ConvertTo-Json $checked -Compress)
+}
+
+# Pausing uses Mullvad's unfiltered DNS inside the tunnel, so lookups stay in the VPN. The task ends the pause.
+function Suspend-DnsFilter([int]$Minutes = 5) {
+    if ($Minutes -lt 1 -or $Minutes -gt 60) { throw 'Pause for 1 to 60 minutes.' }
+    if (!(Test-Path -LiteralPath $NrptKey)) { throw 'Connect Obscura first.' }
+    Update-DnsTask
+    if (!(Get-DnsTaskConfig)) {
+        if ((Get-NrptServers) -notmatch '^100\.64\.0\.') { throw 'There is no DNS filter to pause.' }
+        $temp = @{provider='temp'; servers=@(); template=''}
+        Set-DnsState DnsPausedUntil ([DateTimeOffset]::UtcNow.AddMinutes($Minutes).ToUnixTimeMilliseconds())
+        Register-DnsKeeper (New-DnsKeeperScript (New-DnsKeeperConfig $temp)) @{ver=2; temp=$true; label='Filter paused'}
+    }
+    Set-DnsState DnsPausedUntil ([DateTimeOffset]::UtcNow.AddMinutes($Minutes).ToUnixTimeMilliseconds())
+    Set-ItemProperty -LiteralPath $NrptKey -Name GenericDNSServers -Value $TunnelDns
+    Clear-DnsClientCache
+    Write-Host "DNS filter paused for $Minutes min. Lookups use Mullvad DNS inside the VPN." -ForegroundColor Yellow
+}
+
+function Resume-DnsFilter {
+    if (!(Get-DnsTaskConfig)) { return }
+    Set-DnsState DnsPausedUntil 0
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ((Get-NrptServers) -eq $TunnelDns -and $clock.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 400 }
+    Write-Host 'DNS filter is back on.' -ForegroundColor Green
+}
+
+function Test-DnsWorks {
+    foreach ($i in 1..5) {
+        Clear-DnsClientCache
+        try { $null = Resolve-DnsName 'example.com' -Type A -DnsOnly -QuickTimeout -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 700 }
+    }
+    return $false
+}
+
+# ---- Direct lookups, to measure a provider or to learn which servers it uses. They skip Windows' DNS settings.
+function New-DnsQuery([string]$Name) {
+    $bytes = [Collections.Generic.List[byte]]::new()
+    $bytes.AddRange([byte[]]((Get-Random -Maximum 256),(Get-Random -Maximum 256),1,0,0,1,0,0,0,0,0,0))
+    foreach ($label in $Name.Split('.')) { $bytes.Add([byte]$label.Length); $bytes.AddRange([Text.Encoding]::ASCII.GetBytes($label)) }
+    $bytes.AddRange([byte[]](0,0,1,0,1))
+    return ,$bytes.ToArray()
+}
+
+function Read-StreamBytes($Stream,[int]$Count) {
+    $buffer = New-Object byte[] $Count
+    $done = 0
+    while ($done -lt $Count) {
+        $read = $Stream.Read($buffer,$done,$Count-$done)
+        if ($read -le 0) { throw 'The DNS server closed the connection.' }
+        $done += $read
+    }
+    return ,$buffer
+}
+
+# Several lookups over one DNS over TLS connection. Returns the time of each in ms. The connection itself is not counted.
+function Measure-TlsLookup([string]$Server,[string]$TlsName,[string[]]$Names,[string]$Source) {
+    $local = [Net.IPEndPoint]::new($(if ($Source) { [Net.IPAddress]::Parse($Source) } else { [Net.IPAddress]::Any }),0)
+    $client = [Net.Sockets.TcpClient]::new($local)
+    try {
+        $client.NoDelay = $true; $client.ReceiveTimeout = 3000; $client.SendTimeout = 3000
+        $pending = $client.BeginConnect($Server,853,$null,$null)
+        if (!$pending.AsyncWaitHandle.WaitOne(3000)) { throw 'The DNS server did not answer.' }
+        $client.EndConnect($pending)
+        $tls = [Net.Security.SslStream]::new($client.GetStream(),$false)
+        $tls.AuthenticateAsClient($TlsName,$null,[Security.Authentication.SslProtocols]::Tls12,$false)
+        foreach ($name in $Names) {
+            $query = New-DnsQuery $name
+            $frame = [byte[]](@([byte]($query.Length -shr 8),[byte]($query.Length -band 255)) + $query)
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $tls.Write($frame,0,$frame.Length); $tls.Flush()
+            $size = Read-StreamBytes $tls 2
+            $reply = Read-StreamBytes $tls ($size[0]*256 + $size[1])
+            if ($reply[0] -ne $query[0] -or $reply[1] -ne $query[1]) { throw 'Unexpected DNS reply.' }
+            $clock.Elapsed.TotalMilliseconds
+        }
+    } finally { $client.Dispose() }
+}
+
+function Measure-PlainLookup([string]$Server,[string[]]$Names,[string]$Source) {
+    $client = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Parse($Source),0))
+    try {
+        $client.Client.ReceiveTimeout = 3000
+        $client.Connect($Server,53)
+        foreach ($name in $Names) {
+            $query = New-DnsQuery $name
+            $from = [Net.IPEndPoint]::new([Net.IPAddress]::Any,0)
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $null = $client.Send($query,$query.Length)
+            do { $reply = $client.Receive([ref]$from) } while ($reply[0] -ne $query[0] -or $reply[1] -ne $query[1])
+            $clock.Elapsed.TotalMilliseconds
+        }
+    } finally { $client.Dispose() }
+}
+
+# Providers share servers between their filters, so one row each is enough.
+function Invoke-DnsSpeedTest {
+    $source = Get-TunnelSource
+    $state = Get-ObscuraState
+    $config = Get-DnsTaskConfig
+    $next = '45.90.28.0'
+    if ($config.nextdns) { $live = [string](Get-NrptServers); if ($live -match '^\d+(\.\d+){3}(;|$)' -and $live -notmatch '^1(0|00)\.64\.') { $next = $live.Split(';')[0] } }
+    $targets = @(
+        @('obscura','Obscura DNS',$TunnelDns,''), @('controld','Control D','76.76.2.11','p0.freedns.controld.com'), @('nextdns','NextDNS',$next,'dns.nextdns.io'),
+        @('quad9','Quad9','9.9.9.9','dns.quad9.net'), @('adguard','AdGuard','94.140.14.14','dns.adguard-dns.com'),
+        @('cloudflare','Cloudflare','1.1.1.1','cloudflare-dns.com'), @('dns4eu','DNS4EU','86.54.11.1','protective.joindns4.eu'))
+    $names = @('example.com') * 6
+    $n = 0
+    $rows = @(foreach ($t in $targets) {
+        Test-Cancel
+        $n++
+        Write-Status 'dnstesting' @{visit=$n; of=$targets.Count; name=$t[1]}
+        $times = @()
+        try { $times = @(if ($t[3]) { Measure-TlsLookup $t[2] $t[3] $names $source } else { Measure-PlainLookup $t[2] $names $source }) } catch { Write-Verbose $_.Exception.Message }
+        # The first lookup can include the provider's own fetch.
+        $kept = @($times | Select-Object -Skip 1)
+        [pscustomobject]@{provider=$t[0]; name=$t[1]; ms=$(if ($kept.Count) { [math]::Round((Get-Median $kept),1) }); failed=($names.Count-$times.Count)}
+    })
+    $rows = @($rows | Sort-Object @{Expression={ if ($null -ne $_.ms) { $_.ms } else { 1e9 } }})
+    Save-LocalValue 'DnsBenchmark' (ConvertTo-Json @{time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds(); city=[string]$state.Exit.city_name; server=[string]$state.Exit.provider_id; rows=$rows} -Compress -Depth 4)
+    return $rows
+}
+
+# Which servers does the chosen provider really look names up from? They differ from the addresses you configure.
+function Get-DnsProviderServers {
+    $config = Get-DnsTaskConfig
+    if (!$config -or $config.temp) { return }
+    try {
+        $server = @($config.servers)[0]
+        $live = [string](Get-NrptServers)
+        if ($config.nextdns -and $live) { $server = $live.Split(';')[0] }
+        $tls = if ($config.nextdns) { 'dns.nextdns.io' }
+            elseif ($config.provider -and $config.provider -ne 'custom') { (Resolve-DnsChoice $config).tls }
+            elseif ($config.template) { ([uri]([string]$config.template -replace '\{.*$','')).Host }
+        if (!$tls -or $server -eq $TunnelDns) { return }
+        $token = -join (1..24 | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+        $null = Measure-TlsLookup $server $tls @("$token.dnsleak.am.i.mullvad.net","$token.dnsleak.am.i.mullvad.net") ''
+        Start-Sleep -Milliseconds 1000
+        Read-Json "https://am.i.mullvad.net/dnsleak/$token" | Where-Object { $_ }
+    } catch { Write-Verbose $_.Exception.Message }
 }
 
 function Test-CurrentDns {
-    Clear-DnsClientCache
-    Start-Sleep -Milliseconds 500
-    try { $null = Resolve-DnsName 'example.com' -Type A -QuickTimeout -ErrorAction Stop; Write-Host 'Lookups work (example.com resolved).' -ForegroundColor Green }
-    catch { Write-Warning "Lookups failed: $($_.Exception.Message)" }
+    if (Test-DnsWorks) { Write-Host 'Lookups work (example.com resolved).' -ForegroundColor Green } else { Write-Warning 'Lookups failed.' }
+    $config = Get-DnsTaskConfig
+    if (!$config.nextdns) { return }
     $json = (& "$env:SystemRoot\System32\curl.exe" -s -L -m 10 https://test.nextdns.io) -join ''
     try {
         $o = $json | ConvertFrom-Json
@@ -1462,24 +2179,74 @@ function Test-CurrentDns {
     } catch { Write-Host 'NextDNS check: no answer.' }
 }
 
-# The NextDNS profile is remembered per Windows user in the registry, never in this file,
-# so the .cmd stays portable and safe to share.
 function Get-SavedNextDns {
     $item = Get-ItemProperty -LiteralPath $SettingsKey -ErrorAction SilentlyContinue
-    if ($item -and $item.NextDnsProfile -match '^[0-9a-f]{6}$') {
+    if ($item -and $item.NextDnsProfile -match '^[0-9a-z]{6}$') {
         return [pscustomobject]@{Profile=[string]$item.NextDnsProfile; Device=[string]$item.NextDnsDevice}
     }
     # Set up before profiles were saved: recover it from the active encrypted DNS entry.
     $entry = Get-DnsClientDohServerAddress -ServerAddress '45.90.28.0' -ErrorAction SilentlyContinue
-    if ($entry -and $entry.DohTemplate -match '^https://dns\.nextdns\.io/([0-9a-f]{6})(?:/([A-Za-z0-9\-]+))?$') {
+    if ($entry -and $entry.DohTemplate -match '^https://dns\.nextdns\.io/([0-9a-z]{6})(?:/([A-Za-z0-9\-]+))?$') {
         return [pscustomobject]@{Profile=$Matches[1]; Device=[string]$Matches[2]}
     }
 }
 
-function Save-NextDns([string]$Id,[string]$Device) {
-    if (!(Test-Path -LiteralPath $SettingsKey)) { $null = New-Item -Path $SettingsKey -Force }
-    Set-ItemProperty -LiteralPath $SettingsKey -Name NextDnsProfile -Value $Id
-    Set-ItemProperty -LiteralPath $SettingsKey -Name NextDnsDevice -Value $Device
+function Save-DnsId($Choice) {
+    if ($Choice.provider -eq 'nextdns') { Save-LocalValue NextDnsProfile $Choice.id; Save-LocalValue NextDnsDevice $Choice.device }
+    elseif ($Choice.provider -eq 'controld') { Save-LocalValue ControlDResolver $Choice.id; Save-LocalValue ControlDDevice $Choice.device }
+}
+
+# -DnsAction, used by the app and the Stream Deck key. -DnsSpec is JSON, or base64 of it for an elevated command line.
+function Invoke-DnsAction([string]$Name,[string]$Spec) {
+    if ($Spec.Length -gt 4000) { throw 'The DNS request is too long.' }
+    if ($Spec -and $Spec[0] -ne '{') { $Spec = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Spec)) }
+    $data = if ($Spec) { $Spec | ConvertFrom-Json } else { [pscustomobject]@{} }
+    $text = ''
+    $ok = $true
+    switch ($Name) {
+        { $_ -in 'set','custom' } {
+            if ($data.provider -eq 'network' -and (Get-KillSwitch).on) { throw 'The kill switch blocks DNS outside the VPN. Turn it off first.' }
+            if ($Name -eq 'custom') { Save-CustomDns @($data.servers) ([string]$data.template); $data = @{provider='custom'} }
+            $choice = Resolve-DnsChoice $data
+            Set-Dns $choice
+            Save-DnsId $choice
+            $text = if ($choice.provider -eq 'obscura') { 'DNS is back to Obscura''s own.' } else { "DNS set to $($choice.name)." }
+            if (Test-Path -LiteralPath $NrptKey) {
+                $ok = Test-DnsWorks
+                if (!$ok) { $text = "$($choice.name) is set, but lookups are failing. Choose another provider, or Obscura DNS to restore it." }
+            } else { $text += ' It applies when Obscura connects.' }
+        }
+        'pause' {
+            $minutes = if ([string]$data.minutes -match '\A[0-9]{1,2}\z') { [int]$data.minutes } else { 5 }
+            Suspend-DnsFilter $minutes
+            $text = "DNS filter paused for $minutes min."
+        }
+        'resume' { Resume-DnsFilter; $text = 'DNS filter is back on.' }
+        'blocking' {
+            $value = [ordered]@{}
+            foreach ($k in 'ad','tracker','malware','adult','gambling','socialMedia') { $value[$k] = $data.$k -is [bool] -and $data.$k }
+            $null = Invoke-ObscuraService @{setDnsContentBlock=@{value=$value}}
+            $text = 'Content blocking saved.'
+        }
+        'speed' {
+            $rows = @(Invoke-DnsSpeedTest)
+            $rows | Format-Table name,ms,failed -AutoSize | Out-Host
+            $best = $rows | Where-Object { $null -ne $_.ms } | Select-Object -First 1
+            if (!$best) { throw 'No DNS provider answered.' }
+            $text = "$($best.name) was fastest at $($best.ms) ms."
+        }
+        default { throw 'Unknown DNS action.' }
+    }
+    Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+    Write-Status 'dns' @{text=$text; ok=$ok; mode=$Name}
+}
+
+function Read-DnsPreset {
+    $catalog = Get-DnsCatalog
+    $keys = @($catalog.Keys)
+    for ($i=0; $i -lt $keys.Count; $i++) { Write-Host ("  [{0,2}] {1}" -f ($i+1),$catalog[$keys[$i]].name) }
+    $n = Read-Choice 'Provider number (Enter to go back)'
+    if ($n -match '^[0-9]{1,2}$' -and [int]$n -ge 1 -and [int]$n -le $keys.Count) { return $keys[[int]$n-1] }
 }
 
 function Show-DnsMenu {
@@ -1487,59 +2254,59 @@ function Show-DnsMenu {
         $physical = Get-PhysicalAdapter
         $lan = if ($physical) { @((Get-DnsClientServerAddress -InterfaceIndex $physical.Index -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses) } else { @() }
         Write-Host "`nDNS  |  now: $(Format-DnsState)" -ForegroundColor Cyan
-        Write-Host '[1] NextDNS, encrypted (DNS over HTTPS), through the VPN   - needs your profile ID'
+        Write-Host '[1] NextDNS, encrypted, through the VPN     - needs your profile ID'
         Write-Host "[2] My network's DNS ($(if ($lan.Count) { $lan -join ', ' } else { 'none found' }), from DHCP)  - outside the VPN"
         Write-Host '[3] Custom servers, optional DNS over HTTPS'
         Write-Host '[4] Obscura default (Mullvad DNS)  - removes custom DNS'
-        Write-Host '[T] Test the DNS now in use'
-        if (Get-SavedNextDns) { Write-Host '[F] Forget the saved NextDNS profile on this PC' }
+        Write-Host '[5] Control D, encrypted, through the VPN   - needs your resolver ID'
+        Write-Host '[6] Free encrypted DNS: Control D, Quad9, AdGuard, Cloudflare, DNS4EU'
+        Write-Host '[P] Pause or resume the DNS filter   [S] Speed test   [T] Test the DNS now in use'
+        if ((Get-SavedNextDns) -or (Get-SavedDnsId 'controld')) { Write-Host '[F] Forget the saved NextDNS and Control D IDs on this PC' }
         $c = Read-Choice '[Enter] Back'
         try {
             switch ($c.ToUpperInvariant()) {
-                '1' {
-                    $saved = Get-SavedNextDns
+                { $_ -in '1','5' } {
+                    $provider = if ($c -eq '1') { 'nextdns' } else { 'controld' }
+                    $saved = Get-SavedDnsId $provider
                     $id = ''
                     $device = ''
                     if ($saved) {
                         $shown = $saved.Profile + $(if ($saved.Device) { ", device $($saved.Device -replace '--',' ')" } else { '' })
-                        $answer = Read-Choice "Saved NextDNS profile: $shown.  [Enter] Use it   [N] Enter a different one"
-                        if ($answer -eq '') { $id = $saved.Profile; $device = $saved.Device }
+                        if ((Read-Choice "Saved ID: $shown.  [Enter] Use it   [N] Enter a different one") -eq '') { $id = $saved.Profile; $device = $saved.Device -replace '--',' ' }
                     }
                     if (!$id) {
-                        $id = Read-Choice 'NextDNS profile ID (6 characters, my.nextdns.io > Setup)'
-                        if ($id -notmatch '^[0-9a-fA-F]{6}$') { Write-Warning 'That is not a 6-character NextDNS profile ID.'; continue }
-                        $device = Read-Choice 'Device name for NextDNS logs (optional, Enter to skip)'
-                        $device = ($device -replace '[^A-Za-z0-9 \-]','').Trim() -replace ' ','--'
+                        $id = Read-Choice $(if ($c -eq '1') { 'NextDNS profile ID (6 characters, my.nextdns.io > Setup)' } else { 'Control D resolver ID (from the endpoint in your dashboard)' })
+                        if (!$id) { continue }
+                        $device = Read-Choice 'Device name for its logs (optional, Enter to skip)'
                     }
-                    $id = $id.ToLowerInvariant()
-                    Save-NextDns $id $device
-                    $template = "https://dns.nextdns.io/$id" + $(if ($device) { "/$device" } else { '' })
-                    Set-NextDns "NextDNS $id, encrypted, via VPN, nearest servers" $template
+                    $choice = Resolve-DnsChoice @{provider=$provider; id=$id; device=$device}
+                    Set-Dns $choice
+                    Save-DnsId $choice
                     Test-CurrentDns
                 }
                 '2' {
-                    if (!$lan.Count) { Write-Warning 'No DNS server found on your network adapter.'; continue }
+                    $choice = Resolve-DnsChoice @{provider='network'}
                     Write-Host 'Lookups will go to your router outside the VPN. Your router''s DNS settings (e.g. NextDNS) apply,'
                     Write-Host 'and the DNS provider sees your home IP address, not the VPN exit.' -ForegroundColor Yellow
                     if ((Read-Choice 'Type YES to use it') -ne 'YES') { continue }
-                    Set-CustomDns "Network DNS $($lan -join ', '), outside VPN" $lan ''
+                    Set-Dns $choice
                     Test-CurrentDns
                 }
                 '3' {
                     $list = @((Read-Choice 'DNS server IP addresses, comma separated') -split '[,; ]+' | Where-Object { $_ })
-                    $bad = @($list | Where-Object { $ip = $null; ![Net.IPAddress]::TryParse($_,[ref]$ip) })
-                    if (!$list.Count -or $bad.Count) { Write-Warning "Not valid IP addresses: $($bad -join ', ')"; continue }
-                    $template = Read-Choice 'DNS over HTTPS template, e.g. https://dns.quad9.net/dns-query (Enter for plain DNS)'
-                    if ($template -and $template -notmatch '^https://[^/\s]+/\S*$') { Write-Warning 'The template must start with https:// and include a path, e.g. https://host/dns-query'; continue }
-                    $kind = if ($template) { 'encrypted' } else { 'plain' }
-                    Set-CustomDns "Custom $($list -join ', '), $kind" $list $template
+                    Save-CustomDns $list (Read-Choice 'DNS over HTTPS address, e.g. https://dns.quad9.net/dns-query (Enter for plain DNS)')
+                    Set-Dns (Resolve-DnsChoice @{provider='custom'})
                     Test-CurrentDns
                 }
                 '4' { Remove-CustomDns; Write-Host 'Back to Obscura default DNS.' -ForegroundColor Green; Test-CurrentDns }
+                '6' { $key = Read-DnsPreset; if ($key) { Set-Dns (Resolve-DnsChoice @{provider=$key}); Test-CurrentDns } }
+                'P' { if ((Get-DnsInfo).health -eq 'paused') { Resume-DnsFilter } else { Suspend-DnsFilter 5 } }
+                'S' { Invoke-DnsSpeedTest | Format-Table @{n='Provider';e={$_.name}},@{n='Lookup, ms';e={$_.ms}},@{n='Failed';e={$_.failed}} -AutoSize | Out-Host }
                 'T' { Test-CurrentDns }
-                'F' { Remove-ItemProperty -LiteralPath $SettingsKey -Name NextDnsProfile,NextDnsDevice -ErrorAction SilentlyContinue; Write-Host 'Saved NextDNS profile forgotten. Active DNS is unchanged.' -ForegroundColor Green }
+                'F' { Remove-ItemProperty -LiteralPath $SettingsKey -Name NextDnsProfile,NextDnsDevice,ControlDResolver,ControlDDevice -ErrorAction SilentlyContinue; Write-Host 'Saved IDs forgotten. Active DNS is unchanged.' -ForegroundColor Green }
                 '' { return }
             }
+            Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
         } catch { Write-Warning $_.Exception.Message }
     }
 }
@@ -1547,6 +2314,64 @@ function Show-DnsMenu {
 # ============================================================================================
 # Obscura settings
 # ============================================================================================
+# The app's names for Obscura's own switches.
+function Get-ObscuraFlags { @{padding='quicFramePadding'; smallMtu='forceSmallMtu'; tcp='tcpTlsTunnel'; quantum='postQuantumTunnel'} }
+
+# What the app may show. Never the account number: this ends up in a file any program of the user can read.
+function Get-ObscuraOptions($Status) {
+    $flags = Get-ObscuraFlags
+    $known = @($Status.featureFlagKeys)
+    $out = @{autoConnect=[bool]$Status.autoConnect; signedIn=[bool]$Status.accountId}
+    foreach ($k in $flags.Keys) { if ($known -contains $flags[$k]) { $out[$k] = [bool]$Status.featureFlags.($flags[$k]) } }
+    $info = $Status.account.account_info
+    if ($info) {
+        $out.active = [bool]$info.active
+        if ($info.current_expiry) { $out.until = 1000*[long]$info.current_expiry }
+        if ($info.auto_renews) { $out.renews = 1000*[long]$info.auto_renews }
+    }
+    return $out
+}
+
+# Only the official app refreshes the subscription date, so ask once a day in case it is closed.
+function Update-ObscuraAccount($Status,[datetime]$LastTry) {
+    if (!$Status.accountId -or ((Get-Date)-$LastTry).TotalHours -lt 1) { return $false }
+    if ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-[long]$Status.account.last_updated_sec -lt 86400) { return $false }
+    try { $null = Invoke-ObscuraService @{apiGetAccountInfo=@{}} 5000 } catch {}
+    return $true
+}
+
+function Invoke-ObscuraSetting([string]$Name,[bool]$On) {
+    $flags = Get-ObscuraFlags
+    if ($Name -eq 'reconnect') {
+        $before = Get-ObscuraState
+        if ($before.State -ne 'connected') { throw 'Obscura is not connected. Your settings apply when it connects.' }
+        Write-Status 'connecting' @{server=[string]$before.Exit.provider_id; city=[string]$before.Exit.city_name}
+        $s = Invoke-ObscuraReconnect | Select-Object -Last 1
+        Write-Status 'connected' @{killError=(Use-KillSwitch); exit=[string]$s.Exit.id; server=[string]$s.Exit.provider_id
+            city=[string]$s.Exit.city_name; country=([string]$s.Exit.country_code).ToUpperInvariant()}
+        return
+    }
+    if ($Name -eq 'rotateKey') {
+        $null = Invoke-ObscuraService @{rotateWgKey=@{}}
+        $text = 'WireGuard key rotated. The new one is used from the next connection.'
+    } elseif ($Name -eq 'autoConnect') {
+        $null = Invoke-ObscuraService @{setAutoConnect=@{enable=$On}}
+        $text = "Obscura app: connect when it opens is $(if ($On) { 'on' } else { 'off' })."
+    } else {
+        $label = @{padding='Packet padding'; smallMtu='Small MTU compatibility'; tcp='TCP/TLS tunnel'; quantum='Post-quantum tunnel'}[$Name]
+        if (!$label) { throw 'Unknown Obscura setting.' }
+        # Obscura ignores a name it does not know, so check that it does, and that the change was kept.
+        if (@((Get-ObscuraStatus).featureFlagKeys) -notcontains $flags[$Name]) { throw 'This version of Obscura does not have that setting. Update Obscura.' }
+        $null = Invoke-ObscuraService @{setFeatureFlag=@{flag=$flags[$Name]; active=$On}}
+        $now = Get-ObscuraStatus
+        if ([bool]$now.featureFlags.($flags[$Name]) -ne $On) { throw 'Obscura did not keep the change.' }
+        $text = "$label is $(if ($On) { 'on' } else { 'off' })$(if (!$now.vpnStatus.PSObject.Properties['disconnected']) { '. Reconnect to use the change' } else { ' for the next connection' })."
+    }
+    Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())     # The monitor reads Obscura again at once.
+    Write-Host $text
+    Write-Status 'obscura' @{text=$text; ok=$true; mode=$Name}
+}
+
 function Show-SettingsMenu {
     $blocks = [ordered]@{ad='Ads'; tracker='Trackers'; malware='Malware'; adult='Adult'; gambling='Gambling'; socialMedia='Social media'}
     # killSwitch is omitted: Obscura only implements it on Linux.
@@ -1562,7 +2387,7 @@ function Show-SettingsMenu {
         foreach ($k in $blocks.Keys) { $i++; $keys += "b:$k"; Write-Host ("  [{0}] {1,-14} {2}" -f $i,$blocks[$k],$(if ($current.$k) { 'On' } else { 'Off' })) }
         Write-Host 'Experimental (Obscura feature flags, apply on the next connect):'
         foreach ($k in $flags.Keys) { $i++; $keys += "f:$k"; Write-Host ("  [{0}] {1,-58} {2}" -f $i,$flags[$k],$(if ($status.featureFlags.$k) { 'On' } else { 'Off' })) }
-        Write-Host ("  [A] Connect automatically when Obscura starts       {0}" -f $(if ($status.autoConnect) { 'On' } else { 'Off' }))
+        Write-Host ("  [A] Connect when the official Obscura app opens     {0}" -f $(if ($status.autoConnect) { 'On' } else { 'Off' }))
         Write-Host '  [K] Rotate WireGuard key'
         Write-Host '  [R] Reconnect now to apply changes'
         $c = Read-Choice '[Enter] Back'
@@ -1583,7 +2408,7 @@ function Show-SettingsMenu {
             } elseif ($c -eq 'K' -or $c -eq 'k') {
                 $null = Invoke-ObscuraService @{rotateWgKey=@{}}
                 Write-Host 'WireGuard key rotated. It is used from the next connect.' -ForegroundColor Green
-            } elseif ($c -eq 'R' -or $c -eq 'r') { Invoke-ObscuraReconnect }
+            } elseif ($c -eq 'R' -or $c -eq 'r') { $null = Invoke-ObscuraReconnect }
         } catch { Write-Warning $_.Exception.Message }
     }
 }
@@ -1605,6 +2430,285 @@ function Connect-ExitById([string]$Id) {
     }
     Invoke-ConnectExit ([pscustomobject]@{Total=$null; Exit=[pscustomobject]@{ID=[string]$x.id; Server=[string]$x.provider_id
         City=[string]$x.city_name; Code=([string]$x.country_code).ToUpperInvariant()}})
+}
+
+# ============================================================================================
+# Automation: untrusted networks, profiles per program, schedules. The monitor runs these.
+# ============================================================================================
+# Settings live in the user's own registry key, so they are treated as untrusted. They can only pick a saved profile
+# or a listed DNS provider, and every job still goes through the checks in run.ps1.
+$ProfilePattern = '\A[A-Za-z0-9_-]{1,32}\z'
+
+function Read-LocalText([string]$Name) { ([string](Get-ItemProperty -LiteralPath $SettingsKey -Name $Name -ErrorAction SilentlyContinue).$Name).Trim('"') }
+function Get-RunningApps { @([Diagnostics.Process]::GetProcesses() | ForEach-Object { $_.ProcessName; $_.Dispose() }) }
+function New-ConnectJob([string]$Name) {
+    if ($Name) { return @{action='connect'; profile=$Name} }
+    return @{action='connect'; where='International'; privacyMode=$true}
+}
+
+function Get-LastProfile {
+    $name = Read-LocalText 'LastProfile'
+    if ($name -match $ProfilePattern -and (Get-ItemProperty -LiteralPath $ProfileKey -Name $name -ErrorAction SilentlyContinue)) { return $name }
+    return ''
+}
+
+# The first rule whose program is running. The order in the list is the priority.
+function Get-AppRule($Rules,$Running) {
+    foreach ($rule in $Rules) {
+        if ([string]$rule.app -match '\A[^\\/:*?"<>|]{1,100}\.exe\z' -and [string]$rule.profile -match $ProfilePattern -and
+            ([string]$rule.app -replace '\.exe\z','') -in $Running) { return $rule }
+    }
+}
+
+# The schedule to run now. One missed by more than 10 minutes, because the PC slept, waits for its next day.
+function Get-DueSchedule($Items,[datetime]$Now,$Done) {
+    foreach ($item in $Items) {
+        if ($item.on -eq $false -or [string]$item.id -notmatch '\A[a-z0-9]{1,16}\z' -or [string]$item.time -notmatch '\A([01][0-9]|2[0-3]):[0-5][0-9]\z' -or
+            [string]$item.days -notmatch '\A[01]{7}\z') { continue }
+        if ($item.kind -eq 'connect') { if ($item.profile -and [string]$item.profile -notmatch $ProfilePattern) { continue } }
+        elseif ($item.kind -ne 'dns' -or $item.provider -eq 'network' -or [string]$item.provider -notmatch '\A[a-z0-9-]{3,40}\z') { continue }
+        foreach ($day in $Now.Date,$Now.Date.AddDays(-1)) {
+            $at = $day + [TimeSpan]::Parse($item.time)
+            $late = ($Now-$at).TotalMinutes
+            if ($late -lt 0 -or $late -ge 10 -or $item.days[([int]$day.DayOfWeek + 6) % 7] -ne '1') { continue }
+            $stamp = $at.ToString('yyyy-MM-dd HH:mm')
+            if ($Done.([string]$item.id) -ne $stamp) { return [pscustomobject]@{Item=$item; Stamp=$stamp} }
+        }
+    }
+}
+
+# What this connection was made for, so automation does not reconnect to something already in use.
+function Test-ActiveProfile([string]$Name,$State) {
+    $active = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
+    return [bool]($active -and $State.State -eq 'connected' -and $active.exit -eq $State.Exit.id -and [string]$active.profile -eq $Name)
+}
+
+# After every successful connection. Returns a kill switch problem, or nothing.
+function Complete-Connection([string]$Id) {
+    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName} -Compress) } catch {}
+    return Use-KillSwitch
+}
+
+# True while a Hopscura job runs, and for 15 seconds after it.
+function Test-JobRunning {
+    try {
+        $job = [IO.File]::ReadAllText((Join-Path $env:LOCALAPPDATA 'Hopscura\run.json')) | ConvertFrom-Json
+        $time = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+        if ($job.done) { return [math]::Abs($time-$job.done) -lt 15000 }
+        return $time-$job.time -lt 1200000 -and [bool](Get-Process -Id $job.pid -ErrorAction SilentlyContinue)
+    } catch { return $false }
+}
+
+function New-Automation { @{running=@(); runningAt=[datetime]::MinValue; note=''; noteAt=0; offer=$null; app=''; back=$null; pending=$null; quiet=0; guard=''
+    exit=''; since=[datetime]::MinValue; flow=1e6; lull=0; hold=[datetime]::MinValue; rotateAt=$null} }
+function Set-AutomationNote($Auto,[string]$Text) { $Auto.note = $Text; $Auto.noteAt = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() }
+
+# On joining a network that is not trusted, connect once. Disconnecting by hand afterwards is respected.
+function Update-NetworkGuard($Auto,[string]$Network,$State) {
+    if ((Read-LocalText 'NetworkGuard') -ne '1' -or !$Network) { $Auto.guard = ''; return }
+    if ($Network -cin @(Read-LocalList 'TrustedNetworks' | ForEach-Object { [string]$_ })) { $Auto.guard = ''; return }
+    if ($Auto.guard -ceq $Network) { return }
+    if ($State.State -eq 'connected') { $Auto.guard = $Network; return }
+    if ($State.State -ne 'disconnected') { return }
+    if (Send-Request ((New-ConnectJob (Get-LastProfile)) + @{why='guard'; about=$Network})) {
+        $Auto.guard = $Network
+        Set-AutomationNote $Auto 'Connecting because this network is not trusted.'
+    }
+}
+
+# A rule asks first, unless it is set to switch by itself. Switching drops the connection for a moment, so an automatic
+# one waits for five quiet seconds. It gives up after two minutes instead of interrupting a download.
+function Update-AppProfile($Auto,$State,$Bits,[datetime]$Now) {
+    $rules = @(Read-LocalList 'AppProfiles')
+    if ($rules.Count -and ($Now-$Auto.runningAt).TotalSeconds -ge 5) { $Auto.running = Get-RunningApps; $Auto.runningAt = $Now }
+    $rule = if ($rules.Count) { Get-AppRule $rules $Auto.running }
+    $app = if ($rule) { [string]$rule.app } else { '' }
+    if ($app -cne $Auto.app) {
+        $Auto.pending = $null; $Auto.offer = $null
+        if ($State.State -eq 'connected') {
+            if ($rule) {
+                if ($null -eq $Auto.back) { $Auto.back = Get-LastProfile }
+                $Auto.pending = @{profile=[string]$rule.profile; app=$app; auto=($rule.auto -eq $true); opened=$true}
+            } elseif ($null -ne $Auto.back) {
+                $old = $rules | Where-Object { $_.app -ceq $Auto.app } | Select-Object -First 1
+                # Only undo a switch that happened and is still in use.
+                if ($old -and (Test-ActiveProfile ([string]$old.profile) $State)) {
+                    $Auto.pending = @{profile=$Auto.back; app=$Auto.app; auto=($old.auto -eq $true); opened=$false}
+                }
+                $Auto.back = $null
+            }
+        } elseif (!$rule) { $Auto.back = $null }
+        $Auto.app = $app; $Auto.quiet = 0
+        if ($Auto.pending) {
+            if (Test-ActiveProfile $Auto.pending.profile $State) { $Auto.pending = $null }
+            else { $Auto.pending.at = $Now; $Auto.pending.id = [guid]::NewGuid().ToString('N') }
+        }
+    }
+    $p = $Auto.pending
+    if (!$p) { $Auto.offer = $null; return }
+    if ($State.State -ne 'connected' -or ($Now-$p.at).TotalSeconds -gt $(if ($p.auto) { 120 } else { 300 })) {
+        if ($p.auto) { Set-AutomationNote $Auto "Did not switch for $($p.app): the connection stayed busy." }
+        $Auto.pending = $null; $Auto.offer = $null
+        return
+    }
+    $go = $false
+    if ($p.auto) {
+        $Auto.quiet = if ($null -ne $Bits -and $Bits -lt 1e6) { $Auto.quiet + 1 } else { 0 }
+        $go = $Auto.quiet -ge 5
+    } else {
+        $Auto.offer = @{id=$p.id; app=$p.app; profile=$p.profile; opened=$p.opened}
+        $answer = Read-LocalText 'AppAnswer'
+        if ($answer -eq "$($p.id) no") { $Auto.pending = $null; $Auto.offer = $null; return }
+        $go = $answer -eq "$($p.id) yes"
+    }
+    if ($go -and (Send-Request ((New-ConnectJob $p.profile) + @{why=$(if ($p.opened) { 'program' } else { 'programend' }); about=$p.app}))) {
+        Set-AutomationNote $Auto "$(if ($p.opened) { 'Switching for' } else { 'Switching back after' }) $($p.app)."
+        $Auto.pending = $null; $Auto.offer = $null
+    }
+}
+
+# A new exit every few hours, within the same profile. Moving drops the connection, so it waits until almost nothing has
+# been moving for over a minute. A call or a game uses more than this. $Auto.flow is a running average in bits a second.
+# Background traffic comes in bursts and can keep that average up all day. So a move that is half an hour late takes
+# eight quiet seconds in a row instead. Calls, games and downloads rarely leave a gap like that.
+function Update-Rotation($Auto,$State,$Bits,[datetime]$Now) {
+    $hours = 0
+    $null = [int]::TryParse((Read-LocalText 'RotateHours'),[ref]$hours)
+    $Auto.rotateAt = $null
+    if ($hours -lt 1 -or $hours -gt 24 -or $State.State -ne 'connected') { $Auto.exit = ''; $Auto.flow = 1e6; $Auto.lull = 0; return }
+    $id = [string]$State.Exit.id
+    if ($Auto.exit -cne $id) {
+        # The time survives restarting the app, but not a night with the PC off.
+        $saved = try { Read-LocalText 'RotateFrom' | ConvertFrom-Json } catch {}
+        $ms = [DateTimeOffset]::new($Now).ToUnixTimeMilliseconds()
+        $age = if ($saved -and $saved.exit -ceq $id) { $ms - [long]$saved.time } else { -1 }
+        $Auto.exit = $id; $Auto.flow = 1e6; $Auto.lull = 0
+        if ($age -ge 0 -and $age -le ($hours+2)*3600000) { $Auto.since = $Now.AddMilliseconds(-$age) }
+        else { $Auto.since = $Now; Save-LocalValue 'RotateFrom' (ConvertTo-Json @{exit=$id; time=$ms} -Compress) }
+    }
+    if ($null -ne $Bits) { $Auto.flow = 0.967*$Auto.flow + 0.033*$Bits }
+    $Auto.lull = if ($null -ne $Bits -and $Bits -lt 64000) { $Auto.lull + 1 } else { 0 }
+    $due = $Auto.since.AddHours($hours)
+    $Auto.rotateAt = [DateTimeOffset]::new($due).ToUnixTimeMilliseconds()
+    # A program with its own profile is open, or a question about one is waiting.
+    if ($Now -lt $due -or $Now -lt $Auto.hold -or $Auto.app -or $Auto.pending) { return }
+    if ($Auto.flow -gt 64000 -and ($Now -lt $due.AddMinutes(30) -or $Auto.lull -lt 8)) { return }
+    $active = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
+    $name = if ($active -and $active.exit -ceq $id -and [string]$active.profile -match $ProfilePattern) { [string]$active.profile } else { Get-LastProfile }
+    if (Send-Request ((New-ConnectJob $name) + @{newExit=$true; why='rotate'; about="$hours"})) {
+        $Auto.hold = $Now.AddMinutes(30)
+        Set-AutomationNote $Auto 'Moving to a new exit, as set under Automation.'
+    }
+}
+
+function Update-Schedule($Auto,$State,$Dns,[datetime]$Now) {
+    $items = @(Read-LocalList 'Schedules')
+    if (!$items.Count) { return }
+    $done = try { Read-LocalText 'ScheduleRuns' | ConvertFrom-Json } catch {}
+    $due = Get-DueSchedule $items $Now $done
+    if (!$due) { return }
+    $item = $due.Item
+    $skip = $false
+    if ($item.kind -eq 'connect') {
+        $skip = Test-ActiveProfile ([string]$item.profile) $State
+        $job = (New-ConnectJob ([string]$item.profile)) + @{why='schedule'; about=[string]$item.time}
+        $text = "Scheduled for $($item.time): connecting$(if ($item.profile) { " with $($item.profile)" })."
+    } else {
+        $skip = $Dns -and $Dns.provider -eq $item.provider
+        $job = @{action='dns'; mode='set'; provider=[string]$item.provider; why='schedule'; about=[string]$item.time}
+        $text = "Scheduled for $($item.time): changing DNS."
+    }
+    if (!$skip) { if (!(Send-Request $job)) { return }; Set-AutomationNote $Auto $text }
+    # Keep only schedules that still exist.
+    $runs = @{}
+    foreach ($known in $items) { $id = [string]$known.id; if ($id -and $done.$id) { $runs[$id] = $done.$id } }
+    $runs[[string]$item.id] = $due.Stamp
+    Save-LocalValue 'ScheduleRuns' (ConvertTo-Json $runs -Compress)
+}
+
+# ============================================================================================
+# What the PC remembers: a summary per day, and how each exit does at different times of day
+# ============================================================================================
+# Time counts only while Hopscura is watching. Nothing here leaves the PC.
+$DayLimit = 35; $HourLimit = 240
+function Get-DayPart([datetime]$When) { [int][math]::Floor($When.Hour/4) }
+
+function New-Ledger { @{day=$null; seen=$null; last=''; samples=[Collections.Generic.List[object]]::new(); saved=[datetime]::MinValue} }
+function New-Day([datetime]$Now) { @{d=$Now.ToString('yyyy-MM-dd'); up=0.0; off=0.0; drops=0; ms=0.0; n=0; fail=0; exits=@{}} }
+
+# Once per monitor pass. $Expected: a Hopscura job is changing the connection, so losing it is not a drop.
+function Add-Moment($Ledger,[datetime]$Now,[string]$State,[string]$Server,[bool]$Expected) {
+    $passed = if ($Ledger.seen) { ($Now-$Ledger.seen).TotalSeconds } else { 0 }
+    $Ledger.seen = $Now
+    if ($Ledger.day -and $Ledger.day.d -ne $Now.ToString('yyyy-MM-dd')) { Save-Ledger $Ledger $Now }
+    if (!$Ledger.day) { $Ledger.day = New-Day $Now }
+    $day = $Ledger.day
+    # A long gap means the PC slept. Nobody knows what happened then.
+    if ($passed -gt 0 -and $passed -le 30) {
+        if ($State -eq 'connected') { $day.up += $passed; if ($Server) { $day.exits[$Server] = $passed + [double]$day.exits[$Server] } }
+        elseif ($State) { $day.off += $passed }
+        # Obscura says "connecting" while it retries by itself, and "disconnected" when someone asked for it.
+        if ($Ledger.last -eq 'connected' -and $State -eq 'connecting' -and !$Expected) { $day.drops++ }
+    }
+    $Ledger.last = $State
+}
+
+function Add-LedgerSample($Ledger,[string]$Server,$Ms,[datetime]$Now) {
+    if (!$Ledger.day) { $Ledger.day = New-Day $Now }
+    if ($null -eq $Ms) { $Ledger.day.fail++ } else { $Ledger.day.ms += $Ms; $Ledger.day.n++ }
+    if ($Server) { $Ledger.samples.Add(@{x=$Server; b=(Get-DayPart $Now); ms=$Ms}) }
+}
+
+function Merge-Day($Days,$New) {
+    $rows = @($Days | Where-Object { $_ -and [string]$_.d -match '\A\d{4}-\d\d-\d\d\z' })
+    $old = $rows | Where-Object { $_.d -eq $New.d } | Select-Object -First 1
+    $exits = @{}
+    if ($old -and $old.exits) { foreach ($e in $old.exits.PSObject.Properties) { $exits[$e.Name] = [double]$e.Value } }
+    foreach ($k in $New.exits.Keys) { $exits[$k] = [math]::Round([double]$exits[$k] + $New.exits[$k]) }
+    $row = [ordered]@{d=$New.d}
+    foreach ($k in 'up','off','drops','ms','n','fail') { $row[$k] = [math]::Round([double]$old.$k + $New[$k]) }
+    $row.exits = $exits
+    @([pscustomobject]$row) + @($rows | Where-Object { $_.d -ne $New.d }) | Sort-Object d -Descending | Select-Object -First $DayLimit
+}
+
+# A running average per exit and four-hour block. Old readings fade once there are 200.
+function Merge-Hours($Hours,$Samples,[string]$Today) {
+    $table = @{}
+    foreach ($h in $Hours) { if ($h -and [string]$h.x -match '\A[a-z0-9-]{3,64}\z' -and [string]$h.b -match '\A[0-5]\z') { $table["$($h.x)|$($h.b)"] = @{x=[string]$h.x; b=[int]$h.b; n=[int]$h.n; ms=[double]$h.ms; f=[int]$h.f; t=[string]$h.t} } }
+    foreach ($s in $Samples) {
+        $k = "$($s.x)|$($s.b)"
+        if (!$table[$k]) { $table[$k] = @{x=$s.x; b=$s.b; n=0; ms=0.0; f=0; t=$Today} }
+        $h = $table[$k]; $h.t = $Today
+        if ($null -eq $s.ms) { $h.f++ } else { $h.n = [math]::Min(200,$h.n+1); $h.ms = [math]::Round($h.ms + ($s.ms-$h.ms)/$h.n,2) }
+    }
+    $table.Values | ForEach-Object { [pscustomobject]$_ } | Sort-Object @{Expression='t';Descending=$true},@{Expression='n';Descending=$true} | Select-Object -First $HourLimit
+}
+
+function Save-Ledger($Ledger,[datetime]$Now) {
+    if ($Ledger.day -and ($Ledger.day.up + $Ledger.day.off + $Ledger.day.n + $Ledger.day.fail) -gt 0) {
+        Save-LocalValue 'Days' (ConvertTo-Json -InputObject @(Merge-Day @(Read-LocalList 'Days') $Ledger.day) -Compress -Depth 4)
+    }
+    if ($Ledger.samples.Count) {
+        Save-LocalValue 'ExitHours' (ConvertTo-Json -InputObject @(Merge-Hours @(Read-LocalList 'ExitHours') $Ledger.samples $Now.ToString('yyyy-MM-dd')) -Compress)
+        $Ledger.samples.Clear()
+    }
+    $Ledger.day = $null; $Ledger.saved = $Now
+}
+
+# Exit server -> what is known about this part of the day. Needs five minutes of readings from the last 30 days.
+# "busy" means clearly slower now than the same exit usually is.
+function Get-HourScores($Hours,[datetime]$Now) {
+    $part = Get-DayPart $Now
+    $since = $Now.AddDays(-30).ToString('yyyy-MM-dd')
+    $scores = @{}
+    foreach ($group in @($Hours | Where-Object { $_ -and $_.n -ge 15 -and [string]$_.t -ge $since } | Group-Object x)) {
+        $now4 = $group.Group | Where-Object { $_.b -eq $part } | Select-Object -First 1
+        if (!$now4) { continue }
+        $rest = @($group.Group | Where-Object { $_.b -ne $part })
+        $usual = if ($rest.Count) { ($rest | ForEach-Object { $_.n*$_.ms } | Measure-Object -Sum).Sum / ($rest | Measure-Object n -Sum).Sum }
+        $scores[$group.Name] = @{ms=[double]$now4.ms; busy=($null -ne $usual -and $now4.ms -gt 1.3*$usual+10)}
+    }
+    return $scores
 }
 
 # ============================================================================================
@@ -1669,17 +2773,20 @@ function Invoke-Monitor {
     $lastNetworkPoll = [datetime]::MinValue
     $network = ''; $handled = ''; $binding = ''; $blockedReason = ''; $networkError = ''
     $recorded = [datetime]::MinValue
+    $options = $null; $accountTry = [datetime]::MinValue; $dnsInfo = $null; $dnsBlock = $null; $dnsStamp = $null; $dnsRead = [datetime]::MinValue
     $interval = 20      # seconds between latency samples
     $samples = [Collections.Generic.List[object]]::new()
     $exitId = $null; $lastMs = $null; $health = 'ok'; $lastLine = ''
     $lastSample = [datetime]::MinValue; $lastSwitch = [datetime]::MinValue
+    $auto = New-Automation; $ledger = New-Ledger; $kill = 'off'; $killError = ''; $moved = $null; $noted = @{}
     if (!$StatusFile) { Write-Host "Watching Obscura. Latency through the tunnel every $interval s. Ctrl+C to stop." -ForegroundColor Cyan }
     while ($true) {
         if ($HeartbeatFile) {
             $beat = Get-Item -LiteralPath $HeartbeatFile -ErrorAction SilentlyContinue
-            if (!$beat -or ((Get-Date) - $beat.LastWriteTime).TotalSeconds -gt 20) { return }
+            if (!$beat -or ((Get-Date) - $beat.LastWriteTime).TotalSeconds -gt 20) { try { Save-Ledger $ledger (Get-Date) } catch {}; return }
         }
-        if ($HeartbeatFile -and ((Get-Date)-$lastNetworkPoll).TotalSeconds -ge 10) {
+        $polled = $HeartbeatFile -and ((Get-Date)-$lastNetworkPoll).TotalSeconds -ge 10
+        if ($polled) {
             try {
                 $recentRoutes = @(Read-LocalList 'RouteSamples' | Select-Object -First 12)
                 $recentBenchmarks = @(Read-LocalList 'Benchmarks' | Select-Object -First 10)
@@ -1691,7 +2798,7 @@ function Invoke-Monitor {
                 $networkError = ''
                 if (!$seen -or !$binding) { $handled = '' }
                 elseif ($seen -ceq $network -and $handled -cne "$seen|$binding") {
-                    if (Request-NetworkProfile $binding) { $handled = "$seen|$binding" }
+                    if (Request-NetworkProfile $binding $seen) { $handled = "$seen|$binding" }
                 }
                 $network = $seen
             } catch { $networkError = $_.Exception.Message }
@@ -1740,14 +2847,39 @@ function Invoke-Monitor {
             }
         } else { $exitId = $null; $samples.Clear(); $lastMs = $null; $health = 'ok' }
 
+        # Reading the DNS task takes a moment, so only every 10 s or right after a change.
+        try {
+            $stamp = (Get-ItemProperty -LiteralPath $StateKey -Name DnsChanged -ErrorAction SilentlyContinue).DnsChanged
+            if ($stamp -ne $dnsStamp -or ((Get-Date) - $dnsRead).TotalSeconds -ge 10) {
+                $dnsStamp = $stamp; $dnsRead = Get-Date
+                $dnsInfo = Get-DnsInfo
+                $own = Get-ObscuraStatus
+                $dnsBlock = $own.dnsContentBlock
+                $options = Get-ObscuraOptions $own
+                if ($HeartbeatFile -and $s -and $s.State -eq 'connected' -and (Update-ObscuraAccount $own $accountTry)) { $accountTry = Get-Date }
+            }
+        } catch {}
         # Worked out every pass, so a changed limit applies at once.
         $limits = Read-SlowLimits
         $quality = Get-HealthReport $samples $limits.percent $limits.extra
         $health = $quality.health
         $data = @{state=$(if ($s) { $s.State } else { 'unknown' }); slowPercent=$limits.percent; slowExtraMs=$limits.extra}
         foreach ($field in $quality.Keys) { $data[$field] = $quality[$field] }
+        $jobRunning = $HeartbeatFile -and (Test-JobRunning)
+        if ($HeartbeatFile) {
+            try {
+                $vpn = if ($s) { $s.State }
+                $kill = Get-KillSwitchState $vpn
+                # Also covers a connection made in the official app, and the first one after a restart.
+                if ($kill -eq 'ready' -and $vpn -eq 'connected' -and !$jobRunning) { $killError = Use-KillSwitch; $kill = Get-KillSwitchState $vpn }
+                if ($kill -in 'on','blocking' -and !(Get-KillSwitch).on) { Clear-KillSwitchFilters; $kill = 'off' }
+                if ($kill -ne 'ready') { $killError = '' }
+            } catch { $killError = $_.Exception.Message }
+        }
+        $data.killSwitch=$kill; $data.killError=$killError
         $data.network=$network; $data.networkProfile=$binding; $data.networkError=$networkError
         $data.blocked=$blockedReason
+        $data.dns=$dnsInfo; $data.dnsBlock=$dnsBlock; $data.obscura=$options
         $data.routes=$recentRoutes; $data.benchmarks=$recentBenchmarks
         if ($err) {
             $data.text = $err
@@ -1772,8 +2904,35 @@ function Invoke-Monitor {
                 try {
                     $recorded = $lastSample
                     Add-RouteSample 'RouteSamples' (New-RouteSample $s (,$lastMs))
+                    Add-LedgerSample $ledger $data.server $lastMs (Get-Date)
                 } catch { $data.historyError = $_.Exception.Message }
             }
+        }
+        if ($HeartbeatFile) {
+            $clock = Get-Date
+            try {
+                Add-Moment $ledger $clock $(if ($s) { $s.State } else { '' }) ([string]$data.server) ($jobRunning -or $blockedReason)
+                if (($clock-$ledger.saved).TotalSeconds -ge 60) { Save-Ledger $ledger $clock }
+            } catch { $data.historyError = $_.Exception.Message }
+            $bits = $null
+            if ($null -ne $data.rx) {
+                $total = $data.rx + $data.tx
+                if ($moved -and $clock -gt $moved.at -and $total -ge $moved.total) { $bits = 8*($total-$moved.total)/($clock-$moved.at).TotalSeconds }
+                $moved = @{at=$clock; total=$total}
+            } else { $moved = $null }
+            if ($s -and !$jobRunning) {
+                try {
+                    if ($polled) {
+                        Update-Schedule $auto $s $dnsInfo $clock
+                        if (!$binding) { Update-NetworkGuard $auto $network $s }
+                    }
+                    Update-AppProfile $auto $s $bits $clock
+                    Update-Rotation $auto $s $bits $clock
+                } catch { $data.autoError = $_.Exception.Message }
+            }
+            if ($s) { foreach ($event in @(Get-MonitorEvents $noted $s.State ([string]$data.server) ([string]$data.city) $kill $quality $blockedReason $jobRunning)) { Write-Event $event.k $event } }
+            $data.rotateAt = $auto.rotateAt
+            $data.offer = $auto.offer; $data.autoNote = $auto.note; $data.autoNoteAt = $auto.noteAt
         }
         Write-Status 'monitor' $data
         $line = if (!$s) { "Obscura: $err" } elseif ($exitId) {
@@ -1795,6 +2954,17 @@ function Invoke-Monitor {
 # ============================================================================================
 # Leak check: where traffic and DNS lookups come out, using Mullvad's own check (am.i.mullvad.net)
 # ============================================================================================
+# none: nothing answers over IPv6. vpn: it leaves through Mullvad. leak: it leaves some other way.
+function Get-Ipv6Path {
+    $curl = "$env:SystemRoot\System32\curl.exe"
+    $null = & $curl -q -6 --silent --fail --noproxy '*' --max-time 5 'https://[2606:4700:4700::1111]/cdn-cgi/trace'
+    if ($LASTEXITCODE -ne 0) { return 'none' }
+    $me = try { ((& $curl -q -6 --silent --fail --noproxy '*' --max-time 8 'https://ipv6.am.i.mullvad.net/json') -join '') | ConvertFrom-Json } catch {}
+    if (!$me -or !$me.ip) { return 'unknown' }
+    if ($me.mullvad_exit_ip) { return 'vpn' }
+    return 'leak'
+}
+
 function Invoke-LeakCheck {
     Write-Host 'Checking where your traffic and DNS lookups come out (am.i.mullvad.net)...'
     $me = Read-Json 'https://am.i.mullvad.net/json'
@@ -1810,6 +2980,11 @@ function Invoke-LeakCheck {
     $next = $null
     try { $next = ((& "$env:SystemRoot\System32\curl.exe" -s -L -m 10 https://test.nextdns.io) -join '') | ConvertFrom-Json } catch {}
     if ($next -and $next.status -eq 'ok') { $chosen += [string]$next.destIP }
+    # Big providers answer from one address and look names up from others. Ask the chosen provider directly and compare.
+    $provider = @(Get-DnsProviderServers)
+    $providerNames = @($provider | ForEach-Object { [string]$_.organization } | Where-Object { $_ } | Select-Object -Unique)
+    $chosen += @($provider | ForEach-Object { [string]$_.ip })
+    $custom = Get-DnsTaskConfig
 
     $exitOk = [bool]$me.mullvad_exit_ip
     $via = if ($exitOk) { "Mullvad exit $($me.mullvad_exit_ip_hostname)" } else { 'not a Mullvad exit' }
@@ -1817,7 +2992,7 @@ function Invoke-LeakCheck {
     if (!$resolvers.Count) { Write-Warning 'DNS: no lookup reached the test server, so DNS could not be checked.' }
     $unknown = @()
     foreach ($r in $resolvers) {
-        $mine = $r.mullvad_dns -or ([string]$r.ip -in $chosen)
+        $mine = $r.mullvad_dns -or ([string]$r.ip -in $chosen) -or ([string]$r.organization -and [string]$r.organization -in $providerNames)
         if (!$mine) { $unknown += $r }
         $who = if ($r.mullvad_dns) { "Mullvad DNS $($r.mullvad_dns_hostname)" }
             elseif ($mine) { "your chosen DNS, $($r.organization)" } else { "not Mullvad DNS, $($r.organization)" }
@@ -1828,16 +3003,21 @@ function Invoke-LeakCheck {
         Write-Host "NextDNS  in use, $($next.protocol)$(if ($next.profile) { ', your profile is applied' })$through"
     }
     $dnsOk = $resolvers.Count -gt 0 -and !$unknown.Count
+    $ipv6 = Get-Ipv6Path
+    Write-Host "IPv6     $(@{none='no route, so nothing can leak'; vpn='through the VPN'; leak='NOT through the VPN'; unknown='could not be checked'}[$ipv6])" -ForegroundColor $(if ($ipv6 -in 'none','vpn') { 'Green' } else { 'Yellow' })
     if ($state -and $state.State -ne 'connected') { Write-Host 'Obscura is not connected, so traffic goes out directly. That is expected.' }
     elseif (!$exitOk) { Write-Host 'Traffic is NOT going through the VPN.' -ForegroundColor Red }
+    elseif ($ipv6 -eq 'leak') { Write-Host 'IPv6 traffic leaves outside the VPN. Turn IPv6 off for your network adapter, or turn on the kill switch.' -ForegroundColor Red }
     elseif ($dnsOk) { Write-Host 'No leaks: traffic goes through the VPN, and DNS goes to Mullvad DNS or the DNS you chose.' -ForegroundColor Green }
+    elseif ($resolvers.Count -and $custom.provider -eq 'network') { Write-Host 'Traffic goes through the VPN. DNS goes to your own network, outside the VPN, as you chose.' -ForegroundColor Yellow }
+    elseif ($resolvers.Count -and $custom -and !$provider.Count) { Write-Host 'Traffic goes through the VPN. The DNS servers seen could not be matched to your custom DNS provider, so check them above.' -ForegroundColor Yellow }
     elseif ($resolvers.Count) { Write-Host "Traffic goes through the VPN, but DNS lookups also reach $(@($unknown | ForEach-Object { $_.ip }) -join ', '), which is neither Mullvad DNS nor DNS you chose. This may be a DNS leak." -ForegroundColor Red }
     if ($StatusFile -and $env:HOPSCURA_DECK_CHECK -eq '1') {
-        Write-Status 'leak' @{mullvad=$exitOk; dnsOk=$dnsOk; checked=$resolvers.Count; connected=($state.State -eq 'connected'); exit=$state.Exit.id}
+        Write-Status 'leak' @{mullvad=$exitOk; dnsOk=$dnsOk; ipv6=$ipv6; checked=$resolvers.Count; connected=($state.State -eq 'connected'); exit=$state.Exit.id}
         return
     }
     Write-Status 'leak' @{ip=[string]$me.ip; country=[string]$me.country; mullvad=$exitOk; exit=[string]$me.mullvad_exit_ip_hostname
-        dns=@($resolvers | ForEach-Object { [string]$_.ip }); dnsOk=$dnsOk}
+        dns=@($resolvers | ForEach-Object { [string]$_.ip }); dnsOk=$dnsOk; ipv6=$ipv6}
 }
 
 # ============================================================================================
@@ -1875,14 +3055,47 @@ if ($Disconnect) {
         Write-Status 'disconnecting'
         Set-ObscuraTunnel $null $false
         Wait-ObscuraDisconnected
+        # You asked to disconnect, so normal traffic may flow again. The kill switch returns with the next connection.
+        if ((Get-KillSwitch).on) { Clear-KillSwitchFilters }
         Write-Host 'Disconnected.' -ForegroundColor Green
         Write-Status 'disconnected'
     } catch { Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
     return
 }
+if ($KillSwitch) {
+    # Before anything that needs Obscura or a connection: turning it off must always work.
+    try {
+        if (!(Test-Elevated)) { throw 'The kill switch needs administrator rights.' }
+        Invoke-KillSwitch $KillSwitch (!$BlockLan)
+    } catch { Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
+    return
+}
 Move-LegacyState
-if ($Migrate) { return }
+if ($Migrate) { try { Update-DnsTask } catch { Write-Warning "Could not update the DNS task: $($_.Exception.Message)" }; return }
+if ($Cleanup) {
+    if (!$Admin) { throw 'Removing Hopscura needs administrator rights.' }
+    Save-KillSwitch $false $true
+    Clear-KillSwitchFilters
+    Remove-CustomDns
+    Set-RelayPolicy (New-RelayPolicy '' '')
+    Remove-MachineState
+    return
+}
+if ($DnsAction) {
+    if (!$Admin) { throw 'Changing DNS needs administrator rights.' }
+    try { Invoke-DnsAction $DnsAction $DnsSpec }
+    catch {
+        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled' @{text='Cancelled.'}; exit 2 }
+        Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
+    }
+    return
+}
 $Policy = Read-RoutePolicy
+if ($ObscuraSetting) {
+    if (!$Admin) { throw 'Changing Obscura settings needs administrator rights.' }
+    Invoke-ObscuraSetting $ObscuraSetting ([bool]$TurnOn)
+    return
+}
 if ($FirewallAction) {
     if (!$Admin) { throw 'Firewall management needs administrator rights.' }
     if ($FirewallAction -eq 'reset') {
@@ -1935,6 +3148,15 @@ if ($Monitor -and !$AutoSwitch) {
     Invoke-Monitor
     return
 }
+if ($SpeedTest) {
+    if (!(Test-Elevated)) { throw '-SpeedTest needs Administrator rights.' }
+    try { Invoke-SpeedTest }
+    catch {
+        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled'; Write-Host 'Cancelled.'; exit 2 }
+        Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
+    }
+    return
+}
 if ($LeakCheck -and $env:HOPSCURA_DECK_CHECK -eq '1') {
     $Admin = Test-Elevated
     $ObscuraInstalled = $true
@@ -1968,6 +3190,10 @@ if ($StatusFile -and !$RankOnly -and !$ObscuraInstalled) {
 function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
     if ($ProfileName -or $BothHops -or !$StrictCountries) { $InheritedCountry = '' }
     if ($CompareRoutes) { $Preset = 'T' }
+    if (!$PrivacyMode -and (Get-KillSwitch).on) {
+        $PrivacyMode = $true
+        Write-Host 'The kill switch blocks direct pings, so exits are ranked without them.'
+    }
     if ($BothHops) {
         . Use-BothHopPolicy
         $WantLocal = $false
@@ -2039,7 +3265,7 @@ while ($true) {
     Write-Host "[2] $rankLabel outside $country"
     Write-Host "[3] Server filters: $($filters -join ', ')"
     if ($Control) {
-        Write-Host '[4] DNS: custom DNS, NextDNS, network DNS'
+        Write-Host '[4] DNS: Control D, NextDNS, Quad9 and others, custom, pause'
         Write-Host '[5] Obscura settings: content blocking, experimental features'
         Write-Host '[6] Connect / disconnect'
     }
@@ -2051,6 +3277,7 @@ while ($true) {
     Write-Host '[B] Benchmark top three and connect   [H] Route history   [N] Network profiles   [F] Firewall'
     Write-Host '[7] Leak check: do traffic and DNS go through the VPN?'
     if ($Control) { Write-Host '[8] Watch the connection: latency through the tunnel every 20 s, Ctrl+C to stop' }
+    if ($Control) { Write-Host "[K] Kill switch: $(try { Get-KillSwitchState $current.State } catch { 'unknown' })" }
     Write-Host '[9] Stream Deck session history and temporary exclusions'
     $c = (Read-Choice '[Q] Quit').ToUpperInvariant()
     try {
@@ -2099,7 +3326,7 @@ while ($true) {
                         . Select-RouteProfile $name
                         Invoke-RankAndAct ($Where -eq 'Local') $Action
                     } finally {
-                        $ProfileName = ''; $ClearRelayFilter = $false; $script:RelayReady = $false
+                        $ProfileName = ''; $ProfileDns = $null; $ClearRelayFilter = $false; $script:RelayReady = $false
                         $BothHops = ''; $AvoidCountries = ''
                         $PrivacyMode = $priorPrivacy; $SeparateCountries=$priorSplit; $StrictCountries=$priorStrict
                         $Policy = Read-RoutePolicy
@@ -2129,11 +3356,17 @@ while ($true) {
                     $s = Get-ObscuraState
                     if ($s.State -eq 'disconnected') {
                         Set-ObscuraTunnel $s.LastExit $true
-                        Write-Host "Connected: $(Format-ObscuraState (Wait-ObscuraConnected $null))" -ForegroundColor Green
-                    } else { Set-ObscuraTunnel $null $false; Wait-ObscuraDisconnected; Write-Host 'Disconnected.' -ForegroundColor Green }
+                        $now = Wait-ObscuraConnected $null
+                        $null = Complete-Connection $now.Exit.id
+                        Write-Host "Connected: $(Format-ObscuraState $now)" -ForegroundColor Green
+                    } else { Set-ObscuraTunnel $null $false; Wait-ObscuraDisconnected; if ((Get-KillSwitch).on) { Clear-KillSwitchFilters }; Write-Host 'Disconnected.' -ForegroundColor Green }
                 }
             }
             '7' { Invoke-LeakCheck }
+            'K' { if ($Control) {
+                if ((Get-KillSwitch).on) { Invoke-KillSwitch 'off' }
+                else { Invoke-KillSwitch 'on' ((Read-Choice 'Keep printers and other devices on your network working? [Y/N]') -ne 'N') }
+            } }
             '9' { Show-SessionHistory }
             '8' { if ($Control) { try { Invoke-Monitor } catch [Management.Automation.PipelineStoppedException] {} } }
             'Q' { return }

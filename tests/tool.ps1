@@ -1,11 +1,11 @@
 $ErrorActionPreference='Stop'
 $root=Join-Path $PSScriptRoot '../com.nimloft.obscura.sdPlugin/elevated'
-foreach($name in 'Hopscura.cmd','run.ps1','setup.ps1'){
+foreach($name in 'Hopscura.cmd','run.ps1','setup.ps1','uninstall.ps1'){
     $errors=$null
     $ast=[Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText((Join-Path $root $name)),[ref]$null,[ref]$errors)
     if($errors){throw $errors[0]}
     if($name -eq 'Hopscura.cmd'){
-        foreach($fn in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-CountryViolation','Get-LiveRoute','Read-RoutePolicy','Get-RouteVerdict','Test-RelayCountry','Get-TunnelCounters','Get-LearnedOrder','Invoke-Monitor','Get-Health','Get-HealthReport','Read-SlowLimits','Format-Health','Get-Median','Invoke-LeakCheck','Invoke-ConnectExit'},$false)){
+        foreach($fn in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-CountryViolation','Get-LiveRoute','Read-RoutePolicy','Get-RouteVerdict','Test-RelayCountry','Get-TunnelCounters','Get-LearnedOrder','Invoke-Monitor','Get-Health','Get-HealthReport','Read-SlowLimits','Format-Health','Get-Median','Invoke-LeakCheck','Invoke-ConnectExit','Use-ProfileDns','Get-DnsProviderServers','Get-DnsTaskConfig','New-Automation','New-Ledger'},$false)){
             . ([scriptblock]::Create($fn.Extent.Text))
         }
     }
@@ -28,6 +28,7 @@ function Write-Status($stage,$data){$script:result=$data;throw 'finished'}
 try{ Invoke-Monitor }catch{if($_.Exception.Message -ne 'finished'){throw}}
 if (!$result.sampleAt -or $result.exit -ne 'sample' -or $null -ne $result.ms){throw 'monitor output'}
 if ($result.slowPercent -ne 50 -or $result.slowExtraMs -ne 20 -or $result.health -ne 'ok' -or $result.ready -or $result.failedProbes -ne 1){throw 'monitor health output'}
+function Complete-Connection { '' }
 function Connect-ObscuraExit { return 'mock' }
 function Format-ObscuraState { return 'mock' }
 function Get-LastRelayRace {}

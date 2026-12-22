@@ -168,10 +168,10 @@ test('text is escaped, shortened and wrapped', () => {
   assert.match(dataUrl('<svg/>'), /^data:image\/svg\+xml;base64,/);
 });
 
-test('manifest: all eight actions, images and layouts exist', () => {
+test('manifest: all ten actions, images and layouts exist', () => {
   const root = path.join(bin, '..');
   const m = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-  const ids = ['connect', 'picker', 'stats', 'instant', 'favorite', 'timer', 'privacy', 'firewall'];
+  const ids = ['connect', 'picker', 'stats', 'instant', 'favorite', 'timer', 'privacy', 'firewall', 'dns', 'graph'];
   assert.deepEqual(m.Actions.map((a) => a.UUID), ids.map(id => 'com.nimloft.obscura.' + id));
   const images = [m.Icon, m.CategoryIcon, ...m.Actions.flatMap((a) => [a.Icon, ...a.States.map((s) => s.Image)])];
   for (const img of images) assert.ok(fs.existsSync(path.join(root, img + '.png')), img);
@@ -183,4 +183,36 @@ test('shared latency limit accepts only whole numbers in range', () => {
   assert.deepEqual(L.slowLimits({ percent: '100', extra: 40 }), { percent: 100, extra: 40 });
   for (const bad of [null, {}, { percent: -1, extra: 20 }, { percent: 50, extra: 4 }, { percent: 301, extra: 20 },
     { percent: 50.5, extra: 20 }, { percent: "1'; calc", extra: 20 }]) assert.equal(L.slowLimits(bad), null);
+});
+
+test('DNS key: press, hold and requests',()=>{
+  const {dnsPress,buildRequest}=require('../com.nimloft.obscura.sdPlugin/bin/logic');
+  const live={provider:'quad9',health:'ok'};
+  assert.deepEqual(dnsPress({},live,false),{mode:'pause'});
+  assert.deepEqual(dnsPress({dnsAction:'set',dnsProvider:'quad9'},{provider:'quad9',health:'paused'},true),{mode:'resume'});
+  assert.deepEqual(dnsPress({dnsAction:'set',dnsProvider:'nextdns'},live,false),{mode:'set',provider:'nextdns'});
+  assert.deepEqual(dnsPress({dnsAction:'set',dnsProvider:'quad9'},live,false),{mode:'set',provider:'obscura'});
+  assert.deepEqual(dnsPress({dnsAction:'set',dnsProvider:'quad9'},live,true),{mode:'pause'});
+  assert.equal(dnsPress({dnsAction:'set',dnsProvider:'obscura'},{provider:'obscura',health:'ok'},false),null);
+  assert.deepEqual(buildRequest('dns',{},{mode:'pause'}),{action:'dns',mode:'pause',minutes:5});
+  assert.throws(()=>buildRequest('dns',{dnsMinutes:90},{mode:'pause'}));
+  assert.throws(()=>buildRequest('dns',{},{mode:'set',provider:'x;y'}));
+  assert.throws(()=>buildRequest('dns',{},{mode:'speed'}));
+});
+
+test('the hare runs, hops onto two servers and lands',()=>{
+  const {BEATS,pose}=require('../com.nimloft.obscura.sdPlugin/bin/hop');
+  const busy={mode:'busy',label:'CONNECTING',timer:'12:34',line1:'31 ms',line2:'Amsterdam',progress:0.5};
+  const lifts=[];
+  for(let beat=0;beat<BEATS;beat++){
+    lifts.push(pose(beat).lift);
+    assert.ok(pose(beat).grid.every(r=>r.length===24) && pose(beat).grid.length===17);
+    for(const svg of [renderKey({...busy,beat}),renderKey({mode:'connecting',beat}),renderStrip({...busy,beat})])
+      assert.doesNotMatch(svg,/undefined|NaN/);
+    assert.match(renderKey({...busy,beat}),/CONNECTING.*12:34.*31 ms.*Amsterdam/);
+  }
+  assert.deepEqual([14,20,26,0].map(b=>lifts[b]),[0,5,9,0]);
+  assert.deepEqual(pose(BEATS),pose(0));
+  // Without a beat the still key is unchanged.
+  assert.doesNotMatch(renderKey(busy),/#1a1219/);
 });

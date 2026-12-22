@@ -51,6 +51,14 @@ function Get-NetworkName { 'Work' }
 function Read-LocalList($Name){if($Name -eq 'Networks'){$bindings}}
 function Request-NetworkProfile($Name){$script:networkJobs+=$Name;return $true}
 function Get-TunnelCounters {}
+function Complete-Connection { '' }
+function Test-JobRunning { $script:jobs }
+function Save-Ledger {}
+function Get-KillSwitch { @{on=$killOn} }
+function Get-KillSwitchState($Vpn) { if ($held) { if ($Vpn -eq 'connected') { 'on' } else { 'blocking' } } elseif ($killOn) { 'ready' } else { 'off' } }
+function Use-KillSwitch { $script:held=$true; '' }
+function Clear-KillSwitchFilters { $script:held=$false }
+$jobs=$false; $killOn=$false; $held=$false
 $SettingsKey='HKCU:\Software\HopscuraTestMissing'
 $log=@();$reports=@{};$measures=@();$networkJobs=@()
 $Policy=$base; [switch]$SeparateCountries=$true; [switch]$StrictCountries=$true
@@ -85,6 +93,17 @@ function Write-Status($Stage,$Data) {
 function Start-Sleep { $script:clock=$script:clock.AddSeconds(12) }
 try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
 Assert-True ($networkJobs.Count -eq 1 -and $networkJobs[0] -eq 'EU') 'Recurring network job or missed transition'
+# The monitor starts the kill switch with a connection, keeps it when the VPN drops, and drops filters nobody asked for.
+function Start-Sleep {}
+foreach ($case in @{on=$true;job=$false;vpn='connected';had=$false;want='on'},@{on=$true;job=$true;vpn='connected';had=$false;want='ready'},
+    @{on=$true;job=$false;vpn='connecting';had=$true;want='blocking'},@{on=$true;job=$false;vpn='disconnected';had=$false;want='ready'},@{on=$false;job=$false;vpn='connected';had=$true;want='off'}) {
+    $killOn=$case.on; $jobs=$case.job; $held=$case.had; $state.State=$case.vpn; $result=$null
+    function Write-Status($Stage,$Data) { $script:result=$Data; throw 'end monitor' }
+    try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+    Assert-True ($result.killSwitch -eq $case.want) "Kill switch $($result.killSwitch), expected $($case.want)"
+}
+$state.State='connected'; $killOn=$false; $jobs=$false; $held=$false
+'Kill switch monitor checks passed'
 function Get-NetFirewallRule { @{Enabled='True';Action='Block';Direction='Outbound'} }
 function Get-NetFirewallApplicationFilter { @{Program='test-program'} }
 function Get-NetFirewallAddressFilter { @{RemoteAddress=@('8.8.8.8')} }

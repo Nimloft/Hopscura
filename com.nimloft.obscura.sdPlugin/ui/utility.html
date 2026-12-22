@@ -21,6 +21,39 @@ p{color:#bbb;line-height:1.55}input:invalid{outline:1px solid coral}
 <label>Minutes<input id="minutes" type="number" min="1" max="1440" step="1" required></label>
 <p>Keep Stream Deck running. Tap again to cancel. Cancelling a pause leaves the VPN disconnected. During a pause, traffic may go outside the VPN.</p>
 </section>
+<section hidden id="dns">
+<label>When pressed<select id="dnsAction"><option value="pause">Pause or resume the filter</option><option value="set">Switch DNS provider</option></select></label>
+<label>Provider<select id="dnsProvider">
+<option value="obscura">Obscura DNS</option><option value="controld">My Control D</option><option value="nextdns">My NextDNS</option><option value="custom">Custom servers</option>
+<option value="controld-p0" data-dns>Control D Free: unfiltered</option>
+<option value="controld-p1" data-dns>Control D Free: blocks malware</option>
+<option value="controld-p2" data-dns>Control D Free: blocks ads and trackers</option>
+<option value="controld-p3" data-dns>Control D Free: blocks ads and social media</option>
+<option value="controld-family" data-dns>Control D Free: family friendly</option>
+<option value="controld-oisd-basic" data-dns>Control D Free: OISD Basic</option>
+<option value="controld-oisd" data-dns>Control D Free: OISD Full</option>
+<option value="controld-hagezi-light" data-dns>Control D Free: Hagezi Light</option>
+<option value="controld-hagezi-normal" data-dns>Control D Free: Hagezi Normal</option>
+<option value="controld-hagezi-pro" data-dns>Control D Free: Hagezi Pro</option>
+<option value="controld-hagezi-proplus" data-dns>Control D Free: Hagezi Pro Plus</option>
+<option value="controld-hagezi-ultimate" data-dns>Control D Free: Hagezi Ultimate</option>
+<option value="controld-hagezi-tif" data-dns>Control D Free: Hagezi Threat Intelligence</option>
+<option value="quad9" data-dns>Quad9: blocks malware</option>
+<option value="adguard" data-dns>AdGuard: blocks ads and trackers</option>
+<option value="adguard-family" data-dns>AdGuard: family filter</option>
+<option value="cloudflare" data-dns>Cloudflare: unfiltered</option>
+<option value="cloudflare-security" data-dns>Cloudflare: blocks malware</option>
+<option value="cloudflare-family" data-dns>Cloudflare: family filter</option>
+<option value="dns4eu" data-dns>DNS4EU: blocks malware</option>
+<option value="dns4eu-noads" data-dns>DNS4EU: blocks malware and ads</option>
+<option value="dns4eu-child" data-dns>DNS4EU: child protection filter</option>
+<option value="dns4eu-unfiltered" data-dns>DNS4EU: unfiltered</option>
+</select></label>
+<label>Pause, minutes<input id="dnsMinutes" type="number" min="1" max="60" step="1" required></label>
+<p>The key always shows the provider in use. When set to switch, press again to return to Obscura DNS, or hold to pause the filter. My Control D, My NextDNS and custom servers use what you set up on the DNS page of the Hopscura app. Lookups stay inside the VPN during a pause.</p>
+</section>
+<label id="motion">Animation<select id="animate" disabled><option value="on">Bunny hops while connecting</option><option value="off">Off</option></select></label>
+<p>Animation applies to every Hopscura key and dial.</p>
 <script>
 function connectElgatoStreamDeckSocket(port,uuid,registerEvent,info,actionInfo){
  const a=JSON.parse(actionInfo), section=document.getElementById(a.action.split('.').pop());
@@ -28,7 +61,7 @@ function connectElgatoStreamDeckSocket(port,uuid,registerEvent,info,actionInfo){
  const ws=new WebSocket('ws://127.0.0.1:'+port);
  const fields=section.querySelectorAll('input,select');
  function update(s){
-   for(const field of fields) field.value=s[field.id]??({firewallMode:'inspect',minutes:30,mode:'disconnect',server:''})[field.id];
+   for(const field of fields) field.value=s[field.id]??({firewallMode:'inspect',minutes:30,mode:'disconnect',server:'',dnsAction:'pause',dnsProvider:'quad9',dnsMinutes:5})[field.id];
  }
  let settings=a.payload.settings||{}, asked=0, tries=0, unsaved=false, timer;
  update(settings);
@@ -61,11 +94,17 @@ function connectElgatoStreamDeckSocket(port,uuid,registerEvent,info,actionInfo){
  function lost(){
    clearTimeout(timer);
    warn((unsaved?'The last change was not saved. ':'')+'The connection to Stream Deck closed. Select the key again to edit it.');
-   for(const field of fields)field.disabled=true;
+   for(const field of [...fields,document.getElementById('animate')])field.disabled=true;
  }
- ws.onopen=()=>{ws.send(JSON.stringify({event:registerEvent,uuid}));if(unsaved)push()};
+ ws.onopen=()=>{ws.send(JSON.stringify({event:registerEvent,uuid}));ws.send(JSON.stringify({event:'getGlobalSettings',context:uuid}));if(unsaved)push()};
  ws.onclose=lost;
- ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.event==='didReceiveSettings')received(m.payload.settings||{})};
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.event==='didReceiveGlobalSettings'){shared=m.payload.settings||{};animate.value=shared.animate===false?'off':'on';animate.disabled=false}
+   if(m.event==='didReceiveSettings')received(m.payload.settings||{})};
+ const animate=document.getElementById('animate');let shared={};
+ animate.onchange=()=>{
+   ws.send(JSON.stringify({event:'setGlobalSettings',context:uuid,payload:{...shared,animate:animate.value==='on'}}));
+   ws.send(JSON.stringify({event:'getGlobalSettings',context:uuid}));
+ };
  section.onchange=()=>{
    const payload={};
    for(const field of fields){

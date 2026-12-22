@@ -146,7 +146,7 @@ try {
 } finally { Remove-Item $tempKey -Recurse -Force -ErrorAction SilentlyContinue }
 
 Write-Host 'Stream Deck elevated scripts'
-foreach ($file in 'run.ps1','setup.ps1') {
+foreach ($file in 'run.ps1','setup.ps1','uninstall.ps1') {
     Test "$file parses without errors" {
         $e = $null
         $null = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root "com.nimloft.obscura.sdPlugin\elevated\$file"),[ref]$null,[ref]$e)
@@ -155,7 +155,7 @@ foreach ($file in 'run.ps1','setup.ps1') {
 }
 Test 'run.ps1 checks every value it takes from request.json' {
     $run = [IO.File]::ReadAllText((Join-Path $root 'com.nimloft.obscura.sdPlugin\elevated\run.ps1'))
-    foreach ($needle in "-notmatch '^[a-z0-9][a-z0-9-]{2,63}`$'", "-ge 3 -and [int]`$request.samples -le 15", '$only -notmatch $codes', '$not -notmatch $codes', "default { throw `"Unknown request") {
+    foreach ($needle in "-notmatch '^[a-z0-9][a-z0-9-]{2,63}`$'", "-ge 3 -and [int]`$request.samples -le 15", '$only -notmatch $codes', '$not -notmatch $codes', "-notin 'set','pause','resume','blocking','speed'", '$value.Length -gt 64', "default { throw `"Unknown request") {
         Assert-True ($run.Contains($needle)) $needle
     }
 }

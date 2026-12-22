@@ -72,13 +72,36 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   send('dialRotate','stats',{ticks:1});
   assert.ok(frames.some(f=>f.context==='stats' && f.event==='setFeedback' &&
     Buffer.from(f.payload.canvas.split(',')[1],'base64').toString().includes('LATENCY')));
+  // The DNS key pauses, resumes and switches from the monitor's report, and never ends the session.
+  send('willAppear','dns',{settings:{dnsMinutes:10}});
+  await tick({dns:{provider:'nextdns',name:'NextDNS',health:'ok',encrypted:true}});
+  const face=()=>Buffer.from(frames.filter(f=>f.context==='dns'&&f.event==='setImage').at(-1).payload.image.split(',')[1],'base64').toString();
+  assert.ok(face().includes('NextDNS') && face().includes('Encrypted'));
+  assert.deepEqual(await request('dns'),{action:'dns',mode:'pause',minutes:10});
+  await finish({stage:'dns',ok:true,mode:'pause',text:'DNS filter paused for 10 min.'});
+  await tick({dns:{provider:'nextdns',name:'NextDNS',health:'paused',pausedUntil:now+500000}});
+  assert.equal((await request('dns')).mode,'resume');
+  await finish({stage:'dns',ok:true,mode:'resume'});
+  send('didReceiveSettings','dns',{settings:{dnsAction:'set',dnsProvider:'controld'}});
+  await tick({dns:{provider:'nextdns',name:'NextDNS',health:'ok'}});
+  assert.deepEqual(await request('dns'),{action:'dns',mode:'set',provider:'controld'});
+  await finish({stage:'dns',ok:true,mode:'set',text:'DNS set to Control D.'});
+  await tick();
   assert.equal((await request('privacy')).action,'privacy');
   await finish({stage:'leak',connected:true,exit:'mullvad-nl-ams-wg-006',mullvad:true,dnsOk:true});
+  // The hare moves only while finding or making a connection, and not when turned off.
+  const drawn=()=>{const n=frames.length;loops[1]();return frames.slice(n).filter(f=>f.event==='setImage'||f.event==='setFeedback').length};
+  await tick();now+=20000;loops[0]();await wait();
+  assert.equal(drawn(),0,'an idle key must not animate');
   assert.equal((await request('favorite')).exit,'mullvad-nl-ams-wg-005');
+  assert.ok(drawn()>0);assert.ok(drawn()>0);
+  const global=animate=>socket.emit('message',JSON.stringify({event:'didReceiveGlobalSettings',payload:{settings:{animate}}}));
+  global(false);assert.equal(drawn(),0);
+  global(true);assert.ok(drawn()>0);
   const before=frames.length;
   await finish({stage:'connected',exit:'mullvad-nl-ams-wg-005',city:'Amsterdam',ms:{}});
   const results=frames.slice(before).map(f=>Buffer.from((f.payload.image||f.payload.canvas).split(',')[1],'base64').toString());
-  assert.equal(results.length,7);
+  assert.equal(results.length,8);
   for(const svg of results){
     assert.doesNotMatch(svg,/object Object/);
     assert.match(svg,/Connected/);

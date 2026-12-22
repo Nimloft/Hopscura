@@ -53,11 +53,11 @@ partial class Desktop {
   }
  }
  CountryField Countries(Panel p,string label,string codes,params string[] lists){
-  var field=new CountryField{Root=Add(p,new StackPanel{Margin=new Thickness(0,0,12,0)})};
+  var field=new CountryField{Root=Add(p,new StackPanel())};
   Label(field.Root,label);
   field.Chosen=Regex.Split(codes.ToUpperInvariant(),@"[\s,;]+").Where(c=>c!="").Distinct().ToList();
   var served=Served(lists);
-  var box=Add(field.Root,new Border{Background=B("#141415"),BorderBrush=B("#424245"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(5,3,5,3),MinHeight=39,Cursor=Cursors.IBeam});
+  var box=Add(field.Root,new Border{Background=B("#141415"),BorderBrush=B("#424245"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(5,3,5,3),MinHeight=40,Cursor=Cursors.IBeam});
   var wrap=new WrapPanel();box.Child=wrap;
   var entry=new Grid{MinWidth=150,Margin=new Thickness(4,2,0,2)};
   var hint=Text(entry,"",13,"#8E8A8C");hint.IsHitTestVisible=false;hint.Margin=new Thickness(3,0,0,0);
@@ -94,7 +94,7 @@ partial class Desktop {
    while(wrap.Children.Count>1)wrap.Children.RemoveAt(0);
    foreach(var code in field.Chosen){
     var gone=code;
-    var chip=new Button{Content=CountryName(code)+"   ×",Padding=new Thickness(9,3,9,4),Margin=new Thickness(2),FontSize=13,ToolTip="Remove "+CountryName(code)};
+    var chip=new Button{Content=CountryName(code)+"   ×",Padding=new Thickness(9,3,9,4),MinHeight=0,Margin=new Thickness(2),FontSize=13,ToolTip="Remove "+CountryName(code)};
     AutomationProperties.SetName(chip,"Remove "+CountryName(code));
     chip.Click+=(o,e)=>{field.Chosen.Remove(gone);draw();search.Focus();if(popup.IsOpen)list();};
     wrap.Children.Insert(wrap.Children.Count-1,chip);

@@ -1,7 +1,7 @@
 param([switch]$Preview)
 $ErrorActionPreference='Stop'
 $framework=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
-$refs=@('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Xaml.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll')
+$refs=@('System.dll','System.Core.dll','System.Security.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Xaml.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll')
 $flags=@('/nologo','/optimize+','/platform:x64','/codepage:65001',"/resource:$PSScriptRoot\Window.xaml,Window.xaml")
 $icon=Join-Path $PSScriptRoot 'Hopscura.ico'
 $flags+="/win32icon:$icon"
@@ -13,5 +13,5 @@ if ($Preview) {
 } else {
     $flags+='/target:winexe',"/out:$PSScriptRoot\..\Hopscura.exe"
 }
-& "$framework\csc.exe" @flags "$PSScriptRoot\App.cs" "$PSScriptRoot\Countries.cs" "$PSScriptRoot\Tray.cs" "$PSScriptRoot\Skyline.cs"
+& "$framework\csc.exe" @flags @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter *.cs | ForEach-Object { $_.FullName })
 if ($LASTEXITCODE) { throw 'Desktop build failed' }

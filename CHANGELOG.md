@@ -1,5 +1,87 @@
 # Release notes
 
+## Hopscura 1.1.0
+
+Choose who answers your DNS lookups, block traffic if the VPN drops, check what sites can see, and let Hopscura connect or switch by itself.
+
+### Getting started
+
+- **Welcome guide** sets up the helper, a route, DNS and the kill switch, then connects and tests them. Open it again from **Settings**.
+- **Search** with **Ctrl+K** for a country, profile, page or setting.
+- **Mini window** keeps your exit, latency and a Connect button on top of other windows.
+- **Light theme and text size.** Both follow Windows, or choose your own in **Settings**.
+
+### Checks
+
+- **Privacy check** tests your exit, DNS, IPv6 and kill switch, and says what to do about anything that fails.
+- **Why won't a site load?** tells you whether the DNS filter, the exit or the site is the likely cause.
+- **Timeline** lists connections, drops, DNS changes and blocked traffic, and what caused each one. It stays on your PC.
+- **Speed test** measures download and upload on the current exit, or compares three exits and stays on the fastest.
+
+### Kill switch
+
+- **Blocks the internet if the VPN drops** until it reconnects, you disconnect in Hopscura or you turn it off. Turn it on under **Firewall**. Off by default.
+- **Turn it off** from the Overview banner, the tray or the terminal, even when the helper is busy. Restarting Windows also removes the block.
+- Printers and other devices on your network can keep working.
+
+### Automation
+
+- **Untrusted networks:** connect automatically on any network you have not marked as trusted.
+- **Profile for a program:** switch when a game or other program opens and back when it closes. Hopscura asks first, or waits for a quiet moment if you prefer.
+- **Connect when Hopscura starts,** with the profile you last used. Off by default.
+- **Schedule:** connect with a profile or change DNS at set times on the days you choose.
+- **Change exit regularly:** move to a new exit every 1 to 24 hours, in a quiet moment.
+- **Keyboard shortcuts** for connecting, finding a new exit and pausing the DNS filter. None are set by default.
+
+### DNS
+
+- **DNS page** in the app shows the provider in use, whether lookups are encrypted and whether the provider is answering.
+- **Built-in providers:** Control D Free (13 filters, including Hagezi and OISD), Quad9, AdGuard, Cloudflare and DNS4EU. No account needed.
+- **Your own Control D or NextDNS** setup, with an optional device name for its logs. Enter the ID, or connect your account and pick from a list. The key is optional, read-only in use and encrypted for your Windows account.
+- **Pause filtering** for 5 minutes when a site will not load. Lookups stay inside the VPN.
+- **DNS speed test** compares providers from your current exit without changing your DNS.
+- **Health check** for every provider. If yours stops answering, Hopscura tells you and never switches to unencrypted DNS by itself.
+- **DNS in profiles.** A profile can set its own provider, so a linked network can change DNS too.
+- **Obscura content blocking** switches are now in the app.
+- Custom servers need administrator approval when you change them, so other programs cannot redirect your lookups through Hopscura.
+
+### Obscura
+
+- **Obscura settings** are now in the app: post-quantum tunnel, packet padding, TCP/TLS tunnel, small MTU, WireGuard key rotation and **Reconnect now**.
+- **Close the official Obscura app** from Settings or the tray and stay connected.
+- See when your subscription ends or renews.
+
+### Stream Deck
+
+- New **DNS** key shows the provider in use. Press to pause or resume the filter, or to switch provider.
+- New **Latency graph** key shows the last ten minutes. Press for jitter and lost pings.
+- The Fastest exit key shows **BLOCKED** when the kill switch is holding traffic.
+- **The bunny runs** while Hopscura finds and makes a connection, hopping from the ground to the relay, to the exit and back. Turn it off with **Animation** in any key's settings.
+
+### App
+
+- **Overview banner** shows your DNS and kill switch at a glance, with **Find a new exit** beside **Disconnect**.
+- **Latency in plain words:** Overview says whether it is normal for this route. Point at it for the figures.
+- **The window** opens where you left it, at the same size.
+- **Route map** on Overview shows your country, the relay and the exit. It is drawn on your PC, without looking up your location.
+- **The bunny** runs in the banner and hops along the map while connecting. It has its own switch in **Settings**.
+- **Last 7 days** in Route history: time on the VPN, average latency, drops and most used exits. It stays on your PC.
+- **Exits by time of day** shows when an exit is usually slow. Ranking prefers exits that do well at the current time.
+- **Tidier design:** fields line up on every page, lists are easier to scan, wide windows are centred, and questions and the tray menu match the app.
+- **Backup** exports and imports profiles, favourites, rules, schedules, shortcuts and settings.
+- **Copy diagnostics** collects a report for a bug, with names, IP addresses, IDs and networks removed.
+- **Notifications** for a failing connection, a strict mode disconnection or a DNS problem. Off by default.
+- **Remove Hopscura** turns off the kill switch, restores Obscura's DNS, clears the relay firewall and removes the background helper.
+
+### Fixed
+
+- The exit and DNS check could report a leak when a custom provider was working correctly. It now recognises the provider you chose.
+- NextDNS profile IDs can contain any letter, not only a to f.
+
+### Requirements
+
+Encrypted DNS needs Windows 11. On Windows 10 you can use Obscura DNS, unencrypted custom servers or your network's DNS.
+
 ## Hopscura 1.0.0
 
 The first release of Hopscura, an independent companion for [Obscura VPN](https://obscura.net/) on Windows. Use the desktop app, a Stream Deck plugin or the terminal. Each works on its own.

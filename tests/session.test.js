@@ -113,15 +113,27 @@ test('all dashboard panels and keys render, inspector scripts parse and assets e
     const svg=renderStrip(dashboard({selected},s,base,40000));
     assert.match(svg,/width="200"/);assert.doesNotMatch(svg,/undefined|NaN/);
   }
-  for(const type of ['favorite','timer','privacy','instant'])
+  for(const type of ['favorite','timer','privacy','instant','dns'])
     assert.match(renderKey(utilityKey(type,{settings:{}},s,base,40000)),/<svg/);
   const manifest=require(root+'manifest.json');
-  assert.equal(manifest.Actions.length,8);
+  assert.equal(manifest.Actions.length,10);
   for(const a of manifest.Actions){
     const read=p=>fs.readFileSync(require.resolve(root+p),'utf8');
     if(a.Encoder)assert.equal(JSON.parse(read(a.Encoder.layout)).id,a.UUID);
     if(a.PropertyInspectorPath)new Function(read(a.PropertyInspectorPath).split('<script>')[1].split('</script>')[0]);
   }
+});
+
+test('latency graph key: live, slow, failed and offline',()=>{
+  const s=new Sessions();sample(s,1);const a={settings:{},row:0};
+  const live=utilityKey('graph',a,s,{...base,health:'ok',ms:35},40000);
+  assert.equal(live.mode,'graph');assert.equal(live.value,'35 ms');assert.equal(live.graph.length,s.points.length);
+  const full=renderKey({...live,graph:Array.from({length:40},(_,i)=>i%9?30+i:null)});
+  assert.equal(full.match(/width="3"/g).length,30);assert.doesNotMatch(full,/undefined|NaN/);
+  const bad=utilityKey('graph',{...a,row:1},s,{...base,health:'slow',reason:'loss',ms:null},40000);
+  assert.equal(bad.label,'LOSS');assert.match(bad.footer,/lost/);assert.match(renderKey(bad),/No reply/);
+  assert.deepEqual(utilityKey('graph',a,s,{source:'monitor',state:'disconnected',killSwitch:'blocking'},40000).lines,['Internet blocked']);
+  assert.match(renderStrip(dashboard({selected:0},s,{source:'monitor',state:'disconnected',killSwitch:'blocking'},40000)),/KILL SWITCH/);
 });
 
 test('connection options work for keys and picker, rejecting malformed filters',()=>{

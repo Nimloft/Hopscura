@@ -1,6 +1,6 @@
 {
   "Name": "Hopscura",
-  "Version": "1.0.0.0",
+  "Version": "1.1.0.0",
   "Author": "Nimloft",
   "Description": "Independent companion for Obscura VPN. Compare routes, control both hops and track connection health.",
   "Category": "Hopscura",
@@ -152,7 +152,7 @@
       "Name": "Privacy check",
       "UUID": "com.nimloft.obscura.privacy",
       "Icon": "imgs/actions/connect",
-      "Tooltip": "Check the connected exit and DNS using Mullvad and NextDNS.",
+      "Tooltip": "Check the connected exit and DNS using Mullvad and your DNS provider.",
       "Controllers": [
         "Keypad"
       ],
@@ -174,6 +174,41 @@
         "Keypad"
       ],
       "PropertyInspectorPath": "ui/utility.html",
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/keys/off",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "DNS",
+      "UUID": "com.nimloft.obscura.dns",
+      "Icon": "imgs/actions/connect",
+      "Tooltip": "Show the DNS provider in use. Press to pause filtering or switch provider.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/utility.html",
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/keys/off",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Latency graph",
+      "UUID": "com.nimloft.obscura.graph",
+      "Icon": "imgs/actions/connect",
+      "Tooltip": "Latency through the VPN over the last ten minutes. Press for jitter and lost pings.",
+      "Controllers": [
+        "Keypad"
+      ],
       "UserTitleEnabled": false,
       "SupportedInMultiActions": false,
       "States": [

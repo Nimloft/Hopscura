@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+
+// The timeline: when and why the connection changed. The helper writes one line per event (Write-Event in Hopscura.cmd).
+partial class Desktop {
+ const int ActivityPage=10;
+ DateTime activityFrom;int activityKind;
+ string EventFile {get{return F("events.ndjson");}}
+ // Newest first. Lines that cannot be read are skipped.
+ static List<Map> ReadEvents(IEnumerable<string> lines){return lines.Reverse().Take(500).Select(Parse).Where(e=>Num(e,"t")>0 && S(e,"k")!="").ToList();}
+ List<Map> Events(){
+#if PREVIEW
+  if(preview){
+   long day=new DateTimeOffset(DateTime.Today.AddHours(18.4)).ToUnixTimeMilliseconds();int i=0;
+   return ReadEvents(new[]{
+    "{\"k\":\"rotate\"}|1500","{\"k\":\"connected\",\"why\":\"guard\",\"about\":\"Airport\",\"server\":\"be-bru-wg-101\",\"city\":\"Brussels\"}|1460","{\"k\":\"disconnected\",\"why\":\"deck\"}|1390",
+    "{\"k\":\"connected\",\"why\":\"schedule\",\"about\":\"08:30\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}|594","{\"k\":\"dns\",\"why\":\"app\",\"text\":\"DNS set to Control D Free: Hagezi Normal\"}|512",
+    "{\"k\":\"drop\",\"server\":\"nl-ams-wg-006\"}|260","{\"k\":\"blocking\"}|260","{\"k\":\"back\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}|259",
+    "{\"k\":\"slow\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\",\"ms\":82}|95","{\"k\":\"connected\",\"why\":\"rotate\",\"about\":\"4\",\"server\":\"nl-ams-wg-101\",\"city\":\"Amsterdam\"}|61",
+    "{\"k\":\"connected\",\"why\":\"program\",\"about\":\"game.exe\",\"server\":\"be-bru-wg-103\",\"city\":\"Brussels\"}|12"}
+    .Select(x=>x.Split('|')).Select(x=>x[0].Replace("}",",\"t\":"+(day-long.Parse(x[1])*60000+i++)+"}")));
+  }
+#endif
+  try{using(var s=new FileStream(EventFile,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))using(var r=new StreamReader(s))return ReadEvents(r.ReadToEnd().Split('\n'));}
+  catch(IOException){return new List<Map>();}
+ }
+ static string Why(Map e){
+  string about=S(e,"about");
+  switch(S(e,"why")){
+   case "app":return "From the app";
+   case "deck":return "From Stream Deck";
+   case "network":return "This PC joined "+(about==""?"a linked network":about);
+   case "guard":return (about==""?"The network":about)+" is not a trusted network";
+   case "program":return about+" opened";
+   case "programend":return about+" closed";
+   case "schedule":return "Scheduled for "+about;
+   case "rotate":return "Changes exit every "+(about=="1"?"hour":about+" hours");
+   case "start":return "Hopscura started";
+   case "auto":return "Automatic";
+  }
+  return "";
+ }
+ // Level (ok, look, info), title and detail. Null for a kind this version does not know.
+ static string[] Tell(Map e){
+  string server=S(e,"server"),city=S(e,"city",server),text=S(e,"text"),note=S(e,"note");
+  Func<string,string,string> and=(a,b)=>a==""?b:b==""?a:a+"  ·  "+b;
+  switch(S(e,"k")){
+   case "connected":return new[]{note==""?"ok":"look","Connected to "+city,and(and(Why(e),server),note)};
+   case "disconnected":return new[]{"info","Disconnected",Why(e)};
+   case "cancelled":return new[]{"info","Cancelled",and(Why(e),"Your previous connection was kept")};
+   case "error":return new[]{"look","Could not finish",and(Why(e),text)};
+   case "dns":return new[]{"info",text==""?"DNS changed":text,Why(e)};
+   case "killswitch":return new[]{"info",text==""?"Kill switch changed":text,Why(e)};
+   case "obscura":return new[]{"info",text==""?"Obscura setting changed":text,Why(e)};
+   case "drop":return new[]{"look","The VPN dropped",and(server,"Obscura started reconnecting")};
+   case "back":return new[]{"ok","Back on the VPN through "+city,server};
+   case "on":return new[]{"ok","Connected to "+city,and("Outside Hopscura, such as in the Obscura app",server)};
+   case "off":return new[]{"look","Disconnected","Outside Hopscura, such as in the Obscura app"};
+   case "moved":return new[]{"info","Moved to "+city,and("Outside Hopscura, such as in the Obscura app",server)};
+   case "strict":return new[]{"look","Disconnected by strict mode",text};
+   case "blocking":return new[]{"look","The kill switch blocked the internet","It waits until the VPN is back"};
+   case "slow":return new[]{"look","The connection became slow",and(server,Val(e,"ms")==null?"":"Typically "+Ms(e,"ms"))};
+   case "loss":return new[]{"look","The connection was losing data",and(server,S(e,"failed")==""?"":S(e,"failed")+" of the last "+S(e,"of")+" checks failed")};
+  }
+  return null;
+ }
+ static string DayName(DateTime d){return d.Date==DateTime.Today?"Today":d.Date==DateTime.Today.AddDays(-1)?"Yesterday":d.ToString("dddd d MMMM");}
+ void ActivityView(){
+  try{activityFrom=File.GetLastWriteTimeUtc(EventFile);}catch(IOException){}
+  bool keep=Value("Timeline")!="0";
+  var kinds=Named(Choice(Find<StackPanel>("PageActions"),new[]{"Everything","Problems only"},activityKind),"Show");kinds.MinWidth=165;
+  kinds.SelectionChanged+=(o,e)=>{activityKind=kinds.SelectedIndex;Open(ActivityPage);};
+  var all=Events().Select(e=>new{When=DateTimeOffset.FromUnixTimeMilliseconds(Num(e,"t")).LocalDateTime,Words=Tell(e)}).Where(e=>e.Words!=null && (activityKind==0 || e.Words[0]=="look")).Take(150).ToList();
+  if(all.Count==0)Empty(content,Icons[ActivityPage],activityKind==1?"No problems":"Nothing yet",!keep?"The timeline is off. Turn it on below.":activityKind==1?"Drops, warnings and failed connections appear here.":"Connections, drops, DNS changes and what caused them appear here.");
+  foreach(var day in all.GroupBy(e=>e.When.Date)){
+   var box=Box(content);Text(box,DayName(day.Key),17,White,true);Gap(box,6);
+   foreach(var e in day){
+    var row=Add(box,new DockPanel{Margin=new Thickness(0,7,0,7)});
+    var time=Mono(row,e.When.ToString("HH:mm"));time.Width=52;time.VerticalAlignment=VerticalAlignment.Top;time.Margin=new Thickness(0,2,0,0);
+    Add(row,new System.Windows.Shapes.Ellipse{Width=9,Height=9,Fill=B(e.Words[0]=="ok"?Good:e.Words[0]=="look"?Amber:"#7C787A"),Margin=new Thickness(2,6,14,0),VerticalAlignment=VerticalAlignment.Top});
+    var words=Add(row,new StackPanel());Text(words,e.Words[1],14,White,true);
+    if(e.Words[2]!="")Text(words,e.Words[2],13,Muted).Margin=new Thickness(0,2,0,0);
+   }
+  }
+  var end=Box(content);
+  Setting(end,"Keep a timeline","Only on this PC, up to a few hundred events. It can include network and program names from your own rules.",keep,on=>Save("Timeline",on?1:0));
+  Btn(Line(end),"Clear timeline",()=>{if(Ask("Clear the timeline? It cannot be undone.","Clear",true)){File.Delete(EventFile);Open(ActivityPage);}}).Margin=new Thickness(0,10,0,0);
+ }
+ void UpdateActivity(){
+  DateTime now;try{now=File.GetLastWriteTimeUtc(EventFile);}catch(IOException){return;}
+  if(now!=activityFrom && Find<ScrollViewer>("Scroll").VerticalOffset==0)Open(ActivityPage);
+ }
+}

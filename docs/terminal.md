@@ -36,9 +36,15 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 | `-ExcludeCountries` | | Never exits in these countries, e.g. `US,GB` |
 | `-ExitId` | | Connect to this exit, as Obscura names it (e.g. `mullvad-nl-ams-wg-005`), and exit |
 | `-Disconnect` | | Disconnect Obscura and exit |
-| `-LeakCheck` | | Run the leak check and exit |
+| `-LeakCheck` | | Check the exit, DNS and IPv6, then exit |
+| `-SpeedTest` | | Measure latency, download and upload on the current exit, then exit. Needs administrator rights |
+| `-CompareSpeed` | | With `-CompareRoutes`: also test download and upload, and keep the fastest download |
 | `-History` | | Read local Stream Deck sessions and server changes without elevation |
 | `-Learned` | | Use recent Stream Deck latency data and temporary exclusions when ranking |
+| `-KillSwitch` | | `on`, `off`, `status` or `test`. See [Kill switch](#kill-switch) |
+| `-BlockLan` | | With `-KillSwitch on`: also block printers and other devices on your network |
+| `-DnsAction` | | `set`, `custom`, `pause`, `resume`, `blocking` or `speed`. See [DNS](#dns-and-settings) |
+| `-DnsSpec` | | With `-DnsAction`: its options as JSON |
 | `-Monitor` | | Watch the connection until Ctrl+C. Add `-AutoSwitch` to switch to the fastest exit when it gets slow, at most every 10 minutes |
 | `-StatusFile` | | Write progress as JSON to this file, for other programs |
 | `-ResultFile` | | With a ranking: write the ranked exits as JSON to this file |
@@ -47,9 +53,27 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 
 
 
+## Timeline
+
+Connections, drops and changes are added to `%LOCALAPPDATA%\Hopscura\events.ndjson`, one JSON object per line: `k` is the kind, `t` the time in milliseconds and `why` what caused it. The file is trimmed to the last 500 events when it passes 200 KB. Turn it off on the app's **Timeline** page.
+
 ## Connection warnings
 
 `-Monitor` prints `LOSS` when three of the last five probes fail and `SLOW` when their median passes the limit. The limit is stored as `SlowPercent` (0 to 300, default 50) and `SlowExtraMs` (5 to 500, default 20) under `HKCU\Software\Hopscura`.
+
+## Kill switch
+
+These commands need administrator rights.
+
+```bat
+.\Hopscura.cmd -KillSwitch on
+.\Hopscura.cmd -KillSwitch status
+.\Hopscura.cmd -KillSwitch off
+```
+
+`-KillSwitch test` asks Windows whether it would accept the filters, then discards them without blocking anything.
+
+The filters go straight into the Windows Filtering Platform, so they do not appear in the Windows Firewall list. They allow Obscura, its tunnel, traffic inside this PC and what Windows needs to join a network. DNS to devices on your network stays blocked. Windows drops the filters when it restarts. The choice is stored as `KillSwitch` under `HKLM\SOFTWARE\Hopscura`.
 
 ## Shared route filters
 
@@ -64,8 +88,25 @@ These commands preview a shortlist. Replace `-RankOnly` with `-CompareRoutes -Se
 
 From the ZIP, start `Hopscura.bat`, select **2** for VPN controls, then **4** for DNS or **5** for Obscura settings.
 
-Custom DNS uses a scheduled task named **Obscura Custom DNS** running as SYSTEM to update Obscura's Windows name resolution policy while connected. For NextDNS, enter a profile ID and optional device name. The task checks nearby servers through the tunnel and selects two, with anycast as a fallback. Use **T** to check resolution, **F** to forget the saved NextDNS profile and **4** to return to Obscura’s default DNS and remove the DNS task.
+Obscura settings can also be changed directly, from an administrator PowerShell. Leave out `-TurnOn` to turn one off:
+
+```powershell
+.\Hopscura.cmd -ObscuraSetting tcp -TurnOn
+.\Hopscura.cmd -ObscuraSetting reconnect
+```
+
+The settings are `quantum`, `padding`, `tcp`, `smallMtu` and `autoConnect`. `rotateKey` replaces the WireGuard key.
+
+The DNS menu offers the same providers as the app. These commands need administrator rights and use PowerShell:
+
+```powershell
+.\Hopscura.cmd -DnsAction speed
+.\Hopscura.cmd -DnsAction pause
+.\Hopscura.cmd -DnsAction resume
+```
+
+Any DNS other than Obscura's uses a scheduled task named **Obscura Custom DNS** running as SYSTEM. It updates Obscura's Windows name resolution policy while connected and checks that the provider answers. Encrypted DNS needs the DNS over HTTPS support in Windows 11, and Hopscura registers each server with fallback to unencrypted DNS turned off. For NextDNS, the task checks nearby servers through the tunnel and selects two, with anycast as a fallback. Returning to Obscura DNS removes the task and restores the DNS over HTTPS settings it changed.
 
 ## External services
 
-Ranking uses Obscura and Mullvad server lists. Standard ranking can send direct pings and look up the physical connection’s country through Cloudflare. Privacy Mode skips those pings and the physical country lookup. Tunnel probes and speed tests use Cloudflare. The exit and DNS check uses Mullvad and can also check NextDNS. Session history and measurements stay on the PC.
+Ranking uses Obscura and Mullvad server lists. Standard ranking can send direct pings and look up the physical connection’s country through Cloudflare. Privacy Mode skips those pings and the physical country lookup. Tunnel probes and speed tests use Cloudflare. The speed test uploads random data. The privacy check uses test pages run by Mullvad and NextDNS, looks up a test address with your chosen DNS provider, and tries Cloudflare and Mullvad over IPv6. The site check opens the site you enter once through the VPN, and asks Cloudflare's DNS if your own has no answer. Session history, the timeline and measurements stay on the PC. A custom DNS provider receives your lookups. The DNS speed test looks up example.com with several providers. If you connect a Control D or NextDNS account, the app contacts `api.controld.com` or `api.nextdns.io` only when you ask it to list your endpoints or profiles. The update check contacts GitHub.

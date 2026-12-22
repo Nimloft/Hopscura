@@ -10,7 +10,7 @@ rem             every task returns to :MAIN. :END is the only exit path.
 rem ===========================================================================
 
 set "APP_NAME=Hopscura"
-set "APP_VERSION=1.0.0"
+set "APP_VERSION=1.1.0"
 set "APP_DIR=%~dp0"
 if "%APP_DIR:~-1%"=="\" set "APP_DIR=%APP_DIR:~0,-1%"
 set /a EMPTY=0

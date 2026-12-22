@@ -1,5 +1,5 @@
 # Hopscura for Stream Deck: runs elevated, started by the scheduled tasks that setup.ps1 registers.
-# Helper version: 1.0.0
+# Helper version: 1.1.0
 # The app and the plugin both install this file, and neither replaces a newer version. So a newer helper
 # must keep accepting the requests older versions send.
 # Installed to C:\ProgramData\Hopscura, which only Administrators can change.
@@ -75,7 +75,7 @@ try {
         }
     }
     if ($action -eq 'connect' -and $request.newExit -is [bool] -and $request.newExit) { $common.NewExit=$true }
-    if ($action -eq 'connect' -and $request.method -eq 'compare') { $common.CompareRoutes=$true }
+    if ($action -eq 'connect' -and $request.method -eq 'compare') { $common.CompareRoutes=$true; if ($request.speed -is [bool] -and $request.speed) { $common.CompareSpeed=$true } }
     if ($action -ne 'privacy') {
         try { Start-Transcript -LiteralPath (Join-Path $data 'last-run.log') -Force | Out-Null; $transcribing=$true } catch {}
     }
@@ -85,7 +85,33 @@ try {
             if ($mode -notin 'inspect','refresh','reset') { throw 'Unknown firewall action.' }
             & $tool -FirewallAction $mode @common
         }
+        'dns' {
+            # Hopscura.cmd checks the provider and ids. Custom servers cannot be sent here: they need an administrator prompt.
+            $mode = [string]$request.mode
+            if ($mode -notin 'set','pause','resume','blocking','speed') { throw 'Unknown DNS action.' }
+            $spec = [ordered]@{}
+            foreach ($field in 'provider','id','device','minutes') {
+                $value = [string]$request.$field
+                if ($value.Length -gt 64) { throw "Invalid DNS $field." }
+                if ($value) { $spec[$field] = $value }
+            }
+            foreach ($field in 'ad','tracker','malware','adult','gambling','socialMedia') { if ($request.$field -is [bool]) { $spec[$field] = $request.$field } }
+            & $tool -DnsAction $mode -DnsSpec (ConvertTo-Json $spec -Compress) @common
+        }
+        'killswitch' {
+            $mode = [string]$request.mode
+            if ($mode -notin 'on','off') { throw 'Unknown kill switch action.' }
+            $switches = @{KillSwitch=$mode; StatusFile=$status}
+            if ($request.lan -is [bool] -and !$request.lan) { $switches.BlockLan = $true }
+            & $tool @switches
+        }
+        'obscura' {
+            $name = [string]$request.name
+            if ($name -notin 'padding','smallMtu','tcp','quantum','autoConnect','rotateKey','reconnect') { throw 'Unknown Obscura setting.' }
+            & $tool -ObscuraSetting $name -TurnOn:($request.on -is [bool] -and $request.on) @common
+        }
         'privacy' { $env:HOPSCURA_DECK_CHECK='1'; & $tool -LeakCheck @common *> $null }
+        'speed' { & $tool -SpeedTest @common }
         'disconnect' { & $tool -Disconnect @common }
         'connectExit' {
             $id = [string]$request.exit
@@ -114,8 +140,21 @@ try {
     # If the tool stopped without saying how it ended, say so.
     try {
         $last = Get-Content -LiteralPath $status -Raw -ErrorAction Stop | ConvertFrom-Json
-        if ($last.stage -notin 'connected','disconnected','cancelled','error','leak','firewall') { Set-Status 'error' 'The tool stopped before finishing. See last-run.log' }
+        if ($last.stage -notin 'connected','disconnected','cancelled','error','leak','firewall','dns','killswitch','speed','obscura') { Set-Status 'error' 'The tool stopped before finishing. See last-run.log' }
     } catch { Set-Status 'error' 'The tool stopped before finishing. See last-run.log' }
+    # The timeline: what this run did, and what asked for it. Checks and speed tests change nothing, so they are left out.
+    try {
+        $last = Get-Content -LiteralPath $status -Raw | ConvertFrom-Json
+        $keep = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Hopscura' -Name Timeline -ErrorAction SilentlyContinue).Timeline -ne '0'
+        if ($keep -and $request -and $last.stage -in 'connected','disconnected','cancelled','error','dns','killswitch','obscura' -and $last.mode -ne 'speed') {
+            $why = [string]$request.why
+            if ($why -notmatch '^[a-z]{1,12}$') { $why = switch ([string]$request.origin) { 'desktop' { 'app' } 'network' { 'auto' } default { 'deck' } } }
+            $event = [ordered]@{k=[string]$last.stage; t=[DateTimeOffset]::Now.ToUnixTimeMilliseconds(); why=$why}
+            $fields = @{about=$request.about; server=$last.server; city=$last.city; text=$last.text; note="$($last.killError) $($last.dnsError)".Trim()}
+            foreach ($name in $fields.Keys) { $value = [string]$fields[$name]; if ($value) { $event[$name] = $value.Substring(0,[math]::Min(200,$value.Length)) } }
+            [IO.File]::AppendAllText((Join-Path $data 'events.ndjson'),(ConvertTo-Json $event -Compress)+"`n")
+        }
+    } catch {}
     Remove-Item -LiteralPath $cancelFile -Force -ErrorAction SilentlyContinue
     if ($transcribing) { try { Stop-Transcript | Out-Null } catch {} }
     # Say this run has ended: Windows can give its process id to another program.

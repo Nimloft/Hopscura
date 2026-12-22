@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+
+// Two quick ways in: search (Ctrl+K) and the mini window.
+partial class Desktop {
+ sealed class Hit {public string Title,About,Words="";public Action Go;}
+ // Where each setting lives, and other words people may type for it.
+ static readonly string[] Places={
+  "Start with Windows|6|startup boot","Connect when Hopscura starts|6|automatic auto launch startup boot","Close to tray|6|minimise minimize background","Appearance|6|theme dark light text size font zoom","Show the route map|6|map","Bunny runs while connecting|6|animation hare rabbit",
+  "Check for updates|6|version","Show notifications|6|alerts","Obscura settings|6|post-quantum padding tcp tls mtu wireguard key rotate","Official Obscura app|6|close quit hide tray subscription","Slow connection warning|6|limit latency","Backup|6|export import restore","Diagnostics|6|bug report log","Remove Hopscura|6|uninstall delete",
+  "Kill switch|5|block internet drop","Blocked first-hop countries|5|firewall relay","Choose a provider|7|dns control d nextdns quad9 cloudflare adguard filter","DNS speed from your exit|7|benchmark","Obscura content blocking|7|ads trackers malware adult",
+  "Protection on other networks|2|wifi untrusted public trust","Profile for a program|8|app game","Schedule|8|time timer","Change exit regularly|8|rotate rotation","Keyboard shortcuts|8|hotkey keys",
+  "Privacy check|9|leak ipv6 dns test","Why won't a site load?|9|website blocked","Compare three routes|3|benchmark","Speed of this exit|3|download upload mbps","Last 7 days|4|summary week","Exits by time of day|4|hours","Keep a timeline|10|events log history"};
+ List<Hit> Everything(){
+  var all=new List<Hit>();Action<string,string,string,Action> add=(t,a,w,g)=>all.Add(new Hit{Title=t,About=a,Words=w,Go=g});
+  bool on=S(state,"state")=="connected";
+  if(on || VpnActive)add("Disconnect","Action","stop off",ToggleVpn);else add("Connect","With "+(LastProfile()==""?AnyExit:LastProfile()),"start on",ToggleVpn);
+  if(on){
+   add("Find a new exit","Action","switch change server",()=>ConnectSelectedProfile(true));
+   add("Run privacy check","Action","leak test ipv6",RunPrivacy);
+   add("Test the speed of this exit","Action","download upload",()=>{Open(3);SpeedTest();});
+   if(S(Dns,"provider")!="obscura" || S(Dns,"health")=="paused")add(S(Dns,"health")=="paused"?"Resume DNS filter":"Pause DNS filter for 5 minutes","Action","ads",()=>Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}}));
+  }
+  add("Mini window","Action","small compact float",()=>ShowMini(true));
+  add("Welcome guide","Action","start help setup",()=>{step=0;tasks=null;Open(WelcomePage);});
+  foreach(int i in NavOrder){int n=i;add(Pages[i],"Page","",()=>Open(n));}
+  foreach(var name in Names()){var n=name;add("Connect with "+n,"Profile","",()=>{Remember(n);Connect(n,false,false);});add("Edit "+n,"Profile","change",()=>{Open(1);if(page==1)EditProfile(n);});}
+  foreach(var item in Favourites()){var f=item;add("Connect to "+S(f,"city")+", "+S(f,"server"),"Favourite",CountryName(S(f,"country")),()=>ConnectExit(f));}
+  foreach(var code in Served("exits").OrderBy(CountryName)){var c=code;add("Connect to "+CountryName(c),"Fastest exit there",c+" country",()=>Send(new Map{{"action","connect"},{"where","International"},{"countries",c},{"privacyMode",true}}));}
+  foreach(var p in Places){var x=p.Split('|');int n=int.Parse(x[1]);add(x[0],Pages[n],x[2],()=>{Open(n);if(page==n)Reveal(x[0]);});}
+  return all;
+ }
+ // Every typed word must start a word of the entry. Titles that begin with the text come first.
+ static List<Hit> Match(List<Hit> all,string typed){
+  var words=typed.ToLowerInvariant().Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+  if(words.Length==0)return all.Take(9).ToList();
+  Func<Hit,int> score=h=>{
+   string title=h.Title.ToLowerInvariant();var own=(title+" "+h.About.ToLowerInvariant()+" "+h.Words.ToLowerInvariant()).Split(' ',',','-');
+   if(!words.All(w=>own.Any(o=>o.StartsWith(w))))return -1;
+   return title.StartsWith(typed.Trim().ToLowerInvariant())?3:words.All(w=>title.Split(' ',',').Any(o=>o.StartsWith(w)))?2:1;
+  };
+  return all.Select((h,i)=>new{h,i,s=score(h)}).Where(x=>x.s>0).OrderByDescending(x=>x.s).ThenBy(x=>x.i).Take(30).Select(x=>x.h).ToList();
+ }
+ void Reveal(string words){
+  window.Dispatcher.BeginInvoke(new Action(()=>{
+   var found=Under(content).FirstOrDefault(e=>(e is TextBlock && ((TextBlock)e).Text==words) || (e is CheckBox && words.Equals(((CheckBox)e).Content)));
+   if(found==null)return;
+   var scroll=Find<ScrollViewer>("Scroll");scroll.ScrollToVerticalOffset(Math.Max(0,scroll.VerticalOffset+found.TranslatePoint(new Point(0,0),scroll).Y-24));
+  }),System.Windows.Threading.DispatcherPriority.Loaded);
+ }
+ static IEnumerable<FrameworkElement> Under(DependencyObject root){
+  for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++){var c=VisualTreeHelper.GetChild(root,i);if(c is FrameworkElement)yield return (FrameworkElement)c;foreach(var x in Under(c))yield return x;}
+ }
+ Border SearchCard(Action<Hit> pick,out TextBox field){
+  var all=Everything();var body=new DockPanel();int at=0;var hits=new List<Hit>();
+  var top=Add(body,new DockPanel());DockPanel.SetDock(top,Dock.Top);
+  Icon(top,"\uE721",Muted,16).Margin=new Thickness(4,0,12,0);
+  var box=field=Named(Add(top,new TextBox{MaxLength=80,FontSize=16}),"Search Hopscura");
+  var rows=new StackPanel();var scroll=Add(body,new ScrollViewer{Content=rows,Margin=new Thickness(0,10,0,0),MaxHeight=372,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false});
+  Action mark=()=>{for(int i=0;i<hits.Count;i++){var row=(Border)rows.Children[i];row.Background=i==at?B("#503025"):Brushes.Transparent;if(i==at)row.BringIntoView();}};
+  Action list=()=>{
+   hits=Match(all,box.Text);at=0;rows.Children.Clear();
+   foreach(var hit in hits){
+    var h=hit;var line=new DockPanel();var about=Text(line,h.About,12,Muted);about.Margin=new Thickness(14,0,0,0);DockPanel.SetDock(about,Dock.Right);Text(line,h.Title);
+    var row=Add(rows,new Border{Padding=new Thickness(12,8,12,9),CornerRadius=new CornerRadius(6),Cursor=Cursors.Hand,Child=line});Named(row,h.Title);
+    row.MouseMove+=(o,e)=>{int n=rows.Children.IndexOf((Border)o);if(n!=at){at=n;mark();}};
+    row.MouseLeftButtonUp+=(o,e)=>pick(h);
+   }
+   if(hits.Count==0)Text(rows,"Nothing matches. Try a country, a profile or a setting.",13,Muted).Margin=new Thickness(12,8,12,9);
+   scroll.ScrollToTop();mark();
+  };
+  box.TextChanged+=(o,e)=>list();
+  box.PreviewKeyDown+=(o,e)=>{
+   if((e.Key==Key.Down || e.Key==Key.Up) && hits.Count>0){at=(at+(e.Key==Key.Down?1:hits.Count-1))%hits.Count;mark();e.Handled=true;}
+   else if(e.Key==Key.Enter && hits.Count>0){e.Handled=true;pick(hits[at]);}
+  };
+  list();
+  return new Border{Margin=new Thickness(24),Padding=new Thickness(16),CornerRadius=new CornerRadius(14),Background=B("#242426"),BorderBrush=B("#454447"),BorderThickness=new Thickness(1),Child=body,Effect=new DropShadowEffect{BlurRadius=24,ShadowDepth=4,Opacity=.55}};
+ }
+ bool searching;
+ void Search(){
+  if(searching || window.OwnedWindows.Count>0)return;
+  Hit chosen=null;TextBox field;
+  var dialog=Plain(608);dialog.Owner=window;dialog.WindowStartupLocation=WindowStartupLocation.Manual;
+  var card=SearchCard(h=>{chosen=h;dialog.Close();},out field);dialog.Content=card;Scale(dialog,card);
+  var spot=window.PointToScreen(new Point(window.ActualWidth/2,74*zoom));var from=PresentationSource.FromVisual(window).CompositionTarget.TransformFromDevice;spot=from.Transform(spot);
+  dialog.Left=spot.X-dialog.Width/2;dialog.Top=spot.Y;
+  dialog.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.Escape)dialog.Close();};
+  bool closing=false;dialog.Closing+=(o,e)=>closing=true;
+  dialog.Deactivated+=(o,e)=>{if(!closing)dialog.Close();};                 // Clicking elsewhere closes it.
+  dialog.ContentRendered+=(o,e)=>field.Focus();
+  searching=true;try{dialog.ShowDialog();}finally{searching=false;}
+  if(chosen!=null)Safe(chosen.Go);
+ }
+ // A borderless window in the app's style, sized to its content.
+ Window Plain(double width){
+  var w=new Window{Title="Hopscura",WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,
+   SizeToContent=SizeToContent.Height,Width=width*zoom,FontFamily=window.FontFamily,FontSize=14,UseLayoutRounding=true,Icon=window.Icon};
+  w.Resources.MergedDictionaries.Add(window.Resources);return w;
+ }
+
+ // ---- Mini window
+ Window mini;TextBlock miniName,miniInfo;Button miniGo;System.Windows.Shapes.Ellipse miniDot;
+ void ToggleVpn(){
+  if(!ready){Install();return;}
+  if(busy){CancelJob();if(page==0)UpdateOverview();return;}
+  if(VpnActive)Send(new Map{{"action","disconnect"}});else Connect(LastProfile(),false,false);
+ }
+ Border MiniCard(Action open,Action close){
+  var row=new DockPanel();var right=Line(row);DockPanel.SetDock(right,Dock.Right);
+  miniGo=Btn(right,"",()=>FromTray(ToggleVpn));miniGo.MinWidth=104;miniGo.Margin=new Thickness(10,0,6,0);
+  foreach(var x in new[]{"\uE8A7|Open Hopscura","\uE711|Close to the tray"}){
+   var b=Btn(right,"",x.StartsWith("\uE8A7")?open:close);b.Content=Glyph(x.Split('|')[0]);b.ToolTip=x.Split('|')[1];Named(b,x.Split('|')[1]);b.Padding=new Thickness(9,8,9,8);b.MinHeight=34;b.Background=Brushes.Transparent;b.Margin=new Thickness(0);
+  }
+  miniDot=Add(row,new System.Windows.Shapes.Ellipse{Width=11,Height=11,Margin=new Thickness(4,0,14,0),VerticalAlignment=VerticalAlignment.Center});
+  var words=Add(row,new StackPanel{VerticalAlignment=VerticalAlignment.Center});
+  miniName=Text(words,"",15,White,true);miniInfo=Text(words,"",12,Muted);
+  foreach(var t in new[]{miniName,miniInfo}){t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;}
+  UpdateMini();
+  return new Border{Margin=new Thickness(12),Padding=new Thickness(14,11,8,11),CornerRadius=new CornerRadius(12),Background=B("#202022"),BorderBrush=B("#454447"),BorderThickness=new Thickness(1),Child=row,Effect=new DropShadowEffect{BlurRadius=12,ShadowDepth=2,Opacity=.45}};
+ }
+ static TextBlock Glyph(string glyph){var t=new TextBlock{Text=glyph,FontSize=14,FontFamily=new FontFamily("Segoe MDL2 Assets")};t.Foreground=B(Muted);return t;}
+ void UpdateMini(){
+  if(miniName==null)return;
+  bool on=S(state,"state")=="connected",slow=S(state,"health")=="slow",working=busy && !Quiet;
+  miniName.Text=!ready && !preview?"Setup needed":working?StageText():Held?"Internet blocked":on?S(state,"city"):S(state,"state")=="disconnected"?"Disconnected":S(state,"state")=="connecting"?"Connecting…":"Checking…";
+  miniInfo.Text=!ready && !preview?"Approve the background helper":working?"Working":Held?"Kill switch is on":!on?(LastProfile()==""?AnyExit:LastProfile()):(slow?(S(state,"reason")=="loss"?"LOSS  ·  ":"SLOW  ·  "):"")+(Val(state,"ms")==null?"":Ms(state,"ms")+"  ·  ")+"via "+S(state,"relayCity",S(state,"relay"));
+  miniName.ToolTip=miniName.Text;miniInfo.Foreground=B(slow || Held?Amber:Muted);
+  miniDot.Fill=B(!ready && !preview?"#7C787A":Held || slow?Amber:on?Good:"#7C787A");
+  miniGo.Content=!ready && !preview?"Set up":busy?"Cancel":VpnActive?"Disconnect":"Connect";
+  miniGo.IsEnabled=busy?!cancelling && !disconnecting:!installing;
+ }
+ void ShowMini(bool on){
+  if(!on){if(mini!=null)mini.Hide();return;}
+  if(mini==null){
+   mini=Plain(424);mini.Topmost=true;
+   var card=MiniCard(Restore,()=>mini.Hide());mini.Content=card;Scale(mini,card);
+   card.MouseLeftButtonDown+=(o,e)=>{mini.DragMove();Save("MiniSpot",(int)mini.Left+","+(int)mini.Top);};
+   var shown=mini;shown.Closing+=(o,e)=>{if(!exiting && mini==shown){e.Cancel=true;shown.Hide();}};
+   mini.WindowStartupLocation=WindowStartupLocation.Manual;
+   var room=SystemParameters.WorkArea;int x,y;var p=Value("MiniSpot").Trim('"').Split(',');
+   bool kept=p.Length==2 && int.TryParse(p[0],out x) && int.TryParse(p[1],out y) && x>=SystemParameters.VirtualScreenLeft-20 && y>=SystemParameters.VirtualScreenTop-20
+    && x+200<SystemParameters.VirtualScreenLeft+SystemParameters.VirtualScreenWidth && y+60<SystemParameters.VirtualScreenTop+SystemParameters.VirtualScreenHeight;
+   mini.Left=kept?int.Parse(p[0]):room.Right-mini.Width-8;mini.Top=kept?int.Parse(p[1]):room.Bottom-104*zoom;
+  }
+  UpdateMini();mini.Show();window.Hide();
+ }
+}

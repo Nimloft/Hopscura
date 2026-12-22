@@ -118,6 +118,11 @@
     <span class="check"><input type="checkbox" id="recover">Reconnect after a drop</span>
   </div>
   <p class="keyOnly">While this key is visible, recovery retries up to three times. Disconnect from Stream Deck to stay offline. Stops from the Obscura app may be treated as drops.</p>
+  <div class="row">
+    <label for="animate">Animation</label>
+    <span class="check"><input type="checkbox" id="animate" checked disabled>Bunny hops while connecting</span>
+  </div>
+  <p>Applies to every Hopscura key and dial.</p>
   <p>Ranking learns from recent sessions and skips slow exits for 30 minutes.</p>
   <p class="keyOnly"><b>Press</b> to connect to the fastest exit, or to disconnect when connected.<br>
      <b>Hold</b> to switch to the fastest exit, or to cancel a run.<br>
@@ -134,7 +139,7 @@
   const $ = (id) => document.getElementById(id);
   const codes = (t) => !t.trim() || REGIONS[t.trim().toUpperCase()] || /^\s*[A-Za-z]{2}([\s,;]+[A-Za-z]{2})*\s*$/.test(t);
   let socket, uuid, action, settings = {};
-  let asked = 0, tries = 0, unsaved = false, timer, baseline = null;
+  let asked = 0, tries = 0, unsaved = false, timer, baseline = null, shared = {};
 
   const same = (a, b) => Object.keys(a).every((k) => a[k] === (b || {})[k]);
   function warn(text) { $('saveState').textContent = text; $('saveState').classList.toggle('hidden', !text); }
@@ -237,6 +242,7 @@
     socket.onopen = () => {
       socket.send(JSON.stringify({ event: registerEvent, uuid }));
       socket.send(JSON.stringify({event:'sendToPlugin',action,context:uuid,payload:{listProfiles:true}}));
+      socket.send(JSON.stringify({ event: 'getGlobalSettings', context: uuid }));
       if (unsaved) push();
     };
     socket.onclose = lost;
@@ -255,11 +261,17 @@
         $('updateText').textContent = 'Hopscura ' + m.payload.update + ' is available.';
         $('update').classList.toggle('hidden', false);
       }
+      if (m.event === 'didReceiveGlobalSettings') { shared = m.payload.settings || {}; $('animate').checked = shared.animate !== false; $('animate').disabled = false; }
       if (m.event === 'didReceiveSettings') received(m.payload.settings || {});
     };
     for (const k of ['bothHops','avoidCountries','profile','relayMode','separateCountries','strictCountries','privacyMode','where', 'speed', 'method', 'slowAction', 'showExit', 'showRoute', 'recover']) $(k).addEventListener('change', save);
     for (const k of ['countries', 'exclude', 'relayCountries', 'excludeRelays']) $(k).addEventListener('change', save);
     for (const k of ['slowPercent', 'slowExtra']) { $(k).addEventListener('change', saveLimit); }
+    // Ask for it back, so the box always shows what is saved.
+    $('animate').addEventListener('change', () => {
+      socket.send(JSON.stringify({ event: 'setGlobalSettings', context: uuid, payload: { ...shared, animate: $('animate').checked } }));
+      socket.send(JSON.stringify({ event: 'getGlobalSettings', context: uuid }));
+    });
     $('updateLink').addEventListener('click', () => socket.send(JSON.stringify({ event: 'openUrl', payload: { url: 'https://github.com/Nimloft/Hopscura/releases/latest' } })));
     $('region').addEventListener('change', () => {
       if ($('region').value) { $('countries').value = $('region').value; $('region').value = ''; save(); }

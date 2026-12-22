@@ -27,6 +27,16 @@ function buildRequest(kind, settings = {}, extra = {}) {
     return {action:kind,mode};
   }
   if (kind === 'privacy') return { action: kind };
+  if (kind === 'dns') {
+    if (extra.mode === 'resume') return { action: kind, mode: 'resume' };
+    if (extra.mode === 'pause') {
+      const minutes = Number(settings.dnsMinutes || 5);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60) throw new Error('Pause for 1-60 minutes');
+      return { action: kind, mode: 'pause', minutes };
+    }
+    if (extra.mode !== 'set' || !/^[a-z0-9-]{3,40}$/.test(extra.provider || '')) throw new Error('Choose a DNS provider');
+    return { action: kind, mode: 'set', provider: extra.provider };
+  }
   if (kind === 'disconnect') return { action: 'disconnect' };
   const route = {};
   const profile = String(settings.profile || '').trim();
@@ -109,8 +119,10 @@ function stageView(job, elapsedMs) {
   if (job.cancelling) return { ...v, label: 'CANCELLING', labelColor: '#ffb020', line1: 'Stopping', line2: 'restoring' };
   if (job.phase === 'setup') return { ...v, label: 'SETUP', line1: 'Approve the', line2: 'Windows prompt' };
   if (job.kind === 'firewall') return {...v,label:'FIREWALL',line1:'Relay rules',progress:0.5};
+  if (job.kind === 'dns') return {...v,label:'DNS',line1:job.extra?.mode==='set'?'Switching':job.extra?.mode==='pause'?'Pausing':'Resuming',progress:0.5};
   if (job.kind === 'privacy') return {...v,label:'PRIVACY',line1:'Exit + DNS',progress:0.5};
   if (job.kind === 'disconnect') return { ...v, label: 'DISCONNECT', line1: 'Obscura', progress: 0.5 };
+  v.hop = true;                 // Finding or making a connection: the hare may run.
   const s = job.status;
   if (job.kind === 'connectExit') {
     const name = job.exitLabel || {};
@@ -170,4 +182,13 @@ function isNewer(a, b) {
   return i >= 0 && x[i] > y[i];
 }
 
-module.exports = { parseVersion, isNewer, REGIONS, normalizeCountries, buildRequest, routesConnected, processAlive, clock, stageView, badgeText, slowLimits };
+// What a press or a hold on the DNS key does, from the monitor's report. Null: nothing to do.
+function dnsPress(settings, dns, held) {
+  if (dns?.health === 'paused') return { mode: 'resume' };
+  if (settings.dnsAction !== 'set' || held) return { mode: 'pause' };
+  const provider = settings.dnsProvider || 'quad9';
+  if (dns?.provider !== provider) return { mode: 'set', provider };
+  return provider === 'obscura' ? null : { mode: 'set', provider: 'obscura' };
+}
+
+module.exports = { dnsPress, parseVersion, isNewer, REGIONS, normalizeCountries, buildRequest, routesConnected, processAlive, clock, stageView, badgeText, slowLimits };

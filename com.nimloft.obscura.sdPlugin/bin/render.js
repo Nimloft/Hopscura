@@ -2,6 +2,7 @@
 // Key images (144x144) and the Stream Deck + touch strip panel (200x100), as SVG.
 // The Stream Deck app scales them to each device.
 const { PALETTES, logoRects } = require('./logo');
+const { scene, runner } = require('./hop');
 
 const S = 144;
 const FONT = 'font-family="Segoe UI" font-weight="bold"';
@@ -39,9 +40,23 @@ function bar(y, width, p, color = ORANGE, h = 6) {
  *   connecting Obscura is connecting or retrying on its own: amber band, pulsing (view.pulse)
  *   busy       a run is working: dimmed logo, stage label, timer, details, progress bar
  *   ok         just connected: full logo with the result along the bottom
+ *              With view.beat the hare runs and hops in "busy" and "connecting" (hop.js).
+ *   graph      latency over the last ten minutes: view.value, view.graph (ms per check, null for a failed one)
  *   error      something failed: dark logo with a short message (view.label, view.lines, view.color)
  */
+const NIGHT = '<rect width="144" height="144" fill="#1a1219"/>';
 function renderKey(view) {
+  if (Number.isFinite(view.beat) && view.mode === 'connecting') {
+    return svg(NIGHT + scene(view.beat, 96) + text(72, 128, 17, AMBER, view.label || 'CONNECTING', 'letter-spacing="1"'));
+  }
+  if (Number.isFinite(view.beat) && view.mode === 'busy') {
+    return svg(NIGHT + scene(view.beat, 90) +
+      text(72, 19, 16, view.labelColor || ORANGE, fit(view.label, 12), 'letter-spacing="1"') +
+      text(139, 48, 16, '#ffffff', view.timer, '', 'end') +
+      text(72, 114, 18, '#ffffff', fit(view.line1, 13)) +
+      text(72, 131, 14, '#c9c2bf', fit(view.line2, 18)) +
+      bar(138, S, view.progress));
+  }
   switch (view.mode) {
     case 'on': {
       let body = logoRects(PALETTES.on, S);
@@ -72,6 +87,20 @@ function renderKey(view) {
         text(72, 106, 19, '#ffffff', fit(view.line1, 13)) +
         text(72, 127, 14, '#c9c2bf', fit(view.line2, 18)) +
         bar(138, S, view.progress));
+    case 'graph': {
+      const color = view.slow ? AMBER : '#55e3be';
+      const points = view.graph.slice(-30), peak = Math.max(50, ...points.filter(Number.isFinite));
+      return svg(NIGHT +
+        text(72, 22, 14, color, view.label, 'letter-spacing="1"') +
+        text(72, 53, view.value.length > 7 ? 24 : 29, '#ffffff', view.value) +
+        '<rect x="12" y="116" width="120" height="2" fill="#ffffff" fill-opacity="0.14"/>' +
+        // The newest check is on the right, so the graph moves left as it fills.
+        points.map((v, i) => {
+          const h = v == null ? 6 : Math.max(3, Math.round(v * 50 / peak));
+          return `<rect x="${12 + (30 - points.length + i) * 4}" y="${116 - h}" width="3" height="${h}" fill="${v == null ? RED : color}"/>`;
+        }).join('') +
+        text(72, 136, 14, '#c9c2bf', fit(view.footer, 17)));
+    }
     case 'error':
       return svg(
         logoRects(PALETTES.busy, S) +
@@ -93,9 +122,10 @@ const W = 200, H = 100;
 function renderStrip(view) {
   const logo = (palette) => `<g transform="translate(6 6)">${logoRects(palette, 22)}</g>`;
   if (view.mode === 'busy') {
+    const moving = Number.isFinite(view.beat);
     return svg(
-      logo(PALETTES.on) +
-      text(36, 23, 14, view.labelColor || ORANGE, fit(view.label, 16), 'letter-spacing="1"', 'start') +
+      (moving ? runner(view.beat, 0, 39, 2) : logo(PALETTES.on)) +
+      text(moving ? 50 : 36, 23, 14, view.labelColor || ORANGE, fit(view.label, 16), 'letter-spacing="1"', 'start') +
       text(194, 23, 14, '#ffffff', view.timer, '', 'end') +
       text(100, 62, 24, '#ffffff', fit(view.line1, 14)) +
       text(100, 84, 13, '#c9c2bf', fit(view.line2, 26)) +
