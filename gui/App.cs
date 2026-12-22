@@ -1062,6 +1062,7 @@ partial class Desktop {
  static void Checks(){
   Must(CleanId("nextdns"," https://dns.nextdns.io/ABCDEF/pc ")=="abcdef" && CleanId("controld","https://dns.controld.com/abcd1234")=="abcd1234","IDs from a pasted address");
   Refused(()=>CleanId("nextdns","12345"),"short ID");Refused(()=>CleanId("controld","ab cd;"),"ID with symbols");
+  Must(Presets.All(c=>TileText(c)[0]!="" && TileText(c)[1]!="") && Kinds.All(k=>Suggested(k.Split(':')[0]).Count>=2),"the providers to spread over");
   Must(CheckSpread(new[]{"dnssb","ffmuc"})=="dnssb,ffmuc" && SpreadIds().Length==4 && Presets.All(c=>Kinds.Any(k=>k.StartsWith(KindOf(c)+":"))),"spread providers");
   Refused(()=>CheckSpread(new[]{"dnssb"}),"one provider to spread over");
   Must(KindOf(Presets.First(c=>c.Id=="controld-hagezi-tif"))=="malware" && KindOf(Presets.First(c=>c.Id=="quad9"))=="malware" && KindOf(Presets.First(c=>c.Id=="dns4eu-noads"))=="ads" && KindOf(Presets.First(c=>c.Id=="controld-p2"))=="ads" && KindOf(Presets.First(c=>c.Id=="dns4eu-child-noads"))=="family","kinds of filter");
@@ -1206,10 +1207,16 @@ partial class Desktop {
   shoot("doc-main",0,1070,772);
   foreach(var p in new[]{0,1,2,3,4,5,6,DnsPage,AutoPage,CheckPage,ActivityPage})shoot("doc-"+Pages[p].ToLowerInvariant().Replace(" ","-"),p,1070,0);
   Open(CheckPage);ShowAll(siteRows,new[]{Judge("ads.example.com",new SiteFacts{Other=true,OtherAsked=true})});siteName.Text="ads.example.com";shoot("doc-site",-1,1070,0);
+  // Spreading: what is in use, another kind of filter, and as small as the window gets.
+  Action<string> spreading=n=>{
+   var before=state["dns"];state["dns"]=new Map{{"provider","spread"},{"name","Spread over 4 providers"},{"relay","spread"},{"over","DNS.SB, le_dns, FFMUC, Aquilenet"},{"encrypted",true},{"health","ok"},{"servers","127.0.0.54"}};
+   Open(DnsPage);shoot(n,-1,1070,0);Under(content).OfType<RadioButton>().First().IsChecked=true;shoot(n+"-ads",-1,920,0);state["dns"]=before;
+  };
+  spreading("doc-spread");
   step=1;shoot("doc-welcome",WelcomePage,1070,0);step=0;
   Recolour(true);
   foreach(var p in new[]{0,1,3,4,5,6,DnsPage,AutoPage,CheckPage,ActivityPage,WelcomePage})shoot("light-"+p,p,1070,0);
-  shoot("doc-light",0,1070,772);
+  shoot("doc-light",0,1070,772);spreading("light-spread");
   quick();
   Recolour(false);zoom=1.5;Scale(window,Find<Grid>("Root"));
   foreach(var p in new[]{0,3,AutoPage})shoot("large-"+p,p,1380,1000);

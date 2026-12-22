@@ -79,7 +79,7 @@ partial class Desktop {
  }
  static readonly Preset[] Choices=new[]{
   new Preset("obscura","Obscura DNS (default)","Mullvad's DNS inside the VPN, with the content blocking you choose below."),
-  new Preset("spread","Spread across providers","Each website sticks to one of the providers you turn on, so none of them sees everything. If one is down, the next takes over."),
+  new Preset("spread","Spread across providers","Each website sticks to one of the providers you choose, so none of them sees everything. If one is down, the next takes over."),
   new Preset("oblivious","Hide my IP address (Oblivious DNS)","A relay passes on each lookup, sealed. The relay cannot read it, and the DNS provider sees the relay's IP address instead of your VPN exit's. Slower, and run by volunteers."),
   new Preset("controld","My Control D","Your own Control D profile. Find the resolver ID on the endpoint in your Control D dashboard."),
   new Preset("nextdns","My NextDNS","Your own NextDNS profile, through servers near your exit. Find the ID at my.nextdns.io under Setup."),
@@ -100,7 +100,7 @@ partial class Desktop {
   return ids.Length>=2 && ids.Length<=8?ids:SpreadDefault.Split(',');
  }
  static string CheckSpread(IEnumerable<string> ids){
-  var list=ids.ToArray();if(list.Length<2 || list.Length>8)throw new Exception("Turn on 2 to 8 providers.");
+  var list=ids.ToArray();if(list.Length<2 || list.Length>8)throw new Exception("Choose 2 to 8 providers.");
   return string.Join(",",list);
  }
  static bool Personal(string id){return id=="nextdns" || id=="controld";}
@@ -125,10 +125,10 @@ partial class Desktop {
  static string TimeLeft(long until){long min=Math.Max(1,(until-Now+59999)/60000);return min+" min";}
  TextBlock dnsName,dnsAbout,dnsSecure,dnsHealth,dnsServers,choiceAbout,accountNote,blockNote,dnsStatus;
  Button dnsPause,dnsReset,dnsApply,dnsSpeed,blockSave;
- StackPanel spreadFields,spreadList,personalFields,customFields,accountCard,accountList,speedRows;
+ StackPanel spreadFields,personalFields,customFields,accountCard,accountList,speedRows;
  TextBox dnsId,dnsDevice,dnsIps,dnsTemplate;
  PasswordBox accountKey;
- ComboBox dnsChoice,spreadKind;
+ ComboBox dnsChoice;Cells spreadList;TextBlock spreadCount;string spreadKind;
  readonly Dictionary<string,CheckBox> spreadPicks=new Dictionary<string,CheckBox>();
  readonly Dictionary<string,CheckBox> blocks=new Dictionary<string,CheckBox>();
  bool blocksShown;
@@ -160,12 +160,18 @@ partial class Desktop {
   dnsId=Input(Add(pair,new StackPanel()),"Profile or resolver ID");
   dnsDevice=Input(Add(pair,new StackPanel()),"Device name for its logs (optional)");dnsDevice.MaxLength=40;
   spreadFields=Add(pick,new StackPanel());
-  Label(spreadFields,"Kind of filter");
-  string kind=KindOf(Presets.First(c=>c.Id==SpreadIds()[0]));
-  spreadKind=Named(Choice(spreadFields,Kinds.Select(k=>k.Split(':')[1]),Array.FindIndex(Kinds,k=>k.StartsWith(kind+":"))),"Kind of filter");
-  Label(spreadFields,"Providers, 2 to 8");
-  spreadList=Add(spreadFields,new StackPanel());
-  spreadKind.SelectionChanged+=(o,e)=>FillSpread();FillSpread();
+  Gap(spreadFields,14);
+  spreadKind=KindOf(Presets.First(c=>c.Id==SpreadIds()[0]));
+  spreadChosen.Clear();spreadChosen[spreadKind]=SpreadIds().ToList();
+  var kinds=Add(spreadFields,new WrapPanel());Named(kinds,"Kind of filter");
+  foreach(var k in Kinds){
+   string id=k.Split(':')[0];
+   var pill=Add(kinds,new RadioButton{Content=k.Split(':')[1],GroupName="spreadKind",Style=(Style)window.FindResource("Pill"),Margin=new Thickness(0,0,8,8),IsChecked=id==spreadKind});
+   pill.Checked+=(o,e)=>{spreadKind=id;FillSpread();};
+  }
+  spreadCount=Text(spreadFields,"",13,Muted);spreadCount.Margin=new Thickness(0,6,0,10);
+  spreadList=Columns(spreadFields,3);spreadList.Gap=8;
+  FillSpread();
   customFields=Add(pick,new StackPanel());
   var both=Columns(customFields,2);
   dnsIps=Input(Add(both,new StackPanel()),"Server IP addresses, separated by commas");
@@ -199,18 +205,52 @@ partial class Desktop {
   Btn(Find<StackPanel>("PageActions"),"Check privacy",RunPrivacy).Margin=new Thickness(0);
   UpdateDns();
  }
+ // What is chosen for each kind, so looking at another kind loses nothing.
+ readonly Dictionary<string,List<string>> spreadChosen=new Dictionary<string,List<string>>();
+ static readonly string[] Homes={"controld:Canada","quad9:Switzerland","adguard:Cyprus","cloudflare:United States","dns4eu:EU","dnssb:Germany","dnsforge:Germany","ledns:France","dnsbunker:Germany","appliedprivacy:Austria","ffmuc:Germany","digitalcourage:Germany","nksc:Lithuania","certlv:Latvia","uncensoreddns:Denmark","cznic:Czechia","restena:Luxembourg","dns4all:Netherlands","fdn:France","aquilenet:France","lacontrevoie:France","dismail:Germany"};
+ static string HomeOf(string id){return Homes.First(h=>id==h.Split(':')[0] || id.StartsWith(h.Split(':')[0]+"-")).Split(':')[1];}
+ // A tile's two lines, and who runs it. One of several filters goes by the filter's name, unless the kind already says it.
+ static string[] TileText(Preset c){
+  var part=c.Name.Split(new[]{": "},2,StringSplitOptions.None);string home=HomeOf(c.Id),name=part[0],what=part.Length>1?part[1]:"";
+  if(name.EndsWith(" "+home))name=name.Substring(0,name.Length-home.Length-1);
+  if(what=="unfiltered" || what=="blocks malware" || what=="blocks malware and ads" || what=="blocks ads and trackers" || what=="family filter" || what=="family friendly")what="";
+  what=Regex.Replace(what,"^blocks ","");
+  return what==""?new[]{name,home,name}:new[]{char.ToUpperInvariant(what[0])+what.Substring(1),name+" · "+home,name};
+ }
+ // To start with: up to four, each from someone else.
+ static List<string> Suggested(string kind){return Presets.Where(c=>KindOf(c)==kind).GroupBy(c=>TileText(c)[2]).Select(g=>g.First().Id).Take(4).ToList();}
  void FillSpread(){
-  string kind=Kinds[Math.Max(0,spreadKind.SelectedIndex)].Split(':')[0];var saved=SpreadIds();
+  string kind=spreadKind;if(!spreadChosen.ContainsKey(kind))spreadChosen[kind]=Suggested(kind);
+  var chosen=spreadChosen[kind];
   spreadList.Children.Clear();spreadPicks.Clear();
-  var grid=Columns(spreadList,2);int n=0;
   foreach(var c in Presets.Where(c=>KindOf(c)==kind)){
-   var box=Check(grid,kind=="none"?Regex.Replace(c.Name,": unfiltered$",""):c.Name,saved.Contains(c.Id));
-   box.Margin=new Thickness(0,5,n++%2==0?16:0,5);box.ToolTip=c.About;spreadPicks[c.Id]=box;
+   string id=c.Id;var words=TileText(c);var lines=new StackPanel();
+   foreach(var t in new[]{Text(lines,words[0],14,White,true),Text(lines,words[1],12,Muted)}){t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;}
+   var box=Named(Add(spreadList,new CheckBox{Content=lines,IsChecked=chosen.Contains(id),Style=(Style)window.FindResource("Tile"),Margin=new Thickness(0,0,0,8),ToolTip=c.Name+"\n"+c.About}),c.Name+", "+HomeOf(id));
+   ToolTipService.SetShowOnDisabled(box,true);
+   box.Checked+=(o,e)=>{if(!chosen.Contains(id))chosen.Add(id);CountSpread();};box.Unchecked+=(o,e)=>{chosen.Remove(id);CountSpread();};
+   spreadPicks[id]=box;
   }
+  CountSpread();
+ }
+ void CountSpread(){
+  int n=spreadPicks.Values.Count(b=>b.IsChecked==true);
+  spreadCount.Text=n<2?"Choose at least 2 providers.":n>=8?"8 chosen, the most you can use.":n+" chosen. You can use 2 to 8.";
+  spreadCount.Foreground=B(n<2?Amber:Muted);
+  foreach(var b in spreadPicks.Values)b.IsEnabled=n<8 || b.IsChecked==true;
+  ShowApply();
+ }
+ // Orange when there is something to apply. It still works otherwise, to set the same provider again.
+ void ShowApply(){
+  if(dnsChoice==null || dnsApply==null)return;
+  string id=Chosen;bool spread=id=="spread";var picks=spreadPicks.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key).ToArray();
+  bool same=id==S(Dns,"provider","obscura") && DnsProblem=="" && !(id=="custom" || Personal(id)) && (!spread || new HashSet<string>(picks).SetEquals(SpreadIds()));
+  dnsApply.Background=B(same?"#303033":"#FF6025");dnsApply.Foreground=B(same?"#F7F6F5":"#180E0B");
+  dnsApply.IsEnabled=(ready && !busy || preview) && (!spread || picks.Length>=2);
  }
  void ShowChoice(){
   string id=Chosen;
-  choiceAbout.Text=Choices[Math.Max(0,dnsChoice.SelectedIndex)].About;
+  choiceAbout.Text=Choices[Math.Max(0,dnsChoice.SelectedIndex)].About;ShowApply();
   personalFields.Visibility=Personal(id)?Visibility.Visible:Visibility.Collapsed;
   spreadFields.Visibility=id=="spread"?Visibility.Visible:Visibility.Collapsed;
   customFields.Visibility=id=="custom"?Visibility.Visible:Visibility.Collapsed;
@@ -263,7 +303,7 @@ partial class Desktop {
    :health=="waiting"?(own?"Obscura is disconnected, so Windows uses your normal DNS.":"Obscura is disconnected. This provider is used once it connects.")
    :provider=="network"?"Lookups go to your network, outside the VPN."
    :S(d,"note")!=""?"Nearest servers: "+S(d,"note")
-   :S(d,"relay")=="spread"?"Each website sticks to one of these: "+S(d,"over")+"."
+   :S(d,"relay")=="spread"?"Each website sticks to one provider."
    :S(d,"relay")=="oblivious"?"A relay passes on sealed lookups. The DNS provider sees the relay's IP address, not your exit's."
    :own?"Lookups stay inside the VPN.":"Lookups go through the VPN to this provider.";
   dnsAbout.Foreground=B(DnsProblem!="" || paused || provider=="network"?Amber:Muted);
@@ -272,12 +312,12 @@ partial class Desktop {
   dnsSecure.Foreground=B(!live?Muted:Yes(d,"encrypted") || own || paused?Good:Amber);
   dnsHealth.Text=!live?"—":health=="ok"?(own?"Active":"Answering"):health=="checking" || health=="applying"?"Checking":paused?"Paused":health=="failing"?"Not answering":"Stopped";
   dnsHealth.Foreground=B(health=="ok"?Good:health=="failing" || health=="stopped" || paused?Amber:Muted);
-  dnsServers.Text=!live?"—":S(d,"relay")!="" && !paused?"Hopscura on this PC":S(d,"servers").Replace(";","\n");
+  dnsServers.Text=!live?"—":S(d,"relay")=="spread" && !paused?S(d,"over"):S(d,"relay")!="" && !paused?"dnscry.pt, through a relay":S(d,"servers").Replace(";","\n");
   bool idle=ready && !busy || preview;
   dnsPause.Content=paused?"Resume filtering":"Pause for 5 minutes";
   dnsPause.IsEnabled=idle && live && (paused || !own || blocking);
   dnsReset.Visibility=known && !own?Visibility.Visible:Visibility.Collapsed;dnsReset.IsEnabled=idle;
-  dnsApply.IsEnabled=idle;blockSave.IsEnabled=idle && blocksShown;
+  ShowApply();blockSave.IsEnabled=idle && blocksShown;
   dnsSpeed.IsEnabled=idle && S(state,"state")=="connected";
   var active=Val(state,"dnsBlock") as Map;
   if(!blocksShown && active!=null){blocksShown=true;foreach(var b in blocks)b.Value.IsChecked=Yes(active,b.Key);blockSave.IsEnabled=idle;}

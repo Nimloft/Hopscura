@@ -80,11 +80,32 @@
    <Setter Property="Background" Value="#141415"/><Setter Property="Foreground" Value="#F7F6F5"/><Setter Property="CaretBrush" Value="#FF6025"/><Setter Property="MinHeight" Value="40"/>
    <Setter Property="BorderBrush" Value="#424245"/><Setter Property="Padding" Value="10,8"/><Setter Property="VerticalContentAlignment" Value="Center"/>
   </Style>
-  <Style x:Key="Pill" TargetType="CheckBox">
-   <Setter Property="Foreground" Value="#C4C0BD"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+  <!-- One provider in a group: its name, a line about it, and a mark when it is chosen. -->
+  <Style x:Key="Tile" TargetType="CheckBox">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+    <Border x:Name="tile" MinHeight="50" CornerRadius="8" Background="#19191B" BorderBrush="#333335" BorderThickness="1" Padding="12,6,10,7">
+     <DockPanel>
+      <Grid DockPanel.Dock="Right" Width="18" Height="18" Margin="8,0,0,0" VerticalAlignment="Center">
+       <Ellipse x:Name="ring" Stroke="#6A686C" StrokeThickness="1"/>
+       <Ellipse x:Name="dot" Fill="#FF6025" Visibility="Hidden"/>
+       <TextBlock x:Name="mark" FontFamily="Segoe MDL2 Assets" FontSize="10" Text="&#xE73E;" Foreground="#180E0B" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
+      </Grid>
+      <ContentPresenter VerticalAlignment="Center"/>
+     </DockPanel>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="BorderBrush" Value="#6A686C"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="tile" Property="Background" Value="#3F2922"/><Setter TargetName="tile" Property="BorderBrush" Value="#FF7745"/><Setter TargetName="ring" Property="Visibility" Value="Hidden"/><Setter TargetName="dot" Property="Visibility" Value="Visible"/><Setter TargetName="mark" Property="Visibility" Value="Visible"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".48"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Pill" TargetType="ToggleButton">
+   <Setter Property="Foreground" Value="#C4C0BD"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
     <Border x:Name="pill" MinWidth="54" Height="34" CornerRadius="8" Background="#141415" BorderBrush="#424245" BorderThickness="1">
-     <TextBlock x:Name="word" Text="{TemplateBinding Content}" FontSize="13" FontWeight="SemiBold" Foreground="#A8A4A1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     <TextBlock x:Name="word" Margin="12,0" Text="{TemplateBinding Content}" FontSize="13" FontWeight="SemiBold" Foreground="#A8A4A1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
     </Border>
     <ControlTemplate.Triggers>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pill" Property="BorderBrush" Value="#6A686C"/></Trigger>
