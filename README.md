@@ -257,6 +257,14 @@ Filtered tool and plugin connections refresh the address list. Changes to relay 
 
 See the [terminal and DNS guide](docs/terminal.md) for command-line options, DNS commands and the services Hopscura contacts.
 
+## Privacy
+
+Hopscura sends nothing to Nimloft. The [privacy policy](https://nimloft.com/privacy#more-apps) lists everything it connects to.
+
+## How it's made
+
+AI tools write most of Nimloft's code. We decide what each app should do and test it by hand on real PCs, which has taken hundreds of hours across our apps so far. If something doesn't work as it should, open an [issue](https://github.com/Nimloft/Hopscura/issues).
+
 ## Build and test
 
 On x64 Windows with .NET Framework 4.8, run `./gui/build.ps1` in PowerShell. The optional `-Preview` build produces `backup/Preview.exe`, which renders the desktop pages using a sample connection. The plugin requires Node.js 20 or later for tests and, if you want to validate it, Elgato’s CLI.
