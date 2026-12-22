@@ -58,12 +58,12 @@ function Part($Name,[scriptblock]$Body) {
 }
 $any=@{action='connect'; where='International'; privacyMode=$true}
 
-foreach ($name in 'Hopscura.cmd','run.ps1') {
+foreach ($name in 'Hopscura.cmd','run.ps1','DnsRelay.cs') {
     if ((Get-FileHash "$env:ProgramData\Hopscura\$name").Hash -ne (Get-FileHash "$root\com.nimloft.obscura.sdPlugin\elevated\$name").Hash) { throw "The installed helper is not this version. Open Hopscura and update it first." }
 }
 if ((!$Only -or 'App' -in $Only) -and (Get-Process Hopscura -ErrorAction SilentlyContinue)) { throw 'Close Hopscura first, also in the tray. Or leave out the App part with -Only.' }
 $first=Get-Live 'connected' {$true} 8
-$saved=@{}; foreach ($name in 'KeyChange','AppProfiles','Schedules','RotateHours') { $saved[$name]=(Get-ItemProperty $user).$name }
+$saved=@{}; foreach ($name in 'KeyChange','AppProfiles','Schedules','RotateHours','DnsSpread') { $saved[$name]=(Get-ItemProperty $user).$name }
 $rules=Get-Policy | ConvertFrom-Json; $kill=try { (Get-ItemProperty $machine).KillSwitch | ConvertFrom-Json } catch {}
 if ($kill.on) { $null=Send @{action='killswitch';mode='off'} }
 Set-ItemProperty $user RotateHours 0
@@ -109,7 +109,7 @@ try {
     Part 'Entry' {
         $pin=$allowed[0].id; $r=Send ($any+$keep+@{entryServer=$pin}); $s=Get-Live
         Check "only entry server $pin" ($r.stage -eq 'connected' -and $s.relay -eq $pin -and $s.route -eq 'Match') "$(Say $r) relay $($s.relay)"
-        $null=Send ($any+@{sameCity=$true}); Check 'kept by a switch within the city' ((Get-Live).relay -eq $pin) ''
+        $r=Send ($any+@{sameCity=$true}); $s=Get-Live; Check 'kept by a switch within the city' ($r.stage -eq 'connected' -and $s.relay -eq $pin) "$(Say $r) relay $($s.relay)"
         $out=$relays | Where-Object { $_.id -notin $allowed.id } | Select-Object -First 1
         foreach ($bad in @('ZZZ-999','A;calc')+@($out.id | Where-Object { $_ })) { $was=(Get-Live).server; $r=Send ($any+$keep+@{entryServer=$bad}); $s=Get-Live; Check "$bad refused, still connected" ($r.stage -eq 'error' -and $s.server -eq $was -and $s.relay -eq $pin) (Say $r) }
         # The same exit again, after avoiding the country of the first hop in use.
@@ -146,6 +146,19 @@ try {
     }
     Part 'Dns' {
         foreach ($id in 'quad9','adguard','controld','dns4eu','cloudflare-security') { $r=Send @{action='dns';mode='set';provider=$id}; Clear-DnsClientCache; Check "DNS $id" ($r.stage -eq 'dns' -and (Resolve-DnsName example.com -ErrorAction SilentlyContinue) -and (Get-Live 'connected' { $s.dns.provider -eq $id }).dns.provider -eq $id) (Say $r) }
+        # Hopscura's own DNS service: a provider Windows cannot use itself, one without DNS over TLS, spreading, and Oblivious DNS.
+        foreach ($set in @{provider='digitalcourage'},@{provider='lacontrevoie'},@{provider='spread';providers='dnssb,ledns,ffmuc,aquilenet'},@{provider='oblivious'}) {
+            $id=$set.provider; $r=Send (@{action='dns';mode='set'}+$set); Clear-DnsClientCache; $s=Get-Live 'connected' { $s.dns.provider -eq $id }
+            $clock=[Diagnostics.Stopwatch]::StartNew(); $found=@('example.com','wikipedia.org','github.com','debian.org' | Where-Object { Resolve-DnsName $_ -Type A -DnsOnly -ErrorAction SilentlyContinue }).Count; $ms=[int]($clock.ElapsedMilliseconds/4)
+            Check "DNS $id" ($r.stage -eq 'dns' -and $r.ok -and $found -eq 4 -and $s.dns.provider -eq $id -and $s.dns.encrypted) "$(Say $r) $found of 4 found, $ms ms each"
+            if ($id -in 'spread','oblivious') {
+                $big=@(Resolve-DnsName google.com -Type TXT -DnsOnly -ErrorAction SilentlyContinue).Count; Check "$id, a long answer" ($big -gt 3) "$big records"
+                $r=Send @{action='privacy'}; Check "$id, privacy check" ($r.dnsOk -and $r.mullvad) "$($r.dns -join ', ')"
+                $r=Send @{action='obscura';name='reconnect'}; Clear-DnsClientCache; $on=Get-Live 'connected' { $s.dns.health -in 'ok','checking' -and $s.dns.servers -eq '127.0.0.54' }; Check "$id, back after a reconnect" ($on.dns.servers -eq '127.0.0.54' -and (Resolve-DnsName example.org -DnsOnly -ErrorAction SilentlyContinue)) (Say $r)
+            }
+        }
+        $null=Send @{action='killswitch';mode='on';lan=$true}; Clear-DnsClientCache; Check 'oblivious, with the kill switch' ([bool](Resolve-DnsName example.net -DnsOnly -ErrorAction SilentlyContinue)) ''; $null=Send @{action='killswitch';mode='off'}
+        $r=Send @{action='dns';mode='set';provider='spread';providers='dnssb'}; Check 'one provider to spread over refused' ($r.stage -eq 'error') (Say $r)
         $null=Send @{action='dns';mode='pause';minutes=5}; Check 'paused' ((Get-Live 'connected' { $s.dns.health -eq 'paused' }).dns.health -eq 'paused') ''
         $null=Send @{action='dns';mode='resume'}; Check 'resumed' ((Get-Live 'connected' { $s.dns.health -ne 'paused' }).dns.health -ne 'paused') ''
         $r=Send @{action='dns';mode='speed'}; Check 'DNS speed test' ($r.stage -eq 'dns') (Say $r)

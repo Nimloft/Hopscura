@@ -1652,6 +1652,8 @@ function Invoke-ConnectExit($Row) {
 # (re)connect. Custom DNS replaces the rule's servers, and a SYSTEM task re-applies them after reconnects.
 # Encrypted DNS uses Windows' own DNS over HTTPS with fallback to plain DNS turned off.
 # ============================================================================================
+$DnsRelayFile = Join-Path $env:ProgramData 'Hopscura\DnsRelay.cs'   # Installed with the helper, where only administrators can change it
+$DnsRelayAddress = '127.0.0.54'
 $TunnelDns = '10.64.0.1'                      # Mullvad's own DNS inside the tunnel, without filters
 
 # The ids are shared with the app (gui/Dns.cs) and the Stream Deck settings page. tests/dns.ps1 compares them.
@@ -1668,6 +1670,7 @@ function Get-DnsCatalog {
     $more = @(
         @('quad9','Quad9, blocks malware','9.9.9.9','149.112.112.112','dns.quad9.net'),
         @('adguard','AdGuard, blocks ads and trackers','94.140.14.14','94.140.15.15','dns.adguard-dns.com'),
+        @('adguard-unfiltered','AdGuard, unfiltered','94.140.14.140','94.140.14.141','unfiltered.adguard-dns.com'),
         @('adguard-family','AdGuard, family filter','94.140.14.15','94.140.15.16','family.adguard-dns.com'),
         @('cloudflare','Cloudflare, unfiltered','1.1.1.1','1.0.0.1','cloudflare-dns.com'),
         @('cloudflare-security','Cloudflare, blocks malware','1.1.1.2','1.0.0.2','security.cloudflare-dns.com'),
@@ -1675,10 +1678,58 @@ function Get-DnsCatalog {
         @('dns4eu','DNS4EU, blocks malware','86.54.11.1','86.54.11.201','protective.joindns4.eu'),
         @('dns4eu-noads','DNS4EU, blocks malware and ads','86.54.11.13','86.54.11.213','noads.joindns4.eu'),
         @('dns4eu-child','DNS4EU, child protection filter','86.54.11.12','86.54.11.212','child.joindns4.eu'),
+        @('dns4eu-child-noads','DNS4EU, child protection filter and no ads','86.54.11.11','86.54.11.211','child-noads.joindns4.eu'),
         @('dns4eu-unfiltered','DNS4EU, unfiltered','86.54.11.100','86.54.11.200','unfiltered.joindns4.eu')
     )
     foreach ($m in $more) { $list[$m[0]] = @{name=$m[1]; servers=@($m[2],$m[3]); template="https://$($m[4])/dns-query"; tls=$m[4]} }
+    # Smaller European providers, from the list in tarzanDNS (MIT license). Without a template, Windows cannot use the provider
+    # itself, and Hopscura's DNS service reaches it over TLS. Without a TLS name there is only DNS over HTTPS.
+    $europe = @(
+        @('dnssb','DNS.SB, unfiltered','185.222.222.222 45.11.45.11','https://doh.dns.sb/dns-query','dot.sb'),
+        @('dnsforge','dnsforge, blocks ads and trackers','49.12.67.122 91.99.154.175','https://dnsforge.de/dns-query','dnsforge.de'),
+        @('dnsforge-clean','dnsforge, family filter','49.12.223.2 49.12.43.208','https://clean.dnsforge.de/dns-query','clean.dnsforge.de'),
+        @('dnsforge-hard','dnsforge, strict filter','49.12.222.213 88.198.122.154','https://hard.dnsforge.de/dns-query','hard.dnsforge.de'),
+        @('dnsforge-blank','dnsforge, unfiltered','138.199.149.249 78.47.71.194','https://blank.dnsforge.de/dns-query','blank.dnsforge.de'),
+        @('ledns','le_dns, unfiltered','51.75.96.82 51.89.95.33','https://ledns.eu/dns-query','ledns.eu'),
+        @('dnsbunker','DNSBunker, blocks ads and trackers','185.250.250.61','https://dnsbunker.org/dns-query','dnsbunker.org'),
+        @('appliedprivacy','Applied Privacy, unfiltered','146.255.56.98','https://doh.applied-privacy.net/query','dot1.applied-privacy.net'),
+        @('ffmuc','FFMUC, unfiltered','5.1.66.255 185.150.99.255','https://doh.ffmuc.net/dns-query','dot.ffmuc.net'),
+        @('digitalcourage','Digitalcourage, unfiltered','5.9.164.112','','dns3.digitalcourage.de'),
+        @('nksc','NKSC Lithuania, blocks malware','91.207.154.1 91.207.155.1','https://doh.domreg.lt/dns-query','doh.domreg.lt'),
+        @('certlv','CERT.LV Latvia, blocks malware','91.198.156.20','','doh.lv'),
+        @('uncensoreddns','UncensoredDNS Denmark, unfiltered','89.233.43.71','https://unicast.uncensoreddns.org/dns-query','unicast.uncensoreddns.org'),
+        @('uncensoreddns-anycast','UncensoredDNS anycast, unfiltered','91.239.100.100','https://anycast.uncensoreddns.org/dns-query','anycast.uncensoreddns.org'),
+        @('cznic','CZ.NIC, unfiltered','193.17.47.1 185.43.135.1','https://odvr.nic.cz/dns-query','odvr.nic.cz'),
+        @('restena','Restena, unfiltered','158.64.1.29','https://dnspub.restena.lu/dns-query','dnspub.restena.lu'),
+        @('dns4all','DNS4ALL, unfiltered','194.0.5.3','https://doh.dns4all.eu/dns-query','dot.dns4all.eu'),
+        @('fdn','FDN ns0, unfiltered','80.67.169.12','https://ns0.fdn.fr/dns-query','ns0.fdn.fr'),
+        @('fdn-ns1','FDN ns1, unfiltered','80.67.169.40','https://ns1.fdn.fr/dns-query','ns1.fdn.fr'),
+        @('aquilenet','Aquilenet, unfiltered','45.67.81.23','https://dns.aquilenet.fr/dns-query','dns.aquilenet.fr'),
+        @('lacontrevoie','La Contre-Voie, unfiltered','178.105.16.6','https://doh.lacontrevoie.fr/dns-query',''),
+        @('dismail','dismail.de fdns1, blocks ads and trackers','116.203.32.217','https://fdns1.dismail.de/dns-query','fdns1.dismail.de'),
+        @('dismail-2','dismail.de fdns2, blocks ads and trackers','159.69.114.157','https://fdns2.dismail.de/dns-query','fdns2.dismail.de')
+    )
+    foreach ($m in $europe) { $list[$m[0]] = @{name=$m[1]; servers=@($m[2].Split(' ')); template=$m[3]; tls=$m[4]} }
     return $list
+}
+
+# Oblivious DNS: a relay passes on a sealed lookup, so the resolver never learns who asked. Different people run the two.
+function Get-ObliviousDns {
+    @{relays=@('https://odoh-relay.numa.rs/relay|178.104.229.30','https://odoh-relay.sh2o.link/proxy|161.22.44.208')
+        targets=@(@{k='Amsterdam'; a=@('198.140.141.46'); o='https://ams01.dnscry.pt/dns-query'}, @{k='Frankfurt'; a=@('45.82.120.61'); o='https://fra01.dnscry.pt/dns-query'},
+            @{k='Dusseldorf'; a=@('5.175.180.171'); o='https://dus01.dnscry.pt/dns-query'})}
+}
+
+# The providers to spread over: from the request, else the ones saved for this Windows user, else a few independent ones.
+function Get-SpreadIds($Spec) {
+    $text = [string]$Spec.providers
+    if (!$text) { $text = [string](Get-ItemProperty -LiteralPath $SettingsKey -ErrorAction SilentlyContinue).DnsSpread }
+    if (!$text) { $text = 'dnssb,ledns,ffmuc,aquilenet' }
+    $ids = @($text.Split(',') | Select-Object -Unique)
+    if ($ids.Count -lt 2 -or $ids.Count -gt 8) { throw 'Choose 2 to 8 DNS providers to spread lookups over.' }
+    $catalog = Get-DnsCatalog
+    foreach ($id in $ids) { if (!$id -or !$catalog.Contains($id)) { throw 'Unknown DNS provider.' } }
+    return $ids
 }
 
 # The user's own endpoint at NextDNS or Control D, remembered per Windows user in the registry, never in this file.
@@ -1715,7 +1766,7 @@ function Resolve-DnsChoice($Spec) {
     $id = ([string]$Spec.id).Trim().ToLowerInvariant()
     $device = ([string]$Spec.device -replace '[^A-Za-z0-9 \-]','').Trim()
     if ($device.Length -gt 40) { $device = $device.Substring(0,40).Trim() }
-    $choice = @{provider=$provider; id=''; device=''; servers=@(); template=''; tls=''; name=''}
+    $choice = @{provider=$provider; id=''; device=''; servers=@(); template=''; tls=''; name=''; relay=''; over=@()}
     switch ($provider) {
         'obscura' { $choice.name = 'Obscura DNS' }
         { $_ -in 'nextdns','controld' } {
@@ -1746,6 +1797,11 @@ function Resolve-DnsChoice($Spec) {
             $choice.name = 'Custom DNS'; $choice.servers = @($checked.servers); $choice.template = $checked.template
             if ($checked.template) { $choice.tls = ([uri]($checked.template -replace '\{.*$','')).Host }
         }
+        'spread' {
+            $choice.over = @(Get-SpreadIds $Spec); $choice.relay = 'spread'
+            $choice.name = "Spread over $($choice.over.Count) providers"; $choice.servers = @($DnsRelayAddress)
+        }
+        'oblivious' { $choice.relay = 'oblivious'; $choice.name = 'Oblivious DNS'; $choice.servers = @($DnsRelayAddress) }
         'network' {
             $physical = Get-PhysicalAdapter
             $lan = if ($physical) { @((Get-DnsClientServerAddress -InterfaceIndex $physical.Index -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses | Where-Object { $_ }) } else { @() }
@@ -1756,6 +1812,7 @@ function Resolve-DnsChoice($Spec) {
             $preset = if ($provider) { (Get-DnsCatalog)[$provider] }
             if (!$preset) { throw 'Unknown DNS provider.' }
             $choice.name = $preset.name; $choice.servers = @($preset.servers); $choice.template = $preset.template; $choice.tls = $preset.tls
+            if (!$preset.template) { $choice.relay = 'single'; $choice.over = @($provider); $choice.servers = @($DnsRelayAddress) }
         }
     }
     return $choice
@@ -1799,13 +1856,18 @@ function Get-DnsInfo {
     $time = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $until = 0L
     $null = [long]::TryParse([string]$saved.DnsPausedUntil,[ref]$until)
-    $info = @{provider='obscura'; name='Obscura DNS'; id=''; device=''; encrypted=$false; servers=[string]$now; note=''; pausedUntil=0; health='ok'}
+    $info = @{provider='obscura'; name='Obscura DNS'; id=''; device=''; encrypted=$false; servers=[string]$now; note=''; pausedUntil=0; health='ok'; relay=''; over=''}
     if ($null -eq $now) { $info.health = 'waiting' }
     if ($config -and !$config.temp) {
         $info.provider = if ($config.provider) { [string]$config.provider } elseif ($config.nextdns) { 'nextdns' } else { 'custom' }
         $info.name = if ($config.name) { [string]$config.name } elseif ($config.nextdns) { 'NextDNS' } else { [string]$config.label }
         $info.id = [string]$config.id; $info.device = [string]$config.device
         if ($config.nextdns) { $info.note = [string]$(if ($saved.DnsServers) { $saved.DnsServers } else { $saved.NextDnsServers }) }
+        if ($config.relay) {
+            $info.relay = [string]$config.relay
+            $catalog = Get-DnsCatalog
+            $info.over = @($config.over | Where-Object { $_ -and $catalog.Contains($_) } | ForEach-Object { $catalog[$_].name -replace ',.*$','' } | Select-Object -Unique) -join ', '
+        }
         $checked = 0L
         $null = [long]::TryParse([string]$saved.DnsCheckedAt,[ref]$checked)
         $ours = $now -and $now -notmatch '^(10\.64\.0\.1|100\.64\.0\.\d+)$' -and ($config.nextdns -or $now -eq (@($config.servers) -join ';'))
@@ -1813,7 +1875,8 @@ function Get-DnsInfo {
             elseif ((Get-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue).State -ne 'Running') { 'stopped' }
             elseif (!$ours) { 'applying' }
             elseif ($saved.DnsHealth -and [math]::Abs($time-$checked) -lt 200000) { [string]$saved.DnsHealth } else { 'checking' }
-        if ($ours) { $info.encrypted = Test-DnsEncrypted $now ([string]$config.template) }
+        # Hopscura's DNS service has no unencrypted path.
+        if ($ours) { $info.encrypted = if ($config.relay) { $info.health -ne 'stopped' } else { Test-DnsEncrypted $now ([string]$config.template) } }
     }
     if ($until -gt $time -and $config) { $info.pausedUntil = $until; $info.health = 'paused'; $info.encrypted = $false }
     return $info
@@ -1861,7 +1924,7 @@ function Remove-CustomDns([switch]$KeepRule) {
             ForEach-Object { Remove-DnsClientDohServerAddress -ServerAddress $_.ServerAddress -ErrorAction SilentlyContinue }
     }
     if (Test-Path -LiteralPath $StateKey) {
-        Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsServers,NextDnsUpdated,DnsServers,DnsHealth,DnsCheckedAt,DnsPausedUntil -ErrorAction SilentlyContinue
+        Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsServers,NextDnsUpdated,DnsServers,DnsHealth,DnsCheckedAt,DnsPausedUntil,DnsError -ErrorAction SilentlyContinue
     }
     if (!$KeepRule -and (Test-Path -LiteralPath $NrptKey)) {
         $default = @(Get-ObscuraAdapterDns)
@@ -1889,7 +1952,7 @@ function Register-DnsKeeper([string]$Script,$Description) {
 # preferring two hosting companies. Anycast is the fallback.
 # Lookups are checked every minute. A provider that stops answering is reported, never replaced with plain DNS.
 function New-DnsKeeperScript($Config) {
-    $data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Config -Compress -Depth 4)))
+    $data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Config -Compress -Depth 6)))
     return @'
 $c = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA__')) | ConvertFrom-Json
 $k = $c.nrpt; $state = $c.state; $base = @($c.servers)
@@ -1933,6 +1996,17 @@ function Test-Lookup {
     # A name that does not exist still proves the server answered.
     try { $null = Resolve-DnsName "$([guid]::NewGuid().ToString('N')).$($c.probe)" -Type A -DnsOnly -QuickTimeout -ErrorAction Stop; return $true }
     catch { return ($_.Exception.NativeErrorCode -in 9003,9501) }
+}
+if ($c.relay) {
+    try {
+        Add-Type -Path $c.relay.file -ReferencedAssemblies System,System.Core
+        $up = @(foreach ($x in $c.relay.up) {
+            $u = New-Object Hopscura.DnsUpstream
+            $u.Key = [string]$x.k; $u.Addresses = [string[]]@($x.a); $u.Tls = [string]$x.t; $u.Url = [string]$x.u; $u.Target = [string]$x.o
+            $u
+        })
+        [Hopscura.DnsRelay]::Start($base[0],53,$up,[string[]]@($c.relay.relays),($c.relay.mode -eq 'spread'),[Convert]::FromBase64String($c.relay.key))
+    } catch { Save DnsError $_.Exception.Message; exit 1 }
 }
 while ($true) {
     try {
@@ -1987,9 +2061,30 @@ while ($true) {
 '@.Replace('__DATA__',$data)
 }
 
+# What the task needs to run Hopscura's own DNS service, or nothing when Windows can use the provider itself.
+function New-DnsRelayConfig($Choice) {
+    if (!$Choice.relay) { return $null }
+    $relays = @(); $key = ''
+    if ($Choice.relay -eq 'oblivious') { $data = Get-ObliviousDns; $relays = $data.relays; $up = $data.targets }
+    else {
+        $catalog = Get-DnsCatalog
+        $up = @(foreach ($id in $Choice.over) { $p = $catalog[$id]; @{k=$id; a=$p.servers; t=$p.tls; u=$(if ($p.tls) { '' } else { $p.template })} })
+    }
+    if ($Choice.relay -eq 'spread') {
+        # Decides which provider gets which site. Kept, so that a site stays with its provider.
+        $key = [string](Get-ItemProperty -LiteralPath $StateKey -ErrorAction SilentlyContinue).DnsSpreadKey
+        if ($key -notmatch '\A[A-Za-z0-9+/]{43}=\z') {
+            $bytes = New-Object byte[] 32
+            $random = [Security.Cryptography.RandomNumberGenerator]::Create(); $random.GetBytes($bytes); $random.Dispose()
+            $key = [Convert]::ToBase64String($bytes); Set-DnsState DnsSpreadKey $key
+        }
+    }
+    return @{file=$DnsRelayFile; mode=$Choice.relay; key=$key; relays=@($relays); up=@($up)}
+}
+
 function New-DnsKeeperConfig($Choice) {
     @{nrpt=$NrptKey; state=$StateKey; task=$DnsTaskName; plain=$TunnelDns; servers=@($Choice.servers); template=[string]$Choice.template
-        nextdns=($Choice.provider -eq 'nextdns'); temp=($Choice.provider -eq 'temp'); probe=$(if ($Choice.provider -eq 'nextdns') { 'test.nextdns.io' } else { 'example.com' })}
+        nextdns=($Choice.provider -eq 'nextdns'); temp=($Choice.provider -eq 'temp'); relay=(New-DnsRelayConfig $Choice); probe=$(if ($Choice.provider -eq 'nextdns') { 'test.nextdns.io' } else { 'example.com' })}
 }
 
 # -NoWait: do not wait for NextDNS's nearest servers. Anycast is used until they are chosen.
@@ -1998,10 +2093,11 @@ function Set-Dns($Choice,[switch]$NoWait) {
     if ($Choice.template -and !(Get-Command Add-DnsClientDohServerAddress -ErrorAction SilentlyContinue)) {
         throw 'Encrypted DNS needs Windows 11 or Windows Server 2022. This version of Windows cannot do DNS over HTTPS.'
     }
+    if ($Choice.relay -and !(Test-Path -LiteralPath $DnsRelayFile)) { throw 'This needs the background helper. Open the Hopscura app and choose Set up helper first.' }
     Remove-CustomDns -KeepRule
     $want = @($Choice.servers) -join ';'
     $description = @{ver=2; label=$Choice.name; name=$Choice.name; provider=$Choice.provider; id=$Choice.id; device=$Choice.device
-        servers=@($Choice.servers); template=$Choice.template; nextdns=($Choice.provider -eq 'nextdns'); doh=@()}
+        servers=@($Choice.servers); template=$Choice.template; nextdns=($Choice.provider -eq 'nextdns'); relay=[string]$Choice.relay; over=@($Choice.over); doh=@()}
     try {
         if ($Choice.template) {
             foreach ($ip in $Choice.servers) {
@@ -2012,9 +2108,20 @@ function Set-Dns($Choice,[switch]$NoWait) {
                 $description.doh += @{ip=$ip; prev=$prev}
             }
         }
-        if (Test-Path -LiteralPath $NrptKey) { Set-ItemProperty -LiteralPath $NrptKey -Name GenericDNSServers -Value $want }
+        # Hopscura's own DNS service takes a moment to start. The task switches to it then. Until that, Mullvad's DNS inside the VPN answers.
+        if (Test-Path -LiteralPath $NrptKey) { Set-ItemProperty -LiteralPath $NrptKey -Name GenericDNSServers -Value $(if ($Choice.relay) { $TunnelDns } else { $want }) }
         Clear-DnsClientCache
         Register-DnsKeeper (New-DnsKeeperScript (New-DnsKeeperConfig $Choice)) $description
+        if ($Choice.relay -and !$NoWait -and (Test-Path -LiteralPath $NrptKey)) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            while ((Get-NrptServers) -ne $want) {
+                $problem = (Get-ItemProperty -LiteralPath $StateKey -ErrorAction SilentlyContinue).DnsError
+                if ($problem) { throw "Hopscura's DNS service did not start. $problem" }
+                if ($clock.Elapsed.TotalSeconds -gt 25) { throw "Hopscura's DNS service did not start." }
+                Start-Sleep -Milliseconds 300
+            }
+            Clear-DnsClientCache
+        }
     } catch {
         # Half-applied DNS would leave plain lookups going to an encrypted provider. Put Obscura's own back.
         $why = $_.Exception.Message
@@ -2040,6 +2147,7 @@ function Test-SameDns($Choice) {
     $config = Get-DnsTaskConfig
     if ($Choice.provider -eq 'obscura') { return !$config }
     return [bool]($config -and $config.ver -ge 2 -and !$config.temp -and $config.provider -eq $Choice.provider -and
+        [string]$config.relay -eq [string]$Choice.relay -and (@($config.over) -join ',') -eq (@($Choice.over) -join ',') -and
         [string]$config.template -eq $Choice.template -and (@($config.servers) -join ';') -eq (@($Choice.servers) -join ';'))
 }
 
@@ -2054,6 +2162,12 @@ function Use-ProfileDns {
         Write-Warning "DNS: $($_.Exception.Message)"
         return [string]$_.Exception.Message
     }
+}
+
+# The task holds the DNS service it started with. After an update, start it again with the new one.
+function Restart-DnsRelay {
+    $config = Get-DnsTaskConfig
+    if ($config -and $config.relay) { Set-Dns (Resolve-DnsChoice @{provider=[string]$config.provider; providers=(@($config.over) -join ',')}) -NoWait }
 }
 
 # Tasks registered by 1.0.0 do not report health and cannot pause. Register them again with the same servers.
@@ -2138,7 +2252,9 @@ function Measure-TlsLookup([string]$Server,[string]$TlsName,[string[]]$Names,[st
         if (!$pending.AsyncWaitHandle.WaitOne(3000)) { throw 'The DNS server did not answer.' }
         $client.EndConnect($pending)
         $tls = [Net.Security.SslStream]::new($client.GetStream(),$false)
-        $tls.AuthenticateAsClient($TlsName,$null,[Security.Authentication.SslProtocols]::Tls12,$false)
+        # Some providers only accept TLS 1.3 (12288), which Windows has since version 11.
+        $versions = if ([Environment]::OSVersion.Version.Build -ge 20348) { 3072 -bor 12288 } else { 3072 }
+        $tls.AuthenticateAsClient($TlsName,$null,[Security.Authentication.SslProtocols]$versions,$false)
         foreach ($name in $Names) {
             $query = New-DnsQuery $name
             $frame = [byte[]](@([byte]($query.Length -shr 8),[byte]($query.Length -band 255)) + $query)
@@ -2179,6 +2295,10 @@ function Invoke-DnsSpeedTest {
         @('obscura','Obscura DNS',$TunnelDns,''), @('controld','Control D','76.76.2.11','p0.freedns.controld.com'), @('nextdns','NextDNS',$next,'dns.nextdns.io'),
         @('quad9','Quad9','9.9.9.9','dns.quad9.net'), @('adguard','AdGuard','94.140.14.14','dns.adguard-dns.com'),
         @('cloudflare','Cloudflare','1.1.1.1','cloudflare-dns.com'), @('dns4eu','DNS4EU','86.54.11.1','protective.joindns4.eu'))
+    $catalog = Get-DnsCatalog
+    foreach ($id in 'dnssb','dnsforge','ledns','dnsbunker','appliedprivacy','ffmuc','digitalcourage','nksc','certlv','uncensoreddns','cznic','restena','dns4all','fdn','aquilenet','dismail') {
+        $targets += ,@($id,($catalog[$id].name -replace '(,| fdns1| ns0| Denmark).*$',''),$catalog[$id].servers[0],$catalog[$id].tls)
+    }
     $names = @('example.com') * 6
     $n = 0
     $rows = @(foreach ($t in $targets) {
@@ -2205,11 +2325,14 @@ function Get-DnsProviderServers {
         $live = [string](Get-NrptServers)
         if ($config.nextdns -and $live) { $server = $live.Split(';')[0] }
         $tls = if ($config.nextdns) { 'dns.nextdns.io' }
+            elseif ($config.relay) { '' }
             elseif ($config.provider -and $config.provider -ne 'custom') { (Resolve-DnsChoice $config).tls }
             elseif ($config.template) { ([uri]([string]$config.template -replace '\{.*$','')).Host }
-        if (!$tls -or $server -eq $TunnelDns) { return }
+        if ((!$tls -and !$config.relay) -or $server -eq $TunnelDns) { return }
         $token = -join (1..24 | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
-        $null = Measure-TlsLookup $server $tls @("$token.dnsleak.am.i.mullvad.net","$token.dnsleak.am.i.mullvad.net") ''
+        $names = @("$token.dnsleak.am.i.mullvad.net","$token.dnsleak.am.i.mullvad.net")
+        # Through Hopscura's DNS service, this name goes to the same provider as the name in the check itself.
+        $null = if ($config.relay) { Measure-PlainLookup $server $names '127.0.0.1' } else { Measure-TlsLookup $server $tls $names '' }
         Start-Sleep -Milliseconds 1000
         Read-Json "https://am.i.mullvad.net/dnsleak/$token" | Where-Object { $_ }
     } catch { Write-Verbose $_.Exception.Message }
@@ -2243,6 +2366,7 @@ function Get-SavedNextDns {
 function Save-DnsId($Choice) {
     if ($Choice.provider -eq 'nextdns') { Save-LocalValue NextDnsProfile $Choice.id; Save-LocalValue NextDnsDevice $Choice.device }
     elseif ($Choice.provider -eq 'controld') { Save-LocalValue ControlDResolver $Choice.id; Save-LocalValue ControlDDevice $Choice.device }
+    elseif ($Choice.provider -eq 'spread') { Save-LocalValue DnsSpread ($Choice.over -join ',') }
 }
 
 # -DnsAction, used by the app and the Stream Deck key. -DnsSpec is JSON, or base64 of it for an elevated command line.
@@ -2308,7 +2432,9 @@ function Show-DnsMenu {
         Write-Host '[3] Custom servers, optional DNS over HTTPS'
         Write-Host '[4] Obscura default (Mullvad DNS)  - removes custom DNS'
         Write-Host '[5] Control D, encrypted, through the VPN   - needs your resolver ID'
-        Write-Host '[6] Free encrypted DNS: Control D, Quad9, AdGuard, Cloudflare, DNS4EU'
+        Write-Host '[6] Free encrypted DNS: Control D, Quad9, AdGuard, Cloudflare, DNS4EU and smaller European ones'
+        Write-Host '[7] Spread: each website sticks to one of several providers, so none of them sees everything'
+        Write-Host '[8] Hide my IP address: Oblivious DNS through a relay, slower'
         Write-Host '[P] Pause or resume the DNS filter   [S] Speed test   [T] Test the DNS now in use'
         if ((Get-SavedNextDns) -or (Get-SavedDnsId 'controld')) { Write-Host '[F] Forget the saved NextDNS and Control D IDs on this PC' }
         $c = Read-Choice '[Enter] Back'
@@ -2349,6 +2475,16 @@ function Show-DnsMenu {
                 }
                 '4' { Remove-CustomDns; Write-Host 'Back to Obscura default DNS.' -ForegroundColor Green; Test-CurrentDns }
                 '6' { $key = Read-DnsPreset; if ($key) { Set-Dns (Resolve-DnsChoice @{provider=$key}); Test-CurrentDns } }
+                '7' {
+                    $keys = @((Get-DnsCatalog).Keys)
+                    for ($i=0; $i -lt $keys.Count; $i++) { Write-Host ("  [{0,2}] {1}" -f ($i+1),(Get-DnsCatalog)[$keys[$i]].name) }
+                    Write-Host 'Pick providers with the same kind of filter. Otherwise a blocked site depends on which one it lands on.'
+                    $n = @((Read-Choice "Numbers of 2 to 8 providers, comma separated (Enter for $(@(Get-SpreadIds @{}) -join ', '))") -split '[,; ]+' | Where-Object { $_ })
+                    if (@($n | Where-Object { $_ -notmatch '^[0-9]{1,2}$' -or [int]$_ -lt 1 -or [int]$_ -gt $keys.Count }).Count) { throw 'Enter numbers from the list.' }
+                    $choice = Resolve-DnsChoice @{provider='spread'; providers=(@($n | ForEach-Object { $keys[[int]$_-1] }) -join ',')}
+                    Set-Dns $choice; Save-DnsId $choice; Test-CurrentDns
+                }
+                '8' { Set-Dns (Resolve-DnsChoice @{provider='oblivious'}); Test-CurrentDns }
                 'P' { if ((Get-DnsInfo).health -eq 'paused') { Resume-DnsFilter } else { Suspend-DnsFilter 5 } }
                 'S' { Invoke-DnsSpeedTest | Format-Table @{n='Provider';e={$_.name}},@{n='Lookup, ms';e={$_.ms}},@{n='Failed';e={$_.failed}} -AutoSize | Out-Host }
                 'T' { Test-CurrentDns }
@@ -3285,7 +3421,7 @@ if ($KillSwitch) {
     return
 }
 Move-LegacyState
-if ($Migrate) { try { Update-DnsTask } catch { Write-Warning "Could not update the DNS task: $($_.Exception.Message)" }; return }
+if ($Migrate) { try { Update-DnsTask; Restart-DnsRelay } catch { Write-Warning "Could not update the DNS task: $($_.Exception.Message)" }; return }
 if ($Cleanup) {
     if (!$Admin) { throw 'Removing Hopscura needs administrator rights.' }
     Save-KillSwitch $false $true

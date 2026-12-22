@@ -46,19 +46,23 @@ $StatusFile=''; $CancelFile=''
 
 # Every preset is well formed, and the app and the settings page offer exactly the same ones.
 $catalog=Get-DnsCatalog
+$DnsRelayAddress='127.0.0.54'; $DnsRelayFile='relayfile'
 foreach ($k in $catalog.Keys) {
-    $c=Resolve-DnsChoice @{provider=$k}
-    Assert-True ($c.servers.Count -eq 2 -and $c.template -like 'https://*/*' -and $c.tls) "Bad preset $k"
-    $null=Test-CustomDns $c.servers $c.template
+    $c=Resolve-DnsChoice @{provider=$k}; $raw=$catalog[$k]
+    Assert-True ($raw.servers.Count -in 1,2 -and ($raw.tls -or $raw.template)) "Bad preset $k"
+    # Windows gets the provider's own address, or Hopscura's DNS service when it cannot use the provider.
+    if ($raw.template) { Assert-True ($c.template -like 'https://*/*' -and !$c.relay -and $c.servers[0] -eq $raw.servers[0]) "Bad preset $k" }
+    else { Assert-True ($c.relay -eq 'single' -and $c.over[0] -eq $k -and $c.servers[0] -eq $DnsRelayAddress) "Bad preset $k" }
+    $null=Test-CustomDns $raw.servers $raw.template
 }
 $root=Split-Path $PSScriptRoot
-$app=[regex]::Matches([IO.File]::ReadAllText("$root\gui\Dns.cs"),'new Preset\("([a-z0-9-]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notin 'obscura','controld','nextdns','custom','network' }
+$app=[regex]::Matches([IO.File]::ReadAllText("$root\gui\Dns.cs"),'new Preset\("([a-z0-9-]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notin 'obscura','controld','nextdns','custom','network','spread','oblivious' }
 $page=[regex]::Matches([IO.File]::ReadAllText("$root\com.nimloft.obscura.sdPlugin\ui\utility.html"),'<option value="([a-z0-9-]+)" data-dns') | ForEach-Object { $_.Groups[1].Value }
 Assert-True (($app -join ' ') -ceq (@($catalog.Keys) -join ' ')) 'The app lists other DNS providers than the engine'
 Assert-True (($page -join ' ') -ceq (@($catalog.Keys) -join ' ')) 'The key settings list other DNS providers than the engine'
 
 # Requests come from an unelevated program.
-foreach ($bad in @{provider='nope'},@{provider=''},@{provider='nextdns';id='12345'},@{provider='nextdns';id="abcdef`n"+'x'},@{provider='controld';id="ab/../c"},@{provider='controld';id="abc';x"},@{provider='custom'},@{provider='nextdns'}) {
+foreach ($bad in @{provider='nope'},@{provider=''},@{provider='nextdns';id='12345'},@{provider='nextdns';id="abcdef`n"+'x'},@{provider='controld';id="ab/../c"},@{provider='controld';id="abc';x"},@{provider='custom'},@{provider='nextdns'},@{provider='spread';providers='dnssb'},@{provider='spread';providers='dnssb,nope'},@{provider='spread';providers='dnssb,'},@{provider='spread';providers='dnssb,dnssb'},@{provider='spread';providers='dnssb,ffmuc,ledns,fdn,cznic,restena,quad9,adguard,dnsforge'}) {
     Assert-Rejected { Resolve-DnsChoice $bad } ($bad | ConvertTo-Json -Compress)
 }
 foreach ($bad in @(@('1.2.3'),''),@(@('9.9.9.9;8.8.8.8'),''),@(@(),''),@(@('9.9.9.9'),'http://x/dns'),@(@('9.9.9.9'),"https://x/d'; calc"),@(@('9.9.9.9'),"https://x/d`n"),@(@('fe80::1%4'),'')) {
@@ -137,6 +141,49 @@ Assert-True (!$task -and $reg.nrpt.GenericDNSServers -eq '100.64.0.1') 'Own filt
 $reg.nrpt.GenericDNSServers=$TunnelDns
 Assert-Rejected { Suspend-DnsFilter 5 } 'pausing without a filter'
 
+# Hopscura's own DNS service. Needs the installed helper, and Mullvad's DNS answers until the task has started it.
+$reg.nrpt.GenericDNSServers='100.64.0.1'
+Assert-Rejected { Set-Dns (Resolve-DnsChoice @{provider='spread'}) } 'spreading without the helper'
+Assert-True ($reg.nrpt.GenericDNSServers -eq '100.64.0.1') 'Refusal changed DNS'
+$reg.relayfile=@{}
+$plainKeeper=${function:Register-DnsKeeper}
+function Register-DnsKeeper($Script,$Description) { $script:during=$reg.nrpt.GenericDNSServers; & $plainKeeper $Script $Description; $script:keeper=$Script; $script:task=[pscustomobject]@{State='Running';Description=(ConvertTo-Json $Description -Compress -Depth 5)}; if($script:broken){$reg.state.DnsError='port in use'}else{$reg.nrpt.GenericDNSServers=$DnsRelayAddress} }
+$choice=Resolve-DnsChoice @{provider='spread';providers='dnssb,lacontrevoie,controld-p0'}
+Set-Dns $choice; Save-DnsId $choice
+Assert-True ($during -eq $TunnelDns -and $reg.user.DnsSpread -eq 'dnssb,lacontrevoie,controld-p0') 'Spread not applied'
+$i=Get-DnsInfo
+Assert-True ($i.relay -eq 'spread' -and $i.encrypted -and $i.over -eq 'DNS.SB, La Contre-Voie, Control D Free') "Spread shown as $($i | ConvertTo-Json -Compress)"
+Assert-True ((Test-SameDns (Resolve-DnsChoice @{provider='spread'})) -and !(Test-SameDns (Resolve-DnsChoice @{provider='spread';providers='dnssb,ffmuc'}))) 'Same spread check'
+$up=(New-DnsRelayConfig $choice).up; $key=$reg.state.DnsSpreadKey
+Assert-True ($up[0].t -eq 'dot.sb' -and !$up[0].u -and $up[1].u -like 'https://doh.lacontrevoie.fr/*' -and !$up[1].t) 'Wrong way to reach a provider'
+$null=New-DnsRelayConfig $choice; Assert-True ($key -and $key -eq $reg.state.DnsSpreadKey) 'Sites would move to other providers'
+$eight=Resolve-DnsChoice @{provider='spread';providers='controld-hagezi-ultimate,uncensoreddns-anycast,dnsforge-clean,dnsforge-hard,dnsforge-blank,dnsforge,dns4eu-child-noads,adguard-unfiltered'}
+Assert-True (([Text.Encoding]::Unicode.GetByteCount((New-DnsKeeperScript (New-DnsKeeperConfig $eight)))*4/3) -lt 31000) 'The task script is too long with eight providers'
+Set-Dns (Resolve-DnsChoice @{provider='oblivious'})
+Assert-True ((Get-DnsInfo).relay -eq 'oblivious' -and (New-DnsRelayConfig (Resolve-DnsChoice @{provider='oblivious'})).relays.Count -eq 2) 'Oblivious DNS not applied'
+$script:broken=$true
+Assert-Rejected { Set-Dns (Resolve-DnsChoice @{provider='digitalcourage'}) } 'a DNS service that did not start'
+Assert-True ($reg.nrpt.GenericDNSServers -eq '100.64.0.1' -and !$task) 'DNS left pointing at a service that did not start'
+Set-Item Function:\Register-DnsKeeper $plainKeeper; $reg.Remove('relayfile')
+
+# The service itself, on a loopback port, with made-up providers that count what they are asked. Nothing leaves this PC.
+Add-Type -Path (Join-Path $root 'com.nimloft.obscura.sdPlugin\elevated\DnsRelay.cs') -ReferencedAssemblies System,System.Core
+# The published example of the encryption behind Oblivious DNS (RFC 9180, A.1.1).
+Assert-True ([Hopscura.DnsRelay]::SealWith('52c4a758a802cd8b936eceea314432798d5baf2d7e9235dc084ab1b9cfa2f736','37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150f741f1bf4431','3948cfe0ad1ddb695d780e59077195da6c56506b027329794ab02bca80815c4d','4f6465206f6e2061204772656369616e2055726e','436f756e742d30','4265617574792069732074727574682c20747275746820626561757479') -eq
+    'f938558b5d72f1a23810b4be2ab4f84331acc02fc97babc53a52ae8218a355a96d8770ac83d07bea87e13c512a') 'Oblivious DNS encryption'
+foreach ($x in @('www.example.com','example.com'),@('a.b.news.co.uk','news.co.uk'),@('Example.COM.','example.com'),@('localhost','localhost'),@('cdn.site.de','site.de')) { Assert-True ([Hopscura.DnsRelay]::SiteOf($x[0]) -ceq $x[1]) "Site of $($x[0])" }
+$fakes=@(foreach ($n in 'a','b','c') { $u=New-Object Hopscura.DnsUpstream; $u.Key=$n; $u.Addresses=[string[]]@('127.0.0.1'); $u.Tls='provider.invalid'; $u })
+$free=[Net.Sockets.UdpClient]::new(0); $testPort=$free.Client.LocalEndPoint.Port; $free.Close()
+Assert-Rejected { [Hopscura.DnsRelay]::Start('0.0.0.0',$testPort,$fakes,@(),$true,[byte[]](1,2,3)) } 'listening for the whole network'
+[Hopscura.DnsRelay]::TestSource='127.0.0.1'
+[Hopscura.DnsRelay]::Start('127.0.0.1',$testPort,$fakes,@(),$true,[byte[]](1..32))
+$firsts=@(1..300 | ForEach-Object { [Hopscura.DnsRelay]::FirstFor("site$_.com") })
+Assert-True (@($firsts | Group-Object | Where-Object { $_.Count -gt 60 }).Count -eq 3 -and [Hopscura.DnsRelay]::FirstFor('site7.com') -eq $firsts[6]) 'Sites are not spread evenly, or not kept'
+# No provider can be reached, so the answer is a failure (code 2) and never an unencrypted lookup.
+$client=[Net.Sockets.UdpClient]::new(); $client.Client.ReceiveTimeout=12000; $client.Connect('127.0.0.1',$testPort)
+$q=New-DnsQuery 'example.com'; $null=$client.Send($q,$q.Length); $from=[Net.IPEndPoint]::new([Net.IPAddress]::Any,0); $r=$client.Receive([ref]$from); $client.Close()
+Assert-True ($r[0] -eq $q[0] -and $r[1] -eq $q[1] -and ($r[3] -band 15) -eq 2 -and $r[7] -eq 0) 'Unreachable providers did not give a failure'
+
 # A task from 1.0.0 is registered again with the same NextDNS profile and device.
 $script:task=[pscustomobject]@{State='Running';Description='{"label":"NextDNS abcdef, encrypted","nextdns":true,"template":"https://dns.nextdns.io/abcdef/My--PC","servers":["45.90.28.0","45.90.30.0"]}'}
 Assert-True ((Get-DnsInfo).provider -eq 'nextdns') 'Old task not recognised'
@@ -154,6 +201,7 @@ if ($Live) {
     Remove-Item Function:\Get-Command,Function:\Write-Host
     foreach ($k in $catalog.Keys) {
         $c=$catalog[$k]
+        if (!$c.tls) { continue }
         foreach ($ip in $c.servers) {
             $ms=@(Measure-TlsLookup $ip $c.tls @('example.com','example.com') '')
             "{0,-22} {1,-16} {2,6:N1} ms" -f $k,$ip,$ms[1]

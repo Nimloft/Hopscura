@@ -16,7 +16,8 @@ test('versions: helper lines, tags, and which is newer', () => {
   assert.equal(L.isNewer('nightly', '1.0.0.0'), false);
   // A release that changes the helper has to carry its own number, or the app and plugin replace each other's.
   const read = (f) => fs.readFileSync(path.join(bin, '..', f), 'utf8');
-  assert.equal(L.parseVersion(read('elevated/run.ps1')).join('.') + '.0', JSON.parse(read('manifest.json')).Version);
+  // The fourth part is the plugin's own build number: Stream Deck only installs a file with a higher version.
+  assert.equal(L.parseVersion(read('elevated/run.ps1')).join('.'), JSON.parse(read('manifest.json')).Version.split('.').slice(0, 3).join('.'));
 });
 
 test('normalizeCountries: codes, separators, UK, regions, junk', () => {

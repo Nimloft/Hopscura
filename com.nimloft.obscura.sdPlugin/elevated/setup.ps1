@@ -1,5 +1,5 @@
 # Hopscura for Stream Deck: one-time setup, run elevated by the plugin (one Windows prompt).
-# Copies run.ps1 and Hopscura to C:\ProgramData\Hopscura, locks that folder so only Administrators
+# Copies run.ps1, Hopscura and its DNS service to C:\ProgramData\Hopscura, locks that folder so only Administrators
 # and SYSTEM can change it, and registers the scheduled task "Hopscura" that runs run.ps1 with
 # Administrator rights for the signed-in user. The plugin runs setup again whenever the bundled files change.
 param([Parameter(Mandatory)][string]$Source)
@@ -12,7 +12,7 @@ $null = New-Item -ItemType Directory -Force -Path $dir
 & icacls.exe $dir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
 & icacls.exe $dir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Could not set permissions on the setup folder.' }
-foreach ($file in 'run.ps1','Hopscura.cmd') {
+foreach ($file in 'run.ps1','Hopscura.cmd','DnsRelay.cs') {
     Copy-Item -LiteralPath (Join-Path $Source $file) -Destination (Join-Path $dir $file) -Force
 }
 & icacls.exe "$dir\*" /reset /C /Q | Out-Null

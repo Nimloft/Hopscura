@@ -15,7 +15,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // The DNS page: which provider answers lookups, the user's own Control D or NextDNS setup, and a speed test.
 partial class Desktop {
  const int DnsPage=7;
- sealed class Preset {public readonly string Id,Name,About;public Preset(string id,string name,string about){Id=id;Name=name;About=about;}}
+ sealed class Preset {public readonly string Id,Name,About,Kind;public Preset(string id,string name,string about,string kind=""){Id=id;Name=name;About=about;Kind=kind;}}
  // The engine holds the addresses (Get-DnsCatalog in Hopscura.cmd). tests/dns.ps1 checks that both list the same ids.
  static readonly Preset[] Presets={
   new Preset("controld-p0","Control D Free: unfiltered","No filtering and no logs."),
@@ -33,6 +33,7 @@ partial class Desktop {
   new Preset("controld-hagezi-tif","Control D Free: Hagezi Threat Intelligence","Blocks malware, phishing and scams, not ads."),
   new Preset("quad9","Quad9: blocks malware","A Swiss non-profit. Blocks malware and phishing."),
   new Preset("adguard","AdGuard: blocks ads and trackers","Blocks ads and trackers."),
+  new Preset("adguard-unfiltered","AdGuard: unfiltered","No filtering."),
   new Preset("adguard-family","AdGuard: family filter","Blocks ads, trackers and adult sites, and turns on safe search."),
   new Preset("cloudflare","Cloudflare: unfiltered","No filtering."),
   new Preset("cloudflare-security","Cloudflare: blocks malware","Blocks malware."),
@@ -40,16 +41,57 @@ partial class Desktop {
   new Preset("dns4eu","DNS4EU: blocks malware","An EU-funded service. Blocks malware and phishing."),
   new Preset("dns4eu-noads","DNS4EU: blocks malware and ads","Blocks malware, phishing and ads."),
   new Preset("dns4eu-child","DNS4EU: child protection filter","Blocks malware, phishing and sites unsuitable for children."),
-  new Preset("dns4eu-unfiltered","DNS4EU: unfiltered","No filtering.")
+  new Preset("dns4eu-child-noads","DNS4EU: child protection filter and no ads","Blocks malware, phishing, ads and sites unsuitable for children."),
+  new Preset("dns4eu-unfiltered","DNS4EU: unfiltered","No filtering, except blocks ordered by a court."),
+  new Preset("dnssb","DNS.SB: unfiltered","German. States that it keeps no logs.","none"),
+  new Preset("dnsforge","dnsforge: blocks ads and trackers","German. Blocks ads, trackers and malware. States that it keeps no logs.","ads"),
+  new Preset("dnsforge-clean","dnsforge: family filter","German. Blocks ads, trackers, malware and adult sites.","family"),
+  new Preset("dnsforge-hard","dnsforge: strict filter","German. A stricter list against ads, trackers and malware. Some sites may break.","ads"),
+  new Preset("dnsforge-blank","dnsforge: unfiltered","German. States that it keeps no logs.","none"),
+  new Preset("ledns","le_dns: unfiltered","French. Keeps some data to fix problems and prevent abuse.","none"),
+  new Preset("dnsbunker","DNSBunker: blocks ads and trackers","German. Blocks ads, trackers and malware. States that it keeps no logs of lookups.","ads"),
+  new Preset("appliedprivacy","Applied Privacy: unfiltered","An Austrian non-profit.","none"),
+  new Preset("ffmuc","FFMUC: unfiltered","Run by Freifunk Munich, a German community network. States that it does not log lookups.","none"),
+  new Preset("digitalcourage","Digitalcourage: unfiltered","A German digital rights group. Logs errors only, without your address.","none"),
+  new Preset("nksc","NKSC Lithuania: blocks malware","Run by Lithuania’s cyber security centre, for people in Lithuania. Also applies court-ordered blocks.","malware"),
+  new Preset("certlv","CERT.LV Latvia: blocks malware","Run by Latvia’s cyber security centre, which receives the address behind lookups of malicious sites. Also applies regulator blocks.","malware"),
+  new Preset("uncensoreddns","UncensoredDNS Denmark: unfiltered","Danish. States that it keeps no logs.","none"),
+  new Preset("uncensoreddns-anycast","UncensoredDNS anycast: unfiltered","The same service from several places, one of them in the US.","none"),
+  new Preset("cznic","CZ.NIC: unfiltered","Run by the Czech domain registry. Keeps addresses for a few minutes at most.","none"),
+  new Preset("restena","Restena: unfiltered","Run by Luxembourg’s research network.","none"),
+  new Preset("dns4all","DNS4ALL: unfiltered","Dutch. Blocks only organisations under EU sanctions. States that it keeps no addresses or lookups.","none"),
+  new Preset("fdn","FDN ns0: unfiltered","A French non-profit internet provider. States that it does not log lookups.","none"),
+  new Preset("fdn-ns1","FDN ns1: unfiltered","The second FDN server.","none"),
+  new Preset("aquilenet","Aquilenet: unfiltered","A French non-profit internet provider. States that it keeps no logs.","none"),
+  new Preset("lacontrevoie","La Contre-Voie: unfiltered","A French non-profit. Does not store lookups, and deletes connection logs after 14 days.","none"),
+  new Preset("dismail","dismail.de fdns1: blocks ads and trackers","German. Blocks ads, trackers and malware. Keeps errors and abuse for three days.","ads"),
+  new Preset("dismail-2","dismail.de fdns2: blocks ads and trackers","The second dismail.de server.","ads")
  };
  static readonly Preset[] Choices=new[]{
   new Preset("obscura","Obscura DNS (default)","Mullvad's DNS inside the VPN, with the content blocking you choose below."),
   new Preset("controld","My Control D","Your own Control D profile. Find the resolver ID on the endpoint in your Control D dashboard."),
-  new Preset("nextdns","My NextDNS","Your own NextDNS profile, through servers near your exit. Find the ID at my.nextdns.io under Setup.")
+  new Preset("nextdns","My NextDNS","Your own NextDNS profile, through servers near your exit. Find the ID at my.nextdns.io under Setup."),
+  new Preset("spread","Spread across providers","Each website sticks to one of the providers you turn on, so none of them sees everything. If one is down, the next takes over."),
+  new Preset("oblivious","Hide my IP address (Oblivious DNS)","A relay passes on each lookup, sealed. The relay cannot read it, and the DNS provider sees the relay's IP address instead of your VPN exit's. Slower, and run by volunteers.")
  }.Concat(Presets).Concat(new[]{
   new Preset("custom","Custom servers","Any DNS servers. Windows asks for administrator approval when you change them."),
   new Preset("network","My network's DNS (outside the VPN)","Your router answers lookups outside the VPN. The DNS provider sees your home IP address.")
  }).ToArray();
+ // The kind of filter, for spreading. Mixing kinds would block a site or not depending on where it lands.
+ static readonly string[] Kinds={"none:Unfiltered","malware:Blocks malware","ads:Blocks ads and trackers","family:Family filters"};
+ static string KindOf(Preset p){
+  if(p.Kind!="")return p.Kind;string n=p.Name;
+  return n.Contains("unfiltered")?"none":n.Contains("family") || n.Contains("child")?"family":n.Contains("Threat") || n.EndsWith("blocks malware")?"malware":"ads";
+ }
+ const string SpreadDefault="dnssb,ledns,ffmuc,aquilenet";
+ static string[] SpreadIds(){
+  var ids=Value("DnsSpread").Split(',').Where(x=>Presets.Any(c=>c.Id==x)).Distinct().ToArray();
+  return ids.Length>=2 && ids.Length<=8?ids:SpreadDefault.Split(',');
+ }
+ static string CheckSpread(IEnumerable<string> ids){
+  var list=ids.ToArray();if(list.Length<2 || list.Length>8)throw new Exception("Turn on 2 to 8 providers.");
+  return string.Join(",",list);
+ }
  static bool Personal(string id){return id=="nextdns" || id=="controld";}
  static string SavedId(string provider){return Value(provider=="nextdns"?"NextDnsProfile":"ControlDResolver");}
  static string SavedDevice(string provider){return Value(provider=="nextdns"?"NextDnsDevice":"ControlDDevice").Replace("--"," ");}
@@ -72,10 +114,11 @@ partial class Desktop {
  static string TimeLeft(long until){long min=Math.Max(1,(until-Now+59999)/60000);return min+" min";}
  TextBlock dnsName,dnsAbout,dnsSecure,dnsHealth,dnsServers,choiceAbout,accountNote,blockNote,dnsStatus;
  Button dnsPause,dnsReset,dnsApply,dnsSpeed,blockSave;
- StackPanel personalFields,customFields,accountCard,accountList,speedRows;
+ StackPanel spreadFields,spreadList,personalFields,customFields,accountCard,accountList,speedRows;
  TextBox dnsId,dnsDevice,dnsIps,dnsTemplate;
  PasswordBox accountKey;
- ComboBox dnsChoice;
+ ComboBox dnsChoice,spreadKind;
+ readonly Dictionary<string,CheckBox> spreadPicks=new Dictionary<string,CheckBox>();
  readonly Dictionary<string,CheckBox> blocks=new Dictionary<string,CheckBox>();
  bool blocksShown;
  string Chosen {get{return Choices[Math.Max(0,dnsChoice.SelectedIndex)].Id;}}
@@ -105,6 +148,13 @@ partial class Desktop {
   var pair=Columns(personalFields,2);
   dnsId=Input(Add(pair,new StackPanel()),"Profile or resolver ID");
   dnsDevice=Input(Add(pair,new StackPanel()),"Device name for its logs (optional)");dnsDevice.MaxLength=40;
+  spreadFields=Add(pick,new StackPanel());
+  Label(spreadFields,"Kind of filter");
+  string kind=KindOf(Presets.First(c=>c.Id==SpreadIds()[0]));
+  spreadKind=Named(Choice(spreadFields,Kinds.Select(k=>k.Split(':')[1]),Array.FindIndex(Kinds,k=>k.StartsWith(kind+":"))),"Kind of filter");
+  Label(spreadFields,"Providers, 2 to 8");
+  spreadList=Add(spreadFields,new StackPanel());
+  spreadKind.SelectionChanged+=(o,e)=>FillSpread();FillSpread();
   customFields=Add(pick,new StackPanel());
   var both=Columns(customFields,2);
   dnsIps=Input(Add(both,new StackPanel()),"Server IP addresses, separated by commas");
@@ -138,10 +188,20 @@ partial class Desktop {
   Btn(Find<StackPanel>("PageActions"),"Check privacy",RunPrivacy).Margin=new Thickness(0);
   UpdateDns();
  }
+ void FillSpread(){
+  string kind=Kinds[Math.Max(0,spreadKind.SelectedIndex)].Split(':')[0];var saved=SpreadIds();
+  spreadList.Children.Clear();spreadPicks.Clear();
+  var grid=Columns(spreadList,2);int n=0;
+  foreach(var c in Presets.Where(c=>KindOf(c)==kind)){
+   var box=Check(grid,kind=="none"?Regex.Replace(c.Name,": unfiltered$",""):c.Name,saved.Contains(c.Id));
+   box.Margin=new Thickness(0,5,n++%2==0?16:0,5);box.ToolTip=c.About;spreadPicks[c.Id]=box;
+  }
+ }
  void ShowChoice(){
   string id=Chosen;
   choiceAbout.Text=Choices[Math.Max(0,dnsChoice.SelectedIndex)].About;
   personalFields.Visibility=Personal(id)?Visibility.Visible:Visibility.Collapsed;
+  spreadFields.Visibility=id=="spread"?Visibility.Visible:Visibility.Collapsed;
   customFields.Visibility=id=="custom"?Visibility.Visible:Visibility.Collapsed;
   ((FrameworkElement)accountCard.Parent).Visibility=personalFields.Visibility;
   if(Personal(id)){dnsId.Text=SavedId(id);dnsDevice.Text=SavedDevice(id);Account();}
@@ -159,6 +219,7 @@ partial class Desktop {
   if(id=="custom"){ApplyCustom();return;}
   if(id=="network" && !Ask("Send DNS lookups outside the VPN?\n\nYour router and its DNS provider will see the sites you look up and your home IP address.","Use my network"))return;
   var req=new Map{{"action","dns"},{"mode","set"},{"provider",id}};
+  if(id=="spread")req["providers"]=CheckSpread(spreadPicks.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key));
   if(Personal(id)){req["id"]=CleanId(id,dnsId.Text);var device=CleanDevice(dnsDevice.Text);if(device!="")req["device"]=device;}
   Send(req);
  }
@@ -191,14 +252,16 @@ partial class Desktop {
    :health=="waiting"?(own?"Obscura is disconnected, so Windows uses your normal DNS.":"Obscura is disconnected. This provider is used once it connects.")
    :provider=="network"?"Lookups go to your network, outside the VPN."
    :S(d,"note")!=""?"Nearest servers: "+S(d,"note")
+   :S(d,"relay")=="spread"?"Each website sticks to one of these: "+S(d,"over")+"."
+   :S(d,"relay")=="oblivious"?"A relay passes on sealed lookups. The DNS provider sees the relay's IP address, not your exit's."
    :own?"Lookups stay inside the VPN.":"Lookups go through the VPN to this provider.";
   dnsAbout.Foreground=B(DnsProblem!="" || paused || provider=="network"?Amber:Muted);
   bool live=known && health!="waiting";
-  dnsSecure.Text=!live?"—":own || paused?"Inside the VPN":provider=="network"?"Outside the VPN":Yes(d,"encrypted")?"DNS over HTTPS":"Not encrypted";
-  dnsSecure.Foreground=B(!live?Muted:dnsSecure.Text=="DNS over HTTPS" || own || paused?Good:Amber);
+  dnsSecure.Text=!live?"—":own || paused?"Inside the VPN":provider=="network"?"Outside the VPN":!Yes(d,"encrypted")?"Not encrypted":S(d,"relay")=="oblivious"?"Sealed, through a relay":S(d,"relay")!=""?"Encrypted":"DNS over HTTPS";
+  dnsSecure.Foreground=B(!live?Muted:Yes(d,"encrypted") || own || paused?Good:Amber);
   dnsHealth.Text=!live?"—":health=="ok"?(own?"Active":"Answering"):health=="checking" || health=="applying"?"Checking":paused?"Paused":health=="failing"?"Not answering":"Stopped";
   dnsHealth.Foreground=B(health=="ok"?Good:health=="failing" || health=="stopped" || paused?Amber:Muted);
-  dnsServers.Text=live?S(d,"servers").Replace(";","\n"):"—";
+  dnsServers.Text=!live?"—":S(d,"relay")!="" && !paused?"Hopscura on this PC":S(d,"servers").Replace(";","\n");
   bool idle=ready && !busy || preview;
   dnsPause.Content=paused?"Resume filtering":"Pause for 5 minutes";
   dnsPause.IsEnabled=idle && live && (paused || !own || blocking);

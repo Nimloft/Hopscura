@@ -22,7 +22,7 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   const fakeFs={
     mkdirSync(){},existsSync(){return false},
     readFileSync(f){
-      if(f.endsWith('.cmd')||f.endsWith('.ps1'))return Buffer.from(f.endsWith('run.ps1')?helper[f.includes('sdPlugin')?'mine':'theirs']:'installed');
+      if(f.endsWith('.cmd')||f.endsWith('.ps1')||f.endsWith('.cs'))return Buffer.from(f.endsWith('run.ps1')?helper[f.includes('sdPlugin')?'mine':'theirs']:'installed');
       if(!files.has(name(f))) throw Error('missing');
       return files.get(name(f));
     },

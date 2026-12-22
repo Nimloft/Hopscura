@@ -40,7 +40,7 @@ const F = (n) => path.join(DATA, n);
 const STATUS = F('status.json'), REQUEST = F('request.json'), CANCEL = F('cancel'), RUNINFO = F('run.json');
 const STATE = F('state.json'), HEARTBEAT = F('heartbeat');
 const PICKER = F('picker.json'), PICKER_STATUS = F('picker-status.json'), PICKER_CANCEL = F('picker-cancel');
-const ELEVATED_FILES = ['run.ps1', 'Hopscura.cmd'];
+const ELEVATED_FILES = ['run.ps1', 'Hopscura.cmd', 'DnsRelay.cs'];
 const SYS = process.env.SystemRoot || 'C:\\Windows';
 const POWERSHELL = path.join(SYS, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const SCHTASKS = path.join(SYS, 'System32', 'schtasks.exe');

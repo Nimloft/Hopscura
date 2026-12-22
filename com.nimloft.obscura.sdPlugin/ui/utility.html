@@ -24,7 +24,7 @@ p{color:#bbb;line-height:1.55}input:invalid{outline:1px solid coral}
 <section hidden id="dns">
 <label>When pressed<select id="dnsAction"><option value="pause">Pause or resume the filter</option><option value="set">Switch DNS provider</option></select></label>
 <label>Provider<select id="dnsProvider">
-<option value="obscura">Obscura DNS</option><option value="controld">My Control D</option><option value="nextdns">My NextDNS</option><option value="custom">Custom servers</option>
+<option value="obscura">Obscura DNS</option><option value="controld">My Control D</option><option value="nextdns">My NextDNS</option><option value="custom">Custom servers</option><option value="spread">Spread across providers</option><option value="oblivious">Hide my IP address (Oblivious DNS)</option>
 <option value="controld-p0" data-dns>Control D Free: unfiltered</option>
 <option value="controld-p1" data-dns>Control D Free: blocks malware</option>
 <option value="controld-p2" data-dns>Control D Free: blocks ads and trackers</option>
@@ -40,6 +40,7 @@ p{color:#bbb;line-height:1.55}input:invalid{outline:1px solid coral}
 <option value="controld-hagezi-tif" data-dns>Control D Free: Hagezi Threat Intelligence</option>
 <option value="quad9" data-dns>Quad9: blocks malware</option>
 <option value="adguard" data-dns>AdGuard: blocks ads and trackers</option>
+<option value="adguard-unfiltered" data-dns>AdGuard: unfiltered</option>
 <option value="adguard-family" data-dns>AdGuard: family filter</option>
 <option value="cloudflare" data-dns>Cloudflare: unfiltered</option>
 <option value="cloudflare-security" data-dns>Cloudflare: blocks malware</option>
@@ -47,10 +48,34 @@ p{color:#bbb;line-height:1.55}input:invalid{outline:1px solid coral}
 <option value="dns4eu" data-dns>DNS4EU: blocks malware</option>
 <option value="dns4eu-noads" data-dns>DNS4EU: blocks malware and ads</option>
 <option value="dns4eu-child" data-dns>DNS4EU: child protection filter</option>
+<option value="dns4eu-child-noads" data-dns>DNS4EU: child protection filter and no ads</option>
 <option value="dns4eu-unfiltered" data-dns>DNS4EU: unfiltered</option>
+<option value="dnssb" data-dns>DNS.SB: unfiltered</option>
+<option value="dnsforge" data-dns>dnsforge: blocks ads and trackers</option>
+<option value="dnsforge-clean" data-dns>dnsforge: family filter</option>
+<option value="dnsforge-hard" data-dns>dnsforge: strict filter</option>
+<option value="dnsforge-blank" data-dns>dnsforge: unfiltered</option>
+<option value="ledns" data-dns>le_dns: unfiltered</option>
+<option value="dnsbunker" data-dns>DNSBunker: blocks ads and trackers</option>
+<option value="appliedprivacy" data-dns>Applied Privacy: unfiltered</option>
+<option value="ffmuc" data-dns>FFMUC: unfiltered</option>
+<option value="digitalcourage" data-dns>Digitalcourage: unfiltered</option>
+<option value="nksc" data-dns>NKSC Lithuania: blocks malware</option>
+<option value="certlv" data-dns>CERT.LV Latvia: blocks malware</option>
+<option value="uncensoreddns" data-dns>UncensoredDNS Denmark: unfiltered</option>
+<option value="uncensoreddns-anycast" data-dns>UncensoredDNS anycast: unfiltered</option>
+<option value="cznic" data-dns>CZ.NIC: unfiltered</option>
+<option value="restena" data-dns>Restena: unfiltered</option>
+<option value="dns4all" data-dns>DNS4ALL: unfiltered</option>
+<option value="fdn" data-dns>FDN ns0: unfiltered</option>
+<option value="fdn-ns1" data-dns>FDN ns1: unfiltered</option>
+<option value="aquilenet" data-dns>Aquilenet: unfiltered</option>
+<option value="lacontrevoie" data-dns>La Contre-Voie: unfiltered</option>
+<option value="dismail" data-dns>dismail.de fdns1: blocks ads and trackers</option>
+<option value="dismail-2" data-dns>dismail.de fdns2: blocks ads and trackers</option>
 </select></label>
 <label>Pause, minutes<input id="dnsMinutes" type="number" min="1" max="60" step="1" required></label>
-<p>The key always shows the provider in use. When set to switch, press again to return to Obscura DNS, or hold to pause the filter. My Control D, My NextDNS and custom servers use what you set up on the DNS page of the Hopscura app. Lookups stay inside the VPN during a pause.</p>
+<p>The key always shows the provider in use. When set to switch, press again to return to Obscura DNS, or hold to pause the filter. My Control D, My NextDNS, custom servers and the providers to spread across use what you set up on the DNS page of the Hopscura app. Lookups stay inside the VPN during a pause.</p>
 </section>
 <label id="motion">Animation<select id="animate" disabled><option value="on">Bunny hops while connecting</option><option value="off">Off</option></select></label>
 <p>Animation applies to every Hopscura key and dial.</p>

@@ -101,6 +101,11 @@ try {
                 if ($value.Length -gt 64) { throw "Invalid DNS $field." }
                 if ($value) { $spec[$field] = $value }
             }
+            $list = [string]$request.providers
+            if ($list) {
+                if ($list -notmatch '\A[a-z0-9-]{1,32}(,[a-z0-9-]{1,32}){1,7}\z') { throw 'Invalid DNS providers.' }
+                $spec.providers = $list
+            }
             foreach ($field in 'ad','tracker','malware','adult','gambling','socialMedia') { if ($request.$field -is [bool]) { $spec[$field] = $request.$field } }
             & $tool -DnsAction $mode -DnsSpec (ConvertTo-Json $spec -Compress) @common
         }

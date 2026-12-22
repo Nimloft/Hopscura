@@ -142,7 +142,7 @@ partial class Desktop {
    // The app and the plugin share the helper. Keep one installed by a newer version of either.
    var mine=HelperVersion(bundle);var theirs=HelperVersion(installed);
    if(mine!=null && theirs!=null && theirs>mine)return true;
-   return new[]{"run.ps1","Hopscura.cmd"}.All(n=>File.ReadAllBytes(Path.Combine(bundle,n)).SequenceEqual(File.ReadAllBytes(Path.Combine(installed,n))));}
+   return new[]{"run.ps1","Hopscura.cmd","DnsRelay.cs"}.All(n=>File.ReadAllBytes(Path.Combine(bundle,n)).SequenceEqual(File.ReadAllBytes(Path.Combine(installed,n))));}
   catch{return false;}
  }
  static Version HelperVersion(string folder){
@@ -1058,6 +1058,9 @@ partial class Desktop {
  static void Checks(){
   Must(CleanId("nextdns"," https://dns.nextdns.io/ABCDEF/pc ")=="abcdef" && CleanId("controld","https://dns.controld.com/abcd1234")=="abcd1234","IDs from a pasted address");
   Refused(()=>CleanId("nextdns","12345"),"short ID");Refused(()=>CleanId("controld","ab cd;"),"ID with symbols");
+  Must(CheckSpread(new[]{"dnssb","ffmuc"})=="dnssb,ffmuc" && SpreadIds().Length==4 && Presets.All(c=>Kinds.Any(k=>k.StartsWith(KindOf(c)+":"))),"spread providers");
+  Refused(()=>CheckSpread(new[]{"dnssb"}),"one provider to spread over");
+  Must(KindOf(Presets.First(c=>c.Id=="controld-hagezi-tif"))=="malware" && KindOf(Presets.First(c=>c.Id=="quad9"))=="malware" && KindOf(Presets.First(c=>c.Id=="dns4eu-noads"))=="ads" && KindOf(Presets.First(c=>c.Id=="controld-p2"))=="ads" && KindOf(Presets.First(c=>c.Id=="dns4eu-child-noads"))=="family","kinds of filter");
   var devices=Endpoints("controld",SampleDevices);
   Must(devices.Count==1 && S(devices[0],"id")=="2bmen1byrpr" && S(devices[0],"profile")=="Everyday","Control D endpoints");
   var profiles=Endpoints("nextdns","{\"data\":[{\"id\":\"c2ke6a\",\"role\":\"owner\",\"name\":null}]}");
