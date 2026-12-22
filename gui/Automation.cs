@@ -136,7 +136,7 @@ partial class Desktop {
  }
 
  // ---- Keyboard shortcuts, for the whole PC while the app runs
- static readonly string[] ShortcutIds={"connect","fresh","dns"},ShortcutNames={"Connect or disconnect","Find a new exit","Pause or resume the DNS filter"};
+ static readonly string[] ShortcutIds={"connect","fresh","dns","city"},ShortcutNames={"Connect or disconnect","Find a new exit","Pause or resume the DNS filter","Another server in the same city"};
  [DllImport("user32.dll",SetLastError=true)] static extern bool RegisterHotKey(IntPtr window,int id,uint modifiers,uint key);
  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window,int id);
  // "Ctrl+Alt+H" to what Windows wants. Null when it would get in the way of normal typing or copying.
@@ -186,6 +186,7 @@ partial class Desktop {
    if(n==1){if(S(state,"state")=="disconnected")Connect(LastProfile(),false,false);else if(VpnActive)Send(new Map{{"action","disconnect"}});else throw new Exception("Waiting for the VPN status.");}
    else if(n==2){if(S(state,"state")!="connected")throw new Exception("Connect first.");Connect(LastProfile(),false,true);}
    else if(n==3)Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}});
+   else if(n==4)SwitchCity();
   });
   return IntPtr.Zero;
  }
@@ -193,7 +194,7 @@ partial class Desktop {
   var box=Box(content);
   Text(box,"Keyboard shortcuts",17,White,true);
   Hint(box,"Work in every program while Hopscura is open or in the tray. Click a field and press the keys. Backspace clears it.");
-  var saved=Shortcuts(Value("Hotkeys"));var row=Columns(box,3);
+  var saved=Shortcuts(Value("Hotkeys"));var row=Columns(box,2);
   for(int i=0;i<ShortcutIds.Length;i++){
    string id=ShortcutIds[i];
    var field=Input(Add(row,new StackPanel()),ShortcutNames[i],S(saved,id));field.IsReadOnly=true;field.IsReadOnlyCaretVisible=true;

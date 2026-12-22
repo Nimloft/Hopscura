@@ -35,6 +35,8 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 | `-ExitCountries` | | Only exits in these countries, e.g. `DE,NL`. With `-Where International`, these may include your own |
 | `-ExcludeCountries` | | Never exits in these countries, e.g. `US,GB` |
 | `-ExitId` | | Connect to this exit, as Obscura names it (e.g. `mullvad-nl-ams-wg-005`), and exit |
+| `-SameCity` | | With `-Where` and `-Action 1`: move to another server in the city you are connected to |
+| `-EntryServer` | | Only this first-hop server, e.g. `BRU-001`. Stays until you choose another or use `-ClearRelayFilter` |
 | `-Disconnect` | | Disconnect Obscura and exit |
 | `-LeakCheck` | | Check the exit, DNS and IPv6, then exit |
 | `-SpeedTest` | | Measure latency, download and upload on the current exit, then exit. Needs administrator rights |
@@ -95,7 +97,9 @@ Obscura settings can also be changed directly, from an administrator PowerShell.
 .\Hopscura.cmd -ObscuraSetting reconnect
 ```
 
-The settings are `quantum`, `padding`, `tcp`, `smallMtu` and `autoConnect`. `rotateKey` replaces the WireGuard key.
+The settings are `quantum`, `padding`, `tcp`, `smallMtu` and `autoConnect`. `rotateKey` replaces the WireGuard key. `lan` reaches local networks behind your router, and applies at once. It adds routes for `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16` through the router while connected, and removes them when you disconnect.
+
+How often the key changes is stored as `KeyChange` (`daily` or `connect`) under `HKCU\Software\Hopscura`. Leave it empty for Obscura's own 30 days.
 
 The DNS menu offers the same providers as the app. These commands need administrator rights and use PowerShell:
 

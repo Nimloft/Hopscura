@@ -1,0 +1,178 @@
+# Entry server, same-city switching, WireGuard key changes, local network routes and the port warning.
+# Obscura, the registry, the firewall and the routing table are replaced, so nothing on this PC changes.
+$ErrorActionPreference='Stop'
+$folder=Join-Path $PSScriptRoot '../com.nimloft.obscura.sdPlugin/elevated'
+$body=[scriptblock]::Create([IO.File]::ReadAllText((Join-Path $folder 'Hopscura.cmd')))
+foreach ($fn in $body.Ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$false)) { . ([scriptblock]::Create($fn.Extent.Text)) }
+function Assert-True($value,$why) { if (!$value) { throw $why } }
+function Assert-Rejected([scriptblock]$operation,$why) { try { $null=& $operation } catch { return $_.Exception.Message }; throw "Accepted: $why" }
+$StateKey='HKLM:\fake'; $SettingsKey='HKCU:\fake'; $ProfileKey='HKCU:\fake\Profiles'; $ObscuraApi='api'; $MullvadApi='hosts'
+$reg=@{}
+function Get-ItemProperty { param($LiteralPath,$Name,$ErrorAction) if ($reg.ContainsKey("$LiteralPath|$Name")) { [pscustomobject]@{$Name=$reg["$LiteralPath|$Name"]} } }
+function Set-ItemProperty { param($LiteralPath,$Name,$Value) $reg["$LiteralPath|$Name"]=$Value }
+function Test-Path { $true }
+function Write-Host {}
+function Write-Warning($Text) { $script:warned=$Text }
+function Write-Status($Stage,$Data) { $script:stage=$Stage; $script:last=$Data }
+function Start-Sleep {}
+function Test-Cancel {}
+
+# ---- One entry server
+$relays=@(@{id='AMS-001';ip_v4='8.8.8.8';country_code='nl';city_code='ams'},@{id='AMS-002';ip_v4='8.8.4.4';country_code='nl';city_code='ams'},@{id='LON-001';ip_v4='1.1.1.1';country_code='gb';city_code='lon'})
+$pin=New-RelayPolicy '' '' 'ams-001'
+Assert-True (((Get-RelayBlocks $pin $relays | Sort-Object) -join ',') -eq '1.1.1.1,8.8.4.4') 'Every other server must be blocked, also in the same country'
+Assert-True ((Assert-Rejected { Get-RelayBlocks (New-RelayPolicy '' '' 'PAR-009') $relays } 'a server that is gone') -match 'PAR-009 is not available') 'Unclear message'
+$null=Assert-Rejected { Get-RelayBlocks (New-RelayPolicy '' 'NL' 'AMS-001') $relays } 'an entry server in an avoided country'
+foreach ($bad in "AMS-001'",'a b','-x','x',"AMS-001`n",('a'*40)) { $null=Assert-Rejected { New-RelayPolicy '' '' $bad } "entry server $bad" }
+Assert-True (!(New-RelayPolicy 'NL' '').ContainsKey('relay')) 'A country filter gained an entry server'
+$kept=New-ConnectionPolicy (Get-BasePolicy (New-ConnectionPolicy (New-RelayPolicy '' 'US' 'AMS-001') 'de' $true $true)) 'fr' $true $true
+Assert-True ($kept.relay -eq 'AMS-001' -and $kept.exclude -eq 'US,FR') 'The choice was lost when the exit country changed'
+$state=@{State='connected';Relay=$relays[0];Exit=@{id='x1';country_code='de'};Transport='quic'}
+Assert-True ((Get-RouteVerdict $state $pin 'x1') -eq 'Match') 'The chosen server was refused'
+$state.Relay=$relays[1]
+Assert-True ((Get-RouteVerdict $state $pin 'x1') -eq 'Relay mismatch') 'Another server in the same city was accepted'
+$down=0; $up=@(); $ups=0
+& {
+    function Get-ObscuraState { $state }
+    function Set-ObscuraTunnel($Selector,[bool]$Active,[switch]$RankedExit) { if ($Active) { $script:up+=$Selector.exit.id; if ($moves) { $state.Relay=$relays[0] } } else { $script:down++ } }
+    function Wait-ObscuraDisconnected {}
+    function Initialize-RelayFilter {}
+    $Policy=$pin; $moves=$true
+    $null=Connect-ObscuraExit 'x1' 'DE'
+    Assert-True ($down -eq 1 -and $up.Count -eq 1) 'The old entry server was kept'
+    $state.Relay=$relays[1]; $moves=$false; $script:down=0
+    $null=Assert-Rejected { Connect-ObscuraExit 'x1' 'DE' } 'the wrong entry server after connecting'
+    Assert-True ($down -eq 2) 'Stayed connected through the wrong entry server'
+}
+# Loading a profile, and using it with a rule for both hops
+$reg["$ProfileKey|Pinned"]='{"where":"Abroad","countries":"","exclude":"US","relay":{"only":"","exclude":"US","id":"AMS-001"},"privacy":true,"test":false}'
+$reg["$ProfileKey|Plain"]='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false}'
+$reg["$ProfileKey|Bad"]='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":"","id":"a;b"},"privacy":true,"test":false}'
+& {
+    $OriginCode='GB'
+    . Select-RouteProfile 'Pinned'; . Use-BothHopPolicy
+    Assert-True ($Policy.relay -eq 'AMS-001' -and !$ClearRelayFilter -and $Policy.exclude -match 'GB') 'The profile lost its entry server'
+    . Select-RouteProfile 'Plain'
+    Assert-True ($ClearRelayFilter -and !$Policy.relay) 'The next profile must clear it'
+    . Use-BothHopPolicy
+    Assert-True (!$Policy.relay) 'The last profile leaked into this one'
+    $null=Assert-Rejected { . Select-RouteProfile 'Bad' } 'a profile with a broken entry server'
+}
+# Written to the machine only after the firewall rule is in place
+& {
+    function Read-Json { $relays }
+    function Get-NetFirewallRule {}
+    function Set-RelayRule($Addresses) { $script:rule=@($Addresses) }
+    Set-RelayPolicy $pin
+    Assert-True ($rule.Count -eq 2 -and ($reg["$StateKey|RelayPolicy"] | ConvertFrom-Json).relay -eq 'ams-001') 'Rule or policy not saved'
+    Set-RelayPolicy (New-RelayPolicy '' '')
+    Assert-True (!$rule.Count -and !(Read-RoutePolicy).relay) 'Not cleared'
+}
+
+# ---- Another server in the same city
+$list=@(foreach ($x in 'nl-ams-1','nl-ams-2','nl-rtm-1','de-ber-1') { $a=$x.Split('-'); @{id="x-$x";provider_id=$x;country_code=$a[0];city_code=$a[1];city_name=$a[1]} })
+function Read-Json($Url) {
+    switch ($Url) {
+        'api/relays' { return $relays }
+        'api/exits2' { return @{exits=$list} }
+        'hosts' { return @{wireguard=@{relays=@($list | ForEach-Object { @{hostname=$_.provider_id;active=$true;ipv4_addr_in='9.9.9.9'} })}} }
+    }
+    throw "Unexpected request $Url"
+}
+function Read-LocalList {}
+function Get-PhysicalAdapter { throw 'No direct probes allowed' }
+function Get-IpCountry { throw 'No location lookup allowed' }
+function Get-KillSwitch { @{on=$false; lan=$true} }
+function Get-ObscuraState { $now }
+function Invoke-ConnectExit($Row) { $script:picked=$Row.Exit.ID }
+function Invoke-ExitTest { throw 'A switch within the city must not test every exit' }
+$now=@{State='connected';Exit=@{id='x-nl-ams-1';provider_id='nl-ams-1';country_code='nl';city_code='ams';city_name='ams'}}
+$Policy=New-RelayPolicy '' ''; $Top=5; $Filter=@{MaxPerCity=2}; $Origin=@{EnglishName='UK'}; $OriginCode='GB'; $Control=$true
+$IncludeSet=ConvertTo-CountrySet '' 'x'; $ExcludeSet=ConvertTo-CountrySet '' 'x'; $SameCity=$true
+foreach ($origin in 'GB','NL') {                # Also when the exit is in the home country, whatever the request says.
+    $OriginCode=$origin; $picked=''
+    Invoke-RankAndAct $false 'T'
+    Assert-True ($picked -eq 'x-nl-ams-2') "Moved to '$picked' with home $origin"
+}
+$OriginCode='GB'; $picked=''
+$now.Exit=@{id='x-nl-rtm-1';provider_id='nl-rtm-1';country_code='nl';city_code='rtm';city_name='Rotterdam'}
+Assert-True ((Assert-Rejected { Invoke-RankAndAct $false '1' } 'a city with one server') -match 'No other server in' -and !$picked) 'Left the city, or an unclear message'
+$now.Exit=@{id='x-nl-ams-1';country_code='nl';city_code='ams'}; $ExcludeSet=ConvertTo-CountrySet 'NL' 'x'
+$null=Assert-Rejected { Invoke-RankAndAct $false '1' } 'a country the profile never uses'
+$ExcludeSet=ConvertTo-CountrySet '' 'x'; $now.State='disconnected'
+Assert-True ((Assert-Rejected { Invoke-RankAndAct $false '1' } 'no connection') -match 'Connect first') 'Unclear message when disconnected'
+$SameCity=$false
+# With separate countries, an exit in the entry server's own country can never work.
+$Policy=$pin; $PrivacyMode=$true; $SeparateCountries=$true
+Assert-True (((Get-Ranking $false).Best.Exit.Code -join '') -eq 'DE') 'Ranked an exit in the entry country'
+$SeparateCountries=$false; $Policy=New-RelayPolicy '' '' 'PAR-009'
+Assert-True ((Assert-Rejected { Get-Ranking $false } 'a missing entry server') -match 'PAR-009') 'Unclear message'
+
+# ---- WireGuard key
+$sent=@(); $broken=$false
+function Invoke-ObscuraService($Command) { $script:sent+=@($Command.Keys)[0]; if ($broken) { throw 'service gone' } }
+function Set-Mode($Mode) { $reg["$SettingsKey|KeyChange"]=$Mode; $script:sent=@(); $script:KeyFresh=$false }
+Set-Mode ''; Update-WireGuardKey; Update-WireGuardKey -Idle; Assert-True (!$sent.Count) 'Changed without being asked'
+Set-Mode 'evil'; Update-WireGuardKey; Assert-True (!$sent.Count) 'Accepted an unknown choice'
+Set-Mode 'connect'; Update-WireGuardKey -Idle; Assert-True (!$sent.Count) 'Changed with no connection being made'
+Update-WireGuardKey; Update-WireGuardKey; Assert-True ($sent.Count -eq 1) 'A test of several exits must use one key'
+Set-Mode '"daily"'; Update-WireGuardKey -Idle; Update-WireGuardKey; Assert-True (!$sent.Count) 'Changed twice in one day'
+$reg["$StateKey|KeyChanged"]=[string]([DateTimeOffset]::UtcNow.AddHours(-25).ToUnixTimeMilliseconds())
+Update-WireGuardKey -Idle; Update-WireGuardKey -Idle; Assert-True ($sent.Count -eq 1) 'Daily change'
+$reg["$StateKey|KeyChanged"]=[string]([DateTimeOffset]::UtcNow.AddDays(9).ToUnixTimeMilliseconds())
+$sent=@(); Update-WireGuardKey; Assert-True ($sent.Count -eq 1) 'A clock that was set back stopped the changes'
+Set-Mode 'connect'; $broken=$true; $warned=''; Update-WireGuardKey
+Assert-True ($warned -match 'service gone') 'A failed key change must not stop the connection, or go unmentioned'
+$broken=$false
+# The order that matters: rules, key, tunnel.
+& {
+    $script:sent=@(); $script:KeyFresh=$false; $script:RelayReady=$true
+    Set-ObscuraTunnel @{exit=@{id='x1'}} $true -RankedExit
+    Assert-True (($sent -join ',') -eq 'rotateWgKey,setTunnelArgs') "Order: $sent"
+    $script:sent=@(); $script:KeyFresh=$false
+    Set-ObscuraTunnel $null $false
+    Assert-True (($sent -join ',') -eq 'setTunnelArgs') 'Changed the key when disconnecting'
+}
+
+# ---- Local networks behind the router
+$table=[Collections.Generic.List[object]]::new(); $router=[pscustomobject]@{Index=7; Hop='192.168.1.1'}
+function Get-PhysicalAdapter { $router }
+function Get-NetRoute { param($AddressFamily,$DestinationPrefix,$PolicyStore,$ErrorAction) $table | Where-Object { $_.DestinationPrefix -in $DestinationPrefix } }
+function New-NetRoute { param($DestinationPrefix,$InterfaceIndex,$NextHop,$RouteMetric,$PolicyStore,$ErrorAction)
+    Assert-True ($PolicyStore -eq 'ActiveStore') 'The route would survive a restart'
+    $table.Add([pscustomobject]@{DestinationPrefix=$DestinationPrefix; ifIndex=$InterfaceIndex; NextHop=$NextHop; RouteMetric=$RouteMetric}) }
+function Remove-NetRoute { param($DestinationPrefix,$InterfaceIndex,$NextHop,$PolicyStore,[switch]$Confirm,$ErrorAction)
+    $gone=@($table | Where-Object { $_.DestinationPrefix -eq $DestinationPrefix -and $_.ifIndex -eq $InterfaceIndex -and $_.NextHop -eq $NextHop }); foreach ($g in $gone) { $null=$table.Remove($g) } }
+Sync-LanRoutes $true; Assert-True (!$table.Count) 'Added routes while off'
+$now.State='connected'
+Invoke-ObscuraSetting 'lan' $true
+Assert-True ($table.Count -eq 3 -and $stage -eq 'obscura' -and (Get-LanAccess)) 'Did not turn on'
+Assert-True (!@($table | Where-Object { [int]($_.DestinationPrefix -split '/')[1] -lt 8 }).Count) 'A route as wide as the VPN''s own'
+Sync-LanRoutes $true; Assert-True ($table.Count -eq 3) 'Added twice'
+$router=[pscustomobject]@{Index=9; Hop='10.0.0.1'}; Sync-LanRoutes $true
+Assert-True ($table.Count -eq 3 -and !@($table | Where-Object ifIndex -NE 9).Count) 'Did not follow the PC to another network'
+Sync-LanRoutes $false; Assert-True (!$table.Count) 'Left behind after disconnecting'
+$table.Add([pscustomobject]@{DestinationPrefix='10.0.0.0/8'; ifIndex=3; NextHop='10.9.9.9'; RouteMetric=1})
+Sync-LanRoutes $true; Assert-True (@($table | Where-Object DestinationPrefix -EQ '10.0.0.0/8').Count -eq 1 -and $table.Count -eq 3) 'Replaced a route somebody else made'
+Invoke-ObscuraSetting 'lan' $false; Assert-True ($table.Count -eq 1 -and $table[0].NextHop -eq '10.9.9.9') 'Removed a route somebody else made'
+$table.Clear(); $reg["$StateKey|LanAccess"]='1'
+foreach ($none in $null,[pscustomobject]@{Index=7; Hop='0.0.0.0'}) { $router=$none; Sync-LanRoutes $true; Assert-True (!$table.Count) 'Added a route without a router' }
+$router=[pscustomobject]@{Index=7; Hop='192.168.1.1'}
+function Get-KillSwitch { @{on=$true; lan=$false} }
+Invoke-ObscuraSetting 'lan' $true; Assert-True ($last.text -match 'kill switch still blocks') 'Did not mention the kill switch'
+
+# ---- The port, from Obscura's log
+$ServiceLog=Join-Path ([IO.Path]::GetTempPath()) "hopscura-test-$PID.ndjson"
+Remove-Item Function:Test-Path
+try {
+    $line='{{"timestamp":"2026-12-22T10:00:0{0}Z","level":"INFO","message":"selected relay","message_id":"Xdbn2PYb","relay.id":"{1}","relay.port":{2},"relay.rtt_ms":"12"}}'
+    [IO.File]::WriteAllLines($ServiceLog,[string[]]@(($line -f 1,'AMS-001',443),($line -f 2,'AMS-002',53)))
+    $race=Get-LastRelayRace; Assert-True ($race.Chosen -eq 'AMS-002' -and $race.Port -eq 53) 'Port not read'
+    [IO.File]::WriteAllText($ServiceLog,'{"timestamp":"2026-12-22T10:00:01Z","message_id":"Xdbn2PYb","relay.id":"AMS-001"}')
+    Assert-True ($null -eq (Get-LastRelayRace).Port) 'An older log must not give a port'
+} finally { Remove-Item -LiteralPath $ServiceLog -ErrorAction SilentlyContinue }
+
+# ---- run.ps1 passes on only checked values
+$run=[IO.File]::ReadAllText((Join-Path $folder 'run.ps1'))
+Assert-True ($run.Contains("sameCity -is [bool]") -and $run.Contains("throw 'Invalid entry server.'")) 'run.ps1 does not check the new fields'
+[Console]::WriteLine('Connection checks passed')

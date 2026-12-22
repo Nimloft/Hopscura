@@ -20,7 +20,7 @@ using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 using Forms=System.Windows.Forms;
 
-[assembly:AssemblyVersion("1.1.0.0")]
+[assembly:AssemblyVersion("1.2.0.0")]
 [assembly:AssemblyProduct("Hopscura")]
 [assembly:AssemblyTitle("Hopscura")]
 [assembly:AssemblyDescription("Independent companion for Obscura VPN")]
@@ -289,14 +289,21 @@ partial class Desktop {
   startUntil=0;
   if(next=="connect")Connect(LastProfile(),false,false,false,"start");
  }
- void Connect(string profile,bool compare,bool fresh,bool speed=false,string why=""){
+ void Connect(string profile,bool compare,bool fresh,bool speed=false,string why="",bool city=false){
   var req=new Map{{"action","connect"},{"where","International"},{"privacyMode",true}};
   if(profile!="")req["profile"]=profile;
   if(compare)req["method"]="compare";
   if(speed)req["speed"]=true;
   if(fresh)req["newExit"]=true;
+  if(city)req["sameCity"]=true;
   if(why!="")req["why"]=why;
   Send(req);
+ }
+ // Another server where you already are, keeping the rules this connection was made with.
+ void SwitchCity(){
+  if(S(state,"state")!="connected")throw new Exception("Connect first.");
+  var made=Parse(Value("ActiveProfile"));string name=S(made,"exit")==S(state,"exit")?S(made,"profile"):"";
+  Connect(Names().Contains(name)?name:"",false,false,false,"",true);
  }
  static List<Map> Favourites(){return Rows(Value("Favourites")).Where(f=>Regex.IsMatch(S(f,"id"),"^[a-z0-9][a-z0-9-]{2,63}$")).ToList();}
  void ConnectExit(Map f){Send(new Map{{"action","connectExit"},{"exit",S(f,"id")}});}
@@ -395,7 +402,7 @@ partial class Desktop {
  TextBlock splitStatus,strictStatus,networkStatus,latencyNote,healthReason,limitExample;
  StackPanel chips;Button dnsChip;DockPanel advice;
  TextBox slowPercent,slowExtra;
- Button toggle,switchRoute,dns,addFavourite,runBenchmark,runSpeed;
+ Button toggle,switchRoute,switchCity,dns,addFavourite,runBenchmark,runSpeed;
  bool welcomeReady;
  TextBlock benchmarkStep,filterNote;
  Border progress,progressFill,benchmarkBar,benchmarkFill;
@@ -430,7 +437,7 @@ partial class Desktop {
   Text(line,title,13,Muted);var t=Text(line,"",13,White,true);t.Margin=new Thickness(7,0,0,0);return t;
  }
  Grid currentHero;
- Border routeCard,setupCard,offerCard;
+ Border routeCard,setupCard,offerCard,portCard;
  TextBlock offerText;
  static void SetupStep(Panel p,string n,string title,string hint){
   var line=Add(p,new DockPanel{Margin=new Thickness(0,5,0,5)});
@@ -475,6 +482,7 @@ partial class Desktop {
   toggle=Btn(press,"Connect",ToggleVpn,true);toggle.MinWidth=132;
   switchRoute=Btn(press,"Find a new exit",()=>ConnectSelected(false,true));
   switchRoute.ToolTip="Connects to an exit you have not used in the last 30 minutes, with the profile chosen below.";
+  switchCity=Btn(press,"Same city",SwitchCity);OnBanner(switchCity,false);Named(switchCity,"Another server in the same city");
   var held=Box(content,"#3A2A17");killCard=(Border)held.Parent;
   var heldRow=Add(held,new DockPanel());
   var heldButtons=Line(heldRow);DockPanel.SetDock(heldButtons,Dock.Right);
@@ -487,6 +495,13 @@ partial class Desktop {
   var askButtons=Line(askRow);DockPanel.SetDock(askButtons,Dock.Right);
   Btn(askButtons,"Switch",()=>Answer(true),true);Btn(askButtons,"Not now",()=>Answer(false)).Margin=new Thickness(0);
   offerText=Text(askRow,"",15,White,true);
+  var port=Box(content,"#302320");portCard=(Border)port.Parent;
+  var portRow=Add(port,new DockPanel());
+  var portButtons=Line(portRow);DockPanel.SetDock(portButtons,Dock.Right);
+  Btn(portButtons,"Reconnect",()=>{portHidden="";Reconnect();}).Margin=new Thickness(12,0,8,0);Btn(portButtons,"Hide",()=>{portHidden=PortPlace;UpdateOverview();}).Margin=new Thickness(0);
+  var portText=Add(portRow,new StackPanel());
+  Text(portText,"Obscura is using port 53",16,White,true);
+  Text(portText,"That port is meant for DNS, so some networks slow it down or inspect it. Obscura chooses the port when it connects. Reconnecting may pick another one.",13,"#E8D9C4").Margin=new Thickness(0,3,0,0);
   var first=Box(content);
   setupCard=(Border)first.Parent;
   SetupStep(first,"01","Prepare your profiles","You can create and edit them before setting up the helper.");
@@ -643,6 +658,10 @@ partial class Desktop {
   ((FrameworkElement)latency.Parent).ToolTip=!known || blind || learning?null:"Normally "+Ms(state,"baseline")+". Warns above "+Ms(state,"limit")+". "+healthReason.Text;
   OnBanner(switchRoute,warned);
  }
+ // Hidden for this network and relay only. It is asked again somewhere else.
+ string portHidden="";
+ string PortPlace {get{return S(state,"network")+"|"+S(state,"relay");}}
+ static bool Port53(Map state,string hidden){return S(state,"state")=="connected" && Num(state,"port")==53 && hidden!=S(state,"network")+"|"+S(state,"relay");}
  void UpdateOverview(){
   string phase=S(state,"state");
   bool on=phase=="connected";
@@ -652,6 +671,7 @@ partial class Desktop {
   killCard.Visibility=Held && !installingNow?Visibility.Visible:Visibility.Collapsed;
   offerCard.Visibility=Offer!=null && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   if(Offer!=null)offerText.Text=OfferText(Offer);
+  portCard.Visibility=Port53(state,portHidden) && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   killStatus.Text=KillText();killStatus.Foreground=B("!"+(Held || S(state,"killError")!=""?Amber:killStatus.Text=="On"?Good:White));
   link.Text=installingNow?"Set up Hopscura":on?"Connected":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":phase=="disconnected"?"Disconnected":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
   connectionDetail.Text=installingNow?"Enable live status and silent VPN controls.":on?"Via "+S(state,"relayCity",S(state,"relay"))+" to "+S(state,"city"):phase=="disconnected"?"Ready: "+(LastProfile()==""?AnyExit:LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):"Waiting for the background monitor…";
@@ -685,9 +705,11 @@ partial class Desktop {
   OnBanner(toggle,toggle.Content as string!="Disconnect" && toggle.Content as string!="Cancel");
   switchRoute.Visibility=on && !working && !installingNow?Visibility.Visible:Visibility.Collapsed;
   switchRoute.IsEnabled=on && !busy && !installingNow;dns.IsEnabled=switchRoute.IsEnabled;
+  switchCity.Visibility=switchRoute.Visibility;switchCity.IsEnabled=switchRoute.IsEnabled;
+  switchCity.ToolTip="Moves to another server in "+S(state,"city","the city you are in")+". The connection drops for a few seconds.";
   dns.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;
-  bool filtered=S(policy,"only")!="" || S(policy,"exclude")!="";
-  filterNote.Text=filtered && LastProfile()==""?"Blocked first-hop countries from the Firewall page still apply.":"";
+  bool filtered=S(policy,"only")!="" || S(policy,"exclude")!="",pinned=S(policy,"relay")!="";
+  filterNote.Text=LastProfile()!=""?"":pinned?"Entry server "+S(policy,"relay")+" is still chosen. Restore defaults on the Firewall page to let Obscura pick.":filtered?"Blocked first-hop countries from the Firewall page still apply.":"";
   filterNote.Visibility=filterNote.Text==""?Visibility.Collapsed:Visibility.Visible;
   UpdateFavourites();
   UpdateMap();UpdateHare();
@@ -736,7 +758,8 @@ partial class Desktop {
    guidance.Text=mode.SelectedIndex==0?"The country set in Windows is avoided automatically. Adding more is optional.":"Choose at least one country to avoid.";
   };
   mode.SelectionChanged+=(o,e)=>adjust();adjust();
-  Hint(box,"Connecting with a profile replaces the blocked countries on the Firewall page.");
+  var entry=EntryField(box,S(r,"id"));
+  Hint(box,"Connecting with a profile replaces the first-hop rules on the Firewall page.");
 
   var options=Box(content);
   Text(options,"Route preferences",17,White,true);Gap(options,5);
@@ -756,15 +779,18 @@ partial class Desktop {
    var allow=i<2?"":only.Codes();
    var block=i<2?skip:deny.Codes();
    if((i==4 && include=="") || (i==1 && skip==""))throw new Exception("Choose at least one country.");
+   string first=entry.Id();
+   if(first!="" && !EntryAllowed(entry.Country(),allow,block))throw new Exception("Entry server "+first+" is in a country this profile does not allow for the first hop.");
    if(allow.Split(',').Intersect(block.Split(',')).Any(x=>x!=""))throw new Exception("The first hop cannot be both only in and never in the same country.");
    if(!n.Equals(name,StringComparison.OrdinalIgnoreCase) && Names().Contains(n,StringComparer.OrdinalIgnoreCase) && !Ask("Replace profile "+n+"?","Replace"))return null;
    var data=new Map{{"where",Modes[i]},{"countries",include},{"exclude",skip},{"relay",new Map{{"only",allow},{"exclude",block}}},
     {"privacy",privacy.IsChecked==true},{"test",test.IsChecked==true},{"strict",strict.IsChecked==true},{"separate",split.IsChecked==true}};
+   if(first!="")((Map)data["relay"])["id"]=first;
    var profileDns=dnsField.Read();if(profileDns!=null)data["dns"]=profileDns;
    Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,n,Json.Serialize(data));
    Note("Saved "+n);EditProfile(n);return n;
   };
-  Func<string> fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,dnsField.Raw});
+  Func<string> fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,entry.Id(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,dnsField.Raw});
   string stored=fields();
   editor=new Editor{Name=name,Changed=()=>fields()!=stored,Save=save};
   Btn(actions,"Save profile",()=>save(),true);
@@ -908,17 +934,18 @@ partial class Desktop {
  void Firewall(){
   KillCard();
   var b=Box(content);
-  Text(b,"Blocked first-hop countries",17,White,true);
-  Hint(b,"Windows Firewall stops Obscura from using first-hop servers in the countries you avoid. This also affects the official Obscura app, and stays on after you disconnect.");
+  Text(b,"Blocked first-hop servers",17,White,true);
+  Hint(b,"Windows Firewall stops Obscura from using first-hop servers you have ruled out. This also affects the official Obscura app, and stays on after you disconnect.");
   Gap(b);
-  var limits=Columns(b,2);
+  var limits=Columns(b,3);
   Metric(limits,"\uE73E","Allowed countries").Text=CountryNames(S(policy,"only"),"Any");
   Metric(limits,"\uE711","Avoided countries").Text=CountryNames(S(policy,"exclude"),"None");
+  Metric(limits,"\uE968","Entry server").Text=S(policy,"relay","Fastest");
   Gap(b);
   var actions=Line(b);
   foreach(string m in new[]{"inspect","refresh","reset"}){
    Btn(actions,m=="inspect"?"Check blocked servers":m=="refresh"?"Update server list":"Restore defaults",()=>{
-    if(m=="reset" && !Ask("Restore the defaults? This unblocks every first-hop country, and turns off different countries and strict mode.","Restore"))return;
+    if(m=="reset" && !Ask("Restore the defaults? This unblocks every first-hop server, and turns off different countries and strict mode.","Restore"))return;
     Send(new Map{{"action","firewall"},{"mode",m}});
    },m=="inspect");
   }
@@ -1037,6 +1064,13 @@ partial class Desktop {
   Must(StartStep(true,false,false,net("disconnected"))=="connect" && StartStep(false,false,false,net("disconnected"))=="wait" && StartStep(true,true,false,net("disconnected"))=="wait" && StartStep(true,false,false,new Map())=="wait" && StartStep(true,false,false,new Map{{"state","disconnected"}})=="wait","connect on start, waiting");
   Must(StartStep(true,false,false,net("connected"))=="stop" && StartStep(true,false,false,net("connecting"))=="stop" && StartStep(true,false,true,net("disconnected"))=="stop" && StartStep(true,false,false,linked)=="stop" && StartStep(true,false,false,held)=="stop","connect on start, stopping");
   var wait=new HashSet<string>();Flip(wait,"tcp");Must(wait.Count==1,"change waiting");Flip(wait,"tcp");Must(wait.Count==0,"change switched back");Flip(wait,"rotateKey");Flip(wait,"rotateKey");Must(wait.Count==1,"key rotated twice");
+  Func<string,Map> on53=s=>Parse("{\"state\":\"connected\",\"network\":\"Cafe\",\"relay\":\"BRU-001\""+s+"}");
+  Must(Port53(on53(",\"port\":53"),"") && !Port53(on53(",\"port\":53"),"Cafe|BRU-001") && Port53(on53(",\"port\":53"),"Home|BRU-001") && !Port53(on53(",\"port\":443"),"") && !Port53(on53(""),""),"port 53 warning");
+  Must(EntryAllowed("BE","","") && EntryAllowed("BE","BE,NL","FR") && !EntryAllowed("BE","NL","") && !EntryAllowed("BE","","BE") && EntryAllowed("","NL",""),"entry server country");
+  var servers=EntryServers("[{\"id\":\"BRU-001\",\"city_name\":\"Brussels\",\"country_code\":\"be\"},{\"id\":\"bad id\",\"city_name\":\"X\",\"country_code\":\"be\"}]");
+  Must(servers.Count==1 && servers[0].Text=="Belgium, Brussels  ·  BRU-001" && EntryServers("<html>").Count==0,"entry server list");
+  var pin=Parse("{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"\",\"relay\":{\"only\":\"\",\"exclude\":\"\",\"id\":\"BRU-001\"},\"privacy\":true,\"test\":false}");
+  Must(S((Map)CleanProfile(pin)["relay"],"id")=="BRU-001","entry server in a backup");((Map)pin["relay"])["id"]="a b";Must(CleanProfile(pin)==null,"bad entry server in a backup");
   Must(CleanTime("8:05")=="08:05","time");Refused(()=>CleanTime("24:00"),"time 24:00");
   Must(AppRules("[{\"app\":\"a.exe\",\"profile\":\"P\"},{\"app\":\"..\\\\a.exe\",\"profile\":\"P\"},{\"app\":\"b.exe\",\"profile\":\"bad name\"}]").Count==1,"program rules");
   Must(SchedulesIn(Value("Schedules")).Count==2 && SchedulesIn(Value("Schedules").Replace("controld-family","network").Replace("08:30","8:30")).Count==0,"schedules");
@@ -1071,7 +1105,7 @@ partial class Desktop {
  }
  void Render(){
   preview=true;new Application();Build();Checks();
-  state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false},\"dnsBlock\":{\"ad\":true,\"tracker\":true},\"dns\":{\"provider\":\"controld\",\"name\":\"Control D\",\"id\":\"abcd1234\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
+  state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true,\"tracker\":true},\"dns\":{\"provider\":\"controld\",\"name\":\"Control D\",\"id\":\"abcd1234\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
   notice.Text="Connected   ·   Network: Home";
   for(int i=0;i<Pages.Length+1;i++){
    if(i==Pages.Length){state.Clear();preview=false;notice.Text="Setup pending   ·   You can create profiles now.";}
@@ -1088,7 +1122,7 @@ partial class Desktop {
    }
   }
   // Whole pages that scroll in the window.
-  preview=true;state=Parse("{\"state\":\"connected\",\"killSwitch\":\"on\",\"network\":\"Cafe\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld\",\"name\":\"Control D\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
+  preview=true;state=Parse("{\"state\":\"connected\",\"killSwitch\":\"on\",\"network\":\"Cafe\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld\",\"name\":\"Control D\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
   foreach(int tall in new[]{0,1,2,3,4,5,6,DnsPage,AutoPage,CheckPage,ActivityPage}){
    Open(tall);
    if(tall==DnsPage)ShowEndpoints("controld",Endpoints("controld",SampleDevices));
@@ -1121,7 +1155,7 @@ partial class Desktop {
    if(fit){h=Math.Max(690,(int)(h-Find<ScrollViewer>("Scroll").ViewportHeight+content.DesiredSize.Height+14));r.Measure(new Size(w,h));r.Arrange(new Rect(0,0,w,h));r.UpdateLayout();}
    snap(r,w,h,name);
   };
-  state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"killSwitch\":\"on\",\"network\":\"Home\",\"rotateAt\":"+new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(14.5)).ToUnixTimeMilliseconds()+",\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld-hagezi-normal\",\"name\":\"Control D Free\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
+  state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"killSwitch\":\"on\",\"network\":\"Home\",\"rotateAt\":"+new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(14.5)).ToUnixTimeMilliseconds()+",\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld-hagezi-normal\",\"name\":\"Control D Free\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
   for(step=0;step<Steps.Length;step++)shoot("welcome-"+(step+1),WelcomePage,1070,720);
   step=Steps.Length-1;tasks=new[]{"Connect","Set DNS","Turn on the kill switch","Check privacy"}.Select(n=>new Task1{Name=n,State="ok"}).ToList();shoot("welcome-done",WelcomePage,1070,900);tasks=null;step=0;
   Action quick=()=>{
@@ -1155,7 +1189,7 @@ partial class Desktop {
   // The two warnings, tall enough to show the limit card.
   foreach(var reason in new[]{"loss","latency"}){
    state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":36,\"health\":\"slow\",\"reason\":\""+reason+"\",\"ready\":true,\"baseline\":30,\"recent\":"+(reason=="loss"?"36":"82")+",\"limit\":65,\"failedProbes\":"+(reason=="loss"?"3":"0")+",\"probeWindow\":5,\"samples\":12}");
-   if(reason=="loss"){state["killSwitch"]="blocking";state["offer"]=new Map{{"id","1"},{"app","game.exe"},{"profile","Gaming"},{"opened",true}};}
+   if(reason!="loss")state["port"]=53;else{state["killSwitch"]="blocking";state["offer"]=new Map{{"id","1"},{"app","game.exe"},{"profile","Gaming"},{"opened",true}};}
    Open(0);if(reason=="loss"){ShowBeat(19);}
    var page=Find<Grid>("Root");page.Measure(new Size(1070,1120));page.Arrange(new Rect(0,0,1070,1120));page.UpdateLayout();
    var shot=new RenderTargetBitmap(1070,1120,96,96,PixelFormats.Pbgra32);shot.Render(page);

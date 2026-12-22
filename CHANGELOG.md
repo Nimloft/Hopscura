@@ -1,5 +1,17 @@
 # Release notes
 
+## Hopscura 1.2.0
+
+More control over the servers and keys behind your connection.
+
+- **Same city** moves to another server in the city you are connected to. It is on **Overview**, in the tray menu and in search, and can have a keyboard shortcut. A Stream Deck key can do it when held.
+- **Entry server.** Choose the exact first server in a profile, a Stream Deck key or the terminal. The default is still the fastest one.
+- **WireGuard key changes.** Have a new key once a day or every time Hopscura connects, instead of every 30 days.
+- **Local networks behind your router.** Reach a second router, a guest network or an office range while connected. Off by default, because that traffic goes outside the VPN.
+- **Port 53 warning.** Overview tells you when Obscura is using the port meant for DNS, which some networks slow down or inspect, and offers to reconnect.
+
+Install the 1.2.0 helper when Hopscura asks. These features need it.
+
 ## Hopscura 1.1.0
 
 Choose who answers your DNS lookups, block traffic if the VPN drops, check what sites can see, and let Hopscura connect or switch by itself.

@@ -1,5 +1,5 @@
 # Hopscura for Stream Deck: runs elevated, started by the scheduled tasks that setup.ps1 registers.
-# Helper version: 1.1.0
+# Helper version: 1.2.0
 # The app and the plugin both install this file, and neither replaces a newer version. So a newer helper
 # must keep accepting the requests older versions send.
 # Installed to C:\ProgramData\Hopscura, which only Administrators can change.
@@ -67,6 +67,11 @@ try {
                 if ($codes -and $codes -notmatch '^[A-Za-z]{2}(,[A-Za-z]{2}){0,99}$') { throw 'Invalid relay countries.' }
                 if ($codes) { $common[$key] = $codes }
             }
+            $entry = [string]$request.entryServer
+            if ($entry) {
+                if ($entry -notmatch '\A[A-Za-z0-9][A-Za-z0-9-]{1,31}\z') { throw 'Invalid entry server.' }
+                $common.EntryServer = $entry
+            }
             foreach ($flag in 'SeparateCountries','StrictCountries') {
                 if ($request.$flag -is [bool] -and $request.$flag) { $common[$flag]=$true }
             }
@@ -75,7 +80,8 @@ try {
         }
     }
     if ($action -eq 'connect' -and $request.newExit -is [bool] -and $request.newExit) { $common.NewExit=$true }
-    if ($action -eq 'connect' -and $request.method -eq 'compare') { $common.CompareRoutes=$true; if ($request.speed -is [bool] -and $request.speed) { $common.CompareSpeed=$true } }
+    if ($action -eq 'connect' -and $request.sameCity -is [bool] -and $request.sameCity) { $common.SameCity=$true }
+    elseif ($action -eq 'connect' -and $request.method -eq 'compare') { $common.CompareRoutes=$true; if ($request.speed -is [bool] -and $request.speed) { $common.CompareSpeed=$true } }
     if ($action -ne 'privacy') {
         try { Start-Transcript -LiteralPath (Join-Path $data 'last-run.log') -Force | Out-Null; $transcribing=$true } catch {}
     }
@@ -107,7 +113,7 @@ try {
         }
         'obscura' {
             $name = [string]$request.name
-            if ($name -notin 'padding','smallMtu','tcp','quantum','autoConnect','rotateKey','reconnect') { throw 'Unknown Obscura setting.' }
+            if ($name -notin 'padding','smallMtu','tcp','quantum','autoConnect','rotateKey','reconnect','lan') { throw 'Unknown Obscura setting.' }
             & $tool -ObscuraSetting $name -TurnOn:($request.on -is [bool] -and $request.on) @common
         }
         'privacy' { $env:HOPSCURA_DECK_CHECK='1'; & $tool -LeakCheck @common *> $null }

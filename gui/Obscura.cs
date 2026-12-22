@@ -17,9 +17,11 @@ partial class Desktop {
   new[]{"padding","Packet padding","Makes packets the same size, so their sizes reveal less. Uses slightly more data."},
   new[]{"tcp","TCP/TLS tunnel","For networks that block the usual connection, such as some hotels and offices. Can be slower."},
   new[]{"smallMtu","Small MTU compatibility","Try this if you are connected but some sites never finish loading. Can be slightly slower."},
-  new[]{"autoConnect","Connect when the Obscura app opens","Only works when the official app opens. For Hopscura, use Connect when Hopscura starts above."}
+  new[]{"autoConnect","Connect when the Obscura app opens","Only works when the official app opens. For Hopscura, use Connect when Hopscura starts above."},
+  new[]{"lan","Reach local networks behind your router","Devices on your own network already work. This adds others, such as a second router, a guest network or an office range. That traffic goes outside the VPN, so leave it off on public Wi-Fi. Applies at once."}
  };
  readonly Dictionary<string,CheckBox> obscuraBoxes=new Dictionary<string,CheckBox>();
+ ComboBox keyChange;TextBlock keyText;
  TextBlock obscuraNote,accountText,officialText;Button obscuraReconnect,obscuraRotate,officialButton;
  long obscuraHeld;bool obscuraSync,closingOfficial;
  // Changes this connection does not use yet. Switching one back takes it out again.
@@ -29,7 +31,7 @@ partial class Desktop {
  void ObscuraCard(){
   var box=Box(content);
   Text(box,"Obscura",17,White,true);
-  Hint(box,"Settings of Obscura itself, the same ones as in its app. The first four apply from the next connection.");
+  Hint(box,"The first five are settings of Obscura itself, the same as in its app. The first four apply from the next connection.");
   obscuraBoxes.Clear();
   foreach(var row in ObscuraRows){
    string id=row[0];
@@ -50,6 +52,12 @@ partial class Desktop {
   obscuraRotate=Btn(line,"Rotate WireGuard key",()=>Send(new Map{{"action","obscura"},{"name","rotateKey"}}));
   obscuraRotate.ToolTip="Replaces the key this PC uses with the exit. Used from the next connection.";
 
+  Label(box,"Change the WireGuard key");
+  keyChange=Named(Choice(box,KeyNames,Math.Max(0,Array.IndexOf(KeyTimes,Value("KeyChange").Trim('"')))),"Change the WireGuard key");
+  keyChange.SelectionChanged+=(o,e)=>Safe(()=>{Save("KeyChange",KeyTimes[keyChange.SelectedIndex]);Note(keyChange.SelectedIndex==0?"Obscura changes the key by itself.":"Saved. The key changes "+KeyNames[keyChange.SelectedIndex].ToLowerInvariant()+".");});
+  Hint(box,"Sites never see this key, but the exit server does. A new key makes your connections harder to link. It is used from the next connection and takes no extra device slot.");
+  keyText=Text(box,"",13,Muted);
+
   var own=Box(content);
   var head=Add(own,new DockPanel());
   officialButton=Btn(Line(head),"",()=>{if(OfficialOpen)CloseOfficial();else OpenOfficial();});officialButton.Margin=new Thickness(0);
@@ -59,6 +67,7 @@ partial class Desktop {
   accountText=Text(own,"",13,Muted);accountText.Margin=new Thickness(0,6,0,0);
   UpdateObscura();
  }
+ static readonly string[] KeyTimes={"","daily","connect"},KeyNames={"Every 30 days, by Obscura","Once a day","Every time Hopscura connects"};
  void Reconnect(){Send(new Map{{"action","obscura"},{"name","reconnect"}});lastAction="reconnect";Note("Reconnecting…");}
  void UpdateObscura(){
   var now=ObscuraNow;bool idle=(ready && !busy && !installing) || preview,on=S(state,"state")=="connected";
@@ -75,6 +84,8 @@ partial class Desktop {
   obscuraNote.Visibility=obscuraNote.Text==""?Visibility.Collapsed:Visibility.Visible;
   obscuraReconnect.IsEnabled=on && idle;obscuraRotate.IsEnabled=idle && now.Count>0;
   obscuraReconnect.Background=B(changed?"#FF6025":"#303033");obscuraReconnect.Foreground=B(changed?"#180E0B":"#F7F6F5");
+  keyText.Text=Num(now,"keyAt")>0?"Hopscura last changed it on "+Day(now,"keyAt").ToString("d MMMM, HH:mm")+".":"";
+  keyText.Visibility=keyText.Text==""?Visibility.Collapsed:Visibility.Visible;
   bool open=OfficialOpen;
   officialButton.Content=closingOfficial?"Closing…":open?"Close the app":"Open the app";officialButton.IsEnabled=!closingOfficial;
   officialText.Text=open?"It is open, in a window or next to the clock. Hopscura does not need it. Closing it here keeps the VPN connected."
@@ -90,7 +101,7 @@ partial class Desktop {
   if(S(st,"stage")=="connected"){obscuraWaiting.Clear();return;}
   if(S(st,"stage")!="obscura")return;
   obscuraHeld=Now+6000;                                          // Until the monitor has read it back.
-  if(mode!="autoConnect" && S(state,"state")=="connected")Flip(obscuraWaiting,mode);
+  if(mode!="autoConnect" && mode!="lan" && S(state,"state")=="connected")Flip(obscuraWaiting,mode);
  }
 
  static void Flip(HashSet<string> waiting,string mode){if(!waiting.Add(mode) && mode!="rotateKey")waiting.Remove(mode);}

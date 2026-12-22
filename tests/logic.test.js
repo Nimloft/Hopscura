@@ -49,6 +49,15 @@ test('buildRequest: settings map onto the request run.ps1 accepts', () => {
   assert.deepEqual(L.buildRequest('connectExit', {}, { exit: 'mullvad-nl-ams-wg-005' }), { action: 'connectExit', exit: 'mullvad-nl-ams-wg-005' });
 });
 
+test('buildRequest: an entry server and a switch within the city', () => {
+  assert.equal(L.buildRequest('connect', { relayMode: 'entry', entryServer: ' bru-001 ' }).entryServer, 'BRU-001');
+  for (const entryServer of ['', 'a b', "x'; calc", undefined]) assert.throws(() => L.buildRequest('connect', { relayMode: 'entry', entryServer }), /BRU-001/);
+  assert.equal(L.buildRequest('connect', { relayMode: 'inherit', entryServer: 'BRU-001' }).entryServer, undefined, 'only when chosen');
+  const r = L.buildRequest('connect', { method: 'test' }, { sameCity: true });
+  assert.equal(r.sameCity, true);
+  assert.equal(r.method, 'fastest', 'no test of several exits');
+});
+
 test('buildRequest: refuses bad settings with a short message', () => {
   assert.throws(() => L.buildRequest('connect', { where: 'Countries', countries: '' }), /Choose countries/);
   assert.throws(() => L.buildRequest('connect', { where: 'Countries', countries: 'Germany' }), /codes/);

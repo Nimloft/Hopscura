@@ -375,6 +375,7 @@ function startRanking(settings,onRanked) {
     (req.bothHops ? '-BothHops ' + q(req.bothHops) + ' -AvoidCountries ' + q(req.avoidCountries) + ' ' : '') +
     (req.profile ? '-ProfileName ' + q(req.profile) + ' ' : '') +
     (req.clearRelayFilter ? '-ClearRelayFilter ' : '') +
+    (req.entryServer ? '-EntryServer ' + q(req.entryServer) + ' ' : '') +
     '-RelayCountries ' + q(req.relayCountries || '') + ' -ExcludeRelays ' + q(req.excludeRelays || '') + ' ';
   const signature = JSON.stringify(settings);
   remove(PICKER_STATUS); remove(PICKER_CANCEL);
@@ -513,7 +514,8 @@ function onKeyUp(context, a) {
     }
     return;
   }
-  // Short press toggles. A long press always finds the fastest exit and connects, also when connected.
+  // Short press toggles. A long press finds the fastest exit and connects, or stays in the city if the key says so.
+  if (held >= LONG_PRESS_MS && a.settings.holdAction === 'city' && obscura.state === 'connected') { start('connect', a.settings, { sameCity: true }); return; }
   if (held >= LONG_PRESS_MS || obscura.state === 'disconnected' || obscura.state === 'unknown') start('connect', a.settings);
   else start('disconnect', a.settings);
 }
@@ -544,7 +546,7 @@ function onDial(event, context, a, payload) {
     if (job) { cancel(); return; }
     const x = picker.exits[a.selected || 0];
     if (!x) { startRanking(a.settings); return; }
-    if (obscura.state === 'connected' && obscura.exit === x.id && !a.settings.profile && !a.settings.separateCountries && !a.settings.strictCountries && !['Abroad','Exclude'].includes(a.settings.bothHops) && !['filter','clear'].includes(a.settings.relayMode)) {
+    if (obscura.state === 'connected' && obscura.exit === x.id && !a.settings.profile && !a.settings.separateCountries && !a.settings.strictCountries && !['Abroad','Exclude'].includes(a.settings.bothHops) && !['filter','entry','clear'].includes(a.settings.relayMode)) {
       flash = { until: Date.now() + 2500, view: { mode: 'ok', line1: 'Already on', line2: x.city } };
     } else start('connectExit', a.settings, { exit: x.id, label: x });
   } else if (event === 'touchTap') {

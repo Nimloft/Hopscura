@@ -20,6 +20,8 @@ function Invoke-ObscuraService($Command,[int]$TimeoutMs=0) {
         'apiGetAccountInfo' { throw 'offline' }
     }
 }
+$StateKey='HKLM:\SOFTWARE\HopscuraTestMissing'
+function Reset-WireGuardKey { $null=Invoke-ObscuraService @{rotateWgKey=@{}} }
 function Set-DnsState {}
 function Write-Status($Stage,$Data) { $script:last=@{stage=$Stage; data=$Data} }
 

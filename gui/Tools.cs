@@ -36,11 +36,12 @@ partial class Desktop {
  static bool Codes(string s,bool required=false){return s==""?!required:Regex.IsMatch(s,@"\A[A-Za-z]{2}(,[A-Za-z]{2}){0,99}\z");}
  // Keeps only known fields with valid values. Null when the profile could not work.
  static Map CleanProfile(Map p){
-  var r=Val(p,"relay") as Map;string where=S(p,"where"),countries=S(p,"countries"),exclude=S(p,"exclude"),only=S(r,"only"),deny=S(r,"exclude");
-  if(!Modes.Contains(where) || r==null || !Codes(countries,where=="Countries") || !Codes(exclude,where=="Exclude") || !Codes(only) || !Codes(deny))return null;
+  var r=Val(p,"relay") as Map;string where=S(p,"where"),countries=S(p,"countries"),exclude=S(p,"exclude"),only=S(r,"only"),deny=S(r,"exclude"),entry=S(r,"id");
+  if(!Modes.Contains(where) || r==null || !Codes(countries,where=="Countries") || !Codes(exclude,where=="Exclude") || !Codes(only) || !Codes(deny) || (entry!="" && !Regex.IsMatch(entry,EntryPattern)))return null;
   if(!(Val(p,"privacy") is bool) || !(Val(p,"test") is bool))return null;
   var clean=new Map{{"where",where},{"countries",countries},{"exclude",exclude},{"relay",new Map{{"only",only},{"exclude",deny}}},
    {"privacy",Yes(p,"privacy")},{"test",Yes(p,"test")},{"strict",Yes(p,"strict")},{"separate",Yes(p,"separate")}};
+  if(entry!="")((Map)clean["relay"])["id"]=entry;
   var dns=Val(p,"dns") as Map;
   if(dns!=null){
    if(!ValidDns(dns))return null;
@@ -73,6 +74,7 @@ partial class Desktop {
   if(S(s,"Theme").Trim('"')=="light" || S(s,"Theme").Trim('"')=="dark")b.Settings["Theme"]=S(s,"Theme");
   if(int.TryParse(S(s,"TextSize"),out n) && Sizes.Contains(n))b.Settings["TextSize"]=n.ToString();
   if(int.TryParse(S(s,"RotateHours"),out n) && Hours.Contains(n))b.Settings["RotateHours"]=n.ToString();
+  string key=S(s,"KeyChange").Trim('"');if(key!="" && KeyTimes.Contains(key))b.Settings["KeyChange"]=key;
   // Kept as the JSON text the app and the monitor read. Checked entry by entry.
   Func<string,int> rows=k=>Rows(S(s,k)).Count;
   if(S(s,"AppProfiles")!=""){var list=AppRules(S(s,"AppProfiles"));b.Skipped+=rows("AppProfiles")-list.Count;b.Settings["AppProfiles"]=Json.Serialize(list);}
@@ -82,7 +84,7 @@ partial class Desktop {
  }
  static string BackupText(IEnumerable<KeyValuePair<string,Map>> profiles,List<Map> favourites,Func<string,string> setting){
   var p=new Map();foreach(var x in profiles)p[x.Key]=x.Value;
-  var s=new Map();foreach(var k in Switches.Concat(new[]{"SlowPercent","SlowExtraMs","AppProfiles","Schedules","Hotkeys","Theme","TextSize","RotateHours"}))if(setting(k)!="")s[k]=setting(k);
+  var s=new Map();foreach(var k in Switches.Concat(new[]{"SlowPercent","SlowExtraMs","AppProfiles","Schedules","Hotkeys","Theme","TextSize","RotateHours","KeyChange"}))if(setting(k)!="")s[k]=setting(k);
   return Json.Serialize(new Map{{"app","Hopscura"},{"format",1},{"profiles",p},{"favourites",favourites},{"settings",s}});
  }
  void Export(){
@@ -135,7 +137,7 @@ partial class Desktop {
   t.AppendLine("Obscura: "+S(state,"state","no status")+", "+S(state,"transport","-")+", route "+S(state,"route","-")+", exit "+S(state,"server","-"));
   t.AppendLine("Latency: "+Ms(state,"ms")+", normal "+Ms(state,"baseline")+", limit "+Ms(state,"limit")+", health "+S(state,"health","-")+" "+S(state,"reason"));
   t.AppendLine("DNS: "+S(d,"provider","unknown")+", "+S(d,"health","-")+(Yes(d,"encrypted")?", encrypted":""));
-  t.AppendLine("Strict "+(Yes(policy,"strict")?"on":"off")+", different countries "+(Yes(policy,"split")?"on":"off")+", first-hop filter "+(S(policy,"only")+S(policy,"exclude")==""?"off":"on"));
+  t.AppendLine("Strict "+(Yes(policy,"strict")?"on":"off")+", different countries "+(Yes(policy,"split")?"on":"off")+", first-hop filter "+(S(policy,"only")+S(policy,"exclude")==""?"off":"on")+", entry server "+(S(policy,"relay")==""?"automatic":"chosen"));
   t.AppendLine("Obscura options: "+string.Join(", ",ObscuraRows.Where(x=>Yes(ObscuraNow,x[0])).Select(x=>x[1]).DefaultIfEmpty("none on"))+"; official app "+(OfficialOpen?"open":"closed"));
   t.AppendLine("Kill switch: "+KillText()+(S(state,"killError")==""?"":", "+S(state,"killError")));
   t.AppendLine("Last task: "+S(Read("status.json"),"stage","none")+" "+S(Read("status.json"),"text"));
@@ -144,7 +146,7 @@ partial class Desktop {
   log=Scrub(log,new string[0]);                         // Drop the header before cutting the log to size.
   if(log.Length>12000)log="…"+log.Substring(log.Length-12000);
   t.AppendLine().AppendLine("Last log").Append(log.Trim()==""?"None":log.Trim());
-  var own=new List<string>{Environment.UserName,Environment.MachineName,Environment.UserDomainName,S(state,"network"),S(state,"relay"),S(d,"id"),S(d,"device"),
+  var own=new List<string>{Environment.UserName,Environment.MachineName,Environment.UserDomainName,S(state,"network"),S(state,"relay"),S(policy,"relay"),S(d,"id"),S(d,"device"),
    Value("NextDnsProfile"),Value("NextDnsDevice"),Value("ControlDResolver"),Value("ControlDDevice")};
   own.AddRange(Trusted());own.AddRange(AppRules(Value("AppProfiles")).Select(x=>S(x,"app")));
   own.AddRange(Names());own.AddRange(Rows(Value("Networks")).Select(x=>S(x,"network")));

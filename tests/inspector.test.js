@@ -45,6 +45,14 @@ test('"Do nothing" is saved, confirmed and shown again on reopening',()=>{
   assert.equal(page.$('saveState').textContent,'');
   assert.equal(open(page.deck.settings).$('slowAction').value,'off');
 });
+test('the entry server field shows only when chosen, and is saved',()=>{
+  const page=open(saved);
+  assert.equal(page.$('entryRow').hidden,true);assert.equal(page.$('holdAction').value,'fastest');
+  page.choose('relayMode','entry');page.answer();
+  assert.equal(page.$('entryRow').hidden,false);
+  page.choose('entryServer','BRU-001');page.answer();page.choose('holdAction','city');page.answer();
+  assert.equal(page.deck.settings.entryServer,'BRU-001');assert.equal(page.deck.settings.holdAction,'city');
+});
 test('a dropped save is sent again',()=>{
   const page=open(saved,{drop:1});
   page.choose('slowAction','off');page.answer();page.answer();

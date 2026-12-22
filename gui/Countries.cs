@@ -40,6 +40,36 @@ partial class Desktop {
   return codes.Count==0?AllCountries.Keys.ToList():codes.ToList();
  }
 
+ // First-hop servers, for choosing one by name. Obscura has no command for this, so the helper blocks the others.
+ sealed class EntryServer {public string Id,Code,Text;}
+ const string EntryPattern=@"\A[A-Za-z0-9][A-Za-z0-9-]{1,31}\z";
+ static List<EntryServer> EntryServers(string raw){
+  return Rows(raw).Where(r=>Regex.IsMatch(S(r,"id"),EntryPattern) && Regex.IsMatch(S(r,"country_code"),@"\A[A-Za-z]{2}\z"))
+   .Select(r=>{var code=S(r,"country_code").ToUpperInvariant();return new EntryServer{Id=S(r,"id"),Code=code,Text=CountryName(code)+", "+S(r,"city_name")+"  ·  "+S(r,"id")};})
+   .OrderBy(x=>x.Text).ToList();
+ }
+ static bool EntryAllowed(string country,string only,string exclude){
+  return country=="" || ((only=="" || only.Split(',').Contains(country)) && !exclude.Split(',').Contains(country));
+ }
+ sealed class EntryPick {public Func<string> Id,Country;}
+ EntryPick EntryField(Panel p,string saved){
+  string raw="";
+#if PREVIEW
+  raw="[{\"id\":\"BRU-001\",\"city_name\":\"Brussels\",\"country_code\":\"be\"},{\"id\":\"PAR-002\",\"city_name\":\"Paris\",\"country_code\":\"fr\"}]";
+#else
+  try{raw=File.ReadAllText(Path.Combine(dir,"catalog","relays.json"));}catch(IOException){}catch(UnauthorizedAccessException){}
+#endif
+  var list=EntryServers(raw);
+  // Kept when the list cannot be read or no longer has it, so saving the profile does not quietly drop the choice.
+  if(saved!="" && !list.Any(x=>x.Id.Equals(saved,StringComparison.OrdinalIgnoreCase)))list.Insert(0,new EntryServer{Id=saved,Code="",Text=saved+" (not in the last server list)"});
+  Label(p,"Entry server");
+  var pick=Choice(p,new[]{"Fastest, chosen by Obscura"}.Concat(list.Select(x=>x.Text)),1+list.FindIndex(x=>x.Id.Equals(saved,StringComparison.OrdinalIgnoreCase)));
+  Named(pick,"Entry server");
+  Hint(p,list.Count==0?"The list appears here after your first connection.":"With one server chosen, Hopscura blocks the others. If it goes down, you cannot connect until you choose another.");
+  Func<EntryServer> now=()=>pick.SelectedIndex<1?null:list[pick.SelectedIndex-1];
+  return new EntryPick{Id=()=>now()==null?"":now().Id,Country=()=>now()==null?"":now().Code};
+ }
+
  sealed class CountryField {
   public StackPanel Root;
   public List<string> Chosen;

@@ -58,6 +58,10 @@ function Get-KillSwitch { @{on=$killOn} }
 function Get-KillSwitchState($Vpn) { if ($held) { if ($Vpn -eq 'connected') { 'on' } else { 'blocking' } } elseif ($killOn) { 'ready' } else { 'off' } }
 function Use-KillSwitch { $script:held=$true; '' }
 function Clear-KillSwitchFilters { $script:held=$false }
+function Get-LanAccess { $lanOn }
+function Sync-LanRoutes([bool]$Connected) { $script:lan+=$Connected }
+function Update-WireGuardKey([switch]$Idle) { $script:keys+=[bool]$Idle }
+$lanOn=$false; $lan=@(); $keys=@()
 $jobs=$false; $killOn=$false; $held=$false
 $SettingsKey='HKCU:\Software\HopscuraTestMissing'
 $log=@();$reports=@{};$measures=@();$networkJobs=@()
@@ -104,6 +108,24 @@ foreach ($case in @{on=$true;job=$false;vpn='connected';had=$false;want='on'},@{
 }
 $state.State='connected'; $killOn=$false; $jobs=$false; $held=$false
 'Kill switch monitor checks passed'
+
+# The port comes from the log. It counts only for the relay in use, and the large file is not read for ever.
+function Get-Date { $script:clock }
+foreach ($case in @{port=53;relay=$state.Relay.id;job=$false;want=53;reads=1},@{port=53;relay='OLD-001';job=$false;want=$null;reads=5},@{port=53;relay=$state.Relay.id;job=$true;want=$null;reads=0}) {
+    $jobs=$case.job; $script:ticks=0; $script:reads=0; $lan=@(); $keys=@(); $lanOn=$false
+    function Get-LastRelayRace { $script:reads++; [pscustomobject]@{Chosen=$case.relay; Port=$case.port} }
+    function Write-Status($Stage,$Data) { $script:result=$Data; if (++$script:ticks -eq 9) { throw 'end monitor' } }
+    function Start-Sleep { $script:clock=$script:clock.AddSeconds(12) }
+    try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+    Assert-True ($result.port -eq $case.want -and $reads -eq $case.reads) "Port $($result.port) after $reads reads, expected $($case.want) after $($case.reads)"
+    if ($case.job) { Assert-True (!$lan.Count -and !$keys.Count) 'The monitor changed routes or the key during a job' }
+    else { Assert-True ($lan.Count -eq 1 -and $lan[0] -and $keys.Count -gt 1 -and $keys -notcontains $false) 'Old routes are cleared once while off, and the key check is the idle one' }
+}
+$lanOn=$true; $lan=@(); $jobs=$false; $script:ticks=0
+try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+Assert-True ($lan.Count -gt 1) 'Local routes do not follow the PC'
+$lanOn=$false
+'Port and local network monitor checks passed'
 function Get-NetFirewallRule { @{Enabled='True';Action='Block';Direction='Outbound'} }
 function Get-NetFirewallApplicationFilter { @{Program='test-program'} }
 function Get-NetFirewallAddressFilter { @{RemoteAddress=@('8.8.8.8')} }

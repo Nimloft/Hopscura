@@ -58,6 +58,11 @@ function buildRequest(kind, settings = {}, extra = {}) {
       settings = {method:settings.method,speed:settings.speed};
     }
     if (settings.relayMode === 'clear') route.clearRelayFilter = true;
+    if (settings.relayMode === 'entry') {
+      const entry = String(settings.entryServer || '').trim();
+      if (!/^[a-z0-9][a-z0-9-]{1,31}$/i.test(entry)) throw new Error('Set an entry server like BRU-001');
+      route.entryServer = entry.toUpperCase();
+    }
     if (settings.relayMode === 'filter') {
       const only = normalizeCountries(settings.relayCountries);
       const deny = normalizeCountries(settings.excludeRelays);
@@ -84,10 +89,11 @@ function buildRequest(kind, settings = {}, extra = {}) {
   return {
     action: 'connect', ...route,
     where: settings.where === 'Local' ? 'Local' : 'International',
-    method: ['compare','test'].includes(settings.method) ? settings.method : 'fastest',
+    method: !extra.sameCity && ['compare','test'].includes(settings.method) ? settings.method : 'fastest',
     samples: settings.speed === 'quick' ? 3 : 5,
     countries: only,
     exclude,
+    ...(extra.sameCity ? { sameCity: true } : {}),
   };
 }
 

@@ -42,12 +42,13 @@
   </div>
   <div id="separate">
   <div class="row"><label for="relayMode">First hop</label><select id="relayMode">
-    <option value="inherit">Keep active filter</option><option value="filter">Set country filter</option><option value="clear">Clear filter on connect</option>
+    <option value="inherit">Keep active filter</option><option value="filter">Set country filter</option><option value="entry">Use one entry server</option><option value="clear">Clear filter on connect</option>
   </select></div>
   <div id="relayFields">
     <div class="row"><label for="relayCountries">Allow relays</label><input type="text" id="relayCountries" placeholder="DE, NL or blank for any"></div>
     <div class="row"><label for="excludeRelays">Exclude relays</label><input type="text" id="excludeRelays" placeholder="GB, US"></div>
   </div>
+  <div class="row" id="entryRow"><label for="entryServer">Entry server</label><input type="text" id="entryServer" maxlength="32" placeholder="e.g. BRU-001"></div>
   <p>Windows Firewall changes apply to Obscura across the PC and persist after disconnect.</p>
   <div class="row">
     <label for="where">Exit location</label>
@@ -93,6 +94,13 @@
   </div>
   </section>
   <div class="row keyOnly">
+    <label for="holdAction">When held</label>
+    <select id="holdAction">
+      <option value="fastest">Switch to the fastest exit</option>
+      <option value="city">Switch server in the same city</option>
+    </select>
+  </div>
+  <div class="row keyOnly">
     <label for="slowAction">Slow or failing</label>
     <select id="slowAction">
       <option value="show">Show SLOW or LOSS on the key</option>
@@ -125,7 +133,7 @@
   <p>Applies to every Hopscura key and dial.</p>
   <p>Ranking learns from recent sessions and skips slow exits for 30 minutes.</p>
   <p class="keyOnly"><b>Press</b> to connect to the fastest exit, or to disconnect when connected.<br>
-     <b>Hold</b> to switch to the fastest exit, or to cancel a run.<br>
+     <b>Hold</b> to switch exit, or to cancel a run.<br>
      The first press asks Windows for Administrator rights once, to set up.</p>
   <p class="dialOnly hidden"><b>Turn</b> to choose an exit, <b>press</b> to connect to it.<br>
      <b>Tap</b> the strip to rank again, <b>hold</b> it to disconnect.<br>
@@ -135,7 +143,7 @@
     EU: 'AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE',
     NORDICS: 'DK,FI,NO,SE,IS', 'NORTH-AMERICA': 'US,CA,MX', 'ASIA-PACIFIC': 'AU,NZ,JP,SG,HK,KR,MY,ID,PH,TH',
   };
-  const DEFAULTS = { bothHops:'Separate', avoidCountries:'', profile:'', relayMode:'inherit', relayCountries:'', excludeRelays:'', where: 'International', countries: '', exclude: '', speed: 'normal', method: 'fastest', slowAction: 'show', showExit: true };
+  const DEFAULTS = { bothHops:'Separate', avoidCountries:'', profile:'', relayMode:'inherit', entryServer:'', holdAction:'fastest', relayCountries:'', excludeRelays:'', where: 'International', countries: '', exclude: '', speed: 'normal', method: 'fastest', slowAction: 'show', showExit: true };
   const $ = (id) => document.getElementById(id);
   const codes = (t) => !t.trim() || REGIONS[t.trim().toUpperCase()] || /^\s*[A-Za-z]{2}([\s,;]+[A-Za-z]{2})*\s*$/.test(t);
   let socket, uuid, action, settings = {};
@@ -195,7 +203,7 @@
 
   function show() {
     const s = { ...DEFAULTS, ...settings };
-    for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction']) $(k).value = s[k];
+    for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction', 'entryServer', 'holdAction']) $(k).value = s[k];
     $('profile').classList.toggle('bad',!!s.profile && !/^[a-z0-9_-]{1,32}$/i.test(s.profile.trim()));
     $('custom').classList.toggle('hidden',!!s.profile.trim());
     const shared = s.bothHops !== 'Separate';
@@ -204,6 +212,8 @@
     $('homeHint').classList.toggle('hidden',s.bothHops !== 'Abroad');
     $('avoidCountries').classList.toggle('bad',!codes(s.avoidCountries) || (s.bothHops==='Exclude' && !s.avoidCountries.trim()));
     $('relayFields').classList.toggle('hidden',s.relayMode!=='filter');
+    $('entryRow').classList.toggle('hidden',s.relayMode!=='entry');
+    $('entryServer').classList.toggle('bad',!/^[a-z0-9][a-z0-9-]{1,31}$/i.test(s.entryServer.trim()));
     for (const k of ['separateCountries','strictCountries']) $(k).checked = !!s[k];
     $('privacyMode').checked = !!s.privacyMode;
     $('speed').disabled = !!s.privacyMode;
@@ -218,7 +228,7 @@
   }
 
   function save() {
-    for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction']) settings[k] = $(k).value;
+    for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction', 'entryServer', 'holdAction']) settings[k] = $(k).value;
     for (const k of ['separateCountries','strictCountries']) settings[k] = $(k).checked;
     settings.privacyMode = $('privacyMode').checked;
     settings.showRoute = $('showRoute').checked;
@@ -265,7 +275,7 @@
       if (m.event === 'didReceiveSettings') received(m.payload.settings || {});
     };
     for (const k of ['bothHops','avoidCountries','profile','relayMode','separateCountries','strictCountries','privacyMode','where', 'speed', 'method', 'slowAction', 'showExit', 'showRoute', 'recover']) $(k).addEventListener('change', save);
-    for (const k of ['countries', 'exclude', 'relayCountries', 'excludeRelays']) $(k).addEventListener('change', save);
+    for (const k of ['countries', 'exclude', 'relayCountries', 'excludeRelays', 'entryServer', 'holdAction']) $(k).addEventListener('change', save);
     for (const k of ['slowPercent', 'slowExtra']) { $(k).addEventListener('change', saveLimit); }
     // Ask for it back, so the box always shows what is saved.
     $('animate').addEventListener('change', () => {

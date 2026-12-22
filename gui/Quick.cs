@@ -14,8 +14,8 @@ partial class Desktop {
  // Where each setting lives, and other words people may type for it.
  static readonly string[] Places={
   "Start with Windows|6|startup boot","Connect when Hopscura starts|6|automatic auto launch startup boot","Close to tray|6|minimise minimize background","Appearance|6|theme dark light text size font zoom","Show the route map|6|map","Bunny runs while connecting|6|animation hare rabbit",
-  "Check for updates|6|version","Show notifications|6|alerts","Obscura settings|6|post-quantum padding tcp tls mtu wireguard key rotate","Official Obscura app|6|close quit hide tray subscription","Slow connection warning|6|limit latency","Backup|6|export import restore","Diagnostics|6|bug report log","Remove Hopscura|6|uninstall delete",
-  "Kill switch|5|block internet drop","Blocked first-hop countries|5|firewall relay","Choose a provider|7|dns control d nextdns quad9 cloudflare adguard filter","DNS speed from your exit|7|benchmark","Obscura content blocking|7|ads trackers malware adult",
+  "Check for updates|6|version","Show notifications|6|alerts","Obscura settings|6|post-quantum padding tcp tls mtu wireguard key rotate","Reach local networks behind your router|6|lan local network access nas printer","Change the WireGuard key|6|rotate daily connection","Entry server|1|first hop relay pin choose","Official Obscura app|6|close quit hide tray subscription","Slow connection warning|6|limit latency","Backup|6|export import restore","Diagnostics|6|bug report log","Remove Hopscura|6|uninstall delete",
+  "Kill switch|5|block internet drop","Blocked first-hop servers|5|firewall relay country","Choose a provider|7|dns control d nextdns quad9 cloudflare adguard filter","DNS speed from your exit|7|benchmark","Obscura content blocking|7|ads trackers malware adult",
   "Protection on other networks|2|wifi untrusted public trust","Profile for a program|8|app game","Schedule|8|time timer","Change exit regularly|8|rotate rotation","Keyboard shortcuts|8|hotkey keys",
   "Privacy check|9|leak ipv6 dns test","Why won't a site load?|9|website blocked","Compare three routes|3|benchmark","Speed of this exit|3|download upload mbps","Last 7 days|4|summary week","Exits by time of day|4|hours","Keep a timeline|10|events log history"};
  List<Hit> Everything(){
@@ -24,6 +24,7 @@ partial class Desktop {
   if(on || VpnActive)add("Disconnect","Action","stop off",ToggleVpn);else add("Connect","With "+(LastProfile()==""?AnyExit:LastProfile()),"start on",ToggleVpn);
   if(on){
    add("Find a new exit","Action","switch change server",()=>ConnectSelectedProfile(true));
+   add("Another server in "+S(state,"city","the same city"),"Action","switch same city change server",SwitchCity);
    add("Run privacy check","Action","leak test ipv6",RunPrivacy);
    add("Test the speed of this exit","Action","download upload",()=>{Open(3);SpeedTest();});
    if(S(Dns,"provider")!="obscura" || S(Dns,"health")=="paused")add(S(Dns,"health")=="paused"?"Resume DNS filter":"Pause DNS filter for 5 minutes","Action","ads",()=>Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}}));

@@ -1,6 +1,6 @@
 {
   "Name": "Hopscura",
-  "Version": "1.1.0.0",
+  "Version": "1.2.0.0",
   "Author": "Nimloft",
   "Description": "Independent companion for Obscura VPN. Compare routes, control both hops and track connection health.",
   "Category": "Hopscura",
@@ -27,7 +27,7 @@
       "Name": "Fastest exit",
       "UUID": "com.nimloft.obscura.connect",
       "Icon": "imgs/actions/connect",
-      "Tooltip": "Press to find the fastest exit and connect, or to disconnect. Hold to switch to the fastest exit, or to cancel a run.",
+      "Tooltip": "Press to find the fastest exit and connect, or to disconnect. Hold to switch exit, or to cancel a run.",
       "Controllers": [
         "Keypad"
       ],

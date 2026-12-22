@@ -29,7 +29,7 @@ You can skip the guide and open it again from **Settings**.
 Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
 
 ```powershell
-(Get-FileHash .\Hopscura-1.1.0-Windows-x64.zip -Algorithm SHA256).Hash
+(Get-FileHash .\Hopscura-1.2.0-Windows-x64.zip -Algorithm SHA256).Hash
 ```
 
 If they match, choose **More info → Run anyway**.
@@ -97,6 +97,7 @@ Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A s
 
 - In the app, choose **Add this exit** on **Overview** while connected to keep up to 12 favourites. Connect to them there or from the tray icon. They are separate from Stream Deck keys.
 - **Find a new exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It is in the Overview banner while you are connected, and turns orange when a connection is SLOW or LOSS.
+- **Same city**, beside it, moves to another server in the city you are in and keeps your profile’s rules. Set **When held** on a Fastest exit key to do the same from Stream Deck.
 - Assign **Favourite exit** to a particular server, or use **Instant connect** to reuse a known good exit. **VPN timer** can disconnect or pause the VPN for a set period. A pause that ends while the PC is asleep reconnects when it wakes, and a failed reconnection is tried up to ten times.
 - On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for benchmarks. Press on a history page to browse entries.
 - The **Latency graph** key shows the last ten minutes. Press it for jitter and lost pings.
@@ -169,7 +170,7 @@ These work while the app, including in the tray, or Stream Deck is open.
 - **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected.
 - **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped.
 - **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
-- **Keyboard shortcuts.** Set your own for connecting, finding a new exit and pausing the DNS filter. These need the app open or in the tray.
+- **Keyboard shortcuts.** Set your own for connecting, finding a new exit, moving within the city and pausing the DNS filter. These need the app open or in the tray.
 
 ## Choose your DNS
 
@@ -193,7 +194,11 @@ Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another prov
 
 ## Change Obscura’s own settings
 
-**Settings → Obscura** has the same switches as the official app: **Post-quantum tunnel**, **Packet padding**, **TCP/TLS tunnel** for networks that block the usual connection, and **Small MTU compatibility** for sites that never finish loading. They apply from the next connection, so choose **Reconnect now** to use them straight away. You can also rotate the WireGuard key.
+**Settings → Obscura** has the same switches as the official app: **Post-quantum tunnel**, **Packet padding**, **TCP/TLS tunnel** for networks that block the usual connection, and **Small MTU compatibility** for sites that never finish loading. They apply from the next connection, so choose **Reconnect now** to use them straight away.
+
+**Change the WireGuard key** gives you a new key once a day or every time Hopscura connects. Obscura does it every 30 days by itself. The exit server sees this key, so changing it makes your connections harder to link. A new key is used from the next connection. **Rotate WireGuard key** makes one now.
+
+**Reach local networks behind your router** is Hopscura’s own setting. Devices on your own network already work without it. Turn it on for others, such as a second router, a guest network or an office range. That traffic goes outside the VPN, so leave it off on public Wi-Fi. If the kill switch is set to block your local network, it still does.
 
 ![Obscura settings, and the button that closes the official app](docs/images/desktop-obscura.png)
 
@@ -204,6 +209,10 @@ You still need the official app to install or update Obscura, sign in and manage
 ## Route controls and limits
 
 **Strict mode** checks the exit against Obscura’s catalog before the tool connects. Direct switches and retries inherit the selected country. A new strict ranking, profile, shared two-hop route or reset can change the policy. External switches can connect briefly before the monitor detects a violation and disconnects. **Strict mode is not a kill switch.** Traffic may resume outside the VPN unless you also turn the [kill switch](#block-traffic-if-the-vpn-drops) on.
+
+**Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **Restore defaults** in **Firewall** to let Obscura pick again.
+
+Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again.
 
 In **Firewall**, use **Check blocked servers**, **Update server list** or **Restore defaults**. On Stream Deck, assign **Relay firewall** to the reset action and hold for two seconds. This clears the active policy and keeps saved profiles.
 
@@ -224,10 +233,11 @@ Run `Hopscura.bat` and choose **2** for VPN controls. Windows asks for administr
 | F / N | Inspect and refresh the firewall or bind a profile to this network |
 | M | Toggle Privacy Mode for this menu session |
 | K | Turn the kill switch on or off |
-| R | Apply a persistent first-hop country filter immediately |
+| R | Apply a persistent first-hop filter, by country or entry server, immediately |
 | C | Clear the Hopscura firewall rule and relay policy |
 | S | Save or overwrite a named connection profile |
 | P | List profiles and connect using one |
+| Y | Move to another server in the same city |
 | 8 | Watch actual hops, transport, route status and tunnel latency |
 | 7 | Run a separate exit, DNS and IPv6 check |
 
@@ -277,6 +287,8 @@ node --test tests/*.test.js
 ./tests/features.ps1
 ./tests/dns.ps1
 ./tests/automation.ps1
+./tests/obscura.ps1
+./tests/connection.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
 
