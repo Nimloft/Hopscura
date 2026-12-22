@@ -30,33 +30,29 @@ partial class Desktop {
 
  void ObscuraCard(){
   var box=Box(content);
-  Text(box,"Obscura",17,White,true);
-  Hint(box,"The first five are settings of Obscura itself, the same as in its app. The first four apply from the next connection.");
+  Text(box,"Obscura settings",17,White,true);
+  Hint(box,"The same settings as in the official app. Changes apply from the next connection.");
   obscuraBoxes.Clear();
-  foreach(var row in ObscuraRows){
-   string id=row[0];
-   var check=Check(box,row[1],false);check.Margin=new Thickness(0,9,0,0);obscuraBoxes[id]=check;
-   Text(box,row[2],13,Muted).Margin=new Thickness(0,2,60,4);
-   RoutedEventHandler changed=(o,e)=>{if(!obscuraSync)Safe(()=>{
-    bool on=check.IsChecked==true;
-    try{Send(new Map{{"action","obscura"},{"name",id},{"on",on}});}
-    catch{obscuraSync=true;check.IsChecked=!on;obscuraSync=false;throw;}
-    obscuraHeld=Now+20000;
-   });};
-   check.Checked+=changed;check.Unchecked+=changed;
-  }
+  foreach(var row in ObscuraRows.Where(r=>r[0]!="lan"))ObscuraRow(box,row);
   obscuraNote=Text(box,"",13,Amber);obscuraNote.Margin=new Thickness(0,8,0,0);
   var line=Line(box);line.Margin=new Thickness(0,12,0,0);
   obscuraReconnect=Btn(line,"Reconnect now",Reconnect);
   obscuraReconnect.ToolTip="Drops the VPN for a few seconds and connects to the same place again.";
-  obscuraRotate=Btn(line,"Rotate WireGuard key",()=>Send(new Map{{"action","obscura"},{"name","rotateKey"}}));
-  obscuraRotate.ToolTip="Replaces the key this PC uses with the exit. Used from the next connection.";
 
-  Label(box,"Change the WireGuard key");
-  keyChange=Named(Choice(box,KeyNames,Math.Max(0,Array.IndexOf(KeyTimes,Value("KeyChange").Trim('"')))),"Change the WireGuard key");
+  var keys=Box(content);
+  Text(keys,"WireGuard key",17,White,true);
+  Hint(keys,"Sites never see this key, but the exit server does. A new key makes your connections harder to link. It is used from the next connection and takes no extra device slot.");
+  Label(keys,"How often");
+  var pick=Add(keys,new DockPanel());line=Line(pick);DockPanel.SetDock(line,Dock.Right);
+  obscuraRotate=Btn(line,"Change it now",()=>Send(new Map{{"action","obscura"},{"name","rotateKey"}}));
+  obscuraRotate.ToolTip="Replaces the key this PC uses with the exit. Used from the next connection.";obscuraRotate.Margin=new Thickness(0);
+  keyChange=Named(Choice(pick,KeyNames,Math.Max(0,Array.IndexOf(KeyTimes,Value("KeyChange").Trim('"')))),"Change the WireGuard key");
   keyChange.SelectionChanged+=(o,e)=>Safe(()=>{Save("KeyChange",KeyTimes[keyChange.SelectedIndex]);Note(keyChange.SelectedIndex==0?"Obscura changes the key by itself.":"Saved. The key changes "+KeyNames[keyChange.SelectedIndex].ToLowerInvariant()+".");});
-  Hint(box,"Sites never see this key, but the exit server does. A new key makes your connections harder to link. It is used from the next connection and takes no extra device slot.");
-  keyText=Text(box,"",13,Muted);
+  keyText=Text(keys,"",13,Muted);keyText.Margin=new Thickness(0,9,0,0);
+
+  var near=Box(content);
+  Text(near,"Local networks",17,White,true);
+  ObscuraRow(near,ObscuraRows.First(r=>r[0]=="lan"));
 
   var own=Box(content);
   var head=Add(own,new DockPanel());
@@ -66,6 +62,18 @@ partial class Desktop {
   officialText=Text(own,"",13,Muted);officialText.Margin=new Thickness(0,6,0,0);
   accountText=Text(own,"",13,Muted);accountText.Margin=new Thickness(0,6,0,0);
   UpdateObscura();
+ }
+ void ObscuraRow(Panel box,string[] row){
+  string id=row[0];
+  var check=Check(box,row[1],false);check.Margin=new Thickness(0,9,0,0);obscuraBoxes[id]=check;
+  Text(box,row[2],13,Muted).Margin=new Thickness(0,2,60,4);
+  RoutedEventHandler changed=(o,e)=>{if(!obscuraSync)Safe(()=>{
+   bool on=check.IsChecked==true;
+   try{Send(new Map{{"action","obscura"},{"name",id},{"on",on}});}
+   catch{obscuraSync=true;check.IsChecked=!on;obscuraSync=false;throw;}
+   obscuraHeld=Now+20000;
+  });};
+  check.Checked+=changed;check.Unchecked+=changed;
  }
  static readonly string[] KeyTimes={"","daily","connect"},KeyNames={"Every 30 days, by Obscura","Once a day","Every time Hopscura connects"};
  void Reconnect(){Send(new Map{{"action","obscura"},{"name","reconnect"}});lastAction="reconnect";Note("Reconnecting…");}
@@ -84,7 +92,7 @@ partial class Desktop {
   obscuraNote.Visibility=obscuraNote.Text==""?Visibility.Collapsed:Visibility.Visible;
   obscuraReconnect.IsEnabled=on && idle;obscuraRotate.IsEnabled=idle && now.Count>0;
   obscuraReconnect.Background=B(changed?"#FF6025":"#303033");obscuraReconnect.Foreground=B(changed?"#180E0B":"#F7F6F5");
-  keyText.Text=Num(now,"keyAt")>0?"Hopscura last changed it on "+Day(now,"keyAt").ToString("d MMMM, HH:mm")+".":"";
+  keyText.Text=Num(now,"keyAt")>0?"Hopscura last changed it on "+Day(now,"keyAt").ToString("d MMM, HH:mm")+".":"";
   keyText.Visibility=keyText.Text==""?Visibility.Collapsed:Visibility.Visible;
   bool open=OfficialOpen;
   officialButton.Content=closingOfficial?"Closing…":open?"Close the app":"Open the app";officialButton.IsEnabled=!closingOfficial;

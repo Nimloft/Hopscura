@@ -96,7 +96,7 @@ partial class Desktop {
   var a=Add(fields,new StackPanel());Label(a,"Do this");var kind=Named(Choice(a,new[]{"Connect with a profile","Change DNS"}),"Scheduled action");
   var b=Add(fields,new StackPanel());Label(b,"Use");
   var dnsList=Choices.Where(c=>ScheduleDns(c.Id)).ToArray();
-  var profile=Named(Choice(b,new[]{AnyExit}.Concat(Names())),"Scheduled profile");var provider=Named(Choice(b,dnsList.Select(c=>c.Name)),"Scheduled DNS provider");
+  var profile=Named(Choice(b,new[]{AnyExit}.Concat(Names())),"Scheduled profile");var provider=Grouped(b,dnsList,0,"Scheduled DNS provider");
   Action swap=()=>{profile.Visibility=kind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;provider.Visibility=kind.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;};
   kind.SelectionChanged+=(o,e)=>swap();swap();
   Label(box,"Days");
@@ -242,7 +242,7 @@ partial class Desktop {
   }
   UpdateGuard();
  }
- void UpdateGuard(){if(trust!=null)trust.IsEnabled=S(state,"network")!="" && !Trusted().Contains(S(state,"network"));}
+ void UpdateGuard(){if(trust!=null){trust.IsEnabled=S(state,"network")!="";trust.Visibility=Trusted().Contains(S(state,"network"))?Visibility.Collapsed:Visibility.Visible;}}
 
  // ---- Kill switch
  // Obscura's own "connecting" counts: it is trying to get back.

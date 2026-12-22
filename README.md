@@ -204,7 +204,7 @@ Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another prov
 
 **Settings → Obscura** has the same switches as the official app: **Post-quantum tunnel**, **Packet padding**, **TCP/TLS tunnel** for networks that block the usual connection, and **Small MTU compatibility** for sites that never finish loading. They apply from the next connection, so choose **Reconnect now** to use them straight away.
 
-**Change the WireGuard key** gives you a new key once a day or every time Hopscura connects. Obscura does it every 30 days by itself. The exit server sees this key, so changing it makes your connections harder to link. A new key is used from the next connection. **Rotate WireGuard key** makes one now.
+**WireGuard key** gives you a new key once a day or every time Hopscura connects. Obscura does it every 30 days by itself. The exit server sees this key, so changing it makes your connections harder to link. A new key is used from the next connection. **Rotate WireGuard key** makes one now.
 
 **Reach local networks behind your router** is Hopscura’s own setting. Devices on your own network already work without it. Turn it on for others, such as a second router, a guest network or an office range. That traffic goes outside the VPN, so leave it off on public Wi-Fi. If the kill switch is set to block your local network, it still does.
 

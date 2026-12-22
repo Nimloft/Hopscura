@@ -99,6 +99,9 @@ partial class Desktop {
 #else
  static Map Profile(string n){return Parse((string)Registry.GetValue(@"HKEY_CURRENT_USER\"+Profiles,n,""));}
 #endif
+ // Resources for controls made by the static helpers.
+ static Window shared;
+ static string Stamp(Map m,string k){var d=DateTimeOffset.FromUnixTimeMilliseconds(Num(m,k)).LocalDateTime;return d.ToString(d.Year==DateTime.Now.Year?"d MMM, HH:mm":"d MMM yyyy, HH:mm");}
  T Find<T>(string n) where T:class{return (T)window.FindName(n);}
  static T Add<T>(Panel p,T t) where T:UIElement{p.Children.Add(t);return t;}
  static TextBlock Text(Panel p,string s,double sz=14,string color=White,bool bold=false){
@@ -835,7 +838,7 @@ partial class Desktop {
   var box=Box(content);
   Text(box,"Current Windows network",14,Muted,true);
   networkLabel=Text(box,S(state,"network","Waiting for a network…"),23,White,true);
-  Hint(box,"Link a profile to this network and it applies each time this PC joins. Networks are recognised by name.");
+  Hint(box,"Link a profile to this network and it applies each time this PC joins.");
   Gap(box);
   var row=Add(box,new DockPanel());
   var right=Line(row);DockPanel.SetDock(right,Dock.Right);
@@ -881,12 +884,12 @@ partial class Desktop {
   withSpeed.Checked+=(o,e)=>Save("SpeedCompare",1);withSpeed.Unchecked+=(o,e)=>Save("SpeedCompare",0);
   benchmarkStep=Text(b,"",13,Muted);benchmarkStep.Margin=new Thickness(0,8,0,4);
   benchmarkBar=Bar(b,285,out benchmarkFill);benchmarkBar.Visibility=benchmarkStep.Visibility=Visibility.Collapsed;
-  Text(content,"Recent measurements",17,White,true);Gap(content);
   if(rows.Count==0){Empty(content,"\uE9D9","No benchmarks yet","Test this exit or compare three to see latency and speed for each route.");return;}
   var table=Box(content);
+  Text(table,"Recent measurements",17,White,true);Gap(table,8);
   Header(table,new[]{"When","Relay → exit","Latency","Jitter","Down","Up","Failed"});
   foreach(var x in rows.Take(30)){
-   Header(table,new[]{DateTimeOffset.FromUnixTimeMilliseconds(Num(x,"time")).LocalDateTime.ToString("dd MMM HH:mm"),S(x,"relay")+" → "+S(x,"exit"),Ms(x,"ms"),Ms(x,"jitter"),Rate(x,"down",false),Rate(x,"up",false),S(x,"failed")+"/"+S(x,"attempts")},false);
+   Header(table,new[]{Stamp(x,"time"),S(x,"relay")+" → "+S(x,"exit"),Ms(x,"ms"),Ms(x,"jitter"),Rate(x,"down",false),Rate(x,"up",false),S(x,"failed")+"/"+S(x,"attempts")},false);
   }
   if(rows.Take(30).Any(x=>Val(x,"down")!=null))Hint(table,"Down and Up are in Mbps.");
  }
@@ -927,7 +930,7 @@ partial class Desktop {
   Gap(box,15);
   var points=data.Take(60).Where(x=>Val(x,"ms")!=null).Select(x=>Num(x,"ms")).ToArray();
   var metrics=Columns(box,3);
-  Metric(metrics,"\uE9D9","Mean").Text=points.Length==0?"—":Math.Round(points.Average())+" ms";
+  Metric(metrics,"\uE9D9","Average").Text=points.Length==0?"—":Math.Round(points.Average())+" ms";
   Metric(metrics,"\uE74B","Lowest").Text=points.Length==0?"—":points.Min()+" ms";
   Metric(metrics,"\uE74A","Highest").Text=points.Length==0?"—":points.Max()+" ms";Gap(box,10);
   Hint(box,"Latest 60 samples, collected every 20 seconds. Amber marks a failed check.");
@@ -941,16 +944,17 @@ partial class Desktop {
 
   var axis=Add(box,new DockPanel());
   var latest=Mono(axis,"Latest",Muted,12);DockPanel.SetDock(latest,Dock.Right);
-  Mono(axis,DateTimeOffset.FromUnixTimeMilliseconds(Num(data[Math.Min(data.Count,60)-1],"time")).LocalDateTime.ToString("g"),Muted,12);
+  Mono(axis,Stamp(data[Math.Min(data.Count,60)-1],"time"),Muted,12);
   HourCard();
   var table=Box(content);
   Text(table,"Route reliability",17,White,true);Hint(table,"Up to 720 samples on this PC. Failed counts checks that got no answer.");Gap(table);
-  Header(table,new[]{"Countries","Relay → exit","Mean","Samples","Failed"});
+  Header(table,new[]{"Countries","Relay → exit","Average","Samples","Failed"});
   foreach(var group in data.GroupBy(x=>S(x,"relay")+" → "+S(x,"exit"))){
    var x=group.First();var ok=group.Where(z=>Val(z,"ms")!=null).ToList();
    Header(table,new[]{S(x,"entry")+" → "+S(x,"country"),group.Key,ok.Count>0?Math.Round(ok.Average(z=>Num(z,"ms")))+" ms":"—",group.Count().ToString(),(group.Count()-ok.Count).ToString()},false);
   }
-  Btn(Line(content),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, benchmark results, daily summaries and exit times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours"})Save(k,new object[0]);Open(4);}});
+  Gap(table,14);
+  Btn(Line(table),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, benchmark results, daily summaries and exit times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours"})Save(k,new object[0]);Open(4);}});
  }
  void Firewall(){
   KillCard();
@@ -974,7 +978,7 @@ partial class Desktop {
   if(report.Count==0){var none=Text(b,"Not checked yet. Check blocked servers to see which ones Obscura cannot use.",13,Muted);none.Margin=new Thickness(0,12,0,0);return;}
   var table=Box(content);
   Text(table,Yes(report,"enabled")?"Blocking is on":"Nothing is blocked",16,White,true);
-  if(Num(report,"time")>0)Hint(table,"Checked "+DateTimeOffset.FromUnixTimeMilliseconds(Num(report,"time")).LocalDateTime.ToString("g"));
+  if(Num(report,"time")>0)Hint(table,"Checked "+Stamp(report,"time"));
   var ips=Val(report,"addresses") as object[]??new object[0];
   var list=Rows(Json.Serialize(Val(report,"blocked")));
   Header(table,new[]{"Server","Address","City","Country","Blocked"});
@@ -989,7 +993,7 @@ partial class Desktop {
  [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
  static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  void Build(){
-  using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Window.xaml"))window=ReadWindow(xaml);
+  using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Window.xaml"))window=shared=ReadWindow(xaml);
   window.SizeChanged+=ResizeHero;
   window.SourceInitialized+=(o,e)=>TitleBar();
   window.PreviewKeyDown+=(o,e)=>{if(e.Key==System.Windows.Input.Key.K && System.Windows.Input.Keyboard.Modifiers==System.Windows.Input.ModifierKeys.Control){e.Handled=true;Safe(Search);}};
@@ -1159,6 +1163,12 @@ partial class Desktop {
    var tallPng=new PngBitmapEncoder();tallPng.Frames.Add(BitmapFrame.Create(full));
    using(var stream=File.Create(Path.Combine("backup","preview-tall-"+tall+".png")))tallPng.Save(stream);
   }
+  Open(DnsPage);dnsChoice.SelectedIndex=1;Must(Chosen=="spread" && dnsChoice.Items.Count==Choices.Length && Enumerable.Range(0,Choices.Length).All(i=>dnsChoice.Items[i]==Choices[i]),"the DNS list and its choices are in a different order");dnsChoice.ApplyTemplate();var popup=(System.Windows.Controls.Primitives.Popup)dnsChoice.Template.FindName("PART_Popup",dnsChoice);var openList=(FrameworkElement)popup.Child;popup.Child=null;
+  var listBoard=new Grid{Background=B("#111112")};listBoard.Resources.MergedDictionaries.Add(window.Resources);listBoard.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,window.FontFamily);listBoard.Children.Add(openList);
+  listBoard.Measure(new Size(660,400));listBoard.Arrange(new Rect(0,0,660,400));listBoard.UpdateLayout();var listPic=new RenderTargetBitmap(660,400,96,96,PixelFormats.Pbgra32);listPic.Render(listBoard);
+  var listPng=new PngBitmapEncoder();listPng.Frames.Add(BitmapFrame.Create(listPic));using(var stream=File.Create(Path.Combine("backup","preview-list.png")))listPng.Save(stream);
+  // Search opens a page and scrolls to the setting, so each one must be there.
+  foreach(var place in Places){var x=place.Split('|');Open(int.Parse(x[1]));var r=Find<Grid>("Root");r.Measure(new Size(1070,3000));r.Arrange(new Rect(0,0,1070,3000));r.UpdateLayout();Must(Titled(x[0])!=null,"search finds no "+x[0]+" on "+Pages[int.Parse(x[1])]);}
   // A wide window, a question and the tray menu.
   Open(0);var big=Find<Grid>("Root");big.Measure(new Size(1720,900));big.Arrange(new Rect(0,0,1720,900));big.UpdateLayout();
   Action<Visual,int,int,string> snap=(what,w,h,name)=>{var b=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);b.Render(what);var e=new PngBitmapEncoder();e.Frames.Add(BitmapFrame.Create(b));using(var stream=File.Create(Path.Combine("backup","preview-"+name+".png")))e.Save(stream);};

@@ -14,6 +14,7 @@ More control over the servers and keys behind your connection.
 - **Spread DNS lookups.** Each website sticks to one of the 2 to 8 DNS providers you choose, so none of them sees everything. If one is down, the next takes over.
 - **Hide my IP address from DNS.** With Oblivious DNS, a relay passes on sealed lookups. The DNS provider does not see your exit's IP address, and the relay cannot read the lookup.
 - **25 more DNS choices,** mostly small European providers. They include DNS.SB, dnsforge, FFMUC, Digitalcourage, CZ.NIC, FDN and UncensoredDNS.
+- **Easier to find your way.** DNS providers are listed by what they block, and the speed test marks the one you use. **WireGuard key** and **Local networks** have their own cards in **Settings**.
 
 ### Fixed
 
@@ -21,6 +22,7 @@ More control over the servers and keys behind your connection.
 - **Find a new exit** keeps the profile the connection was made with, for example by a schedule, unless you have chosen another since. A program's rule also goes back to that profile.
 - Avoiding the country of your current first hop, then connecting to the same exit, no longer ends in an error with the VPN off.
 - When every server that fits has been used in the last 30 minutes, the one used longest ago comes next.
+- The chosen entry is orange again in every drop-down list, and the sidebar highlight is no longer cut off with large text.
 
 Install the 1.2.0 helper when Hopscura asks. These features need it.
 

@@ -115,7 +115,7 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="ComboBox">
-   <Setter Property="Foreground" Value="#F7F6F5"/><Setter Property="Background" Value="#141415"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="40"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Foreground" Value="#F7F6F5"/><Setter Property="Background" Value="#141415"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="40"/><Setter Property="MaxDropDownHeight" Value="260"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
     <Grid x:Name="all">
      <Border x:Name="field" Background="{TemplateBinding Background}" BorderBrush="#424245" BorderThickness="1" CornerRadius="7"/>
@@ -126,7 +126,7 @@
      <ContentPresenter Margin="13,0,34,0" VerticalAlignment="Center" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}"/>
      <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="4" AllowsTransparency="True" Focusable="False">
       <Border CornerRadius="8" BorderBrush="#4A494C" BorderThickness="1" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}" Background="#242426" Padding="4">
-       <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+       <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
       </Border>
      </Popup>
     </Grid>
@@ -136,10 +136,11 @@
      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="all" Property="Opacity" Value=".48"/></Trigger>
     </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
+  <DataTemplate x:Key="GroupHead"><TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#A8A4A1" Margin="10,10,10,4"/></DataTemplate>
   <Style TargetType="ComboBoxItem">
    <Setter Property="Foreground" Value="#F2EFED"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
-    <Border x:Name="item" Padding="10,8" CornerRadius="5" Background="Transparent"><ContentPresenter/></Border>
+    <Border x:Name="item" Padding="10,8" CornerRadius="5" Background="Transparent"><ContentPresenter><ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources></ContentPresenter></Border>
     <ControlTemplate.Triggers>
      <Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="#FF946C"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
      <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="item" Property="Background" Value="#503025"/></Trigger>
@@ -171,7 +172,7 @@
        </Style.Triggers>
       </Style></Hyperlink.Style>Nimloft</Hyperlink><Run Text="    ·    v1.2.0"/></TextBlock>
     </StackPanel>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-11,8" Padding="0,0,11,0"><StackPanel x:Name="Nav" Width="184" HorizontalAlignment="Left"/></ScrollViewer>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-11,8" Padding="0,0,11,0"><StackPanel x:Name="Nav" MaxWidth="184"/></ScrollViewer>
    </DockPanel>
   </Border>
   <DockPanel Grid.Column="1">

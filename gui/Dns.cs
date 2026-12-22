@@ -15,7 +15,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // The DNS page: which provider answers lookups, the user's own Control D or NextDNS setup, and a speed test.
 partial class Desktop {
  const int DnsPage=7;
- sealed class Preset {public readonly string Id,Name,About,Kind;public Preset(string id,string name,string about,string kind=""){Id=id;Name=name;About=about;Kind=kind;}}
+ sealed class Preset {public readonly string Id,Name,About,Kind;public Preset(string id,string name,string about,string kind=""){Id=id;Name=name;About=about;Kind=kind;}public string Group {get{return GroupOf(this);}}public override string ToString(){return Name;}}
  // The engine holds the addresses (Get-DnsCatalog in Hopscura.cmd). tests/dns.ps1 checks that both list the same ids.
  static readonly Preset[] Presets={
   new Preset("controld-p0","Control D Free: unfiltered","No filtering and no logs."),
@@ -67,21 +67,32 @@ partial class Desktop {
   new Preset("dismail","dismail.de fdns1: blocks ads and trackers","German. Blocks ads, trackers and malware. Keeps errors and abuse for three days.","ads"),
   new Preset("dismail-2","dismail.de fdns2: blocks ads and trackers","The second dismail.de server.","ads")
  };
- static readonly Preset[] Choices=new[]{
-  new Preset("obscura","Obscura DNS (default)","Mullvad's DNS inside the VPN, with the content blocking you choose below."),
-  new Preset("controld","My Control D","Your own Control D profile. Find the resolver ID on the endpoint in your Control D dashboard."),
-  new Preset("nextdns","My NextDNS","Your own NextDNS profile, through servers near your exit. Find the ID at my.nextdns.io under Setup."),
-  new Preset("spread","Spread across providers","Each website sticks to one of the providers you turn on, so none of them sees everything. If one is down, the next takes over."),
-  new Preset("oblivious","Hide my IP address (Oblivious DNS)","A relay passes on each lookup, sealed. The relay cannot read it, and the DNS provider sees the relay's IP address instead of your VPN exit's. Slower, and run by volunteers.")
- }.Concat(Presets).Concat(new[]{
-  new Preset("custom","Custom servers","Any DNS servers. Windows asks for administrator approval when you change them."),
-  new Preset("network","My network's DNS (outside the VPN)","Your router answers lookups outside the VPN. The DNS provider sees your home IP address.")
- }).ToArray();
- // The kind of filter, for spreading. Mixing kinds would block a site or not depending on where it lands.
- static readonly string[] Kinds={"none:Unfiltered","malware:Blocks malware","ads:Blocks ads and trackers","family:Family filters"};
+ // The kind of filter. Spreading keeps to one, because mixing them would block a site or not depending on where it lands.
+ static readonly string[] Kinds={"ads:Blocks ads and trackers","malware:Blocks malware","family:Family filters","none:Unfiltered"};
  static string KindOf(Preset p){
   if(p.Kind!="")return p.Kind;string n=p.Name;
   return n.Contains("unfiltered")?"none":n.Contains("family") || n.Contains("child")?"family":n.Contains("Threat") || n.EndsWith("blocks malware")?"malware":"ads";
+ }
+ // The heading a choice is listed under. Choices keeps each group together, so an index means the same in the list and here.
+ static string GroupOf(Preset p){
+  return p.Id=="" || p.Id=="obscura" || p.Id=="spread" || p.Id=="oblivious"?"General":Personal(p.Id) || p.Id=="custom" || p.Id=="network"?"Your own":Kinds.First(k=>k.StartsWith(KindOf(p)+":")).Split(':')[1];
+ }
+ static readonly Preset[] Choices=new[]{
+  new Preset("obscura","Obscura DNS (default)","Mullvad's DNS inside the VPN, with the content blocking you choose below."),
+  new Preset("spread","Spread across providers","Each website sticks to one of the providers you turn on, so none of them sees everything. If one is down, the next takes over."),
+  new Preset("oblivious","Hide my IP address (Oblivious DNS)","A relay passes on each lookup, sealed. The relay cannot read it, and the DNS provider sees the relay's IP address instead of your VPN exit's. Slower, and run by volunteers."),
+  new Preset("controld","My Control D","Your own Control D profile. Find the resolver ID on the endpoint in your Control D dashboard."),
+  new Preset("nextdns","My NextDNS","Your own NextDNS profile, through servers near your exit. Find the ID at my.nextdns.io under Setup."),
+  new Preset("custom","Custom servers","Any DNS servers. Windows asks for administrator approval when you change them."),
+  new Preset("network","My network's DNS (outside the VPN)","Your router answers lookups outside the VPN. The DNS provider sees your home IP address.")
+ }.Concat(Kinds.SelectMany(k=>Presets.Where(c=>k.StartsWith(KindOf(c)+":")))).ToArray();
+ // A long list under headings.
+ static ComboBox Grouped(Panel p,Preset[] options,int i,string name){
+  var c=Named(Choice(p,new string[0]),name);
+  var view=new System.Windows.Data.ListCollectionView(options);view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription("Group"));
+  c.IsSynchronizedWithCurrentItem=false;c.MaxDropDownHeight=380;
+  c.GroupStyle.Add(new GroupStyle{HeaderTemplate=(DataTemplate)shared.FindResource("GroupHead")});
+  c.ItemsSource=view;c.SelectedIndex=i;return c;
  }
  const string SpreadDefault="dnssb,ledns,ffmuc,aquilenet";
  static string[] SpreadIds(){
@@ -142,7 +153,7 @@ partial class Desktop {
   var row=Add(pick,new DockPanel());
   dnsApply=Btn(Line(row),"Apply",ApplyDns,true);dnsApply.Margin=new Thickness(0);DockPanel.SetDock((UIElement)dnsApply.Parent,Dock.Right);
   string current=S(Dns,"provider","obscura");
-  dnsChoice=Named(Choice(row,Choices.Select(c=>c.Name),Math.Max(0,Array.FindIndex(Choices,c=>c.Id==current))),"DNS provider");
+  dnsChoice=Grouped(row,Choices,Math.Max(0,Array.FindIndex(Choices,c=>c.Id==current)),"DNS provider");
   choiceAbout=Text(pick,"",13,Muted);choiceAbout.Margin=new Thickness(0,9,0,0);
   personalFields=Add(pick,new StackPanel());
   var pair=Columns(personalFields,2);
@@ -272,17 +283,24 @@ partial class Desktop {
   if(!blocksShown && active!=null){blocksShown=true;foreach(var b in blocks)b.Value.IsChecked=Yes(active,b.Key);blockSave.IsEnabled=idle;}
   blockNote.Text=known && !own?"These filters only work with Obscura DNS. "+S(d,"name")+" is in use now.":"Mullvad's own filters, applied by Obscura. They also apply in the official Obscura app.";
  }
- void FillSpeed(){
+ // The speed test names a provider once, whichever of its filters is in use.
+ static bool Tested(string id,Map dns){
+  string now=S(dns,"provider");var used=now=="spread"?SpreadIds():new[]{now};
+  return id!="" && used.Any(u=>u==id || u.StartsWith(id+"-"));
+ }
+ void FillSpeed(bool all=false){
   speedRows.Children.Clear();
   var last=Parse(Value("DnsBenchmark"));
 #if PREVIEW
-  last=Parse("{\"time\":1766400000000,\"city\":\"Amsterdam\",\"rows\":[{\"name\":\"Cloudflare\",\"ms\":2.1,\"failed\":0},{\"name\":\"NextDNS\",\"ms\":3.4,\"failed\":0},{\"name\":\"Control D\",\"ms\":5.2,\"failed\":0},{\"name\":\"Quad9\",\"ms\":null,\"failed\":6}]}");
+  last=new Map{{"time",Now-3600000},{"city","Amsterdam"},{"rows","cloudflare:Cloudflare,nextdns:NextDNS,dnsforge:dnsforge,controld:Control D,adguard:AdGuard,quad9:Quad9,ffmuc:FFMUC,dnssb:DNS.SB,ledns:le_dns,fdn:FDN,certlv:CERT.LV Latvia".Split(',').Select((x,i)=>new Map{{"provider",x.Split(':')[0]},{"name",x.Split(':')[1]},{"ms",i==10?null:(object)Math.Round(2.1+i*3.4,1)},{"failed",i==10?6:0}}).ToArray()}};
 #endif
   var rows=Rows(Json.Serialize(Val(last,"rows")));
   if(rows.Count==0)return;
-  Hint(speedRows,"From "+S(last,"city")+", "+DateTimeOffset.FromUnixTimeMilliseconds(Num(last,"time")).LocalDateTime.ToString("g"));
+  Hint(speedRows,"From "+S(last,"city")+", "+Stamp(last,"time")+".");
   Header(speedRows,new[]{"Provider","","Lookup","Failed"});
-  foreach(var x in rows)Header(speedRows,new[]{S(x,"name"),"",Ms(x,"ms"),S(x,"failed")+"/6"},false);
+  // The fastest eight, and the one in use wherever it came.
+  foreach(var x in rows.Where((x,i)=>all || i<8 || Tested(S(x,"provider"),Dns)))Header(speedRows,new[]{S(x,"name"),Tested(S(x,"provider"),Dns)?"In use":"",Ms(x,"ms"),S(x,"failed")+"/6"},false);
+  if(!all && rows.Count>8){var more=Btn(Line(speedRows),"Show all "+rows.Count,()=>FillSpeed(true));((FrameworkElement)more.Parent).Margin=new Thickness(0,12,0,0);}
  }
 
  // ---- The user's own Control D or NextDNS account. Read-only: it lists what the key can see and never changes it.
@@ -384,7 +402,7 @@ partial class Desktop {
   Label(p,"DNS");
   var options=new[]{new Preset("","Keep whatever DNS is set","")}.Concat(Choices.Where(c=>c.Id!="network")).ToArray();
   var f=new DnsField{Ids=options.Select(o=>o.Id).ToArray()};
-  f.Pick=Named(Choice(p,options.Select(o=>o.Name),Math.Max(0,Array.IndexOf(f.Ids,S(saved,"provider")))),"DNS for this profile");
+  f.Pick=Grouped(p,options,Math.Max(0,Array.IndexOf(f.Ids,S(saved,"provider"))),"DNS for this profile");
   var own=Add(p,new StackPanel());var pair=Columns(own,2);
   f.Id=Input(Add(pair,new StackPanel()),"Profile or resolver ID",S(saved,"id"));
   f.Device=Input(Add(pair,new StackPanel()),"Device name for its logs (optional)",S(saved,"device"));f.Device.MaxLength=40;

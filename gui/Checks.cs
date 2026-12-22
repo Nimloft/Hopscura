@@ -79,7 +79,7 @@ partial class Desktop {
   var all=Privacy(r);Gap(privacyRows,10);
   Text(privacyRows,Verdict(all),20,all.Any(f=>f.Level=="look")?Amber:Good,true);
   string at=S(r,"server");
-  Text(privacyRows,"Checked "+DateTimeOffset.FromUnixTimeMilliseconds(Num(r,"time")).LocalDateTime.ToString("g")+" on "+at+(S(state,"server")!="" && at!="" && at!=S(state,"server")?". You have moved to "+S(state,"server")+" since.":""),13,Muted).Margin=new Thickness(0,3,0,4);
+  Text(privacyRows,"Checked "+Stamp(r,"time")+" on "+at+(S(state,"server")!="" && at!="" && at!=S(state,"server")?". You have moved to "+S(state,"server")+" since.":""),13,Muted).Margin=new Thickness(0,3,0,4);
   ShowAll(privacyRows,all);
  }
  void UpdateChecks(){
