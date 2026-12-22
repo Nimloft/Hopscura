@@ -66,7 +66,7 @@ partial class Desktop {
   else if(busy)menu.Add("Cancel",null,(o,e)=>FromTray(CancelJob)).Enabled=!disconnecting;
   else if(on || VpnActive){
    menu.Add("Disconnect",null,(o,e)=>FromTray(()=>Send(new Map{{"action","disconnect"}})));
-   menu.Add("Find a new exit",null,(o,e)=>FromTray(()=>Connect(LastProfile(),false,true))).Enabled=on;
+   menu.Add("Find a new exit",null,(o,e)=>FromTray(NewExit)).Enabled=on;
    menu.Add("Another server in "+S(state,"city","the same city").Replace("&","&&"),null,(o,e)=>FromTray(SwitchCity)).Enabled=on;
   }else menu.Add("Connect ("+(LastProfile()==""?AnyExit:LastProfile())+")",null,(o,e)=>FromTray(()=>Connect(LastProfile(),false,false))).Enabled=idle && S(state,"state")=="disconnected";
   Submenu(menu,"Profiles",idle,new[]{""}.Concat(Names()).Select(n=>new KeyValuePair<string,Action>(n==""?AnyExit:n,()=>{Remember(n);Connect(n,false,false);})),LastProfile()==""?AnyExit:LastProfile());

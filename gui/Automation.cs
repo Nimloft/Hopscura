@@ -184,7 +184,7 @@ partial class Desktop {
   FromTray(()=>{
    if(busy){if(n==1){CancelJob();return;}throw new Exception("A VPN task is already running.");}
    if(n==1){if(S(state,"state")=="disconnected")Connect(LastProfile(),false,false);else if(VpnActive)Send(new Map{{"action","disconnect"}});else throw new Exception("Waiting for the VPN status.");}
-   else if(n==2){if(S(state,"state")!="connected")throw new Exception("Connect first.");Connect(LastProfile(),false,true);}
+   else if(n==2){if(S(state,"state")!="connected")throw new Exception("Connect first.");NewExit();}
    else if(n==3)Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}});
    else if(n==4)SwitchCity();
   });
@@ -261,19 +261,23 @@ partial class Desktop {
   switch(S(state,"killSwitch")){case "on":return "On";case "blocking":return "Blocking";case "ready":return "Ready";case "off":return "Off";}
   return Yes(SavedKill(),"on")?"On":"Off";
  }
+ void KillOn(bool lan){
+  if(!Ask("Turn on the kill switch?\n\nIf the VPN drops, this PC has no internet until it reconnects, you choose Disconnect in Hopscura, or you turn the kill switch off. Restarting Windows also removes the block.","Turn on"))return;
+  Send(new Map{{"action","killswitch"},{"mode","on"},{"lan",lan}});
+ }
  void KillCard(){
   var box=Box(content);
   var head=Add(box,new DockPanel());
   killButton=Btn(Line(head),"",()=>{
    if(Yes(SavedKill(),"on")){KillOff();return;}
-   if(!Ask("Turn on the kill switch?\n\nIf the VPN drops, this PC has no internet until it reconnects, you choose Disconnect in Hopscura, or you turn the kill switch off. Restarting Windows also removes the block.","Turn on"))return;
-   Send(new Map{{"action","killswitch"},{"mode","on"},{"lan",killLan.IsChecked==true}});
+   KillOn(killLan.IsChecked==true);
   });killButton.Margin=new Thickness(0);DockPanel.SetDock((UIElement)killButton.Parent,Dock.Right);
   Text(head,"Kill switch",17,White,true);
   killName=Text(box,"",16,White,true);killName.Margin=new Thickness(0,8,0,0);
   killAbout=Text(box,"",13,Muted);killAbout.Margin=new Thickness(0,4,0,8);
   killLan=Check(box,"Keep printers and other devices on my network working",!Equals(Val(SavedKill(),"lan"),false));
   Hint(box,"Turn the kill switch off to change this. Virtual machines, WSL and devices sharing this PC's connection are not covered.");
+  Hint(box,"When the VPN connects, Hopscura closes connections that were opened before it, so programs reconnect inside. The kill switch also stops the ones Windows cannot close, such as calls and IPv6.");
   UpdateKill();
  }
  void UpdateKill(){

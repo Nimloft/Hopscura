@@ -269,9 +269,19 @@ partial class Desktop {
  // The profile chosen last, by name. "" is any exit outside the home country.
  static string LastProfile(){var name=Value("LastProfile").Trim('"');return Names().Contains(name)?name:"";}
  static void Remember(string name){Save("LastProfile",name);}
+ // "Find a new exit" keeps the rules this connection was made with, unless another profile was chosen since.
+ static bool picked;
+ string UsedProfile(){return UsedProfile(Parse(Value("ActiveProfile")),S(state,"exit"),picked,LastProfile(),Names());}
+ static string UsedProfile(Map made,string exit,bool picked,string last,string[] names){
+  string name=S(made,"profile");return !picked && exit!="" && S(made,"exit")==exit && names.Contains(name)?name:last;
+ }
+ void NewExit(){
+  if(S(state,"state")!="connected")throw new Exception("Connect first.");
+  Connect(UsedProfile(),false,true);
+ }
  static ComboBox ProfileChoice(Panel p){
   var names=Names();var box=Named(Choice(p,new[]{AnyExit}.Concat(names),Array.IndexOf(names,LastProfile())+1),"Connection profile");
-  box.SelectionChanged+=(o,e)=>{if(box.SelectedIndex>=0)Remember(box.SelectedIndex==0?"":box.SelectedItem.ToString());};
+  box.SelectionChanged+=(o,e)=>{if(box.SelectedIndex>=0)picked=true;if(box.SelectedIndex>=0)Remember(box.SelectedIndex==0?"":box.SelectedItem.ToString());};
   return box;
  }
  // ---- Connect when Hopscura starts: once, as soon as there is a network and Obscura says it is disconnected.
@@ -297,7 +307,7 @@ partial class Desktop {
   if(fresh)req["newExit"]=true;
   if(city)req["sameCity"]=true;
   if(why!="")req["why"]=why;
-  Send(req);
+  Send(req);picked=false;
  }
  // Another server where you already are, keeping the rules this connection was made with.
  void SwitchCity(){
@@ -399,7 +409,7 @@ partial class Desktop {
   switch(index){case 0:Overview();break;case 1:EditProfile("");break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case WelcomePage:WelcomeView();break;}
  }
  TextBlock link,relay,exit,relayId,exitId,transport,latency,verdict,networkLabel,connectionDetail,relayCode,exitCode;
- TextBlock splitStatus,strictStatus,networkStatus,latencyNote,healthReason,limitExample;
+ TextBlock splitStatus,strictStatus,networkStatus,latencyNote,portNote,healthReason,limitExample;
  StackPanel chips;Button dnsChip;DockPanel advice;
  TextBox slowPercent,slowExtra;
  Button toggle,switchRoute,switchCity,dns,addFavourite,runBenchmark,runSpeed;
@@ -437,7 +447,7 @@ partial class Desktop {
   Text(line,title,13,Muted);var t=Text(line,"",13,White,true);t.Margin=new Thickness(7,0,0,0);return t;
  }
  Grid currentHero;
- Border routeCard,setupCard,offerCard,portCard;
+ Border routeCard,setupCard,offerCard,portCard,killTip;
  TextBlock offerText;
  static void SetupStep(Panel p,string n,string title,string hint){
   var line=Add(p,new DockPanel{Margin=new Thickness(0,5,0,5)});
@@ -480,8 +490,7 @@ partial class Desktop {
   Named(dnsChip,"DNS settings");Named(killChip,"Kill switch settings");
   var press=Line(summary);
   toggle=Btn(press,"Connect",ToggleVpn,true);toggle.MinWidth=132;
-  switchRoute=Btn(press,"Find a new exit",()=>ConnectSelected(false,true));
-  switchRoute.ToolTip="Connects to an exit you have not used in the last 30 minutes, with the profile chosen below.";
+  switchRoute=Btn(press,"Find a new exit",NewExit);
   switchCity=Btn(press,"Same city",SwitchCity);OnBanner(switchCity,false);Named(switchCity,"Another server in the same city");
   var held=Box(content,"#3A2A17");killCard=(Border)held.Parent;
   var heldRow=Add(held,new DockPanel());
@@ -502,6 +511,13 @@ partial class Desktop {
   var portText=Add(portRow,new StackPanel());
   Text(portText,"Obscura is using port 53",16,White,true);
   Text(portText,"That port is meant for DNS, so some networks slow it down or inspect it. Obscura chooses the port when it connects. Reconnecting may pick another one.",13,"#E8D9C4").Margin=new Thickness(0,3,0,0);
+  var tip=Box(content);killTip=(Border)tip.Parent;
+  var tipRow=Add(tip,new DockPanel());
+  var tipButtons=Line(tipRow);DockPanel.SetDock(tipButtons,Dock.Right);
+  Btn(tipButtons,"Turn on",()=>KillOn(true)).Margin=new Thickness(12,0,8,0);Btn(tipButtons,"Not now",()=>{Save("KillTip","0");UpdateOverview();}).Margin=new Thickness(0);
+  var tipText=Add(tipRow,new StackPanel());
+  Text(tipText,"Turn on the kill switch?",16,White,true);
+  Text(tipText,"It is off, so programs use your normal connection if the VPN drops. Turning it on also stops connections Hopscura cannot move into the VPN, such as a call that was already open.",13,Muted).Margin=new Thickness(0,3,0,0);
   var first=Box(content);
   setupCard=(Border)first.Parent;
   SetupStep(first,"01","Prepare your profiles","You can create and edit them before setting up the helper.");
@@ -524,6 +540,7 @@ partial class Desktop {
   exit=Endpoint(b,"02","Mullvad exit",out exitCode,out exitId);
   Gap(top,16);Add(top,new Border{Height=1,Background=B("#383739")});Gap(top,14);
   var metrics=Columns(top,3);transport=Metric(metrics,"\uE72E","Transport");latency=Metric(metrics,"\uE9D9","Latency");verdict=Metric(metrics,"\uE73E","Route check");
+  portNote=Text((Panel)transport.Parent,"",13,Muted);portNote.Margin=new Thickness(0,1,0,0);
   latencyNote=Text((Panel)latency.Parent,"",13,Muted);latencyNote.Margin=new Thickness(0,1,0,0);
   advice=Add(top,new DockPanel{Margin=new Thickness(0,12,0,0)});
   healthReason=Text(advice,"",13,Muted);
@@ -662,6 +679,7 @@ partial class Desktop {
  string portHidden="";
  string PortPlace {get{return S(state,"network")+"|"+S(state,"relay");}}
  static bool Port53(Map state,string hidden){return S(state,"state")=="connected" && Num(state,"port")==53 && hidden!=S(state,"network")+"|"+S(state,"relay");}
+ static bool TipKill(Map state,string answer){return answer.Trim('"')!="0" && S(state,"state")=="connected" && S(state,"killSwitch")=="off" && S(state,"killError")=="" && S(Val(state,"dns") as Map,"provider")!="network";}
  void UpdateOverview(){
   string phase=S(state,"state");
   bool on=phase=="connected";
@@ -672,6 +690,8 @@ partial class Desktop {
   offerCard.Visibility=Offer!=null && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   if(Offer!=null)offerText.Text=OfferText(Offer);
   portCard.Visibility=Port53(state,portHidden) && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
+  // One question at a time, and not where it cannot be used: with your network's own DNS.
+  killTip.Visibility=TipKill(state,Value("KillTip")) && !busy && !installingNow && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
   killStatus.Text=KillText();killStatus.Foreground=B("!"+(Held || S(state,"killError")!=""?Amber:killStatus.Text=="On"?Good:White));
   link.Text=installingNow?"Set up Hopscura":on?"Connected":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":phase=="disconnected"?"Disconnected":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
   connectionDetail.Text=installingNow?"Enable live status and silent VPN controls.":on?"Via "+S(state,"relayCity",S(state,"relay"))+" to "+S(state,"city"):phase=="disconnected"?"Ready: "+(LastProfile()==""?AnyExit:LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):"Waiting for the background monitor…";
@@ -690,6 +710,7 @@ partial class Desktop {
   relayCode.Text=on?S(state,"relayCountry","—"):"—";exitCode.Text=on?S(state,"country","—"):"—";
   relayId.Text=S(state,"relay","First hop");exitId.Text=S(state,"server","Second hop");
   transport.Text=S(state,"transport","—").ToUpperInvariant();
+  portNote.Text=on && Num(state,"port")>0?"Port "+Num(state,"port"):"";portNote.Foreground=B(Num(state,"port")==53?Amber:Muted);
   latency.Text=Val(state,"ms")==null?"—":S(state,"ms")+" ms";
   verdict.Text=S(state,"route","—");verdict.Foreground=B(verdict.Text=="Match"?Good:verdict.Text=="—"?Muted:Amber);
   UpdateHealth(on);
@@ -705,6 +726,7 @@ partial class Desktop {
   OnBanner(toggle,toggle.Content as string!="Disconnect" && toggle.Content as string!="Cancel");
   switchRoute.Visibility=on && !working && !installingNow?Visibility.Visible:Visibility.Collapsed;
   switchRoute.IsEnabled=on && !busy && !installingNow;dns.IsEnabled=switchRoute.IsEnabled;
+  string used=on?UsedProfile():"";switchRoute.ToolTip="Connects to an exit you have not used in the last 30 minutes, with "+(used==""?"any exit outside your country":"your profile "+used)+".";
   switchCity.Visibility=switchRoute.Visibility;switchCity.IsEnabled=switchRoute.IsEnabled;
   switchCity.ToolTip="Moves to another server in "+S(state,"city","the city you are in")+". The connection drops for a few seconds.";
   dns.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;
@@ -714,7 +736,6 @@ partial class Desktop {
   UpdateFavourites();
   UpdateMap();UpdateHare();
  }
- void ConnectSelected(bool compare,bool fresh=false){Connect(selected.SelectedIndex>0?selected.SelectedItem.ToString():"",compare,fresh);}
  // The open profile page: whether it differs from what is stored, and how to store it.
  sealed class Editor {public string Name;public Func<bool> Changed;public Func<string> Save;}
  bool MayLeave(){
@@ -1066,6 +1087,10 @@ partial class Desktop {
   var wait=new HashSet<string>();Flip(wait,"tcp");Must(wait.Count==1,"change waiting");Flip(wait,"tcp");Must(wait.Count==0,"change switched back");Flip(wait,"rotateKey");Flip(wait,"rotateKey");Must(wait.Count==1,"key rotated twice");
   Func<string,Map> on53=s=>Parse("{\"state\":\"connected\",\"network\":\"Cafe\",\"relay\":\"BRU-001\""+s+"}");
   Must(Port53(on53(",\"port\":53"),"") && !Port53(on53(",\"port\":53"),"Cafe|BRU-001") && Port53(on53(",\"port\":53"),"Home|BRU-001") && !Port53(on53(",\"port\":443"),"") && !Port53(on53(""),""),"port 53 warning");
+  var made=Parse("{\"exit\":\"x1\",\"profile\":\"Work\"}");var known=new[]{"Travel","Work"};
+  Must(UsedProfile(made,"x1",false,"Travel",known)=="Work" && UsedProfile(made,"x1",true,"Travel",known)=="Travel" && UsedProfile(made,"x2",false,"Travel",known)=="Travel" && UsedProfile(made,"x1",false,"",new[]{"Travel"})=="" && UsedProfile(new Map(),"",false,"",known)=="","profile for a new exit");
+  Func<string,Map> kill=s=>Parse("{\"state\":\"connected\",\"killSwitch\":\"off\""+s+"}");
+  Must(TipKill(kill(""),"") && !TipKill(kill(""),"0") && !TipKill(kill(""),"\"0\"") && !TipKill(kill(",\"dns\":{\"provider\":\"network\"}"),"") && !TipKill(Parse("{\"state\":\"connected\",\"killSwitch\":\"on\"}"),"") && !TipKill(Parse("{\"state\":\"disconnected\",\"killSwitch\":\"off\"}"),""),"kill switch tip");
   Must(EntryAllowed("BE","","") && EntryAllowed("BE","BE,NL","FR") && !EntryAllowed("BE","NL","") && !EntryAllowed("BE","","BE") && EntryAllowed("","NL",""),"entry server country");
   var servers=EntryServers("[{\"id\":\"BRU-001\",\"city_name\":\"Brussels\",\"country_code\":\"be\"},{\"id\":\"bad id\",\"city_name\":\"X\",\"country_code\":\"be\"}]");
   Must(servers.Count==1 && servers[0].Text=="Belgium, Brussels  ·  BRU-001" && EntryServers("<html>").Count==0,"entry server list");

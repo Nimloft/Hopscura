@@ -61,6 +61,7 @@ function Clear-KillSwitchFilters { $script:held=$false }
 function Get-LanAccess { $lanOn }
 function Sync-LanRoutes([bool]$Connected) { $script:lan+=$Connected }
 function Update-WireGuardKey([switch]$Idle) { $script:keys+=[bool]$Idle }
+function Close-OutsideConnection { $script:closes++ }
 $lanOn=$false; $lan=@(); $keys=@()
 $jobs=$false; $killOn=$false; $held=$false
 $SettingsKey='HKCU:\Software\HopscuraTestMissing'
@@ -111,10 +112,10 @@ $state.State='connected'; $killOn=$false; $jobs=$false; $held=$false
 
 # The port comes from the log. It counts only for the relay in use, and the large file is not read for ever.
 function Get-Date { $script:clock }
-foreach ($case in @{port=53;relay=$state.Relay.id;job=$false;want=53;reads=1},@{port=53;relay='OLD-001';job=$false;want=$null;reads=5},@{port=53;relay=$state.Relay.id;job=$true;want=$null;reads=0}) {
+foreach ($case in @{port=53;relay=$state.Relay.id;job=$false;want=53;reads=1},@{port=53;relay='OLD-001';job=$false;want=$null;reads=10},@{port=53;relay=$state.Relay.id;job=$true;want=$null;reads=0}) {
     $jobs=$case.job; $script:ticks=0; $script:reads=0; $lan=@(); $keys=@(); $lanOn=$false
     function Get-LastRelayRace { $script:reads++; [pscustomobject]@{Chosen=$case.relay; Port=$case.port} }
-    function Write-Status($Stage,$Data) { $script:result=$Data; if (++$script:ticks -eq 9) { throw 'end monitor' } }
+    function Write-Status($Stage,$Data) { $script:result=$Data; if (++$script:ticks -eq 14) { throw 'end monitor' } }
     function Start-Sleep { $script:clock=$script:clock.AddSeconds(12) }
     try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
     Assert-True ($result.port -eq $case.want -and $reads -eq $case.reads) "Port $($result.port) after $reads reads, expected $($case.want) after $($case.reads)"
@@ -125,6 +126,22 @@ $lanOn=$true; $lan=@(); $jobs=$false; $script:ticks=0
 try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
 Assert-True ($lan.Count -gt 1) 'Local routes do not follow the PC'
 $lanOn=$false
+# The port of the last connection stays until a newer choice is logged. The 15 seconds after a job do not delay it.
+$script:ticks=0; $script:grace=0; $script:asked=@(); $script:ports=@()
+function Test-JobRunning([switch]$Now) { if ($Now) { $script:ticks -in 2,3 } else { $script:ticks -ge 2 } }
+function Get-LastRelayRace([datetime]$Since) { $script:asked+=$Since; [pscustomobject]@{Chosen=$state.Relay.id; Port=$(if ($script:ticks -lt 4) { 443 } else { 53 })} }
+function Write-Status($Stage,$Data) { $script:ports+=$Data.port; if (++$script:ticks -eq 7) { throw 'end monitor' } }
+try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+Assert-True (($ports -join ',') -eq '443,443,443,443,53,53,53' -and $asked[0] -eq [datetime]::MinValue -and $asked[-1] -gt [datetime]'2026-01-01') "Ports: $ports asked: $asked"
+# Old connections are closed when the monitor sees the VPN come up by itself, not when it starts or while a job runs.
+foreach ($case in @{seq='connected','connected';job=$false;want=0},@{seq='connecting','connected','connected';job=$false;want=1},@{seq='disconnected','connected';job=$true;want=0}) {
+    $script:ticks=0; $script:closes=0; $jobs=$case.job; $state.State=$case.seq[0]
+    function Test-JobRunning { $jobs }
+    function Write-Status($Stage,$Data) { if (++$script:ticks -ge $case.seq.Count) { throw 'end monitor' }; $state.State=$case.seq[$script:ticks] }
+    try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+    Assert-True ($closes -eq $case.want) "Closed $closes times for $($case.seq)"
+}
+$state.State='connected'; $jobs=$false
 'Port and local network monitor checks passed'
 function Get-NetFirewallRule { @{Enabled='True';Action='Block';Direction='Outbound'} }
 function Get-NetFirewallApplicationFilter { @{Program='test-program'} }
@@ -146,4 +163,11 @@ $four=@('a','b','c','d' | ForEach-Object { [pscustomobject]@{Server=$_} })
 Assert-True (((Select-NewExit $four).Server -join '') -eq 'cd') 'Recent exits were offered as new'
 Assert-True (((Select-NewExit $four[0..1]).Server -join '') -eq 'b') 'The current exit was offered as new'
 Assert-True (((Select-NewExit $four[0..0]).Server -join '') -eq 'a') 'The only exit was dropped'
+$samples=@(@{time=$recent;exit='b'},@{time=$recent-60000;exit='c'},@{time=$recent-120000;exit='d'},@{time=$recent-600000;exit='b'})
+Assert-True (((Select-NewExit $four).Server -join '') -eq 'dcb') 'All used: longest ago first'
+$SameCity=$true
+Assert-True (((Select-NewExit $four).Server -join '') -eq 'd') 'Same city must take the one used longest ago'
+$samples=@($samples | Where-Object { $_.exit -ne 'c' })
+Assert-True (((Select-NewExit $four).Server -join '') -eq 'c') 'An unused server comes first'
+$SameCity=$false
 'New exit checks passed'

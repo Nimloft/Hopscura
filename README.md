@@ -96,7 +96,7 @@ Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A s
 ### Keep a favourite exit or investigate a slow connection
 
 - In the app, choose **Add this exit** on **Overview** while connected to keep up to 12 favourites. Connect to them there or from the tray icon. They are separate from Stream Deck keys.
-- **Find a new exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It is in the Overview banner while you are connected, and turns orange when a connection is SLOW or LOSS.
+- **Find a new exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It keeps the profile this connection was made with, unless you have chosen another on Overview since. It is in the Overview banner while you are connected, and turns orange when a connection is SLOW or LOSS.
 - **Same city**, beside it, moves to another server in the city you are in and keeps your profile’s rules. Set **When held** on a Fastest exit key to do the same from Stream Deck.
 - Assign **Favourite exit** to a particular server, or use **Instant connect** to reuse a known good exit. **VPN timer** can disconnect or pause the VPN for a set period. A pause that ends while the PC is asleep reconnects when it wakes, and a failed reconnection is tried up to ten times.
 - On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for benchmarks. Press on a history page to browse entries.
@@ -147,6 +147,8 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 **Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It records while the app or Stream Deck is open, stays on this PC, and can be cleared or turned off at the bottom of the page.
 
 ## Block traffic if the VPN drops
+
+Windows keeps a connection on the network it started on. So when the VPN connects, Hopscura closes connections that were opened before it, and programs reconnect inside. A download may stop once. Windows can only do this for IPv4 TCP connections, so a call that was already open, or an IPv6 connection, can stay outside until it ends. The kill switch stops those too.
 
 Turn on the **kill switch** under **Firewall** in the app. While the VPN is connected it does nothing you will notice. If the VPN drops, only Obscura can use the internet until it reconnects.
 
@@ -212,7 +214,7 @@ You still need the official app to install or update Obscura, sign in and manage
 
 **Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **Restore defaults** in **Firewall** to let Obscura pick again.
 
-Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again.
+Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. The port is also shown under **Transport**.
 
 In **Firewall**, use **Check blocked servers**, **Update server list** or **Restore defaults**. On Stream Deck, assign **Relay firewall** to the reset action and hold for two seconds. This clears the active policy and keeps saved profiles.
 
@@ -291,6 +293,8 @@ node --test tests/*.test.js
 ./tests/connection.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
+
+`./tests/live.ps1` tests the installed helper and the app with your real VPN. It takes about 15 minutes, connects and disconnects many times, and puts your setup back at the end.
 
 `./tools/package.ps1` builds the app, checks that every file has the same version, and creates the ZIP and the `.streamDeckPlugin` file. It prints their SHA-256 fingerprints.
 

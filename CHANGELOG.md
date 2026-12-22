@@ -10,6 +10,16 @@ More control over the servers and keys behind your connection.
 - **Local networks behind your router.** Reach a second router, a guest network or an office range while connected. Off by default, because that traffic goes outside the VPN.
 - **Port 53 warning.** Overview tells you when Obscura is using the port meant for DNS, which some networks slow down or inspect, and offers to reconnect.
 
+- **Kill switch tip.** Overview suggests the kill switch while it is off, and **Firewall** explains what it covers.
+- **Port** is shown on Overview, under **Transport**.
+
+### Fixed
+
+- Connections opened before the VPN no longer stay outside it. Hopscura closes them when the VPN connects, so programs reconnect inside. Windows can only do this for IPv4 TCP. The kill switch also stops the rest, such as calls and IPv6.
+- **Find a new exit** keeps the profile the connection was made with, for example by a schedule, unless you have chosen another since. A program's rule also goes back to that profile.
+- Avoiding the country of your current first hop, then connecting to the same exit, no longer ends in an error with the VPN off.
+- When every server that fits has been used in the last 30 minutes, the one used longest ago comes next.
+
 Install the 1.2.0 helper when Hopscura asks. These features need it.
 
 ## Hopscura 1.1.0

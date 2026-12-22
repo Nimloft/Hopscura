@@ -1078,11 +1078,12 @@ function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
         Set-RelayPolicy $Policy
         $script:RelayReady = $true
     }
-    if ($BothHops -or $SeparateCountries -or $StrictCountries -or $Policy.relay) {
+    $again = $BothHops -or $SeparateCountries -or $StrictCountries -or $Policy.relay
+    if ($again -or $Policy.only -or $Policy.exclude) {
         Initialize-RelayFilter
         $before = Get-ObscuraState
-        # Asking Obscura for the current exit can leave its old first hop in place.
-        if ($before.State -eq 'connected' -and ($before.Exit.id -eq $ExitId -or !(Test-Relay $Policy $before.Relay))) {
+        # Asking Obscura for the current exit can leave its old first hop in place, also one that is no longer allowed.
+        if ($before.State -eq 'connected' -and (($again -and $before.Exit.id -eq $ExitId) -or !(Test-Relay $Policy $before.Relay))) {
             Set-ObscuraTunnel $null $false
             Wait-ObscuraDisconnected
         }
@@ -1103,6 +1104,7 @@ function Restore-ObscuraTunnel($Saved) {
         if ($Saved.Active) {
             Set-ObscuraTunnel $Saved.Selector $true
             $s = Wait-ObscuraConnected $null
+            Close-OutsideConnection
             Write-Host "Restored: $(Format-ObscuraState $s)" -ForegroundColor Green
         } else {
             Set-ObscuraTunnel $null $false
@@ -1130,6 +1132,7 @@ function Invoke-ObscuraReconnect {
     Wait-ObscuraDisconnected
     Set-ObscuraTunnel $selector $true -RankedExit:([bool]$currentRules.strict)
     $s = Wait-ObscuraConnected $null
+    Close-OutsideConnection
     Write-Host "Reconnected: $(Format-ObscuraState $s)" -ForegroundColor Green
     return $s
 }
@@ -1139,16 +1142,36 @@ function Invoke-ObscuraReconnect {
 # ============================================================================================
 # Each connect, the service races every relay and logs "relay X port P min rtt is Nms", then "selected relay".
 function Get-LastRelayRace([datetime]$Since = [datetime]::MinValue) {
-    if (!(Test-Path -LiteralPath $ServiceLog)) { return }
+    $toTime = { param($Text) [datetime]::Parse($Text,[Globalization.CultureInfo]::InvariantCulture).ToLocalTime() }
     try {
+        if (!(Test-Path -LiteralPath $ServiceLog)) { return }
         $stream = [IO.FileStream]::new($ServiceLog,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]'ReadWrite,Delete')
-        try { $text = [IO.StreamReader]::new($stream).ReadToEnd() } finally { $stream.Dispose() }
+        try {
+            # The log grows to 10 MB. Read it from the end, 1 MB at a time, and stop once the whole race is there.
+            $text = ''; $start = $stream.Length; $found = $false
+            while ($start -gt 0) {
+                $size = [int][math]::Min(1MB,$start); $start -= $size
+                $null = $stream.Seek($start,[IO.SeekOrigin]::Begin)
+                $text = [Text.Encoding]::GetEncoding(28591).GetString((Read-PipeBytes $stream $size)) + $text
+                $at = $text.LastIndexOf('"message_id":"Xdbn2PYb"',[StringComparison]::Ordinal)
+                if ($at -ge 0) {
+                    $found = $true
+                    if ($text.LastIndexOf('"message_id":"eech6Ier"',$at,[StringComparison]::Ordinal) -ge 0) { break }
+                } else {
+                    # Everything before this is older still.
+                    if ($text -match '"timestamp":"([^"]+)"' -and (& $toTime $Matches[1]) -lt $Since) { return }
+                    $cut = $text.IndexOf([char]10)       # The first line may be cut in half. Keep that half for the next round.
+                    if ($cut -ge 0) { $text = $text.Substring(0,$cut) }
+                }
+            }
+        } finally { $stream.Dispose() }
     } catch { return }
+    if (!$found) { return }
     $lines = $text -split "`n"
     for ($i = $lines.Count-1; $i -ge 0; $i--) {
         if ($lines[$i] -notmatch '"message_id":"Xdbn2PYb"') { continue }
         $time = [datetime]::MinValue
-        if ($lines[$i] -match '"timestamp":"([^"]+)"') { $time = [datetime]::Parse($Matches[1],[Globalization.CultureInfo]::InvariantCulture).ToLocalTime() }
+        if ($lines[$i] -match '"timestamp":"([^"]+)"') { $time = & $toTime $Matches[1] }
         if ($time -lt $Since) { return }
         $chosen = if ($lines[$i] -match '"relay\.id":"([^"]+)"') { $Matches[1] }
         $port = if ($lines[$i] -match '"relay\.port":"?(\d{1,5})\b') { [int]$Matches[1] }
@@ -1278,15 +1301,17 @@ function Get-LearnedOrder($Rows,$Servers,[long]$Now,[hashtable]$Hours = @{}) {
 }
 
 # "Find a new exit": leave out the current exit and those measured in the last 30 minutes, as long as something is left.
+# When all have been used, take those used longest ago. Otherwise a small city would swap between its two fastest.
 function Select-NewExit($Exits) {
     $current = if ($Control) { try { [string](Get-ObscuraState).Exit.provider_id } catch {} }
     $since = [DateTimeOffset]::Now.AddMinutes(-30).ToUnixTimeMilliseconds()
-    $used = @(Read-LocalList 'RouteSamples' | Where-Object { [long]$_.time -gt $since } | ForEach-Object { [string]$_.exit }) + $current
-    foreach ($skip in $used,@($current)) {
-        $left = @($Exits | Where-Object { $_.Server -notin $skip })
-        if ($left.Count) { return $left }
-    }
-    return $Exits
+    $used = @{}
+    foreach ($sample in @(Read-LocalList 'RouteSamples')) { if ([long]$sample.time -gt [long]$used[[string]$sample.exit]) { $used[[string]$sample.exit] = [long]$sample.time } }
+    $others = @($Exits | Where-Object { $_.Server -ne $current })
+    if (!$others.Count) { return $Exits }
+    $new = @($others | Where-Object { [long]$used[[string]$_.Server] -le $since })
+    if ($new.Count) { return $new }
+    return $others | Sort-Object { $used[[string]$_.Server] } | Select-Object -First $(if ($SameCity) { 1 } else { 3 })
 }
 
 function Get-Ranking([bool]$WantLocal) {
@@ -2388,6 +2413,78 @@ function Update-WireGuardKey([switch]$Idle) {
     try { Reset-WireGuardKey; $script:KeyFresh = $true } catch { Write-Warning "The WireGuard key was not changed: $($_.Exception.Message)" }
 }
 
+# ---- Connections opened before the VPN
+# Windows keeps an open connection on the adapter it started on, so it would stay outside the VPN until its program
+# closes it. Closing it makes the program connect again, now through the tunnel. Windows can only do this for IPv4 TCP.
+# The kill switch also stops the rest.
+function Select-OutsideConnection($Connections,[string]$Address,[hashtable]$Programs) {
+    foreach ($c in $Connections) {
+        if ([string]$c.LocalAddress -ne $Address -or [string]$c.State -notin 'Established','SynSent','SynReceived','CloseWait') { continue }
+        # Printers, shares and other private addresses are meant to stay outside.
+        if ([string]$c.RemoteAddress -match '^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2[0-9]|3[01])|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])|22[4-9]|2[3-5][0-9])\.') { continue }
+        # Obscura's own connection is the tunnel. A program that cannot be named might be it.
+        $name = $Programs[[int]$c.OwningProcess]
+        if (!$name -or $name -eq 'obscura') { continue }
+        $c
+    }
+}
+function Close-OutsideConnection {
+    try {
+        $address = (Get-PhysicalAdapter).IP
+        if (!$address) { return }
+        $programs = @{}
+        foreach ($process in Get-Process) { $programs[[int]$process.Id] = [string]$process.ProcessName }
+        $old = @(Select-OutsideConnection (Get-OpenConnection) $address $programs)
+        if (!$old.Count) { return }
+        $closed = @($old | Where-Object { (Close-Connection $_) -eq 0 }).Count
+        Write-Host "Closed $closed of $($old.Count) connections that were open outside the VPN."
+    } catch { Write-Warning "Connections opened before the VPN may still be outside it: $($_.Exception.Message)" }
+}
+# Asked from Windows directly: Get-NetTCPConnection takes about a second.
+function Get-OpenConnection { Initialize-Tcp; [Hopscura.Tcp]::List() }
+function Close-Connection($Connection) {
+    Initialize-Tcp
+    [Hopscura.Tcp]::Close($Connection.LocalAddress,$Connection.LocalPort,$Connection.RemoteAddress,$Connection.RemotePort)
+}
+function Initialize-Tcp {
+    if (!('Hopscura.Tcp' -as [type])) {
+        Add-Type -Namespace Hopscura -Name Tcp -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct Row { public uint State, LocalAddress, LocalPort, RemoteAddress, RemotePort; }
+[DllImport("iphlpapi.dll")] static extern uint SetTcpEntry(ref Row row);
+static uint Address(string text) { return System.BitConverter.ToUInt32(System.Net.IPAddress.Parse(text).GetAddressBytes(), 0); }
+static uint Port(int port) { return (uint)(((port & 255) << 8) | (port >> 8)); }
+public static uint Close(string local, int localPort, string remote, int remotePort) {
+    var row = new Row { State = 12, LocalAddress = Address(local), LocalPort = Port(localPort), RemoteAddress = Address(remote), RemotePort = Port(remotePort) };
+    return SetTcpEntry(ref row);
+}
+public class Connection { public string LocalAddress, RemoteAddress, State; public int LocalPort, RemotePort, OwningProcess; }
+[DllImport("iphlpapi.dll")] static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool sort, int family, int kind, uint reserved);
+static readonly string[] States = { "", "Closed", "Listen", "SynSent", "SynReceived", "Established", "FinWait1", "FinWait2", "CloseWait", "Closing", "LastAck", "TimeWait", "DeleteTCB" };
+static string Text(int address) { return new System.Net.IPAddress(System.BitConverter.GetBytes(address)).ToString(); }
+static int Number(int port) { return ((port & 255) << 8) | ((port >> 8) & 255); }
+public static Connection[] List() {
+    int size = 0; uint code = GetExtendedTcpTable(IntPtr.Zero, ref size, false, 2, 5, 0);
+    // The list can grow between the two calls.
+    for (int attempt = 0; attempt < 5 && code == 122; attempt++) {
+        size += 4096; IntPtr table = Marshal.AllocHGlobal(size);
+        try {
+            code = GetExtendedTcpTable(table, ref size, false, 2, 5, 0);
+            if (code != 0) continue;
+            var all = new Connection[Marshal.ReadInt32(table)];
+            for (int i = 0; i < all.Length; i++) {
+                int at = 4 + i * 24, state = Marshal.ReadInt32(table, at);
+                all[i] = new Connection { State = state > 0 && state < States.Length ? States[state] : "", LocalAddress = Text(Marshal.ReadInt32(table, at + 4)), LocalPort = Number(Marshal.ReadInt32(table, at + 8)),
+                    RemoteAddress = Text(Marshal.ReadInt32(table, at + 12)), RemotePort = Number(Marshal.ReadInt32(table, at + 16)), OwningProcess = Marshal.ReadInt32(table, at + 20) };
+            }
+            return all;
+        } finally { Marshal.FreeHGlobal(table); }
+    }
+    throw new System.ComponentModel.Win32Exception((int)code);
+}
+'@
+    }
+}
+
 # ---- Local networks behind the router
 # Windows sends the network this PC is on past the VPN by itself. Every other private range goes into the tunnel.
 # Obscura has a setting for this, but on Windows it does nothing, so Hopscura adds the routes. They are wider than the
@@ -2563,6 +2660,13 @@ function Get-DueSchedule($Items,[datetime]$Now,$Done) {
 }
 
 # What this connection was made for, so automation does not reconnect to something already in use.
+# The profile this connection was made with. The one chosen last if it was made without, or somewhere else.
+function Get-UsedProfile($State) {
+    $active = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
+    if ($active -and $active.exit -ceq [string]$State.Exit.id -and [string]$active.profile -match $ProfilePattern -and
+        (Get-ItemProperty -LiteralPath $ProfileKey -Name $active.profile -ErrorAction SilentlyContinue)) { return [string]$active.profile }
+    return Get-LastProfile
+}
 function Test-ActiveProfile([string]$Name,$State) {
     $active = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
     return [bool]($active -and $State.State -eq 'connected' -and $active.exit -eq $State.Exit.id -and [string]$active.profile -eq $Name)
@@ -2572,16 +2676,17 @@ function Test-ActiveProfile([string]$Name,$State) {
 function Complete-Connection([string]$Id) {
     $script:KeyFresh = $false
     try { Sync-LanRoutes $true } catch { Write-Warning "Local network access: $($_.Exception.Message)" }
+    Close-OutsideConnection
     try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName} -Compress) } catch {}
     return Use-KillSwitch
 }
 
-# True while a Hopscura job runs, and for 15 seconds after it.
-function Test-JobRunning {
+# True while a Hopscura job runs, and for 15 seconds after it. -Now leaves out those seconds.
+function Test-JobRunning([switch]$Now) {
     try {
         $job = [IO.File]::ReadAllText((Join-Path $env:LOCALAPPDATA 'Hopscura\run.json')) | ConvertFrom-Json
         $time = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
-        if ($job.done) { return [math]::Abs($time-$job.done) -lt 15000 }
+        if ($job.done) { return !$Now -and [math]::Abs($time-$job.done) -lt 15000 }
         return $time-$job.time -lt 1200000 -and [bool](Get-Process -Id $job.pid -ErrorAction SilentlyContinue)
     } catch { return $false }
 }
@@ -2614,7 +2719,7 @@ function Update-AppProfile($Auto,$State,$Bits,[datetime]$Now) {
         $Auto.pending = $null; $Auto.offer = $null
         if ($State.State -eq 'connected') {
             if ($rule) {
-                if ($null -eq $Auto.back) { $Auto.back = Get-LastProfile }
+                if ($null -eq $Auto.back) { $Auto.back = Get-UsedProfile $State }
                 $Auto.pending = @{profile=[string]$rule.profile; app=$app; auto=($rule.auto -eq $true); opened=$true}
             } elseif ($null -ne $Auto.back) {
                 $old = $rules | Where-Object { $_.app -ceq $Auto.app } | Select-Object -First 1
@@ -2680,9 +2785,7 @@ function Update-Rotation($Auto,$State,$Bits,[datetime]$Now) {
     # A program with its own profile is open, or a question about one is waiting.
     if ($Now -lt $due -or $Now -lt $Auto.hold -or $Auto.app -or $Auto.pending) { return }
     if ($Auto.flow -gt 64000 -and ($Now -lt $due.AddMinutes(30) -or $Auto.lull -lt 8)) { return }
-    $active = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
-    $name = if ($active -and $active.exit -ceq $id -and [string]$active.profile -match $ProfilePattern) { [string]$active.profile } else { Get-LastProfile }
-    if (Send-Request ((New-ConnectJob $name) + @{newExit=$true; why='rotate'; about="$hours"})) {
+    if (Send-Request ((New-ConnectJob (Get-UsedProfile $State)) + @{newExit=$true; why='rotate'; about="$hours"})) {
         $Auto.hold = $Now.AddMinutes(30)
         Set-AutomationNote $Auto 'Moving to a new exit, as set under Automation.'
     }
@@ -2866,7 +2969,7 @@ function Invoke-Monitor {
     $exitId = $null; $lastMs = $null; $health = 'ok'; $lastLine = ''
     $lastSample = [datetime]::MinValue; $lastSwitch = [datetime]::MinValue
     $auto = New-Automation; $ledger = New-Ledger; $kill = 'off'; $killError = ''; $moved = $null; $noted = @{}
-    $port = $null; $portTries = 0; $lanSeen = $true
+    $port = $null; $portTries = 0; $portSince = [datetime]::MinValue; $inJob = $false; $lanSeen = $true; $wasUp = $null
     if (!$StatusFile) { Write-Host "Watching Obscura. Latency through the tunnel every $interval s. Ctrl+C to stop." -ForegroundColor Cyan }
     while ($true) {
         if ($HeartbeatFile) {
@@ -2916,7 +3019,7 @@ function Invoke-Monitor {
                     }
                 } elseif (!$violation) { $blockedReason = '' }
             }
-            if ($s.Exit.id -ne $exitId -or $lastRelay -ne $s.Relay.id) { $lastRelay=$s.Relay.id; $exitId = $s.Exit.id; $port = $null; $portTries = 5; $samples.Clear(); $lastMs = $null; $health = 'ok'; $lastSample = [datetime]::MinValue }
+            if ($s.Exit.id -ne $exitId -or $lastRelay -ne $s.Relay.id) { $lastRelay=$s.Relay.id; $exitId = $s.Exit.id; $port = $null; $portTries = 10; $samples.Clear(); $lastMs = $null; $health = 'ok'; $lastSample = [datetime]::MinValue }
             if (((Get-Date) - $lastSample).TotalSeconds -ge $interval) {
                 $lastSample = Get-Date
                 $ms = $null
@@ -2954,7 +3057,15 @@ function Invoke-Monitor {
         $data = @{state=$(if ($s) { $s.State } else { 'unknown' }); slowPercent=$limits.percent; slowExtraMs=$limits.extra}
         foreach ($field in $quality.Keys) { $data[$field] = $quality[$field] }
         $jobRunning = $HeartbeatFile -and (Test-JobRunning)
-        if ($jobRunning) { $port = $null; $portTries = 5 }      # It may reconnect to the same servers.
+        # A job may reconnect to the same servers on another port. Then only a relay choice made since it started counts.
+        $wasIn = $inJob; $inJob = $HeartbeatFile -and (Test-JobRunning -Now)
+        if ($inJob) { $portTries = 10; if (!$wasIn) { $portSince = Get-Date } }
+        # A connection made elsewhere, or by Obscura itself after a drop. A job closes the old connections itself.
+        if ($HeartbeatFile -and $s) {
+            $isUp = $s.State -eq 'connected'
+            if ($isUp -and $wasUp -eq $false -and !$jobRunning) { Close-OutsideConnection }
+            $wasUp = $isUp
+        }
         if ($HeartbeatFile) {
             try {
                 $vpn = if ($s) { $s.State }
@@ -2997,10 +3108,11 @@ function Invoke-Monitor {
                 } catch { $data.historyError = $_.Exception.Message }
             }
         }
-        # The port is only in Obscura's log. That file is large, so look a few times after connecting and then stop.
-        if ($exitId -and $HeartbeatFile -and !$jobRunning -and $portTries -gt 0) {
+        # The port is only in Obscura's log, which can be a moment behind. Look a few times after connecting, then stop.
+        if ($exitId -and $HeartbeatFile -and !$inJob -and $portTries -gt 0) {
             $portTries--
-            try { $race = Get-LastRelayRace; if ($race -and $race.Port -and $race.Chosen -eq $lastRelay) { $port = $race.Port; $portTries = 0 } } catch {}
+            if (!$portTries -and !$port) { $portSince = [datetime]::MinValue }
+            try { $race = Get-LastRelayRace $portSince; if ($race -and $race.Port -and $race.Chosen -eq $lastRelay) { $port = $race.Port; $portTries = 0 } } catch {}
         }
         if ($exitId -and $port) { $data.port = $port }
         if ($polled -and $s -and !$jobRunning) {

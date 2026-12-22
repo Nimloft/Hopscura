@@ -1,0 +1,222 @@
+# Tests Hopscura on this PC with the installed helper and the real VPN. Run it from your own PowerShell before a release:
+#   .\tests\live.ps1                    everything, about 15 minutes
+#   .\tests\live.ps1 -Only Open,Port    some parts
+# It connects and disconnects many times. Close Hopscura first for the App part. Your exit, first-hop rules, DNS, key setting, kill switch and
+# Obscura settings are put back at the end, also after Ctrl+C. The timeline, route history and benchmarks keep the test's entries.
+param([ValidateSet('City','Entry','Keys','Lan','Port','Open','Routes','Dns','Settings','Kill','Rules','App')][string[]]$Only)
+$ErrorActionPreference='Stop'
+[Net.ServicePointManager]::SecurityProtocol='Tls12'
+$data=Join-Path $env:LOCALAPPDATA 'Hopscura'; $user='HKCU:\Software\Hopscura'; $machine='HKLM:\SOFTWARE\Hopscura'
+$root=Split-Path $PSScriptRoot; $script:failed=0; $script:passed=0
+function Now { [DateTimeOffset]::Now.ToUnixTimeMilliseconds() }
+function Read-Data($Name) { foreach ($i in 1..20) { try { return ([IO.File]::ReadAllText("$data\$Name") | ConvertFrom-Json) } catch { Start-Sleep -Milliseconds 100 } } }
+function Check($Name,$Ok,$Detail='') {
+    if ($Ok) { $script:passed++ } else { $script:failed++ }
+    Write-Host ("{0:HH:mm:ss} {1} {2}  [{3}]" -f (Get-Date),$(if ($Ok) {'PASS'} else {'FAIL'}),$Name,$Detail) -ForegroundColor $(if ($Ok) {'Gray'} else {'Red'})
+}
+function Start-Job1($Request) {
+    foreach ($i in 1..240) { $run=Read-Data 'run.json'; if ($run.done -or (Now)-$run.time -gt 1200000) { break }; Start-Sleep -Milliseconds 500 }
+    Start-Sleep -Milliseconds 300
+    $Request.origin='desktop'; $script:asked=Now
+    [IO.File]::WriteAllText("$data\request.json",(ConvertTo-Json $Request -Compress))
+    $null=schtasks /Run /TN Hopscura
+}
+function Wait-Job1([int]$Seconds=200,[scriptblock]$While) {
+    while ((Now)-$asked -lt $Seconds*1000) {
+        Start-Sleep -Milliseconds 200; if ($While) { & $While }
+        $run=Read-Data 'run.json'
+        if ($run.time -ge $asked-500 -and $run.done -and !(Test-Path "$data\request.json")) { $s=Read-Data 'status.json'; $s | Add-Member took ([math]::Round(((Now)-$asked)/1000,1)); return $s }
+    }
+    [pscustomobject]@{stage='timeout'; text="nothing after $Seconds s"; took=$Seconds}
+}
+function Send($Request) { Start-Job1 $Request; Wait-Job1 }
+# What the monitor reports, once it is newer than this call.
+function Get-Live($Want='connected',[scriptblock]$Until={$true},[int]$Seconds=25) {
+    $from=Now
+    do { [IO.File]::WriteAllText("$data\heartbeat",[string](Now)); Start-Sleep -Milliseconds 400; $s=Read-Data 'state.json' } while ((Now)-$from -lt $Seconds*1000 -and !($s.time -gt $from -and $s.state -eq $Want -and (& $Until)))
+    $s
+}
+function Get-Policy { [string](Get-ItemProperty $machine).RelayPolicy }
+function Get-KeyTime { [long](Get-ItemProperty $machine).KeyChanged }
+function Get-LanRoutes { @(Get-NetRoute -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object RouteMetric -EQ 4711) }
+# The country a site sees, over a new connection each time.
+function Get-Country { $t=& curl.exe -s -m 6 https://www.cloudflare.com/cdn-cgi/trace | Out-String; if ($t -match 'loc=(\w+)') { $Matches[1] } else { 'none' } }
+function Open-Line { $c=[Net.Sockets.TcpClient]::new('www.cloudflare.com',443); $c.ReceiveTimeout=6000; $s=[Net.Security.SslStream]::new($c.GetStream()); $s.AuthenticateAsClient('www.cloudflare.com'); $s }
+function Read-Line1($Line) {
+    try {
+        $ask=[Text.Encoding]::ASCII.GetBytes("GET /cdn-cgi/trace HTTP/1.1`r`nHost: www.cloudflare.com`r`nConnection: keep-alive`r`n`r`n"); $Line.Write($ask,0,$ask.Length)
+        $buffer=[byte[]]::new(8192); $text=''
+        do { $n=$Line.Read($buffer,0,8192); $text+=[Text.Encoding]::ASCII.GetString($buffer,0,$n) } while ($n -and $text -notmatch 'loc=\w+')
+        if ($text -match 'loc=(\w+)') { $Matches[1] } else { 'closed' }
+    } catch { 'closed' }
+}
+function Say($s) { "$($s.stage) $($s.server) $($s.text) $($s.took) s" }
+function Part($Name,[scriptblock]$Body) {
+    if ($Only -and $Name -notin $Only) { return }
+    Write-Host "`n$Name" -ForegroundColor Cyan
+    try { . $Body } catch { Check "$Name did not finish" $false "$($_.Exception.Message) line $($_.InvocationInfo.ScriptLineNumber)" }
+}
+$any=@{action='connect'; where='International'; privacyMode=$true}
+
+foreach ($name in 'Hopscura.cmd','run.ps1') {
+    if ((Get-FileHash "$env:ProgramData\Hopscura\$name").Hash -ne (Get-FileHash "$root\com.nimloft.obscura.sdPlugin\elevated\$name").Hash) { throw "The installed helper is not this version. Open Hopscura and update it first." }
+}
+if ((!$Only -or 'App' -in $Only) -and (Get-Process Hopscura -ErrorAction SilentlyContinue)) { throw 'Close Hopscura first, also in the tray. Or leave out the App part with -Only.' }
+$first=Get-Live 'connected' {$true} 8
+$saved=@{}; foreach ($name in 'KeyChange','AppProfiles','Schedules','RotateHours') { $saved[$name]=(Get-ItemProperty $user).$name }
+$rules=Get-Policy | ConvertFrom-Json; $kill=try { (Get-ItemProperty $machine).KillSwitch | ConvertFrom-Json } catch {}
+if ($kill.on) { $null=Send @{action='killswitch';mode='off'} }
+Set-ItemProperty $user RotateHours 0
+$exits=(Read-Data 'catalog\exits.json').exits; $relays=Read-Data 'catalog\relays.json'
+if (!(Test-Path "$user\Profiles")) { $null=New-Item "$user\Profiles" }
+# With separate countries, the saved list also holds the exit country. The base lists are the user's own.
+$relay=if ($rules.split) { @{only=[string]$rules.baseOnly; exclude=[string]$rules.baseExclude} } else { @{only=[string]$rules.only; exclude=[string]$rules.exclude} }
+$allowed=@($relays | Where-Object { (!$rules.only -or $_.country_code -in $rules.only.Split(',')) -and $_.country_code -notin ([string]$rules.exclude).Split(',') })
+$keep=@{relayCountries=[string]$relay.only; excludeRelays=[string]$relay.exclude}
+# Strict mode and separate countries outlast an ordinary change of filter, so clear everything before putting the rules back.
+function Reset-Rules($Connect) {
+    $null=Send ($Connect+@{clearRelayFilter=$true})
+    if ($relay.only -or $relay.exclude -or $rules.relay -or $rules.split -or $rules.strict) { $null=Send ($Connect+$keep+@{entryServer=[string]$rules.relay; separateCountries=[bool]$rules.split; strictCountries=[bool]$rules.strict}) }
+}
+function Get-RuleText($Rules) { ('only','exclude','relay','split','strict','exitCountry' | ForEach-Object { "$_=$($Rules.$_)" }) -join ' ' }
+
+try {
+    $null=Send @{action='disconnect'}; $null=Get-Live 'disconnected'; $home1=Get-Country
+    Check 'start: outside the VPN' ($home1 -ne 'none') $home1
+    # A country with several servers in one city, away from home.
+    $city=$exits | Where-Object { $_.country_code -ne $home1 } | Group-Object { "$($_.country_code) $($_.city_code)" } | Where-Object Count -GE 4 | Sort-Object { $_.Name -notmatch '^(nl|de|se) ' } | Select-Object -First 1
+    $land=$city.Name.Split(' ')[0].ToUpper()
+
+    Part 'Open' {
+        # A connection opened before the VPN must not carry on outside it.
+        $line=Open-Line; $was=Read-Line1 $line
+        $r=Send $any; $now=Read-Line1 $line
+        Check 'open connection does not stay outside' ($was -eq $home1 -and $now -ne $home1) "before $was, after $now, new $(Get-Country), $(Say $r)"
+        $line=Open-Line; $r=Send @{action='obscura';name='reconnect'}; Check 'reconnect' ($r.stage -eq 'connected' -and (Get-Country) -ne $home1) (Say $r)
+    }
+    $null=Send ($any+@{countries=$land}); $null=Get-Live
+    Part 'City' {
+        $seen=@((Get-Live).server); foreach ($n in 1..3) { $r=Send ($any+@{sameCity=$true}); $s=Get-Live; Check "another server in $($s.city)" ($r.stage -eq 'connected' -and $s.country -eq $land -and $s.server -notin $seen) (Say $r); $seen+=$s.server }
+        # A place with few servers, all used: it must go round, not between two.
+        $few=$exits | Where-Object { $_.country_code -ne $home1 } | Group-Object { "$($_.country_code) $($_.city_code)" } | Where-Object Count -EQ 3 | Select-Object -First 1
+        if ($few) {
+            $null=Send @{action='connectExit';exit=$few.Group[0].id}; $order=@((Get-Live).server); foreach ($n in 1..5) { $null=Send ($any+@{sameCity=$true}); $order+=(Get-Live).server }
+            Check "three servers in turn, $($few.Name)" (@($order[0..2] | Sort-Object -Unique).Count -eq 3 -and @($order[3..5] | Sort-Object -Unique).Count -eq 3) ($order -join ' ')
+        }
+        $one=$exits | Where-Object { $_.country_code -ne $home1 } | Group-Object { "$($_.country_code) $($_.city_code)" } | Where-Object Count -EQ 1 | Select-Object -First 1
+        if ($one) { $null=Send @{action='connectExit';exit=$one.Group[0].id}; $r=Send ($any+@{sameCity=$true}); Check 'a city with one server' ($r.stage -eq 'error' -and (Get-Live).exit -eq $one.Group[0].id) (Say $r) }
+    }
+    Part 'Entry' {
+        $pin=$allowed[0].id; $r=Send ($any+$keep+@{entryServer=$pin}); $s=Get-Live
+        Check "only entry server $pin" ($r.stage -eq 'connected' -and $s.relay -eq $pin -and $s.route -eq 'Match') "$(Say $r) relay $($s.relay)"
+        $null=Send ($any+@{sameCity=$true}); Check 'kept by a switch within the city' ((Get-Live).relay -eq $pin) ''
+        $out=$relays | Where-Object { $_.id -notin $allowed.id } | Select-Object -First 1
+        foreach ($bad in @('ZZZ-999','A;calc')+@($out.id | Where-Object { $_ })) { $was=(Get-Live).server; $r=Send ($any+$keep+@{entryServer=$bad}); $s=Get-Live; Check "$bad refused, still connected" ($r.stage -eq 'error' -and $s.server -eq $was -and $s.relay -eq $pin) (Say $r) }
+        # The same exit again, after avoiding the country of the first hop in use.
+        $exit=(Get-Live).exit; $from=($relays | Where-Object id -EQ $pin).country_code.ToUpper()
+        $r=Send @{action='connectExit';exit=$exit;excludeRelays=$from}; $s=Get-Live; Check "same exit, now avoiding $from" ($r.stage -eq 'connected' -and $s.exit -eq $exit -and $s.relayCountry -ne $from) "$(Say $r) relay $($s.relay)"
+        Reset-Rules $any; Check 'chosen server cleared' ((Get-Policy) -notmatch '"relay"') (Get-Policy)
+    }
+    Part 'Keys' {
+        Set-ItemProperty $user KeyChange '"connect"'; $k=Get-KeyTime; $r=Send $any; Check 'new key on connecting' ((Get-KeyTime) -gt $k) (Say $r)
+        $k=Get-KeyTime; $r=Send @{action='obscura';name='reconnect'}; Check 'new key on reconnecting' ((Get-KeyTime) -gt $k) (Say $r)
+        $keys=@{}; Start-Job1 ($any+@{method='compare'}); $r=Wait-Job1 240 { $keys[(Get-KeyTime)]=1 }; Check 'one key for a comparison' ($r.stage -eq 'connected' -and $keys.Count -eq 2) "$(Say $r) $($keys.Count-1) new"
+        Set-ItemProperty $user KeyChange '"daily"'; $k=Get-KeyTime; $r=Send $any; Check 'not twice in a day' ((Get-KeyTime) -eq $k) (Say $r)
+    }
+    Part 'Lan' {
+        $r=Send @{action='obscura';name='lan';on=$true}; $way=(Get-LanRoutes | Select-Object -First 1).NextHop
+        Check 'local networks on' ((Get-LanRoutes).Count -eq 3 -and (Get-Country) -ne $home1) "$(Say $r) through $way"
+        Check 'the tunnel keeps its own address' ((Find-NetRoute -RemoteIPAddress 10.64.0.1)[1].NextHop -ne $way) ''
+        $r=Send @{action='disconnect'}; Check 'gone after disconnecting' (!(Get-LanRoutes).Count) (Say $r)
+        $r=Send $any; Check 'back after connecting' ((Get-LanRoutes).Count -eq 3) (Say $r)
+        $r=Send @{action='obscura';name='lan';on=$false}; Check 'local networks off' (!(Get-LanRoutes).Count) (Say $r)
+    }
+    Part 'Port' {
+        foreach ($n in 1..3) { $r=Send @{action='obscura';name='reconnect'}; $from=Now; $s=Get-Live 'connected' { $s.port } 20; $late=[math]::Round(((Now)-$from)/1000,1); Check 'port shown soon after connecting' ($s.port -in 53,443,50000 -and $late -lt 10) "$($s.relay) port $($s.port) after $late s" }
+    }
+    Part 'Routes' {
+        $was=(Get-Live).server; $r=Send ($any+@{newExit=$true}); $s=Get-Live; Check 'a new exit' ($r.stage -eq 'connected' -and $s.server -ne $was) (Say $r)
+        $r=Send ($any+@{bothHops='Abroad';separateCountries=$true;strictCountries=$true}); $s=Get-Live; Check 'both hops abroad, separate and strict' ($s.route -eq 'Match' -and $s.relayCountry -ne $s.country -and $home1 -notin $s.relayCountry,$s.country) "$($s.relayCountry) to $($s.country)"
+        $r=Send ($any+@{countries='D1'}); Check 'a bad country is refused' ($r.stage -eq 'error') (Say $r)
+        Reset-Rules $any; Check 'strict mode ends with a reset' ((Get-RuleText (Get-Policy | ConvertFrom-Json)) -eq (Get-RuleText $rules)) (Get-Policy)
+        $was=(Get-Live).server; $script:told=$false; Start-Job1 ($any+@{method='compare'}); $r=Wait-Job1 120 { if (!$script:told -and (Now)-$asked -gt 9000) { [IO.File]::WriteAllText("$data\cancel",''); $script:told=$true } }; Check 'a cancelled comparison goes back' ($r.stage -eq 'cancelled' -and (Get-Live).server -eq $was) (Say $r)
+        $r=Send @{action='speed'}; Check 'speed test' ($r.stage -eq 'speed' -and $r.down) (Say $r)
+        $r=Send @{action='privacy'}; Check 'privacy check' ($r.stage -eq 'leak' -and $r.mullvad -and $r.dnsOk) "IPv6 $($r.ipv6)"
+        foreach ($mode in 'inspect','refresh') { $r=Send @{action='firewall';mode=$mode}; Check "firewall $mode" ($r.stage -eq 'firewall') (Say $r) }
+    }
+    Part 'Dns' {
+        foreach ($id in 'quad9','adguard','controld','dns4eu','cloudflare-security') { $r=Send @{action='dns';mode='set';provider=$id}; Clear-DnsClientCache; Check "DNS $id" ($r.stage -eq 'dns' -and (Resolve-DnsName example.com -ErrorAction SilentlyContinue) -and (Get-Live 'connected' { $s.dns.provider -eq $id }).dns.provider -eq $id) (Say $r) }
+        $null=Send @{action='dns';mode='pause';minutes=5}; Check 'paused' ((Get-Live 'connected' { $s.dns.health -eq 'paused' }).dns.health -eq 'paused') ''
+        $null=Send @{action='dns';mode='resume'}; Check 'resumed' ((Get-Live 'connected' { $s.dns.health -ne 'paused' }).dns.health -ne 'paused') ''
+        $r=Send @{action='dns';mode='speed'}; Check 'DNS speed test' ($r.stage -eq 'dns') (Say $r)
+        $r=Send @{action='dns';mode='set';provider='nobody'}; Check 'unknown provider refused' ($r.stage -eq 'error') (Say $r)
+    }
+    Part 'Settings' {
+        foreach ($name in 'tcp','padding','smallMtu','quantum','autoConnect') {
+            $was=[bool]$first.obscura.$name; $null=Send @{action='obscura';name=$name;on=(!$was)}; $a=Get-Live 'connected' { [bool]$s.obscura.$name -ne $was }; $extra=''
+            if ($name -eq 'tcp' -and !$was) { $null=Send @{action='obscura';name='reconnect'}; $extra=(Get-Live 'connected' { $s.transport -like 'tcp*' }).transport }
+            $null=Send @{action='obscura';name=$name;on=$was}; $b=Get-Live 'connected' { [bool]$s.obscura.$name -eq $was }
+            Check "$name changes and goes back" ([bool]$a.obscura.$name -ne $was -and [bool]$b.obscura.$name -eq $was) $extra
+        }
+        $null=Send @{action='obscura';name='reconnect'}
+    }
+    Part 'Kill' {
+        $r=Send @{action='killswitch';mode='on';lan=$true}; Check 'on' ((Get-Live 'connected' { $s.killSwitch -eq 'on' }).killSwitch -eq 'on') (Say $r)
+        $seen=@{}; Start-Job1 ($any+@{newExit=$true}); $r=Wait-Job1 90 { $seen[(Get-Country)]=1 }; Check 'nothing leaves from home while switching' ($r.stage -eq 'connected' -and !$seen[$home1]) "seen from $($seen.Keys -join ', ')"
+        $r=Send @{action='disconnect'}; $null=Get-Live 'disconnected'; Check 'disconnecting gives the internet back' ((Get-Country) -eq $home1) (Say $r)
+        $r=Send $any; Check 'returns with the next connection' ((Get-Live 'connected' { $s.killSwitch -eq 'on' }).killSwitch -eq 'on') (Say $r)
+        $r=Send @{action='killswitch';mode='off'}; Check 'off' ((Get-Live 'connected' { $s.killSwitch -eq 'off' }).killSwitch -eq 'off') (Say $r)
+    }
+    # A profile for the rules and the app: exits in one country, with today's first-hop rules.
+    Set-ItemProperty "$user\Profiles" 'live-test' (ConvertTo-Json @{where='International';countries=$land;exclude='';relay=$relay;privacy=$true;test=$false} -Compress)
+    $other=@{countries=($exits | Where-Object { $_.country_code -notin $home1,$land } | Group-Object country_code | Sort-Object Count -Descending | Select-Object -First 1).Name.ToUpper()}
+    function Wait-Event($Why,$From,$Seconds) { while ((Now)-$From -lt $Seconds*1000) { [IO.File]::WriteAllText("$data\heartbeat",[string](Now)); Start-Sleep -Milliseconds 400; $e=Get-Content "$data\events.ndjson" -Tail 4 | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.t -gt $From -and $_.why -eq $Why }; if ($e) { return $true } } }
+    Part 'Rules' {
+        $null=Send ($any+$other); Start-Sleep 11
+        $copy=Join-Path $env:TEMP 'hopscura-live.exe'; Copy-Item "$env:windir\System32\PING.EXE" $copy -Force; $from=Now
+        Set-ItemProperty $user AppProfiles '[{"app":"hopscura-live.exe","profile":"live-test","auto":true}]'; Start-Sleep 6
+        $program=Start-Process $copy -ArgumentList '-t','127.0.0.1' -WindowStyle Hidden -PassThru
+        try { Check 'a program opens' ((Wait-Event 'program' $from 70) -and (Get-Live).country -eq $land) (Get-Live).autoNote } finally { $from=Now; $program.Kill() }
+        Check 'and closes' (Wait-Event 'programend' $from 70) (Get-Live).autoNote
+        Remove-ItemProperty $user AppProfiles; $program.WaitForExit(); Remove-Item $copy
+        $null=Send ($any+$other); $at=(Get-Date).AddMinutes(1).ToString('HH:mm'); $from=Now
+        Set-ItemProperty $user Schedules ('[{"id":"livetest","time":"'+$at+'","days":"1111111","kind":"connect","on":true,"profile":"live-test"}]')
+        Check 'a schedule' ((Wait-Event 'schedule' $from 100) -and (Get-Live).country -eq $land) "for $at"
+        Remove-ItemProperty $user Schedules
+    }
+    Part 'App' {
+        Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+        $ui=[Windows.Automation.AutomationElement]; $window=$null
+        $null=Send @{action='connect';where='International';privacyMode=$true;profile='live-test'}; $null=Get-Live
+        $app=Start-Process "$root\Hopscura.exe" -PassThru
+        try {
+            foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; $app.Refresh(); if ($app.MainWindowHandle -ne 0) { $window=$ui::FromHandle($app.MainWindowHandle); break } }
+            function Find($Name) { $window.FindFirst('Descendants',[Windows.Automation.PropertyCondition]::new($ui::NameProperty,$Name)) }
+            function Click($Name) { foreach ($i in 1..30) { $b=Find $Name; if ($b -and $b.Current.IsEnabled -and !$b.Current.IsOffscreen) { break }; Start-Sleep -Milliseconds 300 }; $script:asked=Now; $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+            Start-Sleep 3; Check 'opens' ([bool](Find 'Connected')) ''
+            # Not the profile chosen last: the one this connection was made with.
+            $was=(Get-Live).server; Click 'Find a new exit'; $r=Wait-Job1 60; $s=Get-Live; Check 'Find a new exit keeps the profile in use' ($r.stage -eq 'connected' -and $s.server -ne $was -and $s.country -eq $land) (Say $r)
+            Start-Sleep 2; $was=$s.server; $town=$s.city; Click 'Another server in the same city'; $r=Wait-Job1 60; $s=Get-Live; Check 'Same city' ($r.stage -eq 'connected' -and $s.server -ne $was -and $s.city -eq $town) (Say $r)
+            $s=Get-Live 'connected' { $s.port } 15; Start-Sleep 2; Check 'Overview shows the port' ([bool](Find "Port $($s.port)")) "port $($s.port)"
+            foreach ($page in 'Profiles','DNS','Networks','Automation','Checks','Benchmarks','Route history','Timeline','Firewall','Settings','Overview') { Click $page; Start-Sleep -Milliseconds 800; Check "page $page" (!$app.HasExited -and $window.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition).Count -gt 40) '' }
+            Click 'Disconnect'; $r=Wait-Job1 60; Check 'Disconnect' ($r.stage -eq 'disconnected') (Say $r)
+        } finally { if (!$app.HasExited) { $null=$app.CloseMainWindow(); if (!$app.WaitForExit(4000)) { $app.Kill() } } }
+    }
+} finally {
+    Write-Host "`nPutting your setup back" -ForegroundColor Cyan
+    Remove-ItemProperty "$user\Profiles" 'live-test' -ErrorAction SilentlyContinue
+    foreach ($name in $saved.Keys) { if ($null -eq $saved[$name]) { Remove-ItemProperty $user $name -ErrorAction SilentlyContinue } else { Set-ItemProperty $user $name $saved[$name] } }
+    $s=Read-Data 'state.json'
+    if ($s.killSwitch -ne 'off') { $null=Send @{action='killswitch';mode='off'} }
+    foreach ($name in 'tcp','padding','smallMtu','quantum','autoConnect','lan') { if ([bool]$s.obscura.$name -ne [bool]$first.obscura.$name) { $null=Send @{action='obscura';name=$name;on=[bool]$first.obscura.$name} } }
+    $back=if ($first.exit) { $first.exit } else { ($exits | Where-Object country_code -NE $home1)[0].id }
+    Reset-Rules @{action='connectExit';exit=$back}
+    $dns=$first.dns.provider; if ($dns -and (Get-Live).dns.provider -ne $dns) { $null=Send @{action='dns';mode='set';provider=$dns;id=[string]$first.dns.id;device=[string]$first.dns.device} }
+    if ($kill.on) { $null=Send @{action='killswitch';mode='on';lan=($kill.lan -ne $false)} }
+    if ($first.state -eq 'disconnected') { $null=Send @{action='disconnect'} }
+    $s=Get-Live $first.state
+    Check 'your setup is back' ((Get-RuleText (Get-Policy | ConvertFrom-Json)) -eq (Get-RuleText $rules) -and $s.state -eq $first.state -and $s.exit -eq $first.exit -and $s.dns.provider -eq $dns -and $s.obscura.quantum -eq $first.obscura.quantum) "was $(Get-RuleText $rules), $($first.server)"
+    Write-Host "$($s.state) $($s.server), first-hop rules $(Get-Policy), DNS $($s.dns.name), kill switch $($s.killSwitch)"
+    Write-Host "$passed passed, $failed failed" -ForegroundColor $(if ($failed) {'Red'} else {'Green'})
+}
+if ($failed) { exit 1 }

@@ -23,7 +23,7 @@ partial class Desktop {
   bool on=S(state,"state")=="connected";
   if(on || VpnActive)add("Disconnect","Action","stop off",ToggleVpn);else add("Connect","With "+(LastProfile()==""?AnyExit:LastProfile()),"start on",ToggleVpn);
   if(on){
-   add("Find a new exit","Action","switch change server",()=>ConnectSelectedProfile(true));
+   add("Find a new exit","Action","switch change server",NewExit);
    add("Another server in "+S(state,"city","the same city"),"Action","switch same city change server",SwitchCity);
    add("Run privacy check","Action","leak test ipv6",RunPrivacy);
    add("Test the speed of this exit","Action","download upload",()=>{Open(3);SpeedTest();});

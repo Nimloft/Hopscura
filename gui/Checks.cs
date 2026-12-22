@@ -42,7 +42,7 @@ partial class Desktop {
  }
  List<Finding> Privacy(Map r){
   var list=new List<Finding>();string provider=S(Dns,"provider"),ipv6=S(r,"ipv6"),kill=KillText();
-  Action other=()=>ConnectSelectedProfile(true),dnsPage=()=>Open(DnsPage),firewall=()=>Open(5);
+  Action other=NewExit,dnsPage=()=>Open(DnsPage),firewall=()=>Open(5);
   list.Add(Yes(r,"mullvad")?Found("ok","Your traffic leaves through Mullvad","Sites see the address of "+S(r,"server","your exit")+", not yours.")
    :Found("look","Your traffic is not leaving through Mullvad","Sites may see your own address. Try another exit.","Find a new exit",other));
   list.Add(Num(r,"checked")==0?Found("look","DNS could not be checked","No lookup reached the test server. Run the check again.","DNS settings",dnsPage)
@@ -59,7 +59,6 @@ partial class Desktop {
   return list;
  }
  static string Verdict(List<Finding> all){int n=all.Count(f=>f.Level=="look");return n==0?"Everything checked is private":n==1?"One thing to look at":n+" things to look at";}
- void ConnectSelectedProfile(bool fresh){Connect(LastProfile(),false,fresh);}
  void RunPrivacy(){Send(new Map{{"action","privacy"}});if(page!=CheckPage)Open(CheckPage);else FillPrivacy();}
  void ChecksView(){
   var box=Box(content);var head=Add(box,new DockPanel());
@@ -134,7 +133,7 @@ partial class Desktop {
   return f;
  }
  Finding Judge(string host,SiteFacts f){
-  string filter=S(Dns,"name","Your DNS provider");Action exit=()=>ConnectSelectedProfile(true);
+  string filter=S(Dns,"name","Your DNS provider");Action exit=NewExit;
   if(!f.Dns)return f.Other?Found("look","Your DNS filter is blocking "+host,filter+" gives no address for it, but unfiltered DNS does. Pause filtering, or allow the site with your provider.","DNS settings",()=>Open(DnsPage))
    :f.OtherAsked?Found("info",host+" has no address","Two DNS providers do not know it. Check the spelling. If it is right, the site itself is down."):Found("look","DNS is not answering","Neither your provider nor another one answered. Try another exit.","Find a new exit",exit);
   if(f.Fail=="cert")return Found("look",host+" does not have a valid certificate","Do not sign in there. The site may be set up wrongly, or a filter may be showing its own page.");

@@ -43,6 +43,12 @@ $down=0; $up=@(); $ups=0
     $state.Relay=$relays[1]; $moves=$false; $script:down=0
     $null=Assert-Rejected { Connect-ObscuraExit 'x1' 'DE' } 'the wrong entry server after connecting'
     Assert-True ($down -eq 2) 'Stayed connected through the wrong entry server'
+    # A country filter alone: the same exit again, first through a country that is now avoided, then through one that is fine.
+    $Policy=New-RelayPolicy '' 'GB'; $moves=$true; $state.Relay=$relays[2]; $script:down=0
+    $null=Connect-ObscuraExit 'x1' 'DE'
+    Assert-True ($down -eq 1 -and $state.Relay.country_code -eq 'nl') 'Kept a first hop in an avoided country'
+    $script:down=0; $null=Connect-ObscuraExit 'x1' 'DE'
+    Assert-True ($down -eq 0) 'Dropped a connection that already followed the rules'
 }
 # Loading a profile, and using it with a rule for both hops
 $reg["$ProfileKey|Pinned"]='{"where":"Abroad","countries":"","exclude":"US","relay":{"only":"","exclude":"US","id":"AMS-001"},"privacy":true,"test":false}'
@@ -171,6 +177,46 @@ try {
     [IO.File]::WriteAllText($ServiceLog,'{"timestamp":"2026-12-22T10:00:01Z","message_id":"Xdbn2PYb","relay.id":"AMS-001"}')
     Assert-True ($null -eq (Get-LastRelayRace).Port) 'An older log must not give a port'
 } finally { Remove-Item -LiteralPath $ServiceLog -ErrorAction SilentlyContinue }
+
+# A long log is read from the end, across the 1 MB edges, and not past the time asked for.
+$filler='{"timestamp":"2026-12-22T10:00:0%Z","message":"'+('x'*190)+'"}'
+foreach ($after in 0,5200,9000) {
+    try {
+        $race=@(($filler.Replace('%','0')),'{"timestamp":"2026-12-22T10:00:01Z","message_id":"eech6Ier"}','{"timestamp":"2026-12-22T10:00:01Z","message":"relay AMS-001 port 53 min rtt is 12ms"}') + @(1..4700 | ForEach-Object { $filler.Replace('%','1') }) + ($line -f 2,'AMS-001',50000)
+        [IO.File]::WriteAllLines($ServiceLog,[string[]]((@(1..6000 | ForEach-Object { $filler.Replace('%','0') })) + $race + @(1..($after+1) | ForEach-Object { $filler.Replace('%','3') })))
+        $got=Get-LastRelayRace
+        Assert-True ($got.Port -eq 50000 -and $got.Relays.Count -eq 1 -and $got.Relays[0].Ms -eq 12) "Lost the race $after lines from the end"
+        Assert-True (!(Get-LastRelayRace ([datetime]'2026-12-22T10:00:03Z').ToLocalTime())) 'Returned an older race than asked for'
+    } finally { Remove-Item -LiteralPath $ServiceLog -ErrorAction SilentlyContinue }
+}
+
+# ---- Connections opened before the VPN
+$programs=@{10='chrome';11='obscura'}
+$open=@(foreach ($c in @('192.168.1.20','1.1.1.1','Established',10,'yes'),@('192.168.1.20','1.1.1.1','Established',11,'the tunnel itself'),@('192.168.1.20','1.1.1.1','Established',12,'a program with no name'),
+    @('10.171.0.2','1.1.1.1','Established',10,'inside the VPN'),@('192.168.1.20','192.168.1.5','Established',10,'a printer'),@('192.168.1.20','172.20.0.4','Established',10,'private'),@('192.168.1.20','100.100.1.1','Established',10,'private'),
+    @('192.168.1.20','172.32.0.4','Established',10,'yes'),@('192.168.1.20','100.128.0.1','SynSent',10,'yes'),@('192.168.1.20','8.8.8.8','Listen',10,'a listener'),@('192.168.1.20','8.8.8.8','TimeWait',10,'already closed')) {
+    [pscustomobject]@{LocalAddress=$c[0];RemoteAddress=$c[1];State=$c[2];OwningProcess=$c[3];What=$c[4]} })
+$chosen=@(Select-OutsideConnection $open '192.168.1.20' $programs)
+Assert-True ($chosen.Count -eq 3 -and !@($chosen | Where-Object What -NE 'yes').Count) "Would close: $($chosen.What -join ', ')"
+& {
+    function Get-OpenConnection { $open }
+    function Get-Process { [pscustomobject]@{Id=10;ProcessName='chrome'} }
+    function Close-Connection($Connection) { $script:cut+=$Connection.RemoteAddress; 5 }
+    $router=[pscustomobject]@{IP='192.168.1.20'}; $script:cut=@()
+    Close-OutsideConnection
+    Assert-True ($cut.Count -eq 3) 'Did not close them, or a failure stopped it'
+    $router=$null; $script:cut=@(); Close-OutsideConnection
+    Assert-True (!$cut.Count) 'Closed connections without a network'
+}
+# The real Windows call, on a connection of our own inside this PC. Without administrator rights Windows refuses it.
+$listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0); $listener.Start()
+try {
+    $client=[Net.Sockets.TcpClient]::new('127.0.0.1',$listener.LocalEndpoint.Port); $end=$client.Client.LocalEndPoint
+    $mine=@(Get-OpenConnection | Where-Object { $_.LocalPort -eq $end.Port -and $_.RemotePort -eq $listener.LocalEndpoint.Port })
+    Assert-True ($mine.Count -eq 1 -and $mine[0].State -eq 'Established' -and $mine[0].LocalAddress -eq '127.0.0.1' -and $mine[0].RemoteAddress -eq '127.0.0.1' -and $mine[0].OwningProcess -eq $PID) 'Windows'' list was read wrong'
+    $code=Close-Connection ([pscustomobject]@{LocalAddress='127.0.0.1';LocalPort=$end.Port;RemoteAddress='127.0.0.1';RemotePort=$listener.LocalEndpoint.Port})
+    Assert-True ($code -in 0,5,317) "Windows returned $code"
+} finally { $client.Dispose(); $listener.Stop() }
 
 # ---- run.ps1 passes on only checked values
 $run=[IO.File]::ReadAllText((Join-Path $folder 'run.ps1'))
