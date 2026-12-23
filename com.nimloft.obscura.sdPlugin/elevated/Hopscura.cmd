@@ -1645,7 +1645,7 @@ function Get-Ranking([bool]$WantLocal) {
     if ($ExcludeSet.Count) { $placeName += " (not $((@($ExcludeSet | Sort-Object) -join ', ')))" }
     if ($SameCity -and !$exits.Count) { throw "No other server in $($here.city_name) fits your choices$(if ($HostSet.Count) { ', which avoid ' + (@($HostSet) -join ', ') }). Use Find a new exit to change city." }
     if (!$exits.Count) {
-        if ($IncludeSet.Count) { throw "Obscura has no Mullvad exits in $placeName that match." }
+        if ($IncludeSet.Count) { throw "Obscura has no Mullvad exits in $placeName that match$(if ($filtered -and $HostSet.Count) { '. You avoid these hosting companies: ' + (@($HostSet) -join ', ') })." }
         if ($WantLocal -and !$filtered) { throw "Obscura has no Mullvad exits in $($Origin.EnglishName). Choose 'Fastest exits outside $($Origin.EnglishName)' instead." }
         throw "No exits $side $placeName match. $filtered removed by filters$(if ($HostSet.Count) { ', including hosting companies you avoid: ' + (@($HostSet) -join ', ') })."
     }

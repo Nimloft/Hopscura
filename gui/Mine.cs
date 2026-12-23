@@ -15,7 +15,7 @@ partial class Desktop {
  const string SplitTitle="Different countries for each hop";
  static bool IsMine(string name){return name.Equals(Mine,StringComparison.OrdinalIgnoreCase);}
 #if PREVIEW
- static string Own(){return "";}
+ static string Own(){return sampleMine==null?"":Mine;}
 #else
  static string Own(){return Registry.GetValue(@"HKEY_CURRENT_USER\"+Profiles,Mine,null) is string?Mine:"";}
 #endif
@@ -60,7 +60,7 @@ partial class Desktop {
  // What else is set, in a few words. The route, entry server and separation are left out when they are on screen already.
  static string Also(Map p,bool whole){
   var r=Val(p,"relay") as Map;var parts=new List<string>();
-  Func<string,string> places=codes=>string.Join(", ",codes.Split(',').Take(3).Select(c=>CountryName(c.ToLowerInvariant())))+(codes.Split(',').Length>3?" and "+(codes.Split(',').Length-3)+" more":"");
+  Func<string,string> places=codes=>string.Join(", ",codes.Split(',').Take(3).Select(c=>CountryName(c.ToUpperInvariant())))+(codes.Split(',').Length>3?" and "+(codes.Split(',').Length-3)+" more":"");
   int route=Math.Max(0,Array.IndexOf(Modes,S(p,"where")));
   if(whole)parts.Add(RouteNames[route]);
   if(S(p,"countries")!="")parts.Add("Exits in "+places(S(p,"countries")));
@@ -121,6 +121,7 @@ partial class Desktop {
   }
   string also=Also(now,!mine);
   if(also!="")Text(routeFields,also,13,Muted).Margin=new Thickness(0,10,0,0);
+  Warn(Warning(routeFields),RouteGap(now));
   var row=Add(routeFields,new WrapPanel{Margin=new Thickness(-9,8,0,-4)});
   applyNow=HopButton(Btn(row,"Apply now",()=>Connect(LastProfile(),false,false),true),"Apply now");applyNow.Margin=new Thickness(9,0,6,0);
   applyNow.ToolTip="Reconnects with these settings. The connection drops for a few seconds.";

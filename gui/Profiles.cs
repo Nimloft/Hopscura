@@ -60,6 +60,7 @@ partial class Desktop {
   var guidance=Text(shared,"",13,Muted);guidance.Margin=new Thickness(0,6,0,5);
   var individual=Add(box,new StackPanel());
   var countries=Countries(individual,"Exit in one of these countries",S(p,"countries"),"exits");
+  var countryGap=Warning(individual);
   var excluded=Countries(individual,"Never exit in",S(p,"exclude"),"exits");
   var cols=Columns(individual,2);
   var only=Countries(Add(cols,new StackPanel()),"Entry server only in (optional)",S(r,"only"),"relays");
@@ -71,7 +72,15 @@ partial class Desktop {
    countries.Root.Visibility=mode.SelectedIndex==4?Visibility.Visible:Visibility.Collapsed;
    guidance.Text=mode.SelectedIndex==0?"The country set in Windows is avoided automatically. Adding more is optional.":"Choose at least one country to avoid.";
   };
-  mode.SelectionChanged+=(o,e)=>adjust();adjust();
+  // Shown beside what was changed last, because the two are far apart in a small window.
+  TextBlock hostGap=null;Func<string> hosts=null;
+  Action<bool> gap=byHost=>{
+   if(hosts==null)return;
+   string words=RouteGap(Modes[mode.SelectedIndex],string.Join(",",countries.Chosen),string.Join(",",excluded.Chosen),hosts());
+   Warn(countryGap,byHost?"":words);Warn(hostGap,byHost?words:"");
+  };
+  countries.Changed=excluded.Changed=()=>gap(false);
+  mode.SelectionChanged+=(o,e)=>{adjust();gap(false);};adjust();
   var entry=EntryField(box,S(r,"id"));
   Hint(box,"Connecting with a profile replaces the entry server rules under "+PathOf(5)+".");
 
@@ -82,7 +91,7 @@ partial class Desktop {
   Hint(options,"Works while this app or Stream Deck is running. After disconnecting, your traffic can leave outside the VPN.");
   var privacy=Check(options,"Privacy Mode: choose an exit without pinging servers directly",(name=="" && seed==null) || Yes(p,"privacy"));
   var test=Check(options,"Test the best five exits before connecting (takes a few minutes)",Yes(p,"test"));
-  var hosts=HostField(options,S(p,"hosts"));
+  hosts=HostField(options,S(p,"hosts"),()=>gap(true));hostGap=Warning(options);gap(false);
   var dnsField=DnsPicker(options,Val(p,"dns") as Map);
   var actions=Find<StackPanel>("PageActions");
   string stored="";Func<string> fields=null;

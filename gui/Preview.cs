@@ -112,6 +112,14 @@ partial class Desktop {
   var hosted=WithHost(WithHost(fresh,"DataPacket"),"datapacket");Must(S(hosted,"hosts")=="DataPacket" && S(CleanProfile(hosted),"hosts")=="DataPacket" && S(WithRoute(hosted,0),"hosts")=="DataPacket" && Also(hosted,false)=="No exits at DataPacket" && S(fresh,"hosts")=="","avoiding a hosting company");
   hosted["hosts"]="a;b";Must(CleanProfile(hosted)==null,"a bad hosting company in a backup");
   Must(HostField(new StackPanel(),"m247,Old Host")()=="M247,Old Host","the hosting company boxes");
+  Func<string,string,string> gone=(codes,avoided)=>HostGap(JoinHosts("{\"exits\":[{\"provider_id\":\"a\",\"country_code\":\"mx\"},{\"provider_id\":\"b\",\"country_code\":\"nl\"},{\"provider_id\":\"c\",\"country_code\":\"nl\"},{\"provider_id\":\"d\",\"country_code\":\"mx\"},{\"provider_id\":\"e\",\"country_code\":\"za\"}]}",
+   "{\"wireguard\":{\"relays\":[{\"hostname\":\"a\",\"active\":true,\"provider\":\"DataPacket\"},{\"hostname\":\"b\",\"active\":true,\"provider\":\"DataPacket\"},{\"hostname\":\"c\",\"active\":true,\"provider\":\"M247\"},{\"hostname\":\"d\",\"active\":false,\"provider\":\"Tzulo\"},{\"hostname\":\"e\",\"active\":true,\"provider\":\"DataPacket\"}]}}"),codes.Split(','),avoided);
+  Must(gone("MX","datapacket")=="Mexico only has exits at DataPacket, which you avoid, so Hopscura cannot connect with these settings.","a country with only an avoided company");
+  Must(gone("ZA,MX","DataPacket")=="Mexico and South Africa only have exits at DataPacket, which you avoid, so Hopscura cannot connect with these settings.","two such countries");
+  Must(gone("NL,MX","DataPacket")=="Mexico only has exits at DataPacket, which you avoid, so Hopscura will not connect there. It uses your other countries.","one country that still works");
+  Must(gone("NL","M247,DataPacket")=="Netherlands only has exits at DataPacket and M247, which you avoid, so Hopscura cannot connect with these settings.","two avoided companies");
+  Must(gone("NL","DataPacket")=="" && gone("MX","M247")=="" && gone("MX","")=="" && gone("FR","DataPacket")=="" && gone("","DataPacket")=="","no needless warning");
+  Must(HostGap(new List<string[]>(),new[]{"MX"},"DataPacket")=="" && JoinHosts("","").Count==0,"no lists yet");
   Must(CancelledText(new Map{{"connected",true}}).Contains("kept") && !CancelledText(new Map()).Contains("kept"),"what a cancelled task says");
   Must(CleanTime("8:05")=="08:05","time");Refused(()=>CleanTime("24:00"),"time 24:00");
   Must(AppRules("[{\"app\":\"a.exe\",\"profile\":\"P\"},{\"app\":\"..\\\\a.exe\",\"profile\":\"P\"},{\"app\":\"b.exe\",\"profile\":\"bad name\"}]").Count==1,"program rules");
@@ -274,6 +282,22 @@ partial class Desktop {
   state["relayHost"]=state["exitHost"]="DataPacket";state["killSwitch"]="on";shoot("host",0,1070,772);shoot("host-small",0,900,680);
   state["route"]="Entry mismatch";shoot("mismatch",0,1070,772);
   Open(1);EditProfile(Mine);shoot("mine",-1,1070,0);editor=null;
+  Must(RouteGap("International","TR","","DataPacket")=="" && RouteGap("Countries","TR,NL","NL","DataPacket").EndsWith("with these settings.") && RouteGap("Countries","TR","TR","DataPacket")=="","the routes that can run out of exits");
+  Func<string[]> warned=()=>Under(content).OfType<TextBlock>().Where(t=>t.Visibility==Visibility.Visible && t.ActualHeight>0 && t.Text.Contains("which you avoid")).Select(t=>t.Text).ToArray();
+  var turkey=Fresh();turkey["where"]="Countries";turkey["countries"]="TR";
+  foreach(bool pale in new[]{false,true}){
+   Recolour(pale);EditProfile("",-1,turkey);shoot("gap-none",-1,1070,0);Must(warned().Length==0,"a warning without an avoided company");
+   var tick=(CheckBox)Titled("DataPacket");tick.IsChecked=true;tick.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   shoot(pale?"gap-host-light":"gap-host",-1,1070,0);Must(warned().Length==1,"the warning after choosing a company");
+   turkey["hosts"]="DataPacket";EditProfile("",-1,turkey);shoot(pale?"gap-light":"gap",-1,1070,0);Must(warned().Length==1,"the warning when opening a profile");turkey["hosts"]="";
+  }
+  Recolour(false);editor=null;
+  // The same on Overview, and in search.
+  sampleMine=Fresh();sampleMine["where"]="Countries";sampleMine["countries"]="MX,NL";sampleMine["hosts"]="DataPacket";
+  Must(Also(sampleMine,false).StartsWith("Exits in Mexico, Netherlands"),"country names on Overview");
+  shoot("gap-overview",0,1070,900);Must(warned().Length==1,"the warning on Overview");
+  Must(Everything().First(h=>h.Title=="Connect to "+CountryName("MX")).About=="Only at companies you avoid" && Everything().First(h=>h.Title=="Connect to "+CountryName("NL")).About=="Fastest exit there","the warning in search");
+  sampleMine=null;
   // A job under way: testing exits, a new entry server, and the smallest window.
   foreach(var job in new[]{"test:{\"stage\":\"test\",\"round\":2,\"of\":3,\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}","entry:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}","entry-small:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}","back:{\"stage\":\"connecting\",\"back\":true}"}){
    int cut=job.IndexOf(':');string name=job.Substring(0,cut);

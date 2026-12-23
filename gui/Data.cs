@@ -82,7 +82,8 @@ partial class Desktop {
  static string[] Names(){using(var key=Registry.CurrentUser.OpenSubKey(Profiles)){return key==null?new string[0]:key.GetValueNames().Where(n=>Regex.IsMatch(n,@"^[a-zA-Z0-9_-]{1,32}$") && !IsMine(n)).OrderBy(n=>n).ToArray();}}
 #endif
 #if PREVIEW
- static Map Profile(string n){return Parse("{\"where\":\"Abroad\",\"exclude\":\"FR,US\",\"privacy\":true}");}
+ static Map sampleMine;
+ static Map Profile(string n){return IsMine(n) && sampleMine!=null?sampleMine:Parse("{\"where\":\"Abroad\",\"exclude\":\"FR,US\",\"privacy\":true}");}
 #else
  static Map Profile(string n){return Parse((string)Registry.GetValue(@"HKEY_CURRENT_USER\"+Profiles,n,""));}
 #endif

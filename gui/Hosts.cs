@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -18,15 +19,58 @@ partial class Desktop {
   var made=Parse(Json.Serialize(p));made["hosts"]=string.Join(",",HostList(S(p,"hosts")+","+host));return made;
  }
  // Returns what is ticked now.
- static Func<string> HostField(Panel p,string saved){
+ static Func<string> HostField(Panel p,string saved,Action changed=null){
   Label(p,HostTitle);
   var chosen=HostList(saved);var wrap=Add(p,new WrapPanel());
   // One that was saved and is not in the list stays, so saving does not quietly drop it.
   var ticks=HostNames.Concat(chosen.Where(h=>!HostNames.Contains(h,StringComparer.OrdinalIgnoreCase)))
-   .Select(h=>{var c=Check(wrap,h,chosen.Contains(h,StringComparer.OrdinalIgnoreCase));c.Width=196;c.Margin=new Thickness(0,3,40,3);return c;}).ToList();
+   .Select(h=>{var c=Check(wrap,h,chosen.Contains(h,StringComparer.OrdinalIgnoreCase));c.Width=196;c.Margin=new Thickness(0,3,40,3);if(changed!=null)c.Click+=(o,e)=>changed();return c;}).ToList();
   Hint(p,"Never exit at these companies. DataPacket also runs most of Obscura's entry servers, so avoiding its exits usually keeps one company from hosting both ends.");
   return ()=>string.Join(",",ticks.Where(c=>c.IsChecked==true).Select(c=>(string)c.Content));
  }
+
+ // Country and company of every exit in use, from the lists the helper saved last. Empty until it has run once.
+ List<string[]> hostExits=new List<string[]>();
+#if PREVIEW
+ List<string[]> HostExits(){return hostExits="TR DataPacket,TR DataPacket,MX DataPacket,NL DataPacket,NL M247,SK M247,SK DataPacket,BE ,GB M247".Split(',').Select(x=>x.Split(' ')).ToList();}
+#else
+ string hostExitsFrom="";
+ List<string[]> HostExits(){
+  try{
+   string exits=Path.Combine(dir,"catalog","exits.json"),servers=Path.Combine(dir,"catalog","mullvad.json");
+   string from=File.GetLastWriteTimeUtc(exits).Ticks+" "+File.GetLastWriteTimeUtc(servers).Ticks;
+   if(from!=hostExitsFrom){hostExits=JoinHosts(File.ReadAllText(exits),File.ReadAllText(servers));hostExitsFrom=from;}
+  }catch(IOException){}catch(UnauthorizedAccessException){}
+  return hostExits;
+ }
+#endif
+ static List<string[]> JoinHosts(string exits,string servers){
+  Func<object,IEnumerable<Map>> rows=list=>(list as System.Collections.IEnumerable??new object[0]).OfType<Map>();
+  var hosts=new Dictionary<string,string>();
+  foreach(var m in rows(Val(Val(Parse(servers),"wireguard") as Map??new Map(),"relays")))if(Yes(m,"active"))hosts[S(m,"hostname")]=S(m,"provider");
+  return rows(Val(Parse(exits),"exits")).Where(x=>hosts.ContainsKey(S(x,"provider_id"))).Select(x=>new[]{S(x,"country_code").ToUpperInvariant(),hosts[S(x,"provider_id")]}).ToList();
+ }
+ static string Listed(IEnumerable<string> words){var all=words.ToArray();return all.Length<2?string.Join("",all):string.Join(", ",all.Take(all.Length-1))+" and "+all.Last();}
+ // What to say when avoiding companies leaves a chosen country without exits. The helper filters in the same way (Get-Ranking).
+ static string HostGap(List<string[]> exits,IEnumerable<string> countries,string avoided){
+  var avoid=HostList(avoided);var shut=new List<string>();var at=new List<string>();bool open=false;
+  if(avoid.Length>0)foreach(var code in countries.Where(c=>c!="").Distinct()){
+   var hosts=exits.Where(x=>x[0]==code).Select(x=>x[1]).Distinct().ToArray();
+   var hit=hosts.Where(h=>avoid.Contains(h,StringComparer.OrdinalIgnoreCase)).ToArray();
+   if(hosts.Any(h=>h!="" && !hit.Contains(h)))open=true;else if(hit.Length>0){shut.Add(CountryName(code));at.AddRange(hit);}
+  }
+  if(shut.Count==0)return "";
+  return Listed(shut.OrderBy(n=>n))+(shut.Count==1?" only has":" only have")+" exits at "+Listed(at.Distinct().OrderBy(n=>n))+", which you avoid, so Hopscura "
+   +(open?"will not connect there. It uses your other countries.":"cannot connect with these settings.");
+ }
+ // Only a route that names its exit country can run out of exits like this.
+ string RouteGap(string where,string countries,string exclude,string avoided){
+  if(avoided=="" || (where!="Countries" && where!="Local"))return "";
+  return HostGap(HostExits(),(where=="Local"?Home():countries).Split(',').Except(exclude.Split(',')),avoided);
+ }
+ string RouteGap(Map p){return RouteGap(S(p,"where"),S(p,"countries"),S(p,"exclude"),S(p,"hosts"));}
+ static TextBlock Warning(Panel p){var t=Text(p,"",13,Amber);t.Margin=new Thickness(0,8,0,4);t.Visibility=Visibility.Collapsed;return t;}
+ static void Warn(TextBlock t,string words){t.Text=words;t.Visibility=words==""?Visibility.Collapsed:Visibility.Visible;}
 
  // The helper leaves a company empty when it does not know it. Then nothing is claimed.
  static string SameHost(Map state){string a=S(state,"relayHost");return S(state,"state")=="connected" && a!="" && a==S(state,"exitHost")?a:"";}

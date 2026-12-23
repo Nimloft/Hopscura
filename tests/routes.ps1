@@ -180,6 +180,10 @@ foreach ($a in $constants) { . ([scriptblock]::Create($a.Extent.Text)) }
     $script:picked=''; Assert-Rejected { Connect-ExitById 'nl-a' }; Assert-Rejected { Connect-ExitById 'nl-c' }
     Connect-ExitById 'nl-b'; if ($script:picked -ne 'nl-b') { throw 'An exit at another company was refused' }
     $HostSet=ConvertTo-HostSet 'M247,DataPacket'; Assert-Rejected { Get-Ranking $false }
+    # A country with exits only at a company to avoid: say so, and name the company.
+    $IncludeSet=ConvertTo-CountrySet 'NL' 'x'; $why=try { $null=Get-Ranking $false; '' } catch { $_.Exception.Message }
+    if ($why -notmatch 'Netherlands.*avoid.*DataPacket') { throw "Unclear message: $why" }
+    $IncludeSet=ConvertTo-CountrySet '' 'x'
     $HostSet=ConvertTo-HostSet 'DataPaket'; Assert-Rejected { Get-Ranking $false }; Assert-Rejected { Connect-ExitById 'nl-b' }
     $HostSet=ConvertTo-HostSet 'Creanova'; if ((Get-Names) -ne 'nl-a,nl-b') { throw 'A company without exits here must be fine' }
     $HostSet=ConvertTo-HostSet ''; $Filter=@{Provider='m247,datacamp'}; if ((Get-Names) -ne 'nl-a,nl-b') { throw 'Only these companies' }

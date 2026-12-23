@@ -6,6 +6,7 @@ Choose which hosting companies to avoid, a map that zooms in, and a way back whe
 
 - **Avoid hosting companies.** In a profile or **My settings**, tick the companies your exit must never be at, such as DataPacket or M247. Fastest exit keys have **Avoid hosts**, and the terminal has `-ExcludeProvider` and server filters.
 - **See when one company hosts both ends.** Most of Obscura's entry servers are at DataPacket, which also hosts many of Mullvad's exits. **Overview** says so when the company behind your entry server and exit is the same, and **Avoid it** leaves that company out from the next connection on. Point at a server to see who hosts it. Hopscura says when it does not know.
+- **A warning before a country stops working.** Some countries only have exits at one company. If you choose such a country and avoid its company, the app says so in the profile, on **Overview** and in search.
 - **A closer map.** Short routes now fill the map instead of sitting in the middle of a continent, and the coasts of Europe are drawn in more detail.
 - **Clearer progress.** The app says when it is going back to your earlier connection, and shows what a task is doing when a key, a schedule or a network started it.
 
@@ -31,6 +32,7 @@ Install the 1.4.0 helper when Hopscura asks. Avoiding hosting companies and most
 - If the kill switch cannot be turned off, Hopscura tries again and then says that it may still block the internet. The same goes for disconnecting.
 - Resuming the DNS filter no longer says that it is back on when it is not.
 - Cancelling says that your previous connection was kept only if you had one.
+- **Overview** shows the names of the countries in your settings, not their codes.
 - **New exit** says **My settings** instead of an internal name when you point at it.
 
 ### Thanks

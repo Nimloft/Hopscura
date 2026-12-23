@@ -105,6 +105,7 @@ Obscura runs your entry server and Mullvad your exit, but both rent most of thei
 
 - **Overview** says so when one company hosts both. Choose **Avoid it** to leave that company's exits out from the next connection on. Point at a server to see who hosts it.
 - To choose yourself, tick **Hosting companies to avoid** in a profile or **My settings**, or fill in **Avoid hosts** in a Fastest exit key's settings.
+- Some countries only have exits at one company. When this was written, 13 had them only at DataPacket, such as Türkiye, Mexico and South Africa. If you choose a country that your choice leaves without exits, the app warns you.
 - This changes only your exit. A favourite connects to its server whichever company hosts it.
 - Mullvad publishes who hosts its servers. Obscura does not, so Hopscura goes by who the entry server's address belonged to when this version was made. If it does not know, it says so.
 

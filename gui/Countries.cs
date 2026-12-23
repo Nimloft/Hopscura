@@ -82,6 +82,7 @@ partial class Desktop {
   public List<string> Chosen;
   public TextBox Search;
   public Func<bool> Commit;
+  public Action Changed;
   // For comparing with the saved profile. Never fails, unlike Codes.
   public string Raw {get{return string.Join(",",Chosen)+"|"+Search.Text.Trim();}}
   public string Codes(){
@@ -137,6 +138,7 @@ partial class Desktop {
     wrap.Children.Insert(wrap.Children.Count-1,chip);
    }
    hint.Text=search.Text!=""?"":field.Chosen.Count==0?"Search countries":"Add another";
+   if(field.Changed!=null)field.Changed();
   };
   choose=code=>{field.Chosen.Add(code);search.Text="";draw();if(popup.IsOpen)list();};
   // Accepts names, codes and pasted lists such as "NL, BE".
