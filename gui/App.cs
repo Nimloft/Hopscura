@@ -20,7 +20,7 @@ using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 using Forms=System.Windows.Forms;
 
-[assembly:AssemblyVersion("1.3.1.0")]
+[assembly:AssemblyVersion("1.4.0.0")]
 [assembly:AssemblyProduct("Hopscura")]
 [assembly:AssemblyTitle("Hopscura")]
 [assembly:AssemblyDescription("Independent companion for Obscura VPN")]

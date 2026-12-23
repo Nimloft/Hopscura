@@ -23,6 +23,8 @@ using Forms=System.Windows.Forms;
 // Only in the preview build: checks of the logic, and a picture of every page.
 partial class Desktop {
 #if PREVIEW
+ // Real places, to look at the map near, far and across the date line.
+ const string MapCities="{\"locations\":{\"gb-lon\":{\"country\":\"UK\",\"city\":\"London\",\"latitude\":51.514125,\"longitude\":-0.093689},\"gb-mnc\":{\"country\":\"UK\",\"city\":\"Manchester\",\"latitude\":53.5,\"longitude\":-2.216667},\"be-bru\":{\"country\":\"Belgium\",\"city\":\"Brussels\",\"latitude\":50.833333,\"longitude\":4.333333},\"nl-ams\":{\"country\":\"Netherlands\",\"city\":\"Amsterdam\",\"latitude\":52.35,\"longitude\":4.916667},\"us-lax\":{\"country\":\"USA\",\"city\":\"Los Angeles, CA\",\"latitude\":34.052235,\"longitude\":-118.243683},\"jp-tyo\":{\"country\":\"Japan\",\"city\":\"Tokyo\",\"latitude\":35.685,\"longitude\":139.751389},\"us-nyc\":{\"country\":\"USA\",\"city\":\"New York, NY\",\"latitude\":40.73061,\"longitude\":-73.935242},\"us-was\":{\"country\":\"USA\",\"city\":\"Washington DC\",\"latitude\":38.889484,\"longitude\":-77.035278},\"jp-osa\":{\"country\":\"Japan\",\"city\":\"Osaka\",\"latitude\":34.672314,\"longitude\":135.484802},\"se-sto\":{\"country\":\"Sweden\",\"city\":\"Stockholm\",\"latitude\":59.3289,\"longitude\":18.0649},\"no-osl\":{\"country\":\"Norway\",\"city\":\"Oslo\",\"latitude\":59.916667,\"longitude\":10.75},\"dk-cph\":{\"country\":\"Denmark\",\"city\":\"Copenhagen\",\"latitude\":55.666667,\"longitude\":12.583333},\"es-mad\":{\"country\":\"Spain\",\"city\":\"Madrid\",\"latitude\":40.408566,\"longitude\":-3.69222},\"it-mil\":{\"country\":\"Italy\",\"city\":\"Milan\",\"latitude\":45.466667,\"longitude\":9.2},\"fr-par\":{\"country\":\"France\",\"city\":\"Paris\",\"latitude\":48.866667,\"longitude\":2.333333},\"ro-buh\":{\"country\":\"Romania\",\"city\":\"Bucharest\",\"latitude\":44.433333,\"longitude\":26.1},\"au-syd\":{\"country\":\"Australia\",\"city\":\"Sydney\",\"latitude\":-33.861481,\"longitude\":151.205475},\"au-mel\":{\"country\":\"Australia\",\"city\":\"Melbourne\",\"latitude\":-37.815018,\"longitude\":144.946014},\"nz-akl\":{\"country\":\"New Zealand\",\"city\":\"Auckland\",\"latitude\":-36.848461,\"longitude\":174.763336}}}";
  const string SampleDevices="{\"success\":true,\"body\":{\"devices\":[{\"PK\":\"2bmen1byrpr\",\"name\":\"Windows PC\",\"resolvers\":{\"uid\":\"2bmen1byrpr\"},\"profile\":{\"PK\":\"x\",\"name\":\"Everyday\"}},{\"PK\":\"bad/../id\",\"name\":\"Bad\"}]}}";
  static void Must(bool ok,string what){if(!ok)throw new Exception("Check failed: "+what);}
  static void Refused(Action a,string what){try{a();}catch{return;}throw new Exception("Check failed, accepted: "+what);}
@@ -245,8 +247,8 @@ partial class Desktop {
   foreach(var p in new[]{0,3,AutoPage})shoot("large-"+p,p,1380,1000);
   zoom=1;Scale(Find<Grid>("Root"));
   // The map near and far, and the hare at work.
-  foreach(var scene in new[]{"near:gb-lon:be-bru:nl-ams:2","far:gb-lon:us-lax:jp-tyo:9"}){
-   var p=scene.Split(':');var all=RouteMap.Cities(SampleCities);
+  foreach(var scene in new[]{"near:gb-lon:be-bru:nl-ams:2","far:gb-lon:us-lax:jp-tyo:9","same:gb-lon:gb-lon:gb-mnc:2","city:nl-ams:nl-ams:nl-ams:2","us:us-nyc:us-nyc:us-was:2","jp:jp-tyo:jp-osa:jp-tyo:2","north:se-sto:no-osl:dk-cph:2","south:es-mad:it-mil:fr-par:2","mid:gb-lon:se-sto:ro-buh:2","au:au-syd:au-mel:nz-akl:2","pacific:jp-tyo:us-lax:au-syd:2","light:gb-lon:be-bru:nl-ams:2"}){
+   var p=scene.Split(':');var all=RouteMap.Cities(MapCities);Recolour(p[0]=="light");all[p[1]]=new RouteMap.Place{Name=all[p[1]].Name,Lat=all[p[1]].Lat,Lon=all[p[1]].Lon};
    var m=new RouteMap{Width=790,Height=190,Beat=int.Parse(p[4])};all[p[1]].Name="Your country";m.Show(all[p[1]],all[p[2]],all[p[3]]);
    m.Measure(new Size(790,190));m.Arrange(new Rect(0,0,790,190));m.UpdateLayout();
    var bmp=new RenderTargetBitmap(790,190,96,96,PixelFormats.Pbgra32);bmp.Render(m);

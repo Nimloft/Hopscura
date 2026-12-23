@@ -1,6 +1,6 @@
 # Release notes
 
-## Hopscura 1.3.1
+## Hopscura 1.4.0
 
 Fixes for when something goes wrong halfway, such as a connection that fails.
 
