@@ -62,8 +62,8 @@ partial class Desktop {
   var countries=Countries(individual,"Exit in one of these countries",S(p,"countries"),"exits");
   var excluded=Countries(individual,"Never exit in",S(p,"exclude"),"exits");
   var cols=Columns(individual,2);
-  var only=Countries(Add(cols,new StackPanel()),"First hop only in (optional)",S(r,"only"),"relays");
-  var deny=Countries(Add(cols,new StackPanel()),"First hop never in (optional)",S(r,"exclude"),"relays");
+  var only=Countries(Add(cols,new StackPanel()),"Entry server only in (optional)",S(r,"only"),"relays");
+  var deny=Countries(Add(cols,new StackPanel()),"Entry server never in (optional)",S(r,"exclude"),"relays");
   Action adjust=()=>{
    bool both=mode.SelectedIndex<2;
    shared.Visibility=both?Visibility.Visible:Visibility.Collapsed;
@@ -73,7 +73,7 @@ partial class Desktop {
   };
   mode.SelectionChanged+=(o,e)=>adjust();adjust();
   var entry=EntryField(box,S(r,"id"));
-  Hint(box,"Connecting with a profile replaces the first-hop rules on the Firewall page.");
+  Hint(box,"Connecting with a profile replaces the entry server rules under "+PathOf(5)+".");
 
   var options=Box(content);
   Text(options,"Route preferences",17,White,true);Gap(options,5);
@@ -96,8 +96,8 @@ partial class Desktop {
    var block=i<2?skip:deny.Codes();
    if((i==4 && include=="") || (i==1 && skip==""))throw new Exception("Choose at least one country.");
    string first=entry.Id();
-   if(first!="" && !EntryAllowed(entry.Country(),allow,block))throw new Exception("Entry server "+first+" is in a country this profile does not allow for the first hop.");
-   if(allow.Split(',').Intersect(block.Split(',')).Any(x=>x!=""))throw new Exception("The first hop cannot be both only in and never in the same country.");
+   if(first!="" && !EntryAllowed(entry.Country(),allow,block))throw new Exception("Entry server "+first+" is in a country this profile does not allow.");
+   if(allow.Split(',').Intersect(block.Split(',')).Any(x=>x!=""))throw new Exception("The entry server cannot be both only in and never in the same country.");
    if(!mine && !n.Equals(name,StringComparison.OrdinalIgnoreCase) && Names().Contains(n,StringComparer.OrdinalIgnoreCase) && !Ask("Replace profile "+n+"?","Replace"))return null;
    var data=new Map{{"where",Modes[i]},{"countries",include},{"exclude",skip},{"relay",new Map{{"only",allow},{"exclude",block}}},
     {"privacy",privacy.IsChecked==true},{"test",test.IsChecked==true},{"strict",strict.IsChecked==true},{"separate",split.IsChecked==true}};

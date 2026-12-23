@@ -93,7 +93,7 @@ function Get-Ranking([bool]$WantLocal) {
             Owned=[bool]$m.owned; Ram=[bool]$m.stboot; Host=[string]$m.provider; Ping=$null; Replies=0}
     })
     if (!$relays.Count -and $Policy.relay) { throw "Entry server $($Policy.relay) is not available, or your country rules do not allow it. Choose another." }
-    if (!$relays.Count) { throw 'Obscura returned no usable relays.' }
+    if (!$relays.Count) { throw 'Obscura returned no usable entry servers.' }
     $side = if ($WantLocal) { 'in' } else { 'outside' }
     $placeName = $Origin.EnglishName
     if ($BothHops) { $side = 'in'; $placeName = 'any country' }
@@ -150,7 +150,7 @@ function Get-Ranking([bool]$WantLocal) {
 
         # Entry relay. Obscura races every relay and keeps the fastest handshake: use its own last race when recent.
         $live = @($relays | Where-Object { $null -ne $_.Ping } | Sort-Object Ping,ID)
-        if (!$live.Count) { throw 'No Obscura relay answered reliably. ICMP may be blocked on this connection.' }
+        if (!$live.Count) { throw 'No entry server answered reliably. ICMP may be blocked on this connection.' }
         $race = if ($Admin) { Get-LastRelayRace ((Get-Date).AddMinutes(-30)) }
         $relay = $live[0]
         $basis = 'fastest ping'

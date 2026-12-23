@@ -46,7 +46,7 @@ partial class Desktop {
  }
  static void CheckEntry(string id,string country,Map p){
   var r=Val(p,"relay") as Map;
-  if(id!="" && !EntryAllowed(country,S(r,"only"),S(r,"exclude")))throw new Exception("Entry server "+id+" is in a country these settings do not allow for the first hop.");
+  if(id!="" && !EntryAllowed(country,S(r,"only"),S(r,"exclude")))throw new Exception("Entry server "+id+" is in a country these settings do not allow.");
  }
  // What else is set, in a few words. The route, entry server and separation are left out when they are on screen already.
  static string Also(Map p,bool whole){

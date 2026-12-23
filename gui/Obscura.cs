@@ -17,7 +17,7 @@ partial class Desktop {
   new[]{"padding","Packet padding","Makes packets the same size, so their sizes reveal less. Uses slightly more data."},
   new[]{"tcp","TCP/TLS tunnel","For networks that block the usual connection, such as some hotels and offices. Can be slower."},
   new[]{"smallMtu","Small MTU compatibility","Try this if you are connected but some sites never finish loading. Can be slightly slower."},
-  new[]{"autoConnect","Connect when the Obscura app opens","Only works when the official app opens. For Hopscura, use Connect when Hopscura starts above."},
+  new[]{"autoConnect","Connect when the Obscura app opens","Only works when the official app opens. For Hopscura, use Connect when Hopscura starts, under Settings → App."},
   new[]{"lan","Reach local networks behind your router","Devices on your own network already work. This adds others, such as a second router, a guest network or an office range. That traffic goes outside the VPN, so leave it off on public Wi-Fi. Applies at once."}
  };
  readonly Dictionary<string,CheckBox> obscuraBoxes=new Dictionary<string,CheckBox>();
@@ -179,7 +179,7 @@ partial class Desktop {
    timer.Stop();closingOfficial=false;foreach(var p in apps)p.Dispose();
    if(left.Count>0)Note("The Obscura app did not close.",true);
    else Note("Obscura app closed. "+(S(state,"state")=="connected"?"The VPN is still connected.":"Hopscura keeps working without it."));
-   if(page==6)UpdateObscura();
+   if(page==ObscuraPage)UpdateObscura();
   };
   timer.Start();
  }

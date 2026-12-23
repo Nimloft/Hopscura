@@ -130,6 +130,9 @@ test('latency graph key: live, slow, failed and offline',()=>{
   assert.equal(live.mode,'graph');assert.equal(live.value,'35 ms');assert.equal(live.graph.length,s.points.length);
   const full=renderKey({...live,graph:Array.from({length:40},(_,i)=>i%9?30+i:null)});
   assert.equal(full.match(/width="3"/g).length,30);assert.doesNotMatch(full,/undefined|NaN/);
+  // Slow: the typical time that the warning is about, not a faster last check.
+  const slow={...base,health:'slow',reason:'latency',ms:36,recent:82,limit:65};
+  assert.equal(utilityKey('graph',a,s,slow,40000).value,'82 ms');assert.equal(dashboard({selected:1},s,slow,40000).value,'82 ms');
   const bad=utilityKey('graph',{...a,row:1},s,{...base,health:'slow',reason:'loss',ms:null},40000);
   assert.equal(bad.label,'LOSS');assert.match(bad.footer,/lost/);assert.match(renderKey(bad),/No reply/);
   assert.deepEqual(utilityKey('graph',a,s,{source:'monitor',state:'disconnected',killSwitch:'blocking'},40000).lines,['Internet blocked']);
@@ -157,7 +160,7 @@ test('route dashboard shows actual transport and flags policy mismatches',()=>{
   const panel=dashboard({selected:6},s,m,40000);
   assert.match(panel.detail,/QUIC.*Match/);
   assert.match(panel.value,/GB.*NL/);
-  assert.equal(dashboard({},s,{...m,route:'Relay mismatch'},40000).title,'CHECK ROUTE');
+  assert.equal(dashboard({},s,{...m,route:'Entry mismatch'},40000).title,'CHECK ROUTE');
 });
 test('shared exclusions override hidden per-hop settings for both key and picker',()=>{
   const s={bothHops:'Abroad',avoidCountries:'uk, de',where:'Local',relayMode:'clear',

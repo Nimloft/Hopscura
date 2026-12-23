@@ -108,7 +108,7 @@ function Resolve-DnsChoice($Spec) {
         { $_ -in 'nextdns','controld' } {
             if (!$id) {
                 $saved = Get-SavedDnsId $provider
-                if (!$saved) { throw "Add your $(if ($provider -eq 'nextdns') { 'NextDNS profile' } else { 'Control D resolver' }) ID on the DNS page first." }
+                if (!$saved) { throw "Add your $(if ($provider -eq 'nextdns') { 'NextDNS profile' } else { 'Control D resolver' }) ID under Protection > DNS first." }
                 $id = $saved.Profile
                 if (!$Spec.device) { $device = $saved.Device }
             }
@@ -128,7 +128,7 @@ function Resolve-DnsChoice($Spec) {
         }
         'custom' {
             $saved = Get-ApprovedDns
-            if (!$saved) { throw 'Set up your custom DNS servers on the DNS page first.' }
+            if (!$saved) { throw 'Set up your custom DNS servers under Protection > DNS first.' }
             $checked = Test-CustomDns $saved.servers ([string]$saved.template)
             $choice.name = 'Custom DNS'; $choice.servers = @($checked.servers); $choice.template = $checked.template
             if ($checked.template) { $choice.tls = ([uri]($checked.template -replace '\{.*$','')).Host }

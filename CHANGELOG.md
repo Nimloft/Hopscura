@@ -4,11 +4,14 @@
 
 A new entry server at the press of a button, and an Overview with everything in reach.
 
-- **New entry** keeps your exit and moves to the fastest other entry server your rules allow. It is under the relay on **Overview**, in the tray menu and in search, and can have a keyboard shortcut. The VPN disconnects for a few seconds, so Hopscura asks first while the kill switch is off.
-- **Buttons where they belong.** **New entry** is under the relay. **New exit** and **Same city** are under the exit.
+- **New entry** keeps your exit and moves to the fastest other entry server your rules allow. It is under the entry server on **Overview**, in the tray menu and in search, and can have a keyboard shortcut. The VPN disconnects for a few seconds, so Hopscura asks first while the kill switch is off.
+- **Buttons where they belong.** **New entry** is under the entry server. **New exit** and **Same city** are under the exit.
 - **My settings.** Choose a route, an entry server and whether the hops must be in different countries on **Overview**, and they are saved at once, without making a profile. **Apply now** uses them straight away if you are connected. **More options** has the rest, and **Save as profile** keeps a copy under a name.
 - **A calmer Overview.** Your connection and favourites share one card above the map, and latency and transport share one line. Server names and the port show when you point at them, and the route check appears only when something is wrong. **Mini window** is now beside **Minimize to tray**.
 - **A shorter sidebar.** Eleven pages are now five places. **Profiles** also holds **Networks** and **Automation**, **Protection** holds **DNS**, **Firewall** and **Checks**, and **Activity** holds **Route history**, **Timeline** and **Benchmarks**.
+- **Settings in tabs.** **App**, **Obscura** and **Backup and help**, instead of one long page.
+- **One name for the first server.** It is the **entry server** everywhere in the app, and messages say where to go, such as **Protection → Firewall**.
+- **Room for what matters.** The route appears once you connect, and the names of favourites fit in a small window.
 - **Smoother text.** Letters are no longer snapped to whole pixels, and Windows 11's own font and icons are used where available.
 - **Latency at a glance.** Overview draws up to ten minutes beside the current figure.
 - **Clearer progress.** Connecting shows its steps by name, with a bar that moves smoothly.
@@ -32,6 +35,7 @@ Install the 1.3.0 helper when Hopscura asks. **New entry**, entry server latency
 - An exit test that fails or is stopped puts your earlier connection back, also when the server list cannot be read.
 - **Cancel** works while waiting for a connection, and goes back to how it was.
 - The slow connection warning works when the first checks of a connection fail.
+- A slow connection shows the typical time that the warning is about, not a single faster check.
 - DNS servers on your own network are refused while the kill switch is on, because it blocks them.
 - Deleting a profile also removes the program rules and schedules that use it.
 - A failed check for updates is repeated after an hour instead of a day.

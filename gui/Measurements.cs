@@ -49,11 +49,10 @@ partial class Desktop {
   if(rows.Count==0){Empty(content,"\uE9D9","No benchmarks yet","Test this exit or compare three to see latency and speed for each route.");return;}
   var table=Box(content);
   Text(table,"Recent measurements",17,White,true);Gap(table,8);
-  Header(table,new[]{"When","Relay → exit","Latency","Jitter","Down","Up","Failed"});
+  Header(table,new[]{"When","Entry → exit","Latency","Jitter","↓ Mbps","↑ Mbps","Failed"});
   foreach(var x in rows.Take(30)){
    Header(table,new[]{Stamp(x,"time"),S(x,"relay")+" → "+S(x,"exit"),Ms(x,"ms"),Ms(x,"jitter"),Rate(x,"down",false),Rate(x,"up",false),S(x,"failed")+"/"+S(x,"attempts")},false);
   }
-  if(rows.Take(30).Any(x=>Val(x,"down")!=null))Hint(table,"Down and Up are in Mbps.");
  }
  // Follows the exit: a job can end a moment before the monitor reports the new one.
  List<Map> speedRowsMine;TextBlock mineDown,mineUp,mineMs;string mineServer;
@@ -84,7 +83,7 @@ partial class Desktop {
   HourCard();
   var table=Box(content);
   Text(table,"Route reliability",17,White,true);Hint(table,"Up to 720 samples on this PC. Failed counts checks that got no answer.");Gap(table);
-  Header(table,new[]{"Countries","Relay → exit","Average","Samples","Failed"});
+  Header(table,new[]{"Countries","Entry → exit","Average","Samples","Failed"});
   reachRows=Add(table,new StackPanel());
   Gap(table,14);
   Btn(Line(table),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, benchmark results, daily summaries, exit times and entry server times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours","EntryTimings"})Save(k,new object[0]);File.Delete(F("routes.ndjson"));Open(4);}});

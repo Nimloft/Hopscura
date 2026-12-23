@@ -66,8 +66,8 @@ function buildRequest(kind, settings = {}, extra = {}) {
     if (settings.relayMode === 'filter') {
       const only = normalizeCountries(settings.relayCountries);
       const deny = normalizeCountries(settings.excludeRelays);
-      if (only === null || deny === null || (!only && !deny)) throw new Error('Set relay country codes');
-      if (only && only.split(',').some(c => deny.split(',').includes(c))) throw new Error('Conflicting relay filters');
+      if (only === null || deny === null || (!only && !deny)) throw new Error('Set entry server countries');
+      if (only && only.split(',').some(c => deny.split(',').includes(c))) throw new Error('Conflicting entry server countries');
       route.relayCountries = only;
       route.excludeRelays = deny;
     }

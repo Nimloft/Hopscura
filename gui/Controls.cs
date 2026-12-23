@@ -84,8 +84,8 @@ partial class Desktop {
   var line=Line(col);Icon(line,glyph,Peach,14).Margin=new Thickness(0,0,8,0);
   Text(line,name,13,Muted);Gap(col,6);return Text(col,"—",18,White,true);
  }
- static TextBlock Endpoint(Panel p,string title,out TextBlock code,out TextBlock id){
-  Text(p,title,13,Muted,true);
+ static TextBlock Endpoint(Panel p,string title,string owner,out TextBlock code,out TextBlock id){
+  var top=Line(p);Text(top,title,13,Muted,true);Text(top,owner,12,Muted).Margin=new Thickness(8,1,0,0);
   Gap(p,6);
   var place=Add(p,new DockPanel{LastChildFill=false});
   var badge=Add(place,new Border{CornerRadius=new CornerRadius(5),Padding=new Thickness(7,3,7,3),Background=B("#373031"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,10,0)});
@@ -103,7 +103,7 @@ partial class Desktop {
  TextBlock offerText;
  static void SetupStep(Panel p,string n,string title,string hint){
   var line=Add(p,new DockPanel{Margin=new Thickness(0,5,0,5)});
-  var num=Mono(line,n,Accent,14);num.Margin=new Thickness(0,0,16,0);
+  var num=Mono(line,n,Accent,14);num.Width=22;num.Margin=new Thickness(0,0,12,0);
   var col=Add(line,new StackPanel());
   Text(col,title,15,White,true);
   Text(col,hint,13,Muted).Margin=new Thickness(0,3,0,0);

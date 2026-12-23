@@ -176,7 +176,7 @@ function New-ConnectionPolicy($Base,[string]$Country,[bool]$Split,[bool]$Enforce
     $next = New-RelayPolicy $Base.only $Base.exclude $Base.relay
     if ($Split) {
         $allowed = @($next.only -split ',' | Where-Object { $_ -and $_ -ne $Country })
-        if ($next.only -and !$allowed.Count) { throw "No allowed first hop outside $Country." }
+        if ($next.only -and !$allowed.Count) { throw "No allowed entry server outside $Country." }
         $next = New-RelayPolicy ($allowed -join ',') "$($Base.exclude),$Country" $Base.relay
         $next.baseOnly = [string]$Base.only
         $next.baseExclude = [string]$Base.exclude
@@ -188,7 +188,7 @@ function New-ConnectionPolicy($Base,[string]$Country,[bool]$Split,[bool]$Enforce
 }
 
 function Get-CountryViolation($State,$Rules) {
-    if (!(Test-Relay $Rules $State.Relay)) { return 'Relay mismatch' }
+    if (!(Test-Relay $Rules $State.Relay)) { return 'Entry mismatch' }
     if ($Rules.split -and (!$State.Exit.country_code -or $State.Relay.country_code -eq $State.Exit.country_code)) { return 'Same country' }
     if ($Rules.strict -and $Rules.exitCountry -ne $State.Exit.country_code) { return 'Exit country mismatch' }
 }
@@ -351,7 +351,7 @@ function Get-RelayBlocks($Policy,$List) {
         else { $blocked[$ip]=$true }
     }
     if (!$allowed.Count -and $Policy.relay) { throw "Entry server $($Policy.relay) is not available, or your country rules do not allow it. Choose another. Firewall unchanged." }
-    if (!$allowed.Count) { throw 'No permitted first hop. Firewall unchanged.' }
+    if (!$allowed.Count) { throw 'No permitted entry server. Firewall unchanged.' }
     foreach ($ip in $blocked.Keys) {
         if ($allowed.ContainsKey($ip)) { throw 'Conflicting relay locations. Firewall unchanged.' }
         $ip

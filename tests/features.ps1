@@ -83,7 +83,7 @@ $HeartbeatFile='fake'; $StatusFile='fake'; $log=@()
 function Write-Status($Stage,$Data){$script:result=$Data;throw 'end monitor'}
 function Start-Sleep {throw 'end monitor'}
 try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
-Assert-True ($log.Count -eq 1 -and !$log[0] -and $result.blocked -eq 'Relay mismatch') 'Strict monitor did not disconnect'
+Assert-True ($log.Count -eq 1 -and !$log[0] -and $result.blocked -eq 'Entry mismatch') 'Strict monitor did not disconnect'
 'Feature checks passed'
 
 # Monitor the same network over several polls. Only one job may be queued.

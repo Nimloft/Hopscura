@@ -283,7 +283,7 @@ function New-ConnectionPolicy($Base,[string]$Country,[bool]$Split,[bool]$Enforce
     $next = New-RelayPolicy $Base.only $Base.exclude $Base.relay
     if ($Split) {
         $allowed = @($next.only -split ',' | Where-Object { $_ -and $_ -ne $Country })
-        if ($next.only -and !$allowed.Count) { throw "No allowed first hop outside $Country." }
+        if ($next.only -and !$allowed.Count) { throw "No allowed entry server outside $Country." }
         $next = New-RelayPolicy ($allowed -join ',') "$($Base.exclude),$Country" $Base.relay
         $next.baseOnly = [string]$Base.only
         $next.baseExclude = [string]$Base.exclude
@@ -295,7 +295,7 @@ function New-ConnectionPolicy($Base,[string]$Country,[bool]$Split,[bool]$Enforce
 }
 
 function Get-CountryViolation($State,$Rules) {
-    if (!(Test-Relay $Rules $State.Relay)) { return 'Relay mismatch' }
+    if (!(Test-Relay $Rules $State.Relay)) { return 'Entry mismatch' }
     if ($Rules.split -and (!$State.Exit.country_code -or $State.Relay.country_code -eq $State.Exit.country_code)) { return 'Same country' }
     if ($Rules.strict -and $Rules.exitCountry -ne $State.Exit.country_code) { return 'Exit country mismatch' }
 }
@@ -458,7 +458,7 @@ function Get-RelayBlocks($Policy,$List) {
         else { $blocked[$ip]=$true }
     }
     if (!$allowed.Count -and $Policy.relay) { throw "Entry server $($Policy.relay) is not available, or your country rules do not allow it. Choose another. Firewall unchanged." }
-    if (!$allowed.Count) { throw 'No permitted first hop. Firewall unchanged.' }
+    if (!$allowed.Count) { throw 'No permitted entry server. Firewall unchanged.' }
     foreach ($ip in $blocked.Keys) {
         if ($allowed.ContainsKey($ip)) { throw 'Conflicting relay locations. Firewall unchanged.' }
         $ip
@@ -1120,7 +1120,7 @@ function Wait-ObscuraConnected([string]$ExitId,[int]$Seconds=45) {
             }
             if (($Policy.only -or $Policy.exclude -or $Policy.relay -or $Policy.skip) -and !(Test-Relay $Policy $now.Relay)) {
                 Set-ObscuraTunnel $null $false
-                throw 'Obscura chose an unapproved or unknown first hop. Disconnect requested.'
+                throw 'Obscura chose an unapproved or unknown entry server. Disconnect requested.'
             }
             return $now
         }
@@ -1167,7 +1167,7 @@ function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
 # "Find a new entry": the same rules, without the entry server in use and those skipped just before it. Once every
 # server has been skipped, it starts over.
 function Get-NewEntryPolicy($Rules,[string]$Current,$List) {
-    if ($Rules.relay) { throw "Your rules always use entry server $($Rules.relay). Choose another one in the profile, or restore the defaults on the Firewall page." }
+    if ($Rules.relay) { throw "Your rules always use entry server $($Rules.relay). Choose another one in the profile, or restore the defaults under Protection > Firewall." }
     $next = @{only=[string]$Rules.only; exclude=[string]$Rules.exclude}
     foreach ($field in 'split','strict','exitCountry','baseOnly','baseExclude') { if ($null -ne $Rules.$field) { $next.$field = $Rules.$field } }
     $all = @(@([string]$Rules.skip -split ',') + $Current | Where-Object { $_ } | Select-Object -Unique) -join ','
@@ -1532,7 +1532,7 @@ function Get-Ranking([bool]$WantLocal) {
             Owned=[bool]$m.owned; Ram=[bool]$m.stboot; Host=[string]$m.provider; Ping=$null; Replies=0}
     })
     if (!$relays.Count -and $Policy.relay) { throw "Entry server $($Policy.relay) is not available, or your country rules do not allow it. Choose another." }
-    if (!$relays.Count) { throw 'Obscura returned no usable relays.' }
+    if (!$relays.Count) { throw 'Obscura returned no usable entry servers.' }
     $side = if ($WantLocal) { 'in' } else { 'outside' }
     $placeName = $Origin.EnglishName
     if ($BothHops) { $side = 'in'; $placeName = 'any country' }
@@ -1589,7 +1589,7 @@ function Get-Ranking([bool]$WantLocal) {
 
         # Entry relay. Obscura races every relay and keeps the fastest handshake: use its own last race when recent.
         $live = @($relays | Where-Object { $null -ne $_.Ping } | Sort-Object Ping,ID)
-        if (!$live.Count) { throw 'No Obscura relay answered reliably. ICMP may be blocked on this connection.' }
+        if (!$live.Count) { throw 'No entry server answered reliably. ICMP may be blocked on this connection.' }
         $race = if ($Admin) { Get-LastRelayRace ((Get-Date).AddMinutes(-30)) }
         $relay = $live[0]
         $basis = 'fastest ping'
@@ -1924,7 +1924,7 @@ function Resolve-DnsChoice($Spec) {
         { $_ -in 'nextdns','controld' } {
             if (!$id) {
                 $saved = Get-SavedDnsId $provider
-                if (!$saved) { throw "Add your $(if ($provider -eq 'nextdns') { 'NextDNS profile' } else { 'Control D resolver' }) ID on the DNS page first." }
+                if (!$saved) { throw "Add your $(if ($provider -eq 'nextdns') { 'NextDNS profile' } else { 'Control D resolver' }) ID under Protection > DNS first." }
                 $id = $saved.Profile
                 if (!$Spec.device) { $device = $saved.Device }
             }
@@ -1944,7 +1944,7 @@ function Resolve-DnsChoice($Spec) {
         }
         'custom' {
             $saved = Get-ApprovedDns
-            if (!$saved) { throw 'Set up your custom DNS servers on the DNS page first.' }
+            if (!$saved) { throw 'Set up your custom DNS servers under Protection > DNS first.' }
             $checked = Test-CustomDns $saved.servers ([string]$saved.template)
             $choice.name = 'Custom DNS'; $choice.servers = @($checked.servers); $choice.template = $checked.template
             if ($checked.template) { $choice.tls = ([uri]($checked.template -replace '\{.*$','')).Host }

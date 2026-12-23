@@ -30,7 +30,7 @@ Assert-True ($kept.relay -eq 'AMS-001' -and $kept.exclude -eq 'US,FR') 'The choi
 $state=@{State='connected';Relay=$relays[0];Exit=@{id='x1';country_code='de'};Transport='quic'}
 Assert-True ((Get-RouteVerdict $state $pin 'x1') -eq 'Match') 'The chosen server was refused'
 $state.Relay=$relays[1]
-Assert-True ((Get-RouteVerdict $state $pin 'x1') -eq 'Relay mismatch') 'Another server in the same city was accepted'
+Assert-True ((Get-RouteVerdict $state $pin 'x1') -eq 'Entry mismatch') 'Another server in the same city was accepted'
 $down=0; $up=@(); $ups=0
 & {
     function Get-ObscuraState { $state }

@@ -25,8 +25,8 @@ partial class Desktop {
  void Firewall(){
   KillCard();
   var b=Box(content);
-  Text(b,"Blocked first-hop servers",17,White,true);
-  Hint(b,"Windows Firewall stops Obscura from using first-hop servers you have ruled out. This also affects the official Obscura app, and stays on after you disconnect.");
+  Text(b,"Blocked entry servers",17,White,true);
+  Hint(b,"Windows Firewall stops Obscura from using entry servers you have ruled out. This also affects the official Obscura app, and stays on after you disconnect.");
   Gap(b);
   var limits=Columns(b,3);
   Metric(limits,"\uE73E","Allowed countries").Text=CountryNames(S(policy,"only"),"Any");
@@ -36,7 +36,7 @@ partial class Desktop {
   var actions=Line(b);
   foreach(string m in new[]{"inspect","refresh","reset"}){
    Btn(actions,m=="inspect"?"Check blocked servers":m=="refresh"?"Update server list":"Restore defaults",()=>{
-    if(m=="reset" && !Ask("Restore the defaults? This unblocks every first-hop server, and turns off different countries and strict mode.","Restore"))return;
+    if(m=="reset" && !Ask("Restore the defaults? This unblocks every entry server, and turns off different countries and strict mode.","Restore"))return;
     Send(new Map{{"action","firewall"},{"mode",m}});
    },m=="inspect");
   }

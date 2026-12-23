@@ -43,8 +43,8 @@ partial class Desktop {
     ready || preview?Found("ok","The helper is ready","It connects, checks and changes DNS for you."):Found("look","The helper is not set up",installing?"Waiting for Windows…":"Windows will ask for administrator approval.","Set up helper",Install)});
    go=(ready || preview) && HasObscura();
   }else if(step==1){
-   Hint(box,"Traffic takes two hops: an Obscura relay, then a Mullvad exit. Sites see the exit. Your country comes from Windows settings.");
-   Option(box,"Fastest outside my country","The exit is abroad. Obscura picks the relay nearest you.",wantRoute=="simple",()=>{wantRoute="simple";again();});
+   Hint(box,"Traffic goes through two servers: an entry server from Obscura, then an exit server from Mullvad. Sites see the exit. Your country comes from Windows settings.");
+   Option(box,"Fastest outside my country","The exit is abroad. Obscura picks the entry server nearest you.",wantRoute=="simple",()=>{wantRoute="simple";again();});
    Option(box,"Both hops outside my country","No server in your own country is used. Usually a little slower.",wantRoute=="both",()=>{wantRoute="both";again();});
    Option(box,"Two different countries, both abroad","No single country sees both hops. Usually the slowest.",wantRoute=="apart",()=>{wantRoute="apart";again();});
   }else if(step==2){
@@ -61,7 +61,7 @@ partial class Desktop {
    if(tasks==null)ShowAll(box,new[]{
      Found("info",wantRoute=="simple"?AnyExit:wantRoute=="both"?"Both hops outside my country":"Two different countries, both abroad","Saved in My settings on Overview. Change it there any time."),
      Found("info",wantDns==""?"Obscura DNS":NameOf(wantDns),"Inside the VPN."),
-     Found("info",wantKill?"Kill switch on":"Kill switch off","Change it any time under Firewall.")});
+     Found("info",wantKill?"Kill switch on":"Kill switch off","Change it any time under "+PathOf(5)+".")});
    else{
     foreach(var t in tasks)Show(box,Found(t.State=="ok"?"ok":t.State=="bad"?"look":"info",t.Name,t.State=="ok"?"Done":t.State=="bad"?t.Text:t.State=="run"?"Working…":"Waiting"),(row,title,act)=>Btn(row,title,act));
     if(tasks.All(t=>t.State=="ok")){Gap(box,16);var all=Privacy(PrivacyReport());Text(box,Verdict(all),20,all.Any(f=>f.Level=="look")?Amber:Good,true);ShowAll(box,all);}

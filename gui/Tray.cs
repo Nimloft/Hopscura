@@ -46,7 +46,7 @@ partial class Desktop {
   if(busy)return StageText();
   if(Held)return "Kill switch is blocking the internet";
   if(S(state,"state")!="connected")return S(state,"state")=="disconnected"?"Disconnected":Yes(state,"missing")?"Obscura not found":"Waiting for status";
-  return (S(state,"health")=="slow"?(S(state,"reason")=="loss"?"LOSS · ":"SLOW · "):"Connected · ")+S(state,"city")+(Val(state,"ms")==null?"":" · "+Ms(state,"ms"));
+  return (S(state,"health")=="slow"?(S(state,"reason")=="loss"?"LOSS · ":"SLOW · "):"Connected · ")+S(state,"city")+(Latency(state)==""?"":" · "+Latency(state));
  }
  void UpdateTray(){
   if(tray==null)return;

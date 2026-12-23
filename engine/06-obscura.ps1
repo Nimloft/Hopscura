@@ -113,7 +113,7 @@ function Wait-ObscuraConnected([string]$ExitId,[int]$Seconds=45) {
             }
             if (($Policy.only -or $Policy.exclude -or $Policy.relay -or $Policy.skip) -and !(Test-Relay $Policy $now.Relay)) {
                 Set-ObscuraTunnel $null $false
-                throw 'Obscura chose an unapproved or unknown first hop. Disconnect requested.'
+                throw 'Obscura chose an unapproved or unknown entry server. Disconnect requested.'
             }
             return $now
         }
@@ -160,7 +160,7 @@ function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
 # "Find a new entry": the same rules, without the entry server in use and those skipped just before it. Once every
 # server has been skipped, it starts over.
 function Get-NewEntryPolicy($Rules,[string]$Current,$List) {
-    if ($Rules.relay) { throw "Your rules always use entry server $($Rules.relay). Choose another one in the profile, or restore the defaults on the Firewall page." }
+    if ($Rules.relay) { throw "Your rules always use entry server $($Rules.relay). Choose another one in the profile, or restore the defaults under Protection > Firewall." }
     $next = @{only=[string]$Rules.only; exclude=[string]$Rules.exclude}
     foreach ($field in 'split','strict','exitCountry','baseOnly','baseExclude') { if ($null -ne $Rules.$field) { $next.$field = $Rules.$field } }
     $all = @(@([string]$Rules.skip -split ',') + $Current | Where-Object { $_ } | Select-Object -Unique) -join ','

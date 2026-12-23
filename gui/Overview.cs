@@ -226,8 +226,8 @@ partial class Desktop {
   Add(arrow,new System.Windows.Shapes.Line{X1=0,X2=72,Y1=0,Y2=0,Stroke=B("#A45B40"),StrokeThickness=2,StrokeDashArray=new DoubleCollection{2,3},VerticalAlignment=VerticalAlignment.Center});
   var point=Add(arrow,new Border{Background=B("#3F2B24"),Width=32,Height=32,CornerRadius=new CornerRadius(16),HorizontalAlignment=HorizontalAlignment.Center});
   var icon=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};point.Child=icon;Icon(icon,"\uE72A");
-  relay=Endpoint(a,"Obscura relay",out relayCode,out relayId);
-  exit=Endpoint(b,"Mullvad exit",out exitCode,out exitId);
+  relay=Endpoint(a,"Entry server","Obscura",out relayCode,out relayId);
+  exit=Endpoint(b,"Exit server","Mullvad",out exitCode,out exitId);
   // Each hop's buttons sit under it.
   var forEntry=Line(a);var forExit=Line(b);forEntry.Margin=forExit.Margin=new Thickness(-9,5,0,0);
   newEntry=Soft(Btn(forEntry,"New entry",NewEntry),"Find a new entry");
@@ -288,9 +288,16 @@ partial class Desktop {
    var remove=Btn(right,"",()=>{var left=Favourites();left.RemoveAll(x=>S(x,"id")==S(f,"id"));Save("Favourites",left);UpdateFavourites();});remove.Content=Glyph("\uE711");remove.Background=Brushes.Transparent;remove.Padding=new Thickness(9,6,9,7);remove.MinHeight=34;remove.Margin=new Thickness(0);
    Named(remove,"Remove "+S(f,"server"));remove.ToolTip="Remove from favourites";
    var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
-   var place=Text(words,S(f,"city")+", "+CountryName(S(f,"country")),14,White,true);place.ToolTip=place.Text;
-   foreach(var t in new[]{place,Mono(words,S(f,"server"),Muted,12)}){t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;}
+   var place=Text(words,S(f,"city"),14,White,true);var under=Add(words,new WrapPanel());                 // The server goes below the country in a small window.
+   var land=Text(under,CountryName(S(f,"country")),12,Muted);land.Margin=new Thickness(0,0,9,0);
+   words.Background=Brushes.Transparent;words.ToolTip=place.Text+", "+land.Text+"\n"+S(f,"server");
+   foreach(var t in new[]{place,land,Mono(under,S(f,"server"),Muted,12)}){t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;}
   }
+ }
+ // The last check, or while the connection is slow the typical time that the warning is about. The keys do the same.
+ static string Latency(Map state){
+  string of=S(state,"health")=="slow" && S(state,"reason")!="loss" && Val(state,"recent")!=null?"recent":"ms";
+  return Val(state,of)==null?"":Ms(state,of);
  }
  void UpdateHealth(bool on){
   bool warned=on && S(state,"health")=="slow",loss=S(state,"reason")=="loss",known=on && Val(state,"ready")!=null;
@@ -316,12 +323,15 @@ partial class Desktop {
  string PortPlace {get{return S(state,"network")+"|"+S(state,"relay");}}
  static bool Port53(Map state,string hidden){return S(state,"state")=="connected" && Num(state,"port")==53 && hidden!=S(state,"network")+"|"+S(state,"relay");}
  static bool TipKill(Map state,string answer){return answer.Trim('"')!="0" && S(state,"state")=="connected" && S(state,"killSwitch")=="off" && S(state,"killError")=="" && S(Val(state,"dns") as Map,"provider")!="network";}
+ bool routeShown;
+ static bool RouteShown(Map state,bool changing,bool before){string phase=S(state,"state");return phase=="connected" || (before && (changing || phase=="connecting"));}
  void UpdateOverview(){
   string phase=S(state,"state");
   bool on=phase=="connected";
   bool installingNow=!ready && !preview;
   setupCard.Visibility=installingNow?Visibility.Visible:Visibility.Collapsed;
-  routeCard.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;
+  routeShown=RouteShown(state,busy && !disconnecting,routeShown) && !installingNow;
+  routeCard.Visibility=routeShown?Visibility.Visible:Visibility.Collapsed;
   killCard.Visibility=Held && !installingNow?Visibility.Visible:Visibility.Collapsed;
   offerCard.Visibility=Offer!=null && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   if(Offer!=null)offerText.Text=OfferText(Offer);
@@ -342,16 +352,16 @@ partial class Desktop {
   progress.Visibility=working?Visibility.Visible:Visibility.Collapsed;ShowSteps(working);
   ((FrameworkElement)toggle.Parent).Margin=new Thickness(0,installingNow?14:0,0,0);
   chips.Visibility=working || installingNow?Visibility.Collapsed:Visibility.Visible;
-  relay.Text=on?S(state,"relayCity",S(state,"relay")):phase=="disconnected"?"No relay":"Unavailable";
+  relay.Text=on?S(state,"relayCity",S(state,"relay")):phase=="disconnected"?"No entry":"Unavailable";
   exit.Text=on?S(state,"city"):phase=="disconnected"?"No exit":"Unavailable";
   relay.ToolTip=on?relay.Text+"\n"+S(state,"relay"):null;exit.ToolTip=on?exit.Text+"\n"+S(state,"server"):null;
   relayCode.Text=on?S(state,"relayCountry","—"):"—";exitCode.Text=on?S(state,"country","—"):"—";
-  relayId.Text=S(state,"relay","First hop");exitId.Text=S(state,"server","Second hop");
+  relayId.Text=S(state,"relay","Entry server");exitId.Text=S(state,"server","Exit server");
   transport.Text=S(state,"transport","—").ToUpperInvariant();
   // Only a port that may cause trouble is worth a line. Any other shows when pointing at the transport.
   string port=on && Num(state,"port")>0?"Port "+Num(state,"port"):"";portNote.Text=Num(state,"port")==53?port:"";portNote.Foreground=B(Amber);
   portNote.Visibility=portNote.Text==""?Visibility.Collapsed:Visibility.Visible;transport.ToolTip=port==""?null:port;
-  latency.Text=Val(state,"ms")==null?"—":S(state,"ms")+" ms";
+  latency.Text=Latency(state)==""?"—":Latency(state);
   verdict.Text=S(state,"route","—");verdict.Foreground=B(Amber);
   // The route is checked all the time, but only a problem needs a place here.
   bool wrong=on && verdict.Text!="Match" && verdict.Text!="—";
@@ -370,7 +380,7 @@ partial class Desktop {
   UpdateHops(on,working,installingNow);dns.IsEnabled=on && !busy && !installingNow;
   dns.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;
   bool filtered=S(policy,"only")!="" || S(policy,"exclude")!="",pinned=S(policy,"relay")!="";
-  filterNote.Text=LastProfile()!=""?"":pinned?"Entry server "+S(policy,"relay")+" is still chosen. Restore defaults on the Firewall page to let Obscura pick.":filtered?"Blocked first-hop countries from the Firewall page still apply.":"";
+  filterNote.Text=LastProfile()!=""?"":pinned?"Entry server "+S(policy,"relay")+" is still chosen. Restore defaults under "+PathOf(5)+" to let Obscura pick.":filtered?"The entry server countries under "+PathOf(5)+" still apply.":"";
   filterNote.Visibility=filterNote.Text==""?Visibility.Collapsed:Visibility.Visible;
   UpdateFavourites();
   UpdateMap();UpdateHare();

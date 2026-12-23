@@ -44,7 +44,7 @@ function dashboard(a,s,m,now){
   if(n===6) return page('LIVE ROUTE', (m.relayCountry||'?')+' → '+(m.country||'?'),
     (m.transport||'Unknown')+' / '+(m.route||'Unchecked'),(m.relay||'?')+' / '+compact(m.exit),
     {color:m.route==='Match'?'#55e3be':'#ffb020'});
-  if(n===1) return page(m.health!=='slow'?'LATENCY':m.reason==='loss'?'LOSS '+m.failedProbes+'/'+m.probeWindow:'SLOW / LIMIT '+m.limit+' ms', (m.ms??'--')+' ms',null,'Jitter '+(stats.jitter??'--')+' ms / Loss '+(stats.loss??'--')+'%',{graph:s.points.map(p=>p.ms),...(m.health==='slow'?{color:'#ffb020'}:{})});
+  if(n===1) return page(m.health!=='slow'?'LATENCY':m.reason==='loss'?'LOSS '+m.failedProbes+'/'+m.probeWindow:'SLOW / LIMIT '+m.limit+' ms', (latency(m)??'--')+' ms',null,'Jitter '+(stats.jitter??'--')+' ms / Loss '+(stats.loss??'--')+'%',{graph:s.points.map(p=>p.ms),...(m.health==='slow'?{color:'#ffb020'}:{})});
   if(n===2) return page('TRAFFIC / Mbps','↓ '+rate(s.speed.rx)+'  ↑ '+rate(s.speed.tx),'Down '+bytes(live.rx),'Up '+bytes(live.tx));
   if(n===5){
     const p=s.privacy;
@@ -57,6 +57,8 @@ function dashboard(a,s,m,now){
   return page(m.city||'HOPSCURA',compact(m.exit),m.relay+' / '+(m.ms??'--')+' ms',
     timer?'Stop in '+duration(timer.due-now):'Connected '+duration(now-live.start));
 }
+// While the connection is slow, the typical time that the warning is about, as in the app.
+function latency(m){return m.health==='slow' && m.reason!=='loss' && m.recent!=null ? m.recent : m.ms;}
 function utilityKey(type,a,s,m,now){
   const card=(label,lines,active=false)=>({mode:'error',label,lines,color:active?'#55e3be':'#ffb020'});
   if(type==='graph'){
@@ -65,7 +67,7 @@ function utilityKey(type,a,s,m,now){
     const stats=metrics(s.points), slow=m.health==='slow';
     // A press swaps the exit for jitter and lost pings.
     const footer=a.row%2?'±'+(stats.jitter??'--')+' ms  '+(stats.loss??'--')+'% lost':m.city||compact(m.exit);
-    return {mode:'graph',value:m.ms==null?'No reply':m.ms+' ms',slow:slow||m.ms==null,label:slow?m.reason==='loss'?'LOSS':'SLOW':'LATENCY',footer,graph:s.points.map(p=>p.ms)};
+    return {mode:'graph',value:latency(m)==null?'No reply':latency(m)+' ms',slow:slow||latency(m)==null,label:slow?m.reason==='loss'?'LOSS':'SLOW':'LATENCY',footer,graph:s.points.map(p=>p.ms)};
   }
   if(type==='firewall') return card('FIREWALL',[a.settings.firewallMode||'inspect',a.settings.firewallMode==='reset'?'Hold 2 sec':'Tap to run']);
   if(type==='dns'){

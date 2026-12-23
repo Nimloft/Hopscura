@@ -41,14 +41,14 @@
     <p>Connecting replaces the persistent Obscura firewall filter. Obscura races eligible relays.</p>
   </div>
   <div id="separate">
-  <div class="row"><label for="relayMode">First hop</label><select id="relayMode">
+  <div class="row"><label for="relayMode">Entry server</label><select id="relayMode">
     <option value="inherit">Keep active filter</option><option value="filter">Set country filter</option><option value="entry">Use one entry server</option><option value="clear">Clear filter on connect</option>
   </select></div>
   <div id="relayFields">
-    <div class="row"><label for="relayCountries">Allow relays</label><input type="text" id="relayCountries" placeholder="DE, NL or blank for any"></div>
-    <div class="row"><label for="excludeRelays">Exclude relays</label><input type="text" id="excludeRelays" placeholder="GB, US"></div>
+    <div class="row"><label for="relayCountries">Enter through</label><input type="text" id="relayCountries" placeholder="DE, NL or blank for any"></div>
+    <div class="row"><label for="excludeRelays">Never enter via</label><input type="text" id="excludeRelays" placeholder="GB, US"></div>
   </div>
-  <div class="row" id="entryRow"><label for="entryServer">Entry server</label><input type="text" id="entryServer" maxlength="32" placeholder="e.g. BRU-001"></div>
+  <div class="row" id="entryRow"><label for="entryServer">Server</label><input type="text" id="entryServer" maxlength="32" placeholder="e.g. BRU-001"></div>
   <p>Windows Firewall changes apply to Obscura across the PC and persist after disconnect.</p>
   <div class="row">
     <label for="where">Exit location</label>

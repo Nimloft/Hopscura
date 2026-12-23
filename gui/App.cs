@@ -33,12 +33,14 @@ partial class Desktop {
  readonly string bundle=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"com.nimloft.obscura.sdPlugin","elevated");
  readonly string installed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"Hopscura");
  static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
- static readonly string[] Pages={"Overview","Profiles","Networks","Benchmarks","Route history","Firewall","Settings","DNS","Automation","Checks","Timeline","Welcome"};
+ static readonly string[] Pages={"Overview","Profiles","Networks","Benchmarks","Route history","Firewall","App","DNS","Automation","Checks","Timeline","Welcome","Obscura","Backup and help"};
  // The sidebar's places. One with several pages shows them as tabs.
- static readonly string[] PlaceNames={"Overview","Profiles","Protection","Activity","Settings"},PlaceHints={null,"Profiles, networks and automation","DNS, firewall and checks","Route history, timeline and benchmarks",null};
- static readonly int[][] Groups={new[]{0},new[]{1,2,AutoPage},new[]{DnsPage,5,CheckPage},new[]{4,ActivityPage,3},new[]{6}};
+ static readonly string[] PlaceNames={"Overview","Profiles","Protection","Activity","Settings"},PlaceHints={null,"Profiles, networks and automation","DNS, firewall and checks","Route history, timeline and benchmarks","The app, Obscura, backup and help"};
+ static readonly int[][] Groups={new[]{0},new[]{1,2,AutoPage},new[]{DnsPage,5,CheckPage},new[]{4,ActivityPage,3},new[]{6,ObscuraPage,BackupPage}};
  static readonly int[] NavOrder=Groups.SelectMany(g=>g).ToArray();
  static int GroupOf(int page){return Array.FindIndex(Groups,g=>g.Contains(page));}
+ // As the sidebar and tabs name it, such as "Protection → Firewall".
+ static string PathOf(int page){int g=GroupOf(page);return g<0 || Pages[page]==PlaceNames[g]?Pages[page]:PlaceNames[g]+" → "+Pages[page];}
  static readonly string[] Icons={"\uE80F","\uE8F1","\uE701","\uE9D9","\uE81C","\uEA18","\uE713","\uE774","\uE823","\uE9D5","\uE787","\uE80F"};
  const string AnyExit="Fastest outside my country";
  static readonly string[] Modes={"Abroad","Exclude","International","Local","Countries"};
@@ -121,7 +123,8 @@ partial class Desktop {
    if(running)Glide(benchmarkFill,benchmarkBar.Width*StageDone(),S(Stage(),"stage")=="connecting");else ResetBar(benchmarkFill);runBenchmark.IsEnabled=!busy;runSpeed.IsEnabled=!busy && ready && S(state,"state")=="connected";
    if(mineServer!=S(state,"server"))ShowSpeed();
   }
-  if(page==6){ShowLimit();UpdateObscura();}
+  if(page==6)ShowLimit();
+  if(page==ObscuraPage)UpdateObscura();
   if(page==DnsPage)UpdateDns();
   if(page==5)UpdateKill();
   if(page==CheckPage)UpdateChecks();
@@ -144,7 +147,7 @@ partial class Desktop {
   int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
   for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].Foreground=B(i==group?Accent:Muted);}
   ShowTabs(group,index);
-  switch(index){case 0:Overview();break;case 1:EditProfile("");break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case WelcomePage:WelcomeView();break;}
+  switch(index){case 0:Overview();break;case 1:EditProfile("");break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case ObscuraPage:ObscuraCard();break;case BackupPage:ToolCards();break;case WelcomePage:WelcomeView();break;}
  }
  // Made again only for another place, so a tab keeps the keyboard focus.
  void ShowTabs(int group,int index){
@@ -211,7 +214,7 @@ partial class Desktop {
   ApplyLook();WatchLook(app);PlaceWindow();
   ready=Current();
   BuildTray();ReadBunny();
-  Safe(()=>{var taken=ApplyShortcuts();if(taken.Count>0)Note(string.Join(" and ",taken)+(taken.Count>1?" are":" is")+" used by another program. Change it on the Automation page.",true);});
+  Safe(()=>{var taken=ApplyShortcuts();if(taken.Count>0)Note(string.Join(" and ",taken)+(taken.Count>1?" are":" is")+" used by another program. Change it under "+PathOf(AutoPage)+".",true);});
   // The folder may have moved since this was turned on.
   if(StartsWithWindows())StartWithWindows(true);
   Find<Button>("Tray").Click+=(o,e)=>window.Hide();Find<Button>("Mini").Click+=(o,e)=>Safe(()=>ShowMini(true));

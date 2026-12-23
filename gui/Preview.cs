@@ -85,12 +85,17 @@ partial class Desktop {
   var line=Recent(lately,"A","x");Must(line.Length==3 && line[0]==20 && double.IsNaN(line[1]) && line[2]==30 && Recent(lately,"C","x").Length==0,"recent latency");
   int stepAt;Must(JobSteps(new Map{{"stage","connecting"},{"entry",true}},false,out stepAt).Length==2 && stepAt==1 && JobSteps(new Map{{"stage","test"}},false,out stepAt).Length==3 && stepAt==1 && JobSteps(new Map{{"stage","ping"}},false,out stepAt).Length==2 && stepAt==0,"job steps");
   Must(Tell(Parse("{\"k\":\"entry\",\"t\":1,\"city\":\"Paris\",\"server\":\"PAR-002\",\"why\":\"app\"}"))[1]=="New entry server in Paris","new entry in the timeline");
+  Must(PathOf(5)=="Protection → Firewall" && PathOf(1)=="Profiles" && PathOf(ObscuraPage)=="Settings → Obscura" && PathOf(WelcomePage)=="Welcome","where a page is");
+  Func<string,string> figure=s=>Latency(Parse("{\"ms\":36,\"recent\":82"+s+"}"));
+  Must(figure("")=="36 ms" && figure(",\"health\":\"slow\",\"reason\":\"latency\"")=="82 ms" && figure(",\"health\":\"slow\",\"reason\":\"loss\"")=="36 ms" && Latency(new Map())=="","the latency shown");
+  Func<string,bool,bool,bool> routeUp=(phase,change,was)=>RouteShown(new Map{{"state",phase}},change,was);
+  Must(routeUp("connected",false,false) && !routeUp("disconnected",false,true) && routeUp("disconnected",true,true) && !routeUp("disconnected",true,false) && routeUp("connecting",false,true) && !routeUp("connecting",false,false),"when the route card shows");
   Must(NavOrder.Length==Pages.Length-1 && NavOrder.Distinct().Count()==NavOrder.Length && GroupOf(WelcomePage)<0 && PlaceNames.Length==Groups.Length,"every page has one place");
   // My settings
   var fresh=Fresh();Must(CleanProfile(fresh)!=null && Also(fresh,false)=="" && Shown("")==AnyExit && Shown("my-settings")==MineTitle && Shown("Work")=="Work","untouched settings");
   var abroad=Parse("{\"where\":\"Exclude\",\"countries\":\"\",\"exclude\":\"FR,US\",\"relay\":{\"only\":\"\",\"exclude\":\"FR,US\",\"id\":\"BRU-001\"},\"privacy\":true,\"test\":false,\"strict\":true}");
   var single=WithRoute(abroad,2);Must(S(single,"where")=="International" && S((Map)single["relay"],"exclude")=="" && S((Map)single["relay"],"id")=="BRU-001" && S(single,"exclude")=="FR,US" && Yes(single,"strict") && S(abroad,"where")=="Exclude","leaving a rule for both hops");
-  var both=WithRoute(single,0);Must(S((Map)both["relay"],"exclude")=="FR,US" && CleanProfile(both)!=null,"a rule for both hops covers the first hop");
+  var both=WithRoute(single,0);Must(S((Map)both["relay"],"exclude")=="FR,US" && CleanProfile(both)!=null,"a rule for both hops covers the entry server");
   Must(NeedsCountries(fresh,1) && NeedsCountries(fresh,4) && !NeedsCountries(fresh,0) && !NeedsCountries(abroad,1),"routes that need a country");
   Must(!((Map)WithEntry(abroad,"")["relay"]).ContainsKey("id") && S((Map)WithEntry(fresh,"PAR-002")["relay"],"id")=="PAR-002","entry server in my settings");
   bool refused=false;try{CheckEntry("PAR-002","FR",abroad);}catch(Exception){refused=true;}Must(refused,"entry server in an avoided country");CheckEntry("BRU-001","BE",abroad);
@@ -155,7 +160,7 @@ partial class Desktop {
   }
   // Whole pages that scroll in the window.
   preview=true;state=Parse("{\"state\":\"connected\",\"killSwitch\":\"on\",\"network\":\"Cafe\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld\",\"name\":\"Control D\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
-  foreach(int tall in new[]{0,1,2,3,4,5,6,DnsPage,AutoPage,CheckPage,ActivityPage}){
+  foreach(int tall in NavOrder){
    Open(tall);
    if(tall==DnsPage)ShowEndpoints("controld",Endpoints("controld",SampleDevices));
    var whole=Find<Grid>("Root");whole.Measure(new Size(1070,1500));whole.Arrange(new Rect(0,0,1070,1500));whole.UpdateLayout();
@@ -205,7 +210,7 @@ partial class Desktop {
   };
   quick();
   shoot("doc-main",0,1070,772);
-  foreach(var p in new[]{0,1,2,3,4,5,6,DnsPage,AutoPage,CheckPage,ActivityPage})shoot("doc-"+Pages[p].ToLowerInvariant().Replace(" ","-"),p,1070,0);
+  foreach(var p in NavOrder)shoot("doc-"+Pages[p].ToLowerInvariant().Replace(" ","-"),p,1070,0);
   Open(CheckPage);ShowAll(siteRows,new[]{Judge("ads.example.com",new SiteFacts{Other=true,OtherAsked=true})});siteName.Text="ads.example.com";shoot("doc-site",-1,1070,0);
   // Spreading: what is in use, another kind of filter, and as small as the window gets.
   Action<string> spreading=n=>{
@@ -215,7 +220,7 @@ partial class Desktop {
   spreading("doc-spread");
   step=1;shoot("doc-welcome",WelcomePage,1070,0);step=0;
   Recolour(true);
-  foreach(var p in new[]{0,1,3,4,5,6,DnsPage,AutoPage,CheckPage,ActivityPage,WelcomePage})shoot("light-"+p,p,1070,0);
+  foreach(var p in NavOrder.Concat(new[]{WelcomePage}))shoot("light-"+p,p,1070,0);
   shoot("doc-light",0,1070,772);spreading("light-spread");
   quick();
   Recolour(false);zoom=1.5;Scale(Find<Grid>("Root"));
@@ -234,7 +239,7 @@ partial class Desktop {
   // Changed while connected, a named profile's options, and My settings in full.
   state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"port\":50000,\"route\":\"Match\",\"ms\":34,\"ready\":false,\"samples\":2,\"baseline\":30,\"killSwitch\":\"off\",\"dns\":{\"provider\":\"cloudflare\",\"name\":\"Cloudflare\",\"health\":\"ok\"}}");
   picked=true;shoot("apply",0,1070,900);shoot("apply-small",0,900,680);Recolour(true);shoot("apply-light",0,1070,900);ShowBeat(19);shoot("hare-light",-1,1070,900);Recolour(false);picked=false;
-  state["route"]="Relay mismatch";shoot("mismatch",0,1070,772);
+  state["route"]="Entry mismatch";shoot("mismatch",0,1070,772);
   Open(1);EditProfile(Mine);shoot("mine",-1,1070,0);editor=null;
   // A job under way: testing exits, a new entry server, and the smallest window.
   foreach(var job in new[]{"test:{\"stage\":\"test\",\"round\":2,\"of\":3,\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}","entry:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}","entry-small:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}"}){

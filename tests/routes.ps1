@@ -25,7 +25,7 @@ $state=@{Relay=$relays[0];Exit=@{id='exit1';country_code='ch'};Transport='quic';
 if ((Get-RouteVerdict $state $policy 'exit1') -ne 'Match') { throw 'Route check' }
 if ((Get-RouteVerdict $state $policy 'other') -ne 'Exit mismatch') { throw 'Exit drift' }
 $state.Relay=$relays[1]
-if ((Get-RouteVerdict $state $policy 'exit1') -ne 'Relay mismatch') { throw 'Relay drift' }
+if ((Get-RouteVerdict $state $policy 'exit1') -ne 'Entry mismatch') { throw 'Relay drift' }
 function Get-ObscuraState { $state }
 function Set-ObscuraTunnel($selector,$active) { $script:disconnected=!$active }
 Assert-Rejected { Wait-ObscuraConnected 'exit1' }

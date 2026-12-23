@@ -19,14 +19,19 @@ partial class Desktop {
   Hint(backup,"Saves your profiles, favourites and settings to a file. Profiles can include your NextDNS or Control D ID. Rules, schedules and shortcuts are included. Account keys, network names and history never are.");
   var line=Line(backup);line.Margin=new Thickness(0,8,0,0);
   Btn(line,"Export…",Export);Btn(line,"Import…",Import);
+  var guide=Box(content);
+  Text(guide,"Welcome guide",17,White,true);
+  Hint(guide,"Goes through the helper, route, DNS and kill switch again.");
+  line=Line(guide);line.Margin=new Thickness(0,8,0,0);
+  Btn(line,"Open the guide",()=>{step=0;tasks=null;Open(WelcomePage);});
   var help=Box(content);
   Text(help,"Diagnostics",17,White,true);
-  Hint(help,"Copies versions, status and the last log for a bug report. Names, IP addresses, IDs, networks, profiles and your first hop are removed. Read it before you share it.");
+  Hint(help,"Copies versions, status and the last log for a bug report. Names, IP addresses, IDs, networks, profiles and your entry server are removed. Read it before you share it.");
   line=Line(help);line.Margin=new Thickness(0,8,0,0);
   Btn(line,"Copy diagnostics",()=>{Clipboard.SetText(Diagnostics());Note("Copied. Read it before you share it.");});
   var remove=Box(content);
   Text(remove,"Remove Hopscura",17,White,true);
-  Hint(remove,"Turns the kill switch off, restores Obscura's own DNS, unblocks every first-hop server and removes the background helper. Obscura itself is not changed.");
+  Hint(remove,"Turns the kill switch off, restores Obscura's own DNS, unblocks every entry server and removes the background helper. Obscura itself is not changed.");
   line=Line(remove);line.Margin=new Thickness(0,8,0,0);
   Btn(line,"Remove from this PC…",Uninstall).IsEnabled=!busy;
  }
@@ -107,7 +112,7 @@ partial class Desktop {
   Save("Favourites",rows.Take(12).ToList());
   foreach(var s in b.Settings)Registry.SetValue(@"HKEY_CURRENT_USER\"+HK,s.Key,s.Value);
   ReadBunny();ApplyLook();var taken=ApplyShortcuts();
-  Open(6);Note("Backup imported."+(taken.Count>0?" "+string.Join(" and ",taken)+" could not be used, because another program has it.":"")+(over>0?" "+over+" favourites did not fit in the limit of 12.":""));
+  Open(BackupPage);Note("Backup imported."+(taken.Count>0?" "+string.Join(" and ",taken)+" could not be used, because another program has it.":"")+(over>0?" "+over+" favourites did not fit in the limit of 12.":""));
  }
 
  // ---- Diagnostics
@@ -137,7 +142,7 @@ partial class Desktop {
   t.AppendLine("Obscura: "+S(state,"state","no status")+", "+S(state,"transport","-")+", route "+S(state,"route","-")+", exit "+S(state,"server","-"));
   t.AppendLine("Latency: "+Ms(state,"ms")+", normal "+Ms(state,"baseline")+", limit "+Ms(state,"limit")+", health "+S(state,"health","-")+" "+S(state,"reason"));
   t.AppendLine("DNS: "+S(d,"provider","unknown")+", "+S(d,"health","-")+(Yes(d,"encrypted")?", encrypted":""));
-  t.AppendLine("Strict "+(Yes(policy,"strict")?"on":"off")+", different countries "+(Yes(policy,"split")?"on":"off")+", first-hop filter "+(S(policy,"only")+S(policy,"exclude")==""?"off":"on")+", entry server "+(S(policy,"relay")==""?"automatic":"chosen"));
+  t.AppendLine("Strict "+(Yes(policy,"strict")?"on":"off")+", different countries "+(Yes(policy,"split")?"on":"off")+", entry server countries "+(S(policy,"only")+S(policy,"exclude")==""?"off":"on")+", entry server "+(S(policy,"relay")==""?"automatic":"chosen"));
   t.AppendLine("Obscura options: "+string.Join(", ",ObscuraRows.Where(x=>Yes(ObscuraNow,x[0])).Select(x=>x[1]).DefaultIfEmpty("none on"))+"; official app "+(OfficialOpen?"open":"closed"));
   t.AppendLine("Kill switch: "+KillText()+(S(state,"killError")==""?"":", "+S(state,"killError")));
   t.AppendLine("Last task: "+S(Read("status.json"),"stage","none")+" "+S(Read("status.json"),"text"));
@@ -178,7 +183,7 @@ partial class Desktop {
   if(busy || installing)throw new Exception("Wait for the current task to finish.");
   var script=Path.Combine(bundle,"uninstall.ps1");
   if(!File.Exists(script))throw new Exception("Keep the plugin folder beside Hopscura.exe.");
-  if(!Ask("Remove Hopscura's background helper from this PC?\n\nThis turns off the kill switch, restores Obscura's own DNS, unblocks every first-hop server and turns off strict mode. Stream Deck keys stop working until you set the helper up again.","Remove",true))return;
+  if(!Ask("Remove Hopscura's background helper from this PC?\n\nThis turns off the kill switch, restores Obscura's own DNS, unblocks every entry server and turns off strict mode. Stream Deck keys stop working until you set the helper up again.","Remove",true))return;
   int answer=Choose("Also delete your saved data? This removes your profiles, favourites, linked networks, history and saved DNS keys. It cannot be undone.",true,"Delete it","Keep it");
   if(answer<0)return;
   Elevate("-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+script+"\"",ok=>{

@@ -107,7 +107,7 @@ partial class Desktop {
    var s=new Map{{"id",Guid.NewGuid().ToString("N").Substring(0,8)},{"time",CleanTime(time.Text)},{"days",on},{"kind",kind.SelectedIndex==1?"dns":"connect"},{"on",true}};
    if(kind.SelectedIndex==1){
     string id=provider.Id;
-    if(Personal(id) && SavedId(id)=="")throw new Exception("Set this provider up on the DNS page first.");
+    if(Personal(id) && SavedId(id)=="")throw new Exception("Set this provider up under "+PathOf(DnsPage)+" first.");
     s["provider"]=id;
    }else s["profile"]=profile.SelectedIndex==0?"":profile.SelectedItem.ToString();
    list.Add(s);store();
