@@ -148,6 +148,7 @@ partial class Desktop {
   long round=Math.Max(1,Num(st,"round")),of=Num(st,"of");
   if(Yes(st,"entry"))return S(st,"stage")=="connecting"?"Reconnecting to "+city:"Reading the server list";
   switch(S(st,"stage")){
+   case "service":return "Starting Obscura's service";
    case "lists":return "Reading the server lists";
    case "ping":return "Checking "+S(st,"count")+" servers, round "+round+" of "+of;
    case "ranked":return "Best match: "+city;
@@ -189,13 +190,13 @@ partial class Desktop {
   box.SelectionChanged+=(o,e)=>{if(box.SelectedIndex>=0)picked=true;if(box.SelectedIndex>=0)Remember(box.SelectedIndex==0?Own():box.SelectedItem.ToString());};
   return box;
  }
- // ---- Connect when Hopscura starts: once, as soon as there is a network and Obscura says it is disconnected.
+ // ---- Connect when Hopscura starts: once, as soon as there is a network and Obscura is disconnected or its service has stopped.
  long startUntil;                                               // 0: nothing to do
  // "wait", "connect" or "stop". A linked network or a person who acted first is left in charge.
  static string StartStep(bool ready,bool busy,bool acted,Map now){
   string vpn=S(now,"state");
   if(acted || S(now,"networkProfile")!="" || S(now,"blocked")!="" || S(now,"killSwitch")=="blocking" || vpn=="connected" || vpn=="connecting")return "stop";
-  return ready && !busy && vpn=="disconnected" && S(now,"network")!=""?"connect":"wait";
+  return ready && !busy && (vpn=="disconnected" || ServiceOff(now)) && S(now,"network")!=""?"connect":"wait";
  }
  void ConnectOnStart(){
   if(startUntil==0)return;

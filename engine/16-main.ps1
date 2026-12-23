@@ -130,7 +130,7 @@ if ($ExitId) {
     }
     if ($BothHops) { . Use-BothHopPolicy }
     if (!(Test-Elevated)) { throw "-ExitId needs Administrator rights." }
-    try { Write-Status 'start'; Test-Cancel; Connect-ExitById $ExitId }
+    try { Write-Status 'start'; Test-Cancel; Start-ObscuraService; Connect-ExitById $ExitId }
     catch {
         if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
@@ -185,6 +185,7 @@ if ($StatusFile -and !$RankOnly -and !$ObscuraInstalled) {
 function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
     if ($ProfileName -or $BothHops -or !$StrictCountries) { $InheritedCountry = '' }
     if ($CompareRoutes) { $Preset = 'T' }
+    if ($Control -and $Preset -and !$SameCity) { Start-ObscuraService }
     if ($SameCity) {
         $before = Get-ObscuraState
         if ($before.State -ne 'connected') { throw 'Connect first. Then Hopscura can move to another server in the same city.' }
@@ -222,6 +223,7 @@ function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
     $c = if ($Preset) { $Preset } else { Read-Choice "[1-$($best.Count)] Connect to that exit   [T] Test all $($best.Count) through Obscura and connect to the best   [Enter] Back" }
     $c = $c.ToUpperInvariant()
     $script:RelayReady = $false
+    if ($c -and !$Preset) { Start-ObscuraService }
     if ($c -match '^[0-9]+$' -and [int]$c -ge 1 -and [int]$c -le $best.Count) { Invoke-ConnectExit $best[[int]$c-1] }
     elseif ($c -eq 'T') { Invoke-ExitTest $best }
 }
@@ -373,6 +375,7 @@ while ($true) {
             '5' { if ($Control) { Show-SettingsMenu } }
             '6' {
                 if ($Control) {
+                    Start-ObscuraService
                     $s = Get-ObscuraState
                     if ($s.State -eq 'disconnected') {
                         Set-ObscuraTunnel $s.LastExit $true

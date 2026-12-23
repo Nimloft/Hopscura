@@ -45,7 +45,7 @@ partial class Desktop {
   if(!ready)return "Setup needed";
   if(busy)return StageText();
   if(Held)return "Kill switch is blocking the internet";
-  if(S(state,"state")!="connected")return S(state,"state")=="disconnected"?"Disconnected":Yes(state,"missing")?"Obscura not found":"Waiting for status";
+  if(S(state,"state")!="connected")return S(state,"state")=="disconnected"?"Disconnected":Yes(state,"missing")?"Obscura not found":ServiceOff(state)?"Obscura is not running":"Waiting for status";
   return (S(state,"health")=="slow"?(S(state,"reason")=="loss"?"LOSS · ":"SLOW · "):"Connected · ")+S(state,"city")+(Latency(state)==""?"":" · "+Latency(state));
  }
  void UpdateTray(){
@@ -69,7 +69,7 @@ partial class Desktop {
    menu.Add("Find a new exit",null,(o,e)=>FromTray(NewExit)).Enabled=on;
    menu.Add("Find a new entry",null,(o,e)=>FromTray(NewEntry)).Enabled=on && !busy && S(policy,"relay")=="";
    menu.Add("Another server in "+S(state,"city","the same city").Replace("&","&&"),null,(o,e)=>FromTray(SwitchCity)).Enabled=on;
-  }else menu.Add("Connect ("+Shown(LastProfile())+")",null,(o,e)=>FromTray(()=>Connect(LastProfile(),false,false))).Enabled=idle && S(state,"state")=="disconnected";
+  }else menu.Add("Connect ("+Shown(LastProfile())+")",null,(o,e)=>FromTray(()=>Connect(LastProfile(),false,false))).Enabled=idle && CanConnect;
   Submenu(menu,"Profiles",idle,new[]{Own()}.Concat(Names()).Select(n=>new KeyValuePair<string,Action>(n=="" || IsMine(n)?MineTitle:n,()=>{Remember(n);Connect(n,false,false);})),LastProfile()=="" || IsMine(LastProfile())?MineTitle:LastProfile());
   Submenu(menu,"Favourites",idle,Favourites().Select(f=>new KeyValuePair<string,Action>(S(f,"city")+"  ·  "+S(f,"server"),()=>ConnectExit(f))),null);
   string dnsNow=S(Dns,"health");

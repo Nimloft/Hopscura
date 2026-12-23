@@ -182,7 +182,7 @@ partial class Desktop {
   handled=true;int n=(int)id;
   FromTray(()=>{
    if(busy){if(n==1){CancelJob();return;}throw new Exception("A VPN task is already running.");}
-   if(n==1){if(S(state,"state")=="disconnected")Connect(LastProfile(),false,false);else if(VpnActive)Send(new Map{{"action","disconnect"}});else throw new Exception("Waiting for the VPN status.");}
+   if(n==1){if(CanConnect)Connect(LastProfile(),false,false);else if(VpnActive)Send(new Map{{"action","disconnect"}});else throw new Exception("Waiting for the VPN status.");}
    else if(n==2){if(S(state,"state")!="connected")throw new Exception("Connect first.");NewExit();}
    else if(n==3)Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}});
    else if(n==4)SwitchCity();
@@ -246,6 +246,9 @@ partial class Desktop {
 
  // ---- Kill switch
  // Obscura's own "connecting" counts: it is trying to get back.
+ // Obscura's service has stopped, for example because it hung while Windows started. Connecting starts it.
+ static bool ServiceOff(Map now){return S(now,"service")=="stopped";}
+ bool CanConnect {get{return S(state,"state")=="disconnected" || ServiceOff(state);}}
  bool VpnActive {get{return S(state,"state")=="connected" || S(state,"state")=="connecting";}}
  bool Held {get{return S(state,"killSwitch")=="blocking";}}
 #if PREVIEW

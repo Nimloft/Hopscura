@@ -48,7 +48,7 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 ![Overview in the light theme](docs/images/desktop-light.png)
 
-**Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, find a new exit, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
+**Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. If Obscura’s service did not start with Windows, connecting starts it. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, find a new exit, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
 
 **Overview** has a map with your country, the entry server and the exit. It zooms in on short routes. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
 

@@ -67,6 +67,8 @@ partial class Desktop {
   Func<string,Map> net=s=>new Map{{"state",s},{"network","Home"}};var linked=net("disconnected");linked["networkProfile"]="Work";var held=net("disconnected");held["killSwitch"]="blocking";
   Must(StartStep(true,false,false,net("disconnected"))=="connect" && StartStep(false,false,false,net("disconnected"))=="wait" && StartStep(true,true,false,net("disconnected"))=="wait" && StartStep(true,false,false,new Map())=="wait" && StartStep(true,false,false,new Map{{"state","disconnected"}})=="wait","connect on start, waiting");
   Must(StartStep(true,false,false,net("connected"))=="stop" && StartStep(true,false,false,net("connecting"))=="stop" && StartStep(true,false,true,net("disconnected"))=="stop" && StartStep(true,false,false,linked)=="stop" && StartStep(true,false,false,held)=="stop","connect on start, stopping");
+  var hung=net("unknown");Must(StartStep(true,false,false,hung)=="wait","connect on start, while the service starts");
+  hung["service"]="stopped";Must(StartStep(true,false,false,hung)=="connect" && StartStep(false,false,false,hung)=="wait" && StartStep(true,false,true,hung)=="stop","connect on start, service stopped");
   var wait=new HashSet<string>();Flip(wait,"tcp");Must(wait.Count==1,"change waiting");Flip(wait,"tcp");Must(wait.Count==0,"change switched back");Flip(wait,"rotateKey");Flip(wait,"rotateKey");Must(wait.Count==1,"key rotated twice");
   Func<string,Map> on53=s=>Parse("{\"state\":\"connected\",\"network\":\"Cafe\",\"relay\":\"BRU-001\""+s+"}");
   Must(Port53(on53(",\"port\":53"),"") && !Port53(on53(",\"port\":53"),"Cafe|BRU-001") && Port53(on53(",\"port\":53"),"Home|BRU-001") && !Port53(on53(",\"port\":443"),"") && !Port53(on53(""),""),"port 53 warning");
@@ -276,6 +278,8 @@ partial class Desktop {
   }
   // Not connected, and a wide map.
   preview=true;state=Parse("{\"state\":\"disconnected\",\"killSwitch\":\"off\",\"network\":\"Home\"}");shoot("off",0,1070,772);
+  state=Parse("{\"state\":\"unknown\",\"service\":\"stopped\",\"text\":\"Its Windows service has stopped. Connect starts it.\",\"killSwitch\":\"off\",\"network\":\"Home\"}");shoot("service",0,1070,772);
+  Must(toggle.IsEnabled && toggle.Content as string=="Connect" && TrayStatus()!="Waiting for status","connecting while the service is stopped");
   // Changed while connected, a named profile's options, and My settings in full.
   state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"port\":50000,\"route\":\"Match\",\"ms\":34,\"ready\":false,\"samples\":2,\"baseline\":30,\"killSwitch\":\"off\",\"dns\":{\"provider\":\"cloudflare\",\"name\":\"Cloudflare\",\"health\":\"ok\"}}");
   picked=true;shoot("apply",0,1070,900);shoot("apply-small",0,900,680);Recolour(true);shoot("apply-light",0,1070,900);ShowBeat(19);shoot("hare-light",-1,1070,900);Recolour(false);picked=false;

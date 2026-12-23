@@ -47,6 +47,32 @@ function Invoke-ObscuraService($Command,[int]$TimeoutMs = 0) {
 
 function Get-ObscuraStatus { Invoke-ObscuraService @{getStatus=@{knownVersion=$null}} }
 
+# Obscura's service can hang while Windows starts, and ends up stopped. Only a request to connect starts it again, so one
+# that somebody stopped on purpose stays off until then. A start that Windows is still working on gets its time.
+function Start-ObscuraService([int]$Seconds = 75) {
+    $name = 'Obscura VPN Service'
+    $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+    if (!$service) { return }     # What follows says that Obscura is missing.
+    if ($service.Status -eq 'Running') { try { $null = Get-ObscuraStatus; return } catch {} }
+    if ($service.StartType -eq 'Disabled') { throw "Obscura's service is disabled in Windows. In the Services app, set '$name' to Automatic, then connect again." }
+    Write-Status 'service'
+    Write-Host "Starting Obscura's service..."
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $tries = 0; $why = ''
+    while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+        Test-Cancel
+        $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+        if ($service.Status -eq 'Running') { try { $null = Get-ObscuraStatus; return } catch {} }
+        elseif ($service.Status -eq 'Stopped') {
+            if ($tries -ge 2) { break }
+            $tries++
+            try { $service.Start() } catch { $why = " Windows said: $($_.Exception.GetBaseException().Message)" }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Obscura's service did not start.$why Open the Obscura app, or restart this PC."
+}
+
 function Get-ObscuraState($Status) {
     if (!$Status) { $Status = Get-ObscuraStatus }
     $vpn = $Status.vpnStatus

@@ -105,6 +105,7 @@ test('stageView: each stage of a run', () => {
   const job = (status, more = {}) => ({ kind: 'connect', method: 'fastest', phase: 'run', status, ...more });
   assert.equal(L.stageView(job(null), 0).label, 'LOCATING');
   assert.equal(L.stageView(job({ stage: 'lists' }), 0).label, 'SERVERS');
+  assert.equal(L.stageView(job({ stage: 'service' }), 0).label, 'STARTING');
   const ping = L.stageView(job({ stage: 'ping', round: 3, of: 5, ms: 18, city: 'Amsterdam' }), 7000);
   assert.deepEqual([ping.label, ping.line1, ping.line2, ping.timer], ['PING 3/5', '18 ms', 'Amsterdam', '0:07']);
   assert.equal(L.stageView(job({ stage: 'ping', round: 0, of: 5, count: 542 }), 0).label, 'PING 1/5', 'round 0 shows as 1');

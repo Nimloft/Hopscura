@@ -1131,6 +1131,32 @@ function Invoke-ObscuraService($Command,[int]$TimeoutMs = 0) {
 
 function Get-ObscuraStatus { Invoke-ObscuraService @{getStatus=@{knownVersion=$null}} }
 
+# Obscura's service can hang while Windows starts, and ends up stopped. Only a request to connect starts it again, so one
+# that somebody stopped on purpose stays off until then. A start that Windows is still working on gets its time.
+function Start-ObscuraService([int]$Seconds = 75) {
+    $name = 'Obscura VPN Service'
+    $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+    if (!$service) { return }     # What follows says that Obscura is missing.
+    if ($service.Status -eq 'Running') { try { $null = Get-ObscuraStatus; return } catch {} }
+    if ($service.StartType -eq 'Disabled') { throw "Obscura's service is disabled in Windows. In the Services app, set '$name' to Automatic, then connect again." }
+    Write-Status 'service'
+    Write-Host "Starting Obscura's service..."
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $tries = 0; $why = ''
+    while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+        Test-Cancel
+        $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+        if ($service.Status -eq 'Running') { try { $null = Get-ObscuraStatus; return } catch {} }
+        elseif ($service.Status -eq 'Stopped') {
+            if ($tries -ge 2) { break }
+            $tries++
+            try { $service.Start() } catch { $why = " Windows said: $($_.Exception.GetBaseException().Message)" }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Obscura's service did not start.$why Open the Obscura app, or restart this PC."
+}
+
 function Get-ObscuraState($Status) {
     if (!$Status) { $Status = Get-ObscuraStatus }
     $vpn = $Status.vpnStatus
@@ -3579,7 +3605,10 @@ function Invoke-Monitor {
         $data.routes=$recentRoutes; $data.benchmarks=$recentBenchmarks
         if ($err) {
             $data.text = $err
-            if (!(Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue)) { $data.missing = $true }
+            $service = Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue
+            if (!$service) { $data.missing = $true }
+            elseif ($service.Status -eq 'StartPending') { $data.text = "Obscura's service is starting." }
+            elseif ($service.Status -eq 'Stopped' -and $service.StartType -ne 'Disabled') { $data.service = 'stopped'; $data.text = "Its Windows service has stopped. Connect starts it." }
         }
         if ($s -and $s.ConnectError) { $data.connectError = [string]$s.ConnectError }
         if ($exitId) {
@@ -3869,7 +3898,7 @@ if ($ExitId) {
     }
     if ($BothHops) { . Use-BothHopPolicy }
     if (!(Test-Elevated)) { throw "-ExitId needs Administrator rights." }
-    try { Write-Status 'start'; Test-Cancel; Connect-ExitById $ExitId }
+    try { Write-Status 'start'; Test-Cancel; Start-ObscuraService; Connect-ExitById $ExitId }
     catch {
         if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
@@ -3924,6 +3953,7 @@ if ($StatusFile -and !$RankOnly -and !$ObscuraInstalled) {
 function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
     if ($ProfileName -or $BothHops -or !$StrictCountries) { $InheritedCountry = '' }
     if ($CompareRoutes) { $Preset = 'T' }
+    if ($Control -and $Preset -and !$SameCity) { Start-ObscuraService }
     if ($SameCity) {
         $before = Get-ObscuraState
         if ($before.State -ne 'connected') { throw 'Connect first. Then Hopscura can move to another server in the same city.' }
@@ -3961,6 +3991,7 @@ function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
     $c = if ($Preset) { $Preset } else { Read-Choice "[1-$($best.Count)] Connect to that exit   [T] Test all $($best.Count) through Obscura and connect to the best   [Enter] Back" }
     $c = $c.ToUpperInvariant()
     $script:RelayReady = $false
+    if ($c -and !$Preset) { Start-ObscuraService }
     if ($c -match '^[0-9]+$' -and [int]$c -ge 1 -and [int]$c -le $best.Count) { Invoke-ConnectExit $best[[int]$c-1] }
     elseif ($c -eq 'T') { Invoke-ExitTest $best }
 }
@@ -4112,6 +4143,7 @@ while ($true) {
             '5' { if ($Control) { Show-SettingsMenu } }
             '6' {
                 if ($Control) {
+                    Start-ObscuraService
                     $s = Get-ObscuraState
                     if ($s.State -eq 'disconnected') {
                         Set-ObscuraTunnel $s.LastExit $true

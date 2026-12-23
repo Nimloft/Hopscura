@@ -232,7 +232,10 @@ function Invoke-Monitor {
         $data.routes=$recentRoutes; $data.benchmarks=$recentBenchmarks
         if ($err) {
             $data.text = $err
-            if (!(Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue)) { $data.missing = $true }
+            $service = Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue
+            if (!$service) { $data.missing = $true }
+            elseif ($service.Status -eq 'StartPending') { $data.text = "Obscura's service is starting." }
+            elseif ($service.Status -eq 'Stopped' -and $service.StartType -ne 'Disabled') { $data.service = 'stopped'; $data.text = "Its Windows service has stopped. Connect starts it." }
         }
         if ($s -and $s.ConnectError) { $data.connectError = [string]$s.ConnectError }
         if ($exitId) {

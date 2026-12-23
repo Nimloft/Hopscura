@@ -4,7 +4,8 @@
 # Afterwards you must be where the action says you are: at the new exit, back on the earlier connection with its rules, or
 # told that going back did not work. Nothing on this PC changes: Obscura, the firewall, the registry and time are replaced.
 #   -Tool  another Hopscura.cmd to check, such as one from before a fix
-param([string]$Tool = (Join-Path $PSScriptRoot '../com.nimloft.obscura.sdPlugin/elevated/Hopscura.cmd'))
+#   -Part  1/3, 2/3 or 3/3 to run it in parts side by side. Without it, everything runs.
+param([ValidatePattern('^[1-9]/[1-9]$')][string]$Part = '1/1',[string]$Tool = (Join-Path $PSScriptRoot '../com.nimloft.obscura.sdPlugin/elevated/Hopscura.cmd'))
 $ErrorActionPreference='Stop'
 $body=[scriptblock]::Create([IO.File]::ReadAllText((Resolve-Path $Tool)))
 foreach ($fn in $body.Ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$false)) {
@@ -45,7 +46,9 @@ function Invoke-ObscuraService($Command) {
     $world.next=if (!$entry -or ($world.mode -eq 'dead' -and $id -ne 'old-exit')) { $null } else { @{state='connected';exit=@($exits | Where-Object { $_.id -eq $id })[0];relay=$entry} }
     $world.wait=2
 }
+function Get-Service { param($Name,$ErrorAction) Step 'service'; [pscustomobject]@{Status=$world.service;StartType='Automatic'} | Add-Member -PassThru ScriptMethod Start { Step 'start'; $script:world.service='Running' } }
 function Get-ObscuraState {
+    if ($world.service -ne 'Running') { throw 'The Obscura VPN service is not responding.' }
     Step 'status'
     if ($world.next -and --$world.wait -lt 0) { $world.vpn=$world.next; $world.next=$null }
     $v=$world.vpn; $id=if ($v.exit) { $v.exit.id } else { $v.asked }
@@ -72,6 +75,7 @@ $actions=@(
     @{name='Connect from strict rules'; run=$connect; ends='new-exit'; from=$strictRules}
     @{name='Connect with strict and different countries'; run=$connect; ends='new-exit'; strict=$true}
     @{name='Connect while disconnected'; run=$connect; ends='new-exit'; off=$true}
+    @{name='Connect after the service hung'; run={ Start-ObscuraService; & $connect }; ends='new-exit'; off=$true; first=$true; hung=$true}
     @{name='Exit test, first wins'; run=$test; ends='new-exit'}
     @{name='Exit test, last wins'; run=$test; ends='other-exit'}
     @{name='Exit test with strict rules'; run=$test; ends='other-exit'; from=$strictRules; strict=$true}
@@ -83,7 +87,7 @@ $actions=@(
 )
 function Invoke-Case($Action,[string]$Mode,[int]$At) {
     $rules=if ($Action.from) { $Action.from } else { $oldRules }
-    $script:world=@{steps=0;at=$At;mode=$Mode;kind='';cancel=$false;seconds=0.0;lastWork=0;stage='';said='';next=$null;wait=0;registry=@{RelayPolicy=$rules};blocks=$oldBlocks.Split(',')
+    $script:world=@{service=$(if ($Action.hung) { 'Stopped' } else { 'Running' });steps=0;at=$At;mode=$Mode;kind='';cancel=$false;seconds=0.0;lastWork=0;stage='';said='';next=$null;wait=0;registry=@{RelayPolicy=$rules};blocks=$oldBlocks.Split(',')
         vpn=$(if ($Action.off) { @{state='disconnected'} } else { @{state='connected';exit=$exits[0];relay=$relays[0]} })}
     $script:fast=$Action.ends; $script:RelayReady=$false; $script:RulesBefore=$null; $script:DropSkip=$false
     # The new connection has other rules, so going back has to change them too.
@@ -111,7 +115,7 @@ function Invoke-Case($Action,[string]$Mode,[int]$At) {
     $admits=$why -match 'could not be put back|could not disconnect again|or go back to the old one|could not reconnect. Connect again'
     if ($Mode -eq 'cancel' -and !$gaveUp) { return "Cancel ended in an error: $why" }
     # A first connection that fails has nothing to go back to. Obscura may keep trying, and nothing is claimed.
-    if ($Action.off -and $Action.run -eq $connect -and !$gaveUp) { return }
+    if ($Action.off -and ($Action.first -or $Action.run -eq $connect) -and !$gaveUp) { return }
     if ($here -ne $before) { if (!$admits) { return "left you at $here, and only said: $why" }; return }
     # With one failure, everything needed for going back works, so the rules must be back too and nothing may be left to do.
     if ($Mode -in 'lasting','cancel, then stuck') { return }
@@ -125,6 +129,8 @@ function Invoke-Case($Action,[string]$Mode,[int]$At) {
 }
 
 $runs=0; $wrong=[ordered]@{}
+$turn,$parts=[int[]]($Part -split '/'); $i=0
+$actions=@($actions | Where-Object { $i++ % $parts -eq $turn-1 }); $i=0
 foreach ($action in $actions) {
     $found=Invoke-Case $action 'none' 0; $runs++
     if ($found) { $wrong["$($action.name): $found"]=@('without any failure'); continue }
@@ -205,6 +211,7 @@ function Invoke-SettingCase($Action,[string]$Mode,[int]$At) {
     if ($own -and $Action.from -and $why -notmatch 'own is back') { return "dropped $($Action.from), and only said: $why" }
     if ($own -and $p.doh.Count) { return "left encryption settings behind for $(@($p.doh.Keys) -join ', ')" }
 }
+$settings=@($settings | Where-Object { $i++ % $parts -eq $turn-1 })
 foreach ($action in $settings) {
     $found=Invoke-SettingCase $action 'none' 0; $runs++
     if ($found) { $wrong["$($action.name): $found"]=@('without any failure'); continue }

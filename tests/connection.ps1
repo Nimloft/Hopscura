@@ -383,6 +383,61 @@ Assert-True (!(Test-Calm $steady $false @{rotateAt=$soon} 'on' $false $at) -and 
     }
 }
 
+# ---- Obscura's service hung while Windows started. Only a request to connect starts it.
+& {
+    $source=[regex]::Match($body.ToString(),'(?s)function Start-ObscuraService.*?\n}').Value.Replace('[Diagnostics.Stopwatch]::StartNew()','(New-TestClock)')
+    . ([scriptblock]::Create($source))
+    function New-TestClock { New-Object psobject | Add-Member -PassThru ScriptProperty Elapsed { [timespan]::FromSeconds($script:pc.seconds) } }
+    function Start-Sleep { param($Milliseconds) $pc.seconds+=$Milliseconds/1000 }
+    function Test-Cancel { if ($pc.cancelAt -and $pc.seconds -ge $pc.cancelAt) { throw [OperationCanceledException]::new('Cancelled.') } }
+    # Status changes when its time comes. 'plan' is what each start leads to.
+    function Get-Service { param($Name,$ErrorAction)
+        if ($pc.status -eq 'missing') { return }
+        if ($pc.next -and $pc.seconds -ge $pc.next[0]) { $pc.status=$pc.next[1]; $pc.next=$null }
+        [pscustomobject]@{Status=$pc.status;StartType=$pc.type} | Add-Member -PassThru ScriptMethod Start {
+            $p=$script:pc; $does=@($p.plan)[$p.starts]; $p.starts++
+            if ($does -eq 'refuse') { throw 'Access is denied' }
+            $p.status='StartPending'; $p.next=if ($does -eq 'hang') { @(($p.seconds+30),'Stopped') } else { @(($p.seconds+2),'Running') }
+        }
+    }
+    function Get-ObscuraStatus { if ($pc.status -ne 'Running' -or $pc.seconds -lt $pc.answers) { throw 'The Obscura VPN service is not responding.' } }
+    function Try-Service([hashtable]$Now) {
+        $script:pc=@{status='Stopped';type='Automatic';plan=@('work');starts=0;seconds=0.0;next=$null;answers=0;cancelAt=0}; foreach ($k in $Now.Keys) { $pc[$k]=$Now[$k] }
+        $script:stage=''; try { Start-ObscuraService; '' } catch { $_.Exception.Message }
+    }
+    Assert-True (!(Try-Service @{status='Running'}) -and !$pc.starts -and !$stage) 'A service that works must be left alone'
+    Assert-True (!(Try-Service @{status='missing'}) -and !$pc.starts) 'Without Obscura there is nothing to start'
+    Assert-True (!(Try-Service @{}) -and $pc.starts -eq 1 -and $stage -eq 'service') 'A stopped service was not started'
+    Assert-True (!(Try-Service @{status='StartPending';next=@(19,'Running')}) -and !$pc.starts) 'A slow start must get its time'
+    Assert-True (!(Try-Service @{status='Running';answers=15}) -and !$pc.starts -and $pc.seconds -ge 15) 'Did not wait until Obscura answers'
+    Assert-True (!(Try-Service @{status='StartPending';next=@(30,'Stopped')}) -and $pc.starts -eq 1) 'A service that hung was not started again'
+    Assert-True (!(Try-Service @{plan=@('hang','work')}) -and $pc.starts -eq 2) 'One more try is allowed'
+    Assert-True ((Try-Service @{plan=@('hang','hang','work')}) -match 'did not start' -and $pc.starts -eq 2) 'Must give up after two tries'
+    Assert-True ((Try-Service @{plan=@('refuse','refuse')}) -match 'did not start.*Access is denied') 'The reason is missing'
+    Assert-True ((Try-Service @{type='Disabled'}) -match 'disabled in Windows' -and !$pc.starts) 'A disabled service must stay off'
+    Assert-True ((Try-Service @{status='Running';answers=999}) -match 'did not start' -and $pc.seconds -lt 80) 'Waited too long'
+    Assert-True ((Try-Service @{plan=@('hang');cancelAt=3}) -eq 'Cancelled.' -and $pc.seconds -lt 5) 'Cancel was ignored'
+}
+# Connecting starts it before anything else. Ranking only, and moving within a city, do not.
+& {
+    function Start-ObscuraService { $script:did+='service' }
+    function Get-Ranking { $script:did+='rank'; @{Best=@(@{Exit=@{ID='x1'}})} }
+    function Invoke-ConnectExit { $script:did+='connect' }
+    function Invoke-ExitTest { $script:did+='test' }
+    function Get-ObscuraState { @{State='connected';Exit=@{id='x1';city_name='x'}} }
+    function Get-KillSwitch { @{on=$false} }
+    function Read-Choice { $answer }
+    $Control=$true; $PrivacyMode=$true; $ProfileName=''; $BothHops=''; $StrictCountries=$false; $CompareRoutes=$false; $SameCity=$false; $HostSet=ConvertTo-HostSet ''
+    $script:did=@(); Invoke-RankAndAct $false '1'; Assert-True (($did -join ',') -eq 'service,rank,connect') "Connect: $did"
+    $script:did=@(); $CompareRoutes=$true; Invoke-RankAndAct $false ''; Assert-True (($did -join ',') -eq 'service,rank,test') "Compare: $did"; $CompareRoutes=$false
+    $script:did=@(); $answer=''; Invoke-RankAndAct $false ''; Assert-True (($did -join ',') -eq 'rank') "Only looking: $did"
+    $script:did=@(); $answer='1'; Invoke-RankAndAct $false ''; Assert-True (($did -join ',') -eq 'rank,service,connect') "Chosen in the terminal: $did"
+    $script:did=@(); $SameCity=$true; Invoke-RankAndAct $false '1'; Assert-True ($did -notcontains 'service') "Same city: $did"
+}
+Assert-True ($body.ToString().Contains('Test-Cancel; Start-ObscuraService; Connect-ExitById $ExitId')) 'One chosen exit does not start the service'
+$uses=@($body.Ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Invoke-Monitor','Invoke-NewEntry','Invoke-ObscuraSetting','Invoke-KillSwitch','Invoke-DnsAction' -and $n.Extent.Text -match 'Start-ObscuraService'},$false))
+Assert-True (!$uses.Count) "Starts a service nobody asked for: $($uses.Name)"
+
 # ---- run.ps1 passes on only checked values
 $run=[IO.File]::ReadAllText((Join-Path $folder 'run.ps1'))
 Assert-True ($run.Contains("sameCity -is [bool]") -and $run.Contains("throw 'Invalid entry server.'") -and $run.Contains("'entry' { & `$tool -NewEntry @common }")) 'run.ps1 does not check the new fields'

@@ -152,6 +152,7 @@ function stageView(job, elapsedMs) {
     : { lists: 0.1, ping: [0.15, 0.75], ranked: 0.8, connecting: 0.88 };
   if (!s || s.stage === 'start') return { ...v, label: 'LOCATING', line1: 'Home', line2: 'country', progress: 0.03 };
   switch (s.stage) {
+    case 'service': return { ...v, label: 'STARTING', line1: 'Obscura', line2: 'service', progress: 0.05 };
     case 'lists': return { ...v, label: 'SERVERS', line1: 'Reading', line2: 'server lists', progress: span.lists };
     case 'ping': {
       const f = s.of ? s.round / s.of : 0;

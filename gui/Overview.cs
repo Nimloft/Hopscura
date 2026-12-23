@@ -342,7 +342,7 @@ partial class Desktop {
   hostTip.Visibility=killTip.Visibility!=Visibility.Visible && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible && !busy && !installingNow && TipHost(state,Value("HostTip"),S(ChosenRules(),"hosts"))?Visibility.Visible:Visibility.Collapsed;
   hostText.Text=SameHost(state)+" hosts both your entry server and your exit, so one company could see both ends.";
   killStatus.Text=KillText();killStatus.Foreground=B(Held || S(state,"killError")!=""?Amber:killStatus.Text=="On"?Good:White);
-  link.Text=installingNow?"Set up Hopscura":on?"Connected":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":phase=="disconnected"?"Disconnected":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
+  link.Text=installingNow?"Set up Hopscura":on?"Connected":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":ServiceOff(state)?"Obscura is not running":phase=="disconnected"?"Disconnected":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
   // The cities are right below while connected.
   connectionDetail.Text=installingNow?"Enable live status and silent VPN controls.":on?"":phase=="disconnected"?"Ready: "+Shown(LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):"Waiting for the background monitor…";
   bool working=busy && !installingNow && !Quiet;
@@ -378,7 +378,7 @@ partial class Desktop {
   dnsStatus.Text=dnsLook;dnsStatus.ToolTip=S(Dns,"name");dnsStatus.Foreground=B(DnsProblem!="" || dnsLook=="Filter paused"?Amber:White);
   dnsChip.Visibility=on && dnsLook!=""?Visibility.Visible:Visibility.Collapsed;
   toggle.Content=installingNow?(installing?"Setting up…":"Set up helper"):working?"Cancel":VpnActive?"Disconnect":"Connect";
-  toggle.IsEnabled=working?!cancelling && !disconnecting && !Yes(Stage(),"back"):!busy && !installing && (installingNow || phase=="disconnected" || VpnActive);
+  toggle.IsEnabled=working?!cancelling && !disconnecting && !Yes(Stage(),"back"):!busy && !installing && (installingNow || phase=="disconnected" || ServiceOff(state) || VpnActive);
   OnBanner(toggle,toggle.Content as string!="Disconnect" && toggle.Content as string!="Cancel");
   UpdateHops(on,working,installingNow);dns.IsEnabled=on && !busy && !installingNow;
   dns.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;

@@ -8,6 +8,7 @@ Choose which hosting companies to avoid, a map that zooms in, and a way back whe
 - **See when one company hosts both ends.** Most of Obscura's entry servers are at DataPacket, which also hosts many of Mullvad's exits. **Overview** says so when the company behind your entry server and exit is the same, and **Avoid it** leaves that company out from the next connection on. Point at a server to see who hosts it. Hopscura says when it does not know.
 - **A warning before a country stops working.** Some countries only have exits at one company. If you choose such a country and avoid its company, the app says so in the profile, on **Overview** and in search.
 - **A closer map.** Short routes now fill the map instead of sitting in the middle of a continent, and the coasts of Europe are drawn in more detail.
+- **Starts Obscura when Windows did not.** Obscura's service can hang while Windows starts, and then stays off. Hopscura now says so, and connecting from the app, a key, a schedule or the terminal starts it. **Connect when Hopscura starts** does too. If you stopped the service yourself, it stays off until something asks to connect.
 - **Clearer progress.** The app says when it is going back to your earlier connection, and shows what a task is doing when a key, a schedule or a network started it.
 
 Install the 1.4.0 helper when Hopscura asks. Avoiding hosting companies and most of the fixes below need it.
