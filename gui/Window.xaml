@@ -190,7 +190,7 @@
         <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#FF946C"/><Setter Property="TextDecorations" Value="Underline"/></Trigger>
         <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Foreground" Value="#FF946C"/><Setter Property="TextDecorations" Value="Underline"/></Trigger>
        </Style.Triggers>
-      </Style></Hyperlink.Style>Nimloft</Hyperlink><Run Text="    ·    v1.2.0"/></TextBlock>
+      </Style></Hyperlink.Style>Nimloft</Hyperlink><Run Text="    ·    v1.3.0"/></TextBlock>
     </StackPanel>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-11,8" Padding="0,0,11,0"><StackPanel x:Name="Nav" MaxWidth="184"/></ScrollViewer>
    </DockPanel>

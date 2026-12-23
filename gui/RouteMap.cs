@@ -64,14 +64,20 @@ sealed class RouteMap : FrameworkElement {
  // ---- Drawing
  Place home,relay,exit;int beat=-1;string look="";
  public bool Drawn {get{return home!=null || relay!=null || exit!=null;}}
- public int Beat {get{return beat;}set{if(value==beat)return;beat=value;InvalidateVisual();}}
+ // The hare is on a layer of its own. Eight times a second only that is drawn again, not the routes and names under it.
+ readonly DrawingVisual hare=new DrawingVisual();
+ public RouteMap(){AddVisualChild(hare);}
+ protected override int VisualChildrenCount {get{return 1;}}
+ protected override Visual GetVisualChild(int index){return hare;}
+ public int Beat {get{return beat;}set{if(value==beat)return;beat=value;DrawHare();}}
  public void Show(Place from,Place first,Place second){
   string now=string.Join("|",new[]{from,first,second}.Select(p=>p==null?"":p.Name+p.Lat+","+p.Lon));
   if(now==look)return;
   look=now;home=from;relay=first;exit=second;InvalidateVisual();
  }
- static Brush Paint(string hex){var b=(SolidColorBrush)new BrushConverter().ConvertFromString(hex);b.Freeze();return b;}
- static readonly Brush Dots=Paint("#3D393C"),Ring=Paint("#202022"),Here=Paint("#FFF4D9"),Label=Paint("#F8F7F6"),Shade=Paint("#D9202022");
+ // Shared brushes, which follow the theme.
+ static readonly Brush Dots=Desktop.B("#3D393C"),Ring=Desktop.B("#202022"),Here=Desktop.B("#FFF4D9"),Label=Desktop.B("#F8F7F6"),Shade=Desktop.B("#D9202022"),First=Desktop.B("#FF612B"),Second=Desktop.B("#55E3BE");
+ List<Point> spots=new List<Point>();
  DrawingGroup back;string backKey="";
  double midLon,midLat,scale,squeeze;
  Point At(Place p){return new Point(Math.Round(ActualWidth/2+(p.Lon-midLon)*scale*squeeze),Math.Round(ActualHeight/2-(p.Lat-midLat)*scale));}
@@ -84,7 +90,7 @@ sealed class RouteMap : FrameworkElement {
   dc.DrawGeometry(null,pen,g);
  }
  protected override void OnRender(DrawingContext dc){
-  if(ActualWidth<200 || ActualHeight<80)return;
+  if(ActualWidth<200 || ActualHeight<80){spots.Clear();DrawHare();return;}
   var stops=new[]{home,relay,exit}.Where(p=>p!=null).Select(p=>new Place{Name=p.Name,Lat=p.Lat,Lon=p.Lon}).ToList();
   if(stops.Count>0){
    foreach(var p in stops.Skip(1))p.Lon=Near(p.Lon,stops[0].Lon);
@@ -98,13 +104,12 @@ sealed class RouteMap : FrameworkElement {
    backKey=key;back=new DrawingGroup();
    using(var d=back.Open())for(double y=4;y<ActualHeight-3;y+=8)for(double x=4;x<ActualWidth-3;x+=8)
     if(Land(midLon+(x-ActualWidth/2)/(scale*squeeze),midLat-(y-ActualHeight/2)/scale))d.DrawRectangle(Dots,null,new Rect(x-2,y-2,4,4));
-   back.Freeze();
   }
   dc.PushClip(new RectangleGeometry(new Rect(0,0,ActualWidth,ActualHeight),8,8));
   dc.DrawDrawing(back);
-  var spots=stops.Select(At).ToList();
+  spots=stops.Select(At).ToList();
   int firstHop=home==null?-1:0;
-  for(int i=0;i+1<spots.Count;i++)Path(dc,spots[i],spots[i+1],i==firstHop && relay!=null?Hare.Relay:Hare.Exit);
+  for(int i=0;i+1<spots.Count;i++)Path(dc,spots[i],spots[i+1],i==firstHop && relay!=null?First:Second);
   // Labels keep off the lines where they can.
   var line=new List<Point>();for(int i=0;i+1<spots.Count;i++)for(int k=0;k<=24;k++)line.Add(Bend(spots[i],spots[i+1],k/24.0));
   // Exit first: if two places are too close to label both, the exit wins.
@@ -112,7 +117,7 @@ sealed class RouteMap : FrameworkElement {
   for(int i=spots.Count-1;i>=0;i--){
    bool own=home!=null && i==0,last=exit!=null && i==spots.Count-1;
    dc.DrawEllipse(Ring,null,spots[i],8,8);
-   dc.DrawEllipse(own?Here:last?Hare.Exit:Hare.Relay,null,spots[i],5,5);
+   dc.DrawEllipse(own?Here:last?Second:First,null,spots[i],5,5);
    var text=new FormattedText(stops[i].Name,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI Semibold"),12.5,Label);
    bool done=false;
    foreach(bool clear in new[]{true,false})foreach(var o in done?new Vector[0]:new[]{new Vector(12,-text.Height/2),new Vector(-12-text.Width,-text.Height/2),new Vector(-text.Width/2,10),new Vector(-text.Width/2,-10-text.Height),new Vector(12,8),new Vector(-12-text.Width,8)}){
@@ -121,15 +126,20 @@ sealed class RouteMap : FrameworkElement {
     taken.Add(box);dc.DrawRoundedRectangle(Shade,null,box,3,3);dc.DrawText(text,new Point(box.X+4,box.Y+1));done=true;break;
    }
   }
-  if(beat>=0 && spots.Count>1){
+  dc.Pop();DrawHare();
+ }
+ void DrawHare(){using(var dc=hare.RenderOpen()){
+  if(beat<0 || spots.Count==0)return;
+  dc.PushClip(new RectangleGeometry(new Rect(0,0,ActualWidth,ActualHeight),8,8));
+  if(spots.Count>1){
    int legs=spots.Count-1,b=beat%(legs*Hare.HopBeats),leg=b/Hare.HopBeats,step=b%Hare.HopBeats;
    var p=Bend(spots[leg],spots[leg+1],step/(double)Hare.HopBeats);
-   Hare.Hopping(dc,step,Math.Round(p.X),Math.Round(p.Y),2);
+   Hare.Hopping(dc,step,Math.Round(p.X),Math.Round(p.Y),2,Here);
   }
-  else if(beat>=0 && spots.Count==1){                   // No exit chosen yet: it hops on the spot.
+  else{                   // No exit chosen yet: it hops on the spot.
    int step=beat%Hare.HopBeats;double t=step/(double)Hare.HopBeats;
-   Hare.Hopping(dc,step,spots[0].X,Math.Round(spots[0].Y-8-40*t*(1-t)),2);
+   Hare.Hopping(dc,step,spots[0].X,Math.Round(spots[0].Y-8-40*t*(1-t)),2,Here);
   }
   dc.Pop();
- }
+ }}
 }

@@ -63,7 +63,7 @@ foreach ($name in 'Hopscura.cmd','run.ps1','DnsRelay.cs') {
 }
 if ((!$Only -or 'App' -in $Only) -and (Get-Process Hopscura -ErrorAction SilentlyContinue)) { throw 'Close Hopscura first, also in the tray. Or leave out the App part with -Only.' }
 $first=Get-Live 'connected' {$true} 8
-$saved=@{}; foreach ($name in 'KeyChange','AppProfiles','Schedules','RotateHours','DnsSpread') { $saved[$name]=(Get-ItemProperty $user).$name }
+$saved=@{}; foreach ($name in 'KeyChange','AppProfiles','Schedules','RotateHours','DnsSpread','EntryWarning') { $saved[$name]=(Get-ItemProperty $user).$name }
 $rules=Get-Policy | ConvertFrom-Json; $kill=try { (Get-ItemProperty $machine).KillSwitch | ConvertFrom-Json } catch {}
 if ($kill.on) { $null=Send @{action='killswitch';mode='off'} }
 Set-ItemProperty $user RotateHours 0
@@ -210,6 +210,7 @@ try {
             # Not the profile chosen last: the one this connection was made with.
             $was=(Get-Live).server; Click 'Find a new exit'; $r=Wait-Job1 60; $s=Get-Live; Check 'Find a new exit keeps the profile in use' ($r.stage -eq 'connected' -and $s.server -ne $was -and $s.country -eq $land) (Say $r)
             Start-Sleep 2; $was=$s.server; $town=$s.city; Click 'Another server in the same city'; $r=Wait-Job1 60; $s=Get-Live; Check 'Same city' ($r.stage -eq 'connected' -and $s.server -ne $was -and $s.city -eq $town) (Say $r)
+            Start-Sleep 2; $was=$s; Set-ItemProperty $user EntryWarning '0'; Click 'Find a new entry'; $r=Wait-Job1 90; $s=Get-Live; Check 'New entry keeps the exit' ($r.stage -eq 'connected' -and $s.server -eq $was.server -and $s.relay -ne $was.relay) "$($was.relay) to $($s.relay), $($r.took) s"
             $s=Get-Live 'connected' { $s.port } 15; Start-Sleep 2; Check 'Overview shows the port' ([bool](Find "Port $($s.port)")) "port $($s.port)"
             foreach ($page in 'Profiles','DNS','Networks','Automation','Checks','Benchmarks','Route history','Timeline','Firewall','Settings','Overview') { Click $page; Start-Sleep -Milliseconds 800; Check "page $page" (!$app.HasExited -and $window.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition).Count -gt 40) '' }
             Click 'Disconnect'; $r=Wait-Job1 60; Check 'Disconnect' ($r.stage -eq 'disconnected') (Say $r)

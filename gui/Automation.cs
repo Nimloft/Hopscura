@@ -135,7 +135,7 @@ partial class Desktop {
  }
 
  // ---- Keyboard shortcuts, for the whole PC while the app runs
- static readonly string[] ShortcutIds={"connect","fresh","dns","city"},ShortcutNames={"Connect or disconnect","Find a new exit","Pause or resume the DNS filter","Another server in the same city"};
+ static readonly string[] ShortcutIds={"connect","fresh","dns","city","entry"},ShortcutNames={"Connect or disconnect","Find a new exit","Pause or resume the DNS filter","Another server in the same city","Find a new entry"};
  [DllImport("user32.dll",SetLastError=true)] static extern bool RegisterHotKey(IntPtr window,int id,uint modifiers,uint key);
  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window,int id);
  // "Ctrl+Alt+H" to what Windows wants. Null when it would get in the way of normal typing or copying.
@@ -186,6 +186,7 @@ partial class Desktop {
    else if(n==2){if(S(state,"state")!="connected")throw new Exception("Connect first.");NewExit();}
    else if(n==3)Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}});
    else if(n==4)SwitchCity();
+   else if(n==5)NewEntry();
   });
   return IntPtr.Zero;
  }

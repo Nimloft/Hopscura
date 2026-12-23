@@ -218,7 +218,82 @@ try {
     Assert-True ($code -in 0,5,317) "Windows returned $code"
 } finally { $client.Dispose(); $listener.Stop() }
 
+# ---- A new entry server for the same exit
+$list=@(@{id='AMS-001';ip_v4='8.8.8.8';country_code='nl';city_name='Amsterdam'},@{id='AMS-002';ip_v4='8.8.4.4';country_code='nl';city_name='Amsterdam'},@{id='LON-001';ip_v4='1.1.1.1';country_code='gb';city_name='London'})
+$next=Get-NewEntryPolicy (New-RelayPolicy '' 'GB') 'AMS-001' $list
+Assert-True ($next.skip -eq 'AMS-001' -and $next.exclude -eq 'GB' -and ((Get-RelayBlocks $next $list | Sort-Object) -join ',') -eq '1.1.1.1,8.8.8.8') 'The entry server in use is still allowed, or a rule was lost'
+$next.strict=$true; $next.split=$true; $next.exitCountry='de'
+$again=Get-NewEntryPolicy ([pscustomobject]$next) 'AMS-002' $list
+Assert-True ($again.skip -eq 'AMS-002' -and $again.strict -and $again.split -and $again.exitCountry -eq 'de') 'Did not start over once every server was skipped, or lost strict mode'
+Assert-True ((Get-NewEntryPolicy ([pscustomobject]@{only='';exclude='';skip='AMS-001'}) 'AMS-002' $list).skip -eq 'AMS-001,AMS-002') 'Went straight back to the one before'
+Assert-True ((Assert-Rejected { Get-NewEntryPolicy (New-RelayPolicy '' '' 'AMS-001') 'AMS-001' $list } 'a profile with one entry server') -match 'always use entry server AMS-001') 'Unclear message'
+Assert-True ((Assert-Rejected { Get-NewEntryPolicy (New-RelayPolicy 'GB' '') 'LON-001' $list } 'no other server') -match 'No other entry server') 'Unclear message'
+# The job itself: what is set, in what order, and what happens when Obscura finds nothing.
+& {
+    function Read-Json { $script:order+='list'; $list }
+    function Read-RoutePolicy { $saved }
+    function Set-RelayPolicy($Policy,$List) { Assert-True ($List.Count -eq 3) 'Would read the list again with the VPN down'; $script:order+="rules:$($Policy.skip)" }
+    function Set-ObscuraTunnel($Selector,[bool]$Active,[switch]$RankedExit) { $script:order+=$(if ($Active) { "up:$($Selector.exit.id)" } else { 'down' }) }
+    function Wait-ObscuraDisconnected { if ($stop) { $script:stop=$false; throw [OperationCanceledException]::new('Cancelled.') } }
+    function Wait-ObscuraConnected($ExitId) { if ($script:fails-- -gt 0) { throw 'nothing answered' }; $now }
+    function Get-ObscuraState { $now }
+    function Read-LocalText { '{"exit":"x1","profile":"Travel"}' }
+    function Complete-Connection($Id) { $script:made="$Id $ProfileName" }
+    $saved=[pscustomobject]@{only='';exclude=''}
+    $now=[pscustomobject]@{State='connected';Relay=[pscustomobject]$list[0];Exit=[pscustomobject]@{id='x1';provider_id='de-fra-wg-001';city_name='Frankfurt';country_code='de'};Transport='quic'}
+    $script:order=@(); $script:fails=0; $script:stop=$false
+    Invoke-NewEntry
+    Assert-True (($order -join ' ') -eq 'list rules:AMS-001 down up:x1') "Order: $order"
+    Assert-True ($made -eq 'x1 Travel' -and $stage -eq 'connected' -and $last.entry -and $last.exit -eq 'x1') 'The profile or the exit was lost'
+    $script:order=@(); $script:fails=1
+    Assert-True ((Assert-Rejected { Invoke-NewEntry } 'a failed move') -match 'old rules are back. nothing answered') 'Unclear message'
+    Assert-True (($order -join ' ') -eq 'list rules:AMS-001 down up:x1 rules: down up:x1') "Did not go back: $order"
+    $script:order=@(); $script:fails=0; $script:stop=$true
+    try { Invoke-NewEntry; $how='' } catch { $how=$_.Exception.GetType().Name }
+    Assert-True ($how -eq 'OperationCanceledException' -and $order[-1] -eq 'up:x1' -and $order[-3] -eq 'rules:') "Cancelling: $how $order"
+    $now.State='disconnected'; $script:order=@(); $null=Assert-Rejected { Invoke-NewEntry } 'a new entry while disconnected'; Assert-True (!$order.Count) 'Did something while disconnected'
+}
+# The skipped server counts for that connection only.
+& {
+    function Set-RelayPolicy($Policy) { $script:applied+=,$Policy }
+    foreach ($case in @{saved='{"only":"","exclude":"","skip":"AMS-001"}';want=1},@{saved='{"only":"","exclude":""}';want=0}) {
+        $reg["$StateKey|RelayPolicy"]=$case.saved; $script:applied=@(); $script:RelayReady=$false; $script:DropSkip=$false; $ClearRelayFilter=$false
+        $Policy=Read-NextPolicy; Initialize-RelayFilter; Initialize-RelayFilter
+        Assert-True ($applied.Count -eq $case.want -and !$Policy.skip) "Applied $($applied.Count) times for $($case.saved)"
+    }
+    $reg.Remove("$StateKey|RelayPolicy")
+}
+# What Obscura measured, for the list in the app
+& {
+    $script:kept='[{"id":"PAR-002","ms":14,"t":'+([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()-1000)+'},{"id":"AMS-001","ms":99,"t":1},{"id":"OLD-001","ms":5,"t":1}]'
+    function Read-LocalList { $kept | ConvertFrom-Json | ForEach-Object { $_ } }
+    function Save-LocalValue($Name,$Value) { $script:kept=$Value }
+    Save-EntryTimings ([pscustomobject]@{Time=[datetime]::Now;Relays=@([pscustomobject]@{Relay='AMS-001';Ms=12},[pscustomobject]@{Relay='a b';Ms=1})})
+    $rows=@($kept | ConvertFrom-Json | ForEach-Object { $_ })
+    Assert-True ((@($rows | ForEach-Object { "$($_.id)=$($_.ms)" }) -join ',') -eq 'AMS-001=12,PAR-002=14') "Timings: $kept"
+}
+
+# ---- The monitor rests only when nothing needs it, and wakes at once
+$calm=@{pending=$null;rotateAt=$null}; $steady=[pscustomobject]@{State='connected';Version='v1'}; $at=[datetime]::Now
+Assert-True (Test-Calm $steady $false $calm 'on' $false $at) 'Never rests'
+Assert-True (!(Test-Calm $null $false $calm 'on' $false $at) -and !(Test-Calm ([pscustomobject]@{State='connecting';Version='v1'}) $false $calm 'on' $false $at) -and !(Test-Calm ([pscustomobject]@{State='connected';Version=''}) $false $calm 'on' $false $at)) 'Rests without a steady state'
+Assert-True (!(Test-Calm $steady $true $calm 'on' $false $at) -and !(Test-Calm $steady $false $calm 'on' $true $at) -and !(Test-Calm $steady $false $calm 'ready' $false $at) -and !(Test-Calm $steady $false @{pending=@{app='x'}} 'on' $false $at)) 'Rests while something is waiting'
+$soon=[DateTimeOffset]::new($at.AddMinutes(5)).ToUnixTimeMilliseconds(); $later=[DateTimeOffset]::new($at.AddHours(2)).ToUnixTimeMilliseconds()
+Assert-True (!(Test-Calm $steady $false @{rotateAt=$soon} 'on' $false $at) -and (Test-Calm $steady $false @{rotateAt=$later} 'on' $false $at)) 'A coming exit change needs every second'
+& {
+    function New-Watch($Version,$Read) { $w=@{version=$Version;closed=0;read=$Read;clock=[Diagnostics.Stopwatch]::StartNew()}; $w.pipe=[pscustomobject]@{Owner=$w}; $w.pipe | Add-Member ScriptMethod Dispose { $this.Owner.closed++ }; $w }
+    $open=[Threading.Tasks.TaskCompletionSource[int]]::new(); $script:opened=0
+    function Open-StatusWatch($Version) { $script:opened++; if ($refuse) { throw 'no pipe' }; New-Watch $Version $open.Task }
+    $clock=[Diagnostics.Stopwatch]::StartNew(); $w=Wait-StatusChange $null 'v1' 0.6
+    Assert-True ($w -and $clock.ElapsedMilliseconds -ge 550 -and !$w.closed) 'Did not rest, or closed a request that is still open'
+    $same=Wait-StatusChange $w 'v1' 0.3; Assert-True ($opened -eq 1 -and $same.version -eq 'v1') 'Asked again without need'
+    $null=Wait-StatusChange $w 'v2' 0.3; Assert-True ($opened -eq 2 -and $w.closed -eq 1) 'Kept waiting on an old version'
+    $done=[Threading.Tasks.TaskCompletionSource[int]]::new(); $done.SetResult(4); $w=New-Watch 'v2' $done.Task
+    $clock.Restart(); Assert-True ($null -eq (Wait-StatusChange $w 'v2' 3) -and $clock.ElapsedMilliseconds -lt 1500 -and $w.closed -eq 1) 'Slept through a change'
+    $refuse=$true; Assert-True ($null -eq (Wait-StatusChange $null 'v1' 3)) 'A refused request must fall back to one look a second'
+}
+
 # ---- run.ps1 passes on only checked values
 $run=[IO.File]::ReadAllText((Join-Path $folder 'run.ps1'))
-Assert-True ($run.Contains("sameCity -is [bool]") -and $run.Contains("throw 'Invalid entry server.'")) 'run.ps1 does not check the new fields'
+Assert-True ($run.Contains("sameCity -is [bool]") -and $run.Contains("throw 'Invalid entry server.'") -and $run.Contains("'entry' { & `$tool -NewEntry @common }")) 'run.ps1 does not check the new fields'
 [Console]::WriteLine('Connection checks passed')

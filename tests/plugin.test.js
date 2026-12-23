@@ -36,7 +36,7 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   };
   const imports={'./ws':{Socket},fs:fakeFs,https:{get(url,options,cb){
     asked.push(url);const res=new EventEmitter();
-    setImmediate(()=>{cb(res);res.emit('data','{"tag_name":"v1.2.0"}');res.emit('end')});
+    setImmediate(()=>{cb(res);res.emit('data','{"tag_name":"v9.0.0"}');res.emit('end')});
     return new EventEmitter();
   }},child_process:{execFile:(file,argv,options,cb)=>{
     const at=argv.indexOf('-EncodedCommand');
@@ -146,7 +146,7 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   const replies=()=>frames.filter(f=>f.event==='sendToPropertyInspector').map(f=>f.payload);
   const reply=replies().filter(p=>p.profiles).at(-1);
   // Updates: one question a day, and none when turned off in the app.
-  assert.equal(replies().at(-1).update,'1.2.0');
+  assert.equal(replies().at(-1).update,'9.0.0');
   send('sendToPlugin','connect',{listProfiles:true});await wait();await wait();
   assert.equal(asked.length,1);assert.match(asked[0],/^https:\/\/api\.github\.com\/repos\/Nimloft\/Hopscura\//);
   now+=2*86400000;inspector=inspector.replace('updates=','updates=0');

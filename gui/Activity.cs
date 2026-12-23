@@ -21,7 +21,7 @@ partial class Desktop {
    return ReadEvents(new[]{
     "{\"k\":\"rotate\"}|1500","{\"k\":\"connected\",\"why\":\"guard\",\"about\":\"Airport\",\"server\":\"be-bru-wg-101\",\"city\":\"Brussels\"}|1460","{\"k\":\"disconnected\",\"why\":\"deck\"}|1390",
     "{\"k\":\"connected\",\"why\":\"schedule\",\"about\":\"08:30\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}|594","{\"k\":\"dns\",\"why\":\"app\",\"text\":\"DNS set to Control D Free: Hagezi Normal\"}|512",
-    "{\"k\":\"drop\",\"server\":\"nl-ams-wg-006\"}|260","{\"k\":\"blocking\"}|260","{\"k\":\"back\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}|259",
+    "{\"k\":\"entry\",\"why\":\"app\",\"server\":\"BRU-001\",\"city\":\"Brussels\"}|300","{\"k\":\"drop\",\"server\":\"nl-ams-wg-006\"}|260","{\"k\":\"blocking\"}|260","{\"k\":\"back\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}|259",
     "{\"k\":\"slow\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\",\"ms\":82}|95","{\"k\":\"connected\",\"why\":\"rotate\",\"about\":\"4\",\"server\":\"nl-ams-wg-101\",\"city\":\"Amsterdam\"}|61",
     "{\"k\":\"connected\",\"why\":\"program\",\"about\":\"game.exe\",\"server\":\"be-bru-wg-103\",\"city\":\"Brussels\"}|12"}
     .Select(x=>x.Split('|')).Select(x=>x[0].Replace("}",",\"t\":"+(day-long.Parse(x[1])*60000+i++)+"}")));
@@ -52,6 +52,7 @@ partial class Desktop {
   Func<string,string,string> and=(a,b)=>a==""?b:b==""?a:a+"  ·  "+b;
   switch(S(e,"k")){
    case "connected":return new[]{note==""?"ok":"look","Connected to "+city,and(and(Why(e),server),note)};
+   case "entry":return new[]{note==""?"ok":"look","New entry server in "+city,and(and(Why(e),server),note)};
    case "disconnected":return new[]{"info","Disconnected",Why(e)};
    case "cancelled":return new[]{"info","Cancelled",and(Why(e),"Your previous connection was kept")};
    case "error":return new[]{"look","Could not finish",and(Why(e),text)};

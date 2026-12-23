@@ -22,11 +22,11 @@ partial class Desktop {
  static KeyValuePair<string,double>[] TopExits(List<Map> days){
   return days.SelectMany(d=>Val(d,"exits") as Map??new Map()).GroupBy(e=>e.Key).Select(g=>new KeyValuePair<string,double>(g.Key,g.Sum(e=>Real(new Map{{"v",e.Value}},"v")))).Where(e=>e.Value>=60).OrderByDescending(e=>e.Value).Take(3).ToArray();
  }
- void WeekCard(){
+ void WeekCard(Panel p){
   var days=LastDays(Rows(Value("Days")),DateTime.Today);
   double up=days.Sum(d=>Real(d,"up")),off=days.Sum(d=>Real(d,"off")),n=days.Sum(d=>Real(d,"n")),fail=days.Sum(d=>Real(d,"fail"));
   if(up+off<60)return;
-  var box=Box(content);
+  var box=Box(p);
   Text(box,"Last 7 days",17,White,true);
   Hint(box,"Counted while this app or Stream Deck was open, and kept only on this PC.");Gap(box,10);
   var facts=Columns(box,4);
@@ -64,11 +64,15 @@ partial class Desktop {
   return Real(parts[b],"ms")>1.3*rest.Sum(p=>Real(p,"n")*Real(p,"ms"))/rest.Sum(p=>Real(p,"n"))+10;
  }
  void HourCard(){
-  var rows=ByHour(Rows(Value("ExitHours")));
   var box=Box(content);
   Text(box,"Exits by time of day",17,White,true);
   Setting(box,"Use this when choosing an exit","Prefers exits that do well at the current time. Amber marks a time when an exit is clearly slower than usual.",Value("HourRanking")!="0",on=>Save("HourRanking",on?1:0));
   Gap(box,8);
+  hourRows=Add(box,new StackPanel());hourLook=null;
+ }
+ void FillHours(){
+  string look=Value("ExitHours");if(look==hourLook)return;
+  hourLook=look;var box=hourRows;box.Children.Clear();var rows=ByHour(Rows(look));
   if(rows.Count==0){Hint(box,"Appears after about five minutes on an exit. It takes a few days to be useful.");return;}
   Action<string,string[],Func<int,string>,bool> row=(name,cells,color,heading)=>{
    var g=Add(box,new Grid{Margin=new Thickness(0,6,0,6)});

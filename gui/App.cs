@@ -20,7 +20,7 @@ using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 using Forms=System.Windows.Forms;
 
-[assembly:AssemblyVersion("1.2.0.0")]
+[assembly:AssemblyVersion("1.3.0.0")]
 [assembly:AssemblyProduct("Hopscura")]
 [assembly:AssemblyTitle("Hopscura")]
 [assembly:AssemblyDescription("Independent companion for Obscura VPN")]
@@ -57,12 +57,21 @@ partial class Desktop {
  static bool Yes(Map m,string k){return Equals(Val(m,k),true);}
  static long Num(Map m,string k){long n;return long.TryParse(S(m,k),out n)?n:0;}
  static Map Parse(string raw){try{return Json.Deserialize<Map>(raw)??new Map();}catch{return new Map();}}
- Map Read(string file){try{return Parse(File.ReadAllText(F(file)));}catch{return new Map();}}
+ // Shared, so reading never gets in the way of the helper's next write. A file caught half written keeps its last content.
+ readonly Map lastRead=new Map();
+ Map Read(string file){
+  try{
+   using(var s=new FileStream(F(file),FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))using(var r=new StreamReader(s)){
+    var m=Parse(r.ReadToEnd());if(m.Count>0){lastRead[file]=m;return m;}
+   }
+  }catch(FileNotFoundException){lastRead.Remove(file);}catch(DirectoryNotFoundException){lastRead.Remove(file);}catch(IOException){}catch(UnauthorizedAccessException){}
+  return Val(lastRead,file) as Map??new Map();
+ }
 #if PREVIEW
  static readonly Map Samples=new Map{
   {"AppProfiles","[{\"app\":\"game.exe\",\"profile\":\"Gaming\",\"auto\":true},{\"app\":\"browser.exe\",\"profile\":\"Travel\"}]"},
   {"Schedules","[{\"id\":\"a1\",\"time\":\"08:30\",\"days\":\"1111100\",\"kind\":\"connect\",\"profile\":\"Work\"},{\"id\":\"a2\",\"time\":\"21:00\",\"days\":\"1111111\",\"kind\":\"dns\",\"provider\":\"controld-family\",\"on\":false}]"},
-  {"Hotkeys","{\"connect\":\"Ctrl+Alt+H\",\"fresh\":\"Ctrl+Alt+N\"}"},{"TrustedNetworks","[\"Home\"]"},{"NetworkGuard","1"},
+  {"Hotkeys","{\"connect\":\"Ctrl+Alt+H\",\"fresh\":\"Ctrl+Alt+N\"}"},{"EntryTimings","[{\"id\":\"PAR-002\",\"ms\":14,\"t\":1}]"},{"TrustedNetworks","[\"Home\"]"},{"NetworkGuard","1"},
   {"Days",Json.Serialize(Enumerable.Range(0,6).Select(i=>new Map{{"d",DateTime.Today.AddDays(-i).ToString("yyyy-MM-dd")},{"up",20000+i*3500},{"off",i==3?9000:i*300},{"drops",i==2?1:0},{"ms",31.5*900},{"n",900},{"fail",i*2},{"exits",new Map{{"nl-ams-wg-006",15000+i*2000},{"be-bru-wg-101",5000}}}}).ToList())},
   {"ExitHours",Json.Serialize(new[]{"nl-ams-wg-006","be-bru-wg-101"}.SelectMany((x,j)=>Enumerable.Range(j*2,6-j*2).Select(b=>new Map{{"x",x},{"b",b},{"n",60},{"ms",30+j*6+(b==5 && j==0?41.4:b)},{"f",0},{"t","2026-12-20"}})).ToList())}};
  const string SampleCities="{\"locations\":{\"gb-lon\":{\"country\":\"UK\",\"city\":\"London\",\"latitude\":51.514125,\"longitude\":-0.093689},\"gb-mnc\":{\"country\":\"UK\",\"city\":\"Manchester\",\"latitude\":53.5,\"longitude\":-2.216667},\"be-bru\":{\"country\":\"Belgium\",\"city\":\"Brussels\",\"latitude\":50.833333,\"longitude\":4.333333},\"nl-ams\":{\"country\":\"Netherlands\",\"city\":\"Amsterdam\",\"latitude\":52.35,\"longitude\":4.916667},\"us-lax\":{\"country\":\"USA\",\"city\":\"Los Angeles, CA\",\"latitude\":34.05,\"longitude\":-118.24},\"jp-tyo\":{\"country\":\"Japan\",\"city\":\"Tokyo\",\"latitude\":35.68,\"longitude\":139.69}}}";
@@ -216,7 +225,7 @@ partial class Desktop {
   if(File.Exists(path))throw new Exception("Another VPN task is starting. Try again in a moment.");
   using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))
   using(var writer=new StreamWriter(stream)){writer.Write(Json.Serialize(req));}
-  requested=Now;busy=true;waiting=true;cancelling=false;
+  requested=Now;busy=true;waiting=true;cancelling=false;Forget();
   lastAction=S(req,"action");
   testing=S(req,"method")=="compare" || S(req,"method")=="test" || Yes(Profile(S(req,"profile")),"test");
   try{
@@ -224,20 +233,26 @@ partial class Desktop {
     if(task.WaitForExit(1500) && task.ExitCode!=0)throw new Exception("Unable to start the VPN task. Run setup again.");
    }
   }catch{busy=false;ready=false;waiting=false;File.Delete(path);throw;}
-  Note(lastAction=="disconnect"?"Disconnecting…":lastAction=="privacy"?"Checking your privacy…":lastAction=="speed"?"Testing the speed of this exit…":lastAction=="firewall"?"Checking the firewall…":lastAction=="killswitch"?"Changing the kill switch…":lastAction=="obscura"?"Changing Obscura…":lastAction=="dns"?(S(req,"mode")=="speed"?"Testing DNS providers…":"Changing DNS…"):"Connecting…");
+  Note(lastAction=="disconnect"?"Disconnecting…":lastAction=="privacy"?"Checking your privacy…":lastAction=="speed"?"Testing the speed of this exit…":lastAction=="entry"?"Finding a new entry server…":lastAction=="firewall"?"Checking the firewall…":lastAction=="killswitch"?"Changing the kill switch…":lastAction=="obscura"?"Changing Obscura…":lastAction=="dns"?(S(req,"mode")=="speed"?"Testing DNS providers…":"Changing DNS…"):"Connecting…");
  }
  void CancelJob(){File.WriteAllText(F("cancel"),"");cancelling=true;Note("Cancelling. This waits for the current step.");}
 
  // What the running task is doing, whoever started it: this window, a key or a linked network.
+ // Read once per look. One look asks for it many times.
+ Map stageNow,runNow;
+ void Forget(){stageNow=runNow=null;}
+ Map RunInfo(){return runNow??(runNow=Read("run.json"));}
  Map Stage(){
-  var run=Read("run.json");var st=Read("status.json");
-  return busy && Num(st,"time")>=Num(run,"time")-1000 && Num(st,"time")>=requested-1000?st:new Map();
+  if(stageNow!=null)return stageNow;
+  var run=RunInfo();var st=Read("status.json");
+  return stageNow=busy && Num(st,"time")>=Num(run,"time")-1000 && Num(st,"time")>=requested-1000?st:new Map();
  }
- bool Quiet {get{return requested>0 && Num(Read("run.json"),"time")<requested+60000 && (lastAction=="privacy" || lastAction=="firewall" || lastAction=="dns" || lastAction=="killswitch" || lastAction=="obscura" || lastAction=="speed") && (Stage().Count<3 || S(Stage(),"stage")=="dnstesting" || S(Stage(),"stage")=="speedtest");}}
+ bool Quiet {get{return requested>0 && Num(RunInfo(),"time")<requested+60000 && (lastAction=="privacy" || lastAction=="firewall" || lastAction=="dns" || lastAction=="killswitch" || lastAction=="obscura" || lastAction=="speed") && (Stage().Count<3 || S(Stage(),"stage")=="dnstesting" || S(Stage(),"stage")=="speedtest");}}
  string StageText(){
   if(cancelling)return "Cancelling…";
   var st=Stage();string city=S(st,"city",S(st,"server"));
   long round=Math.Max(1,Num(st,"round")),of=Num(st,"of");
+  if(Yes(st,"entry"))return S(st,"stage")=="connecting"?"Reconnecting to "+city:"Reading the server list";
   switch(S(st,"stage")){
    case "lists":return "Reading the server lists";
    case "ping":return "Checking "+S(st,"count")+" servers, round "+round+" of "+of;
@@ -321,7 +336,7 @@ partial class Desktop {
  static List<Map> Favourites(){return Rows(Value("Favourites")).Where(f=>Regex.IsMatch(S(f,"id"),"^[a-z0-9][a-z0-9-]{2,63}$")).ToList();}
  void ConnectExit(Map f){Send(new Map{{"action","connectExit"},{"exit",S(f,"id")}});}
  bool Running(){
-  var r=Read("run.json");if(Now-Num(r,"time")>1200000)return false;
+  var r=runNow=Read("run.json");if(Now-Num(r,"time")>1200000)return false;
   if(Num(r,"done")>0)return Math.Abs(Now-Num(r,"done"))<1500;
   // Windows can give the id of an ended run to another program.
   try{using(var p=Process.GetProcessById((int)Num(r,"pid"))){return p.ProcessName.Equals("powershell",StringComparison.OrdinalIgnoreCase);}}
@@ -329,6 +344,7 @@ partial class Desktop {
  }
  void Tick(){
   if(preview)return;
+  Forget();
   CheckForUpdate();
   setup.Visibility=ready || page==0?Visibility.Collapsed:Visibility.Visible;
   if(!ready && !installing && Now-lastMonitor>15000){lastMonitor=Now;ready=Current();}
@@ -340,7 +356,7 @@ partial class Desktop {
   if(Now-Num(m,"time")<13000)state=m;
   else if(Now-Num(state,"time")>13000)state=new Map();
   policy=Parse((string)Registry.GetValue(@"HKEY_LOCAL_MACHINE\"+HK,"RelayPolicy",""));
-  busy=Running() || (requested>0 && Now-requested<3500 && Num(Read("run.json"),"time")<requested);
+  busy=Running() || (requested>0 && Now-requested<3500 && Num(RunInfo(),"time")<requested);stageNow=null;
   if(waiting && !File.Exists(F("request.json")))waiting=false;
   if(waiting && Now-requested>15000){waiting=false;File.Delete(F("request.json"));Note("Windows did not start the VPN task. Try again, or restart the PC if it keeps happening.",true);}
   if(!busy)cancelling=false;
@@ -350,7 +366,7 @@ partial class Desktop {
   if(Num(st,"time")>lastStatus && Num(st,"time")>=requested && Now-Num(st,"time")<30000){
    status=st;lastStatus=Num(st,"time");
    string stage=S(st,"stage");
-   string msg=S(st,"text",stage=="connected"?"Connected to "+S(st,"city"):stage=="disconnected"?"Disconnected":stage=="cancelled"?"Cancelled. Your previous connection was kept.":StageText());
+   string msg=S(st,"text",stage=="connected"?(Yes(st,"entry")?"Now entering through "+S(st,"relayCity",S(st,"relay"))+". Your exit is the same":"Connected to "+S(st,"city")):stage=="disconnected"?"Disconnected":stage=="cancelled"?"Cancelled. Your previous connection was kept.":StageText());
    if(stage=="leak"){KeepPrivacy(st);msg=Verdict(Privacy(st))+".";}
    if(stage=="killswitch" && page==0)UpdateOverview();
    bool killFailed=stage=="connected" && S(st,"killError")!="";
@@ -389,7 +405,7 @@ partial class Desktop {
   if(page==3 && benchmarkStep!=null){
    bool running=busy && (!Quiet || lastAction=="speed") && !disconnecting;
    benchmarkStep.Text=running?StageText():"";benchmarkBar.Visibility=benchmarkStep.Visibility=running?Visibility.Visible:Visibility.Collapsed;
-   benchmarkFill.Width=benchmarkBar.Width*StageDone();runBenchmark.IsEnabled=!busy;runSpeed.IsEnabled=!busy && ready && S(state,"state")=="connected";
+   if(running)Glide(benchmarkFill,benchmarkBar.Width*StageDone(),S(Stage(),"stage")=="connecting");else ResetBar(benchmarkFill);runBenchmark.IsEnabled=!busy;runSpeed.IsEnabled=!busy && ready && S(state,"state")=="connected";
    if(mineServer!=S(state,"server"))ShowSpeed();
   }
   if(page==6){ShowLimit();UpdateObscura();}
@@ -400,7 +416,7 @@ partial class Desktop {
   if(page==AutoPage)UpdateRotation();
   if(page==2)UpdateGuard();
   if(page==2 && networkLabel!=null)networkLabel.Text=S(state,"network")==""?"Waiting for a network…":S(state,"network");
-  if(page==4 && Num(state,"sampleAt")!=historyTime && Find<ScrollViewer>("Scroll").VerticalOffset==0)Open(4);
+  if(page==4 && Num(state,"sampleAt")!=historyTime)UpdateHistory();
  }
  string FooterText(){
   string phase=S(state,"state"),network=S(state,"network");
@@ -408,7 +424,7 @@ partial class Desktop {
  }
  void Open(int index){
   if(!MayLeave())return;
-  editor=null;benchmarkStep=null;killName=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
+  editor=null;benchmarkStep=null;latencyBars=null;killName=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
   Find<StackPanel>("PageActions").Children.Clear();
   currentHero=null;
   page=index;setup.Visibility=ready || preview || index==0?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
@@ -420,6 +436,7 @@ partial class Desktop {
  TextBlock splitStatus,strictStatus,networkStatus,latencyNote,portNote,healthReason,limitExample;
  StackPanel chips;Button dnsChip;DockPanel advice;
  TextBox slowPercent,slowExtra;
+ StackPanel latencyColumn;
  Button toggle,switchRoute,switchCity,dns,addFavourite,runBenchmark,runSpeed;
  bool welcomeReady;
  TextBlock benchmarkStep,filterNote;
@@ -491,15 +508,15 @@ partial class Desktop {
   link=Text(summary,"",29,"!"+White,true);
   connectionDetail=Text(summary,"",14,"!#D6CDCA");connectionDetail.Margin=new Thickness(0,2,0,0);
   connectionDetail.TextWrapping=TextWrapping.NoWrap;connectionDetail.TextTrimming=TextTrimming.CharacterEllipsis;
-  progress=Bar(summary,285,out progressFill);progress.HorizontalAlignment=HorizontalAlignment.Left;progress.Margin=new Thickness(0,17,0,17);
+  progress=Bar(summary,285,out progressFill);progress.HorizontalAlignment=HorizontalAlignment.Left;progress.Margin=new Thickness(0,12,0,9);
+  stepLine=Line(summary);stepLine.Margin=new Thickness(0,0,0,12);stepLook=null;
   chips=Line(summary);chips.Margin=new Thickness(0,9,0,11);Button killChip;
   dnsStatus=Chip(chips,"\uE774","",DnsPage,out dnsChip);
   killStatus=Chip(chips,"\uE72E","Kill switch",5,out killChip);
   Named(dnsChip,"DNS settings");Named(killChip,"Kill switch settings");
   var press=Line(summary);
   toggle=Btn(press,"Connect",ToggleVpn,true);toggle.MinWidth=132;
-  switchRoute=Btn(press,"Find a new exit",NewExit);
-  switchCity=Btn(press,"Same city",SwitchCity);OnBanner(switchCity,false);Named(switchCity,"Another server in the same city");
+  toggle.Margin=new Thickness(0);
   var held=Box(content,"#3A2A17");killCard=(Border)held.Parent;
   var heldRow=Add(held,new DockPanel());
   var heldButtons=Line(heldRow);DockPanel.SetDock(heldButtons,Dock.Right);
@@ -533,10 +550,6 @@ partial class Desktop {
   SetupStep(first,"03","Connect from the app or Stream Deck","The keys keep working when you close this window.");
   var top=Box(content);
   routeCard=(Border)top.Parent;
-  if(Value("RouteMap")!="0"){
-   mapCard=Add(content,new Border{Background=B("!#202022"),CornerRadius=new CornerRadius(12),BorderBrush=B("#333335"),BorderThickness=new Thickness(1),Padding=new Thickness(1),Margin=new Thickness(0,0,0,14)});
-   map=new RouteMap{Height=172,IsHitTestVisible=false};mapCard.Child=map;RenderOptions.SetEdgeMode(map,EdgeMode.Unspecified);Named(map,"Map of your route");
-  }
   var path=Add(top,new Grid());
   path.ColumnDefinitions.Add(new ColumnDefinition());path.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(104)});path.ColumnDefinitions.Add(new ColumnDefinition());
   var a=Add(path,new StackPanel());var b=Add(path,new StackPanel());Grid.SetColumn(b,2);
@@ -546,25 +559,34 @@ partial class Desktop {
   var icon=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};point.Child=icon;Icon(icon,"\uE72A");
   relay=Endpoint(a,"01","Obscura relay",out relayCode,out relayId);
   exit=Endpoint(b,"02","Mullvad exit",out exitCode,out exitId);
+  // Each hop's buttons sit under it.
+  var forEntry=Line(a);var forExit=Line(b);forEntry.Margin=forExit.Margin=new Thickness(0,13,0,0);
+  newEntry=HopButton(Btn(forEntry,"New entry",NewEntry),"Find a new entry");
+  switchRoute=HopButton(Btn(forExit,"New exit",NewExit),"Find a new exit");
+  switchCity=HopButton(Btn(forExit,"Same city",SwitchCity),"Another server in the same city");
   Gap(top,16);Add(top,new Border{Height=1,Background=B("#383739")});Gap(top,14);
   var metrics=Columns(top,3);transport=Metric(metrics,"\uE72E","Transport");latency=Metric(metrics,"\uE9D9","Latency");verdict=Metric(metrics,"\uE73E","Route check");
   portNote=Text((Panel)transport.Parent,"",13,Muted);portNote.Margin=new Thickness(0,1,0,0);
-  latencyNote=Text((Panel)latency.Parent,"",13,Muted);latencyNote.Margin=new Thickness(0,1,0,0);
+  latencyColumn=(StackPanel)latency.Parent;latencyColumn.Children.Remove(latency);
+  var latencyRow=Add(latencyColumn,new DockPanel());
+  spark=Add(latencyRow,new Spark{Width=84,Height=26,Margin=new Thickness(8,0,16,0),Visibility=Visibility.Collapsed});DockPanel.SetDock(spark,Dock.Right);sparkRoute=null;Named(spark,"Recent latency");
+  latency.TextWrapping=TextWrapping.NoWrap;latencyRow.Children.Add(latency);
+  latencyNote=Text(latencyColumn,"",13,Muted);latencyNote.Margin=new Thickness(0,1,0,0);
   advice=Add(top,new DockPanel{Margin=new Thickness(0,12,0,0)});
   healthReason=Text(advice,"",13,Muted);
-  var connect=Box(content);
-  Text(connect,"Connection profile",17,White,true);Gap(connect,12);
-  var bar=Add(connect,new DockPanel());
-  var buttons=Line(bar);DockPanel.SetDock(buttons,Dock.Right);
-  Btn(buttons,"Edit profiles",()=>{Open(1);if(LastProfile()!="")EditProfile(LastProfile());}).Margin=new Thickness(0);
-  selected=ProfileChoice(bar);selected.MinWidth=180;
+  // Side by side, so both are in view without scrolling.
+  var pair=Columns(content,2);pair.Gap=14;
+  var connect=Box(pair);var saved=Box(pair);
+  var connectHead=Add(connect,new DockPanel());
+  var edit=Btn(Line(connectHead),"Edit",()=>{Open(1);if(LastProfile()!="")EditProfile(LastProfile());});edit.Margin=new Thickness(0);Named(edit,"Edit profiles");DockPanel.SetDock((UIElement)edit.Parent,Dock.Right);
+  Text(connectHead,"Connection profile",17,White,true);Gap(connect,10);
+  selected=ProfileChoice(connect);
   filterNote=Text(connect,"",13,Muted);filterNote.Margin=new Thickness(0,9,0,0);
-  Gap(connect,16);
-  var flags=Columns(connect,3);
-  strictStatus=Flag(flags,"\uEA18","Strict mode");
-  splitStatus=Flag(flags,"\uE8AB","Different countries");
-  networkStatus=Flag(flags,"\uE701","Network");
-  var saved=Box(content);
+  Gap(connect,13);
+  strictStatus=Flag(connect,"\uEA18","Strict mode");
+  splitStatus=Flag(connect,"\uE8AB","Different countries");
+  networkStatus=Flag(connect,"\uE701","Network");
+  foreach(var flag in new[]{strictStatus,splitStatus,networkStatus})((FrameworkElement)flag.Parent).Margin=new Thickness(0,3,0,3);
   var heading=Add(saved,new DockPanel());
   addFavourite=Btn(Line(heading),"Add this exit",()=>{
    var rows=Favourites();
@@ -574,8 +596,12 @@ partial class Desktop {
    Save("Favourites",rows);UpdateFavourites();
   });
   addFavourite.Margin=new Thickness(0);DockPanel.SetDock((UIElement)addFavourite.Parent,Dock.Right);
-  Text(heading,"Favourite exits",17,White,true);
-  favouriteList=Add(saved,new StackPanel{Margin=new Thickness(0,6,0,0)});favouriteLook=null;
+  Text(heading,"Favourites",17,White,true);
+  favouriteList=Add(saved,new StackPanel{Margin=new Thickness(0,2,0,0)});favouriteLook=null;
+  if(Value("RouteMap")!="0"){
+   mapCard=Add(content,new Border{Background=B("#202022"),CornerRadius=new CornerRadius(12),BorderBrush=B("#333335"),BorderThickness=new Thickness(1),Padding=new Thickness(1),Margin=new Thickness(0,0,0,14)});
+   map=new RouteMap{Height=172,IsHitTestVisible=false};mapCard.Child=map;RenderOptions.SetEdgeMode(map,EdgeMode.Unspecified);Named(map,"Map of your route");
+  }
   var actions=Find<StackPanel>("PageActions");
   dns=Btn(actions,"Check privacy",RunPrivacy);
   Btn(actions,"Mini window",()=>ShowMini(true)).Margin=new Thickness(0);
@@ -594,12 +620,13 @@ partial class Desktop {
    var f=item;bool here=S(f,"id")==now;
    var line=Item(favouriteList);
    var right=Line(line);DockPanel.SetDock(right,Dock.Right);
-   var go=Btn(right,here?"Connected":"Connect",()=>ConnectExit(f));go.IsEnabled=!here && !busy && (ready || preview);go.MinWidth=104;
+   var go=Btn(right,here?"In use":"Connect",()=>ConnectExit(f));go.IsEnabled=!here && !busy && (ready || preview);HopButton(go,"").MinWidth=82;go.Margin=new Thickness(0,0,2,0);
    Named(go,"Connect to "+S(f,"server"));
-   var remove=Btn(right,"Remove",()=>{var left=Favourites();left.RemoveAll(x=>S(x,"id")==S(f,"id"));Save("Favourites",left);UpdateFavourites();});remove.Margin=new Thickness(0);
-   Named(remove,"Remove "+S(f,"server"));
-   Text(line,S(f,"city")+", "+CountryName(S(f,"country")),15,White,true).Margin=new Thickness(0,0,12,0);
-   Mono(line,S(f,"server"));
+   var remove=Btn(right,"",()=>{var left=Favourites();left.RemoveAll(x=>S(x,"id")==S(f,"id"));Save("Favourites",left);UpdateFavourites();});remove.Content=Glyph("\uE711");remove.Background=Brushes.Transparent;remove.Padding=new Thickness(9,6,9,7);remove.MinHeight=34;remove.Margin=new Thickness(0);
+   Named(remove,"Remove "+S(f,"server"));remove.ToolTip="Remove from favourites";
+   var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
+   var place=Text(words,S(f,"city")+", "+CountryName(S(f,"country")),14,White,true);place.ToolTip=place.Text;
+   foreach(var t in new[]{place,Mono(words,S(f,"server"),Muted,12)}){t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;}
   }
  }
  void Settings(){
@@ -611,6 +638,7 @@ partial class Desktop {
   Setting(app,"Close to tray","Closing the window keeps Hopscura running next to the clock. Choose Exit in the tray menu to quit.",Value("CloseToTray")=="1",on=>Save("CloseToTray",on?1:0));
   Setting(app,"Show the route map","Your country, the relay and the exit on the Overview page. Drawn on this PC. Nothing is looked up.",Value("RouteMap")!="0",on=>Save("RouteMap",on?1:0));
   Setting(app,"Bunny runs while connecting","In the banner and on the route map. Stays still if animation is turned off in Windows. Stream Deck has its own setting.",Value("Bunny")!="0",on=>{Save("Bunny",on?1:0);ReadBunny();});
+  Setting(app,"Ask before a new entry server","Finding one disconnects you for a few seconds. Only asks while the kill switch is off.",Value("EntryWarning")!="0",on=>Save("EntryWarning",on?1:0));
   Setting(app,"Check for updates","Asks GitHub once a day and tells you if there is a newer version. Also applies to the Stream Deck plugin.",Value("CheckUpdates")!="0",on=>{
    Save("CheckUpdates",on?1:0);lastUpdateCheck=0;if(!on)Find<Button>("Update").Visibility=Visibility.Collapsed;});
   Setting(app,"Show notifications","Tells you when checks start failing, strict mode disconnects you or your DNS provider stops answering.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
@@ -680,8 +708,8 @@ partial class Desktop {
    :"The last "+last+" checks were typically "+Ms(state,"recent")+". "+(Num(state,"failedProbes")==0?"None":S(state,"failedProbes"))+" failed.";
   healthReason.Foreground=B(warned?Amber:Muted);
   // The figures behind the verdict, for anyone who wants them.
-  ((FrameworkElement)latency.Parent).ToolTip=!known || blind || learning?null:"Normally "+Ms(state,"baseline")+". Warns above "+Ms(state,"limit")+". "+healthReason.Text;
-  OnBanner(switchRoute,warned);
+  latencyColumn.ToolTip=!known || blind || learning?null:"Normally "+Ms(state,"baseline")+". Warns above "+Ms(state,"limit")+". "+healthReason.Text;
+  OnCard(switchRoute,warned);
  }
  // Hidden for this network and relay only. It is asked again somewhere else.
  string portHidden="";
@@ -705,11 +733,11 @@ partial class Desktop {
   connectionDetail.Text=installingNow?"Enable live status and silent VPN controls.":on?"Via "+S(state,"relayCity",S(state,"relay"))+" to "+S(state,"city"):phase=="disconnected"?"Ready: "+(LastProfile()==""?AnyExit:LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):"Waiting for the background monitor…";
   bool working=busy && !installingNow && !Quiet;
   if(working){
-   link.Text=cancelling?"Cancelling…":disconnecting?"Disconnecting…":S(Stage(),"stage")=="test"?"Testing exits…":S(Stage(),"stage")=="connecting"?"Connecting…":"Finding an exit…";
+   link.Text=cancelling?"Cancelling…":disconnecting?"Disconnecting…":Yes(Stage(),"entry") || (lastAction=="entry" && Stage().Count<3)?"Changing entry…":S(Stage(),"stage")=="test"?"Testing exits…":S(Stage(),"stage")=="connecting"?"Connecting…":"Finding an exit…";
    connectionDetail.Text=StageText();
-   progressFill.Width=progress.Width*StageDone();
-  }
-  progress.Visibility=working?Visibility.Visible:Visibility.Collapsed;
+   Glide(progressFill,progress.Width*StageDone(),S(Stage(),"stage")=="connecting");
+  }else ResetBar(progressFill);
+  progress.Visibility=working?Visibility.Visible:Visibility.Collapsed;ShowSteps(working);
   ((FrameworkElement)toggle.Parent).Margin=new Thickness(0,installingNow?14:0,0,0);
   chips.Visibility=working || installingNow?Visibility.Collapsed:Visibility.Visible;
   relay.Text=on?S(state,"relayCity",S(state,"relay")):phase=="disconnected"?"No relay":"Unavailable";
@@ -721,22 +749,18 @@ partial class Desktop {
   portNote.Text=on && Num(state,"port")>0?"Port "+Num(state,"port"):"";portNote.Foreground=B(Num(state,"port")==53?Amber:Muted);
   latency.Text=Val(state,"ms")==null?"—":S(state,"ms")+" ms";
   verdict.Text=S(state,"route","—");verdict.Foreground=B(verdict.Text=="Match"?Good:verdict.Text=="—"?Muted:Amber);
-  UpdateHealth(on);
+  UpdateHealth(on);UpdateSpark(on);
   strictStatus.Text=Yes(policy,"strict")?"On":"Off";
   splitStatus.Text=Yes(policy,"split")?"On":"Off";
   networkStatus.Text=S(state,"networkProfile")==""?"Manual":S(state,"networkProfile");
-  networkStatus.MaxWidth=95;networkStatus.TextWrapping=TextWrapping.NoWrap;networkStatus.TextTrimming=TextTrimming.CharacterEllipsis;networkStatus.ToolTip=networkStatus.Text;
+  networkStatus.MaxWidth=170;networkStatus.TextWrapping=TextWrapping.NoWrap;networkStatus.TextTrimming=TextTrimming.CharacterEllipsis;networkStatus.ToolTip=networkStatus.Text;
   string dnsLook=S(Dns,"health")=="paused"?"Filter paused":DnsProblem!=""?"Not answering":S(Dns,"name").Split(',')[0];
   dnsStatus.Text=dnsLook;dnsStatus.ToolTip=S(Dns,"name");dnsStatus.Foreground=B("!"+(DnsProblem!="" || dnsLook=="Filter paused"?Amber:White));
   dnsChip.Visibility=on && dnsLook!=""?Visibility.Visible:Visibility.Collapsed;
   toggle.Content=installingNow?(installing?"Setting up…":"Set up helper"):working?"Cancel":VpnActive?"Disconnect":"Connect";
   toggle.IsEnabled=working?!cancelling && !disconnecting:!busy && !installing && (installingNow || phase=="disconnected" || VpnActive);
   OnBanner(toggle,toggle.Content as string!="Disconnect" && toggle.Content as string!="Cancel");
-  switchRoute.Visibility=on && !working && !installingNow?Visibility.Visible:Visibility.Collapsed;
-  switchRoute.IsEnabled=on && !busy && !installingNow;dns.IsEnabled=switchRoute.IsEnabled;
-  string used=on?UsedProfile():"";switchRoute.ToolTip="Connects to an exit you have not used in the last 30 minutes, with "+(used==""?"any exit outside your country":"your profile "+used)+".";
-  switchCity.Visibility=switchRoute.Visibility;switchCity.IsEnabled=switchRoute.IsEnabled;
-  switchCity.ToolTip="Moves to another server in "+S(state,"city","the city you are in")+". The connection drops for a few seconds.";
+  UpdateHops(on,working,installingNow);dns.IsEnabled=on && !busy && !installingNow;
   dns.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;
   bool filtered=S(policy,"only")!="" || S(policy,"exclude")!="",pinned=S(policy,"relay")!="";
   filterNote.Text=LastProfile()!=""?"":pinned?"Entry server "+S(policy,"relay")+" is still chosen. Restore defaults on the Firewall page to let Obscura pick.":filtered?"Blocked first-hop countries from the Firewall page still apply.":"";
@@ -907,59 +931,70 @@ partial class Desktop {
  }
  static string Rate(Map m,string k,bool unit){return m==null || Val(m,k)==null?"—":S(m,k)+(unit?" Mbps":"");}
  static string Ms(Map m,string k){return Val(m,k)==null?"—":S(m,k)+" ms";}
- static void Header(Panel p,string[] cells,bool heading=true){
+ static Grid Header(Panel p,string[] cells,bool heading=true){
   var g=Add(p,new Grid{Margin=new Thickness(0,7,0,7)});
   for(int i=0;i<cells.Length;i++){
    g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(i==1?2.6:i==0?1.45:1,GridUnitType.Star)});
    var t=Text(g,cells[i],heading?12:13,heading || cells[i]=="—"?Muted:White,heading);
    t.Margin=new Thickness(0,0,5,0);Grid.SetColumn(t,i);
   }
-  Add(p,new Border{Height=1,Background=B("#333335")});
+  Add(p,new Border{Height=1,Background=B("#333335")});return g;
  }
+ // Built once. New samples change the figures and bars where they are, so scrolling, focus and tooltips stay put.
+ StackPanel weekHost,hourRows,reachRows;TextBlock[] latencyFacts;Border[] latencyBars;TextBlock historyFrom;string weekLook,hourLook,reachLook;
  void History(){
-  historyTime=Num(state,"sampleAt");
-  var data=Rows(Value("RouteSamples"));
-#if PREVIEW
-  if(preview) {
-   data=Enumerable.Range(0,60).Select(i=>new Map{{"ms",i==14?null:(object)(30+(int)(6*Math.Cos(i*.4))+(i%5)+(i%17==0?17:0))},
-     {"time",Now-i*20000},{"entry",i<34?"BE":"DE"},{"country","NL"},{"relay",i<34?"BRU-001":"FRA-002"},{"exit","nl-ams-wg-006"}}).ToList();
-  }
-#endif
-  WeekCard();
-  if(data.Count==0){
+  weekHost=Add(content,new StackPanel());weekLook=hourLook=reachLook=null;latencyBars=null;
+  if(RouteData().Count==0){
    Empty(content,"\uE81C","No route history yet","Keep Stream Deck or the app open while connected. The monitor samples your route every 20 seconds.");
-   Btn(Line(content),"Back to overview",()=>Open(0));return;
+   Btn(Line(content),"Back to overview",()=>Open(0));UpdateHistory();return;
   }
   var box=Box(content);
   Text(box,"Tunnel latency",17,White,true);
   Gap(box,15);
-  var points=data.Take(60).Where(x=>Val(x,"ms")!=null).Select(x=>Num(x,"ms")).ToArray();
   var metrics=Columns(box,3);
-  Metric(metrics,"\uE9D9","Average").Text=points.Length==0?"—":Math.Round(points.Average())+" ms";
-  Metric(metrics,"\uE74B","Lowest").Text=points.Length==0?"—":points.Min()+" ms";
-  Metric(metrics,"\uE74A","Highest").Text=points.Length==0?"—":points.Max()+" ms";Gap(box,10);
+  latencyFacts=new[]{Metric(metrics,"\uE9D9","Average"),Metric(metrics,"\uE74B","Lowest"),Metric(metrics,"\uE74A","Highest")};Gap(box,10);
   Hint(box,"Latest 60 samples, collected every 20 seconds. Amber marks a failed check.");
   var chart=Columns(box,60);chart.Gap=0;chart.Height=92;chart.Margin=new Thickness(0,14,0,8);
-  double max=Math.Max(50,data.Take(60).Select(x=>Num(x,"ms")).DefaultIfEmpty().Max());
-  foreach(var x in data.Take(60).Reverse()){
-   long ms=Num(x,"ms");
-   Add(chart,new Border{VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(1,0,1,0),Background=B(ms>0?Accent:Amber),
-    CornerRadius=new CornerRadius(2),Height=ms>0?Math.Max(4,90*ms/max):6,ToolTip=S(x,"relay")+" → "+S(x,"exit")+" · "+Ms(x,"ms")});
-  }
-
+  latencyBars=Enumerable.Range(0,60).Select(i=>Add(chart,new Border{VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(1,0,1,0),CornerRadius=new CornerRadius(2)})).ToArray();
   var axis=Add(box,new DockPanel());
   var latest=Mono(axis,"Latest",Muted,12);DockPanel.SetDock(latest,Dock.Right);
-  Mono(axis,Stamp(data[Math.Min(data.Count,60)-1],"time"),Muted,12);
+  historyFrom=Mono(axis,"",Muted,12);
   HourCard();
   var table=Box(content);
   Text(table,"Route reliability",17,White,true);Hint(table,"Up to 720 samples on this PC. Failed counts checks that got no answer.");Gap(table);
   Header(table,new[]{"Countries","Relay → exit","Average","Samples","Failed"});
-  foreach(var group in data.GroupBy(x=>S(x,"relay")+" → "+S(x,"exit"))){
-   var x=group.First();var ok=group.Where(z=>Val(z,"ms")!=null).ToList();
-   Header(table,new[]{S(x,"entry")+" → "+S(x,"country"),group.Key,ok.Count>0?Math.Round(ok.Average(z=>Num(z,"ms")))+" ms":"—",group.Count().ToString(),(group.Count()-ok.Count).ToString()},false);
-  }
+  reachRows=Add(table,new StackPanel());
   Gap(table,14);
-  Btn(Line(table),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, benchmark results, daily summaries and exit times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours"})Save(k,new object[0]);Open(4);}});
+  Btn(Line(table),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, benchmark results, daily summaries, exit times and entry server times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours","EntryTimings"})Save(k,new object[0]);Open(4);}});
+  UpdateHistory();
+ }
+ void UpdateHistory(){
+  historyTime=Num(state,"sampleAt");
+  string days=Value("Days");if(days!=weekLook){weekLook=days;weekHost.Children.Clear();WeekCard(weekHost);}
+  var data=RouteData();
+  if(data.Count==0 || latencyBars==null){if(data.Count>0 || latencyBars!=null)Open(4);return;}
+  var last=data.Take(60).ToList();
+  var points=last.Where(x=>Val(x,"ms")!=null).Select(x=>Num(x,"ms")).ToArray();
+  latencyFacts[0].Text=points.Length==0?"—":Math.Round(points.Average())+" ms";
+  latencyFacts[1].Text=points.Length==0?"—":points.Min()+" ms";
+  latencyFacts[2].Text=points.Length==0?"—":points.Max()+" ms";
+  double max=Math.Max(50,last.Max(x=>Num(x,"ms")));
+  for(int i=0;i<60;i++){
+   var bar=latencyBars[59-i];bar.Visibility=i<last.Count?Visibility.Visible:Visibility.Hidden;
+   if(i>=last.Count)continue;
+   var x=last[i];long ms=Num(x,"ms");
+   bar.Background=B(ms>0?Accent:Amber);bar.Height=ms>0?Math.Max(4,90*ms/max):6;bar.ToolTip=S(x,"relay")+" → "+S(x,"exit")+" · "+Ms(x,"ms");
+  }
+  historyFrom.Text=Stamp(last[last.Count-1],"time");
+  FillHours();
+  var routes=data.GroupBy(x=>S(x,"relay")+" → "+S(x,"exit")).Select(g=>{
+   var ok=g.Where(z=>Val(z,"ms")!=null).ToList();
+   return new[]{S(g.First(),"entry")+" → "+S(g.First(),"country"),g.Key,ok.Count>0?Math.Round(ok.Average(z=>Num(z,"ms")))+" ms":"—",g.Count().ToString(),(g.Count()-ok.Count).ToString()};
+  }).ToList();
+  string look=string.Join("|",routes.Select(r=>r[1]));
+  if(look!=reachLook){reachLook=look;reachRows.Children.Clear();foreach(var r in routes)Header(reachRows,r,false);return;}
+  var lines=reachRows.Children.OfType<Grid>().ToList();
+  for(int i=0;i<routes.Count;i++)for(int k=0;k<5;k++){var t=(TextBlock)lines[i].Children[k];t.Text=routes[i][k];t.Foreground=B(t.Text=="—"?Muted:White);}
  }
  void Firewall(){
   KillCard();
@@ -970,7 +1005,7 @@ partial class Desktop {
   var limits=Columns(b,3);
   Metric(limits,"\uE73E","Allowed countries").Text=CountryNames(S(policy,"only"),"Any");
   Metric(limits,"\uE711","Avoided countries").Text=CountryNames(S(policy,"exclude"),"None");
-  Metric(limits,"\uE968","Entry server").Text=S(policy,"relay","Fastest");
+  Metric(limits,"\uE968","Entry server").Text=S(policy,"relay")!=""?S(policy,"relay"):S(policy,"skip")!=""?"Not "+S(policy,"skip").Replace(",",", ")+" for now":"Fastest";
   Gap(b);
   var actions=Line(b);
   foreach(string m in new[]{"inspect","refresh","reset"}){
@@ -1042,7 +1077,7 @@ partial class Desktop {
   if(StartsWithWindows())StartWithWindows(true);
   Find<Button>("Tray").Click+=(o,e)=>window.Hide();
   var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
-  timer.Tick+=(o,e)=>Safe(Tick);
+  timer.Tick+=(o,e)=>{if(!Resting())Safe(Tick);};WatchFiles();
   window.IsVisibleChanged+=(o,e)=>{if(Seen)Safe(UpdatePage);};window.StateChanged+=(o,e)=>{if(Seen)Safe(UpdatePage);};
   app.SessionEnding+=(o,e)=>exiting=true;                // Never hold up a shutdown.
   window.Closing+=(o,e)=>{
@@ -1051,7 +1086,7 @@ partial class Desktop {
    if(Value("CloseToTray")=="1"){e.Cancel=true;window.Hide();return;}
    bool leave=false;Safe(()=>leave=MayLeave());e.Cancel=!leave;
   };
-  app.Exit+=(o,e)=>{timer.Stop();tray.Visible=false;tray.Dispose();};
+  app.Exit+=(o,e)=>{timer.Stop();if(watcher!=null)watcher.Dispose();tray.Visible=false;tray.Dispose();};
   // Opening Hopscura again shows this window instead of starting a second copy.
   ThreadPool.RegisterWaitForSingleObject(show,(o,late)=>window.Dispatcher.BeginInvoke(new Action(Restore)),null,-1,false);
   welcomeReady=ready;
@@ -1117,6 +1152,14 @@ partial class Desktop {
   Must(servers.Count==1 && servers[0].Text=="Belgium, Brussels  ·  BRU-001" && EntryServers("<html>").Count==0,"entry server list");
   var pin=Parse("{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"\",\"relay\":{\"only\":\"\",\"exclude\":\"\",\"id\":\"BRU-001\"},\"privacy\":true,\"test\":false}");
   Must(S((Map)CleanProfile(pin)["relay"],"id")=="BRU-001","entry server in a backup");((Map)pin["relay"])["id"]="a b";Must(CleanProfile(pin)==null,"bad entry server in a backup");
+  // 1.3.0: the hop buttons, latency line, job steps and entry server times.
+  Must(EntryWarns(new Map{{"killSwitch","off"}},"") && EntryWarns(new Map{{"killSwitch","ready"}},"") && !EntryWarns(new Map{{"killSwitch","on"}},"") && !EntryWarns(new Map{{"killSwitch","off"}},"0"),"entry server warning");
+  var timed=EntryServers("[{\"id\":\"BRU-001\",\"city_name\":\"Brussels\",\"country_code\":\"be\"},{\"id\":\"PAR-002\",\"city_name\":\"Paris\",\"country_code\":\"fr\"}]",EntryTimes("[{\"id\":\"par-002\",\"ms\":14},{\"id\":\"a b\",\"ms\":1},{\"id\":\"BRU-001\"}]"));
+  Must(timed[0].Id=="PAR-002" && timed[0].Text.EndsWith("PAR-002  ·  14 ms") && !timed[1].Text.Contains(" ms"),"entry server times");
+  var lately=Rows("[{\"relay\":\"A\",\"exit\":\"x\",\"ms\":30},{\"relay\":\"A\",\"exit\":\"x\",\"ms\":null},{\"relay\":\"A\",\"exit\":\"x\",\"ms\":20},{\"relay\":\"B\",\"exit\":\"x\",\"ms\":99},{\"relay\":\"A\",\"exit\":\"x\",\"ms\":98}]");
+  var line=Recent(lately,"A","x");Must(line.Length==3 && line[0]==20 && double.IsNaN(line[1]) && line[2]==30 && Recent(lately,"C","x").Length==0,"recent latency");
+  int stepAt;Must(JobSteps(new Map{{"stage","connecting"},{"entry",true}},false,out stepAt).Length==2 && stepAt==1 && JobSteps(new Map{{"stage","test"}},false,out stepAt).Length==3 && stepAt==1 && JobSteps(new Map{{"stage","ping"}},false,out stepAt).Length==2 && stepAt==0,"job steps");
+  Must(Tell(Parse("{\"k\":\"entry\",\"t\":1,\"city\":\"Paris\",\"server\":\"PAR-002\",\"why\":\"app\"}"))[1]=="New entry server in Paris","new entry in the timeline");
   Must(CleanTime("8:05")=="08:05","time");Refused(()=>CleanTime("24:00"),"time 24:00");
   Must(AppRules("[{\"app\":\"a.exe\",\"profile\":\"P\"},{\"app\":\"..\\\\a.exe\",\"profile\":\"P\"},{\"app\":\"b.exe\",\"profile\":\"bad name\"}]").Count==1,"program rules");
   Must(SchedulesIn(Value("Schedules")).Count==2 && SchedulesIn(Value("Schedules").Replace("controld-family","network").Replace("08:30","8:30")).Count==0,"schedules");
@@ -1245,6 +1288,14 @@ partial class Desktop {
   }
   // Not connected, and a wide map.
   preview=true;state=Parse("{\"state\":\"disconnected\",\"killSwitch\":\"off\",\"network\":\"Home\"}");shoot("off",0,1070,772);
+  // A job under way: testing exits, a new entry server, and the smallest window.
+  foreach(var job in new[]{"test:{\"stage\":\"test\",\"round\":2,\"of\":3,\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}","entry:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}","entry-small:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}"}){
+   int cut=job.IndexOf(':');string name=job.Substring(0,cut);
+   state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"ready\":true,\"killSwitch\":\"on\"}");
+   busy=true;testing=name=="test";lastAction=testing?"connect":"entry";stageNow=Parse(job.Substring(cut+1));runNow=new Map();
+   if(name=="entry-small"){shoot("job-"+name,0,900,680);}else shoot("job-"+name,0,1070,772);
+  }
+  busy=testing=false;lastAction="";Forget();
   // The two warnings, tall enough to show the limit card.
   foreach(var reason in new[]{"loss","latency"}){
    state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":36,\"health\":\"slow\",\"reason\":\""+reason+"\",\"ready\":true,\"baseline\":30,\"recent\":"+(reason=="loss"?"36":"82")+",\"limit\":65,\"failedProbes\":"+(reason=="loss"?"3":"0")+",\"probeWindow\":5,\"samples\":12}");

@@ -19,19 +19,19 @@ static class Hare {
  public static readonly Brush Relay=Paint("#FF612B"),Exit=Paint("#55E3BE");
  static readonly Brush Fur=Paint("#FFF4D9"),Dark=Paint("#221936"),Shade=Paint("#FFB071"),Ground=Paint("#6B4B40");
 
- public static void Draw(DrawingContext dc,string[] grid,double x,double y,double cell){
+ public static void Draw(DrawingContext dc,string[] grid,double x,double y,double cell,Brush fur=null){
   for(int r=0;r<grid.Length;r++){
    string row=grid[r];
    for(int c=0;c<row.Length;){
     int end=c+1;while(end<row.Length && row[end]==row[c])end++;
-    if(row[c]!='a')dc.DrawRectangle(row[c]=='b'?Fur:row[c]=='d'?Shade:c>19?Relay:Dark,null,new Rect(x+c*cell,y+r*cell,(end-c)*cell,cell));
+    if(row[c]!='a')dc.DrawRectangle(row[c]=='b'?fur??Fur:row[c]=='d'?Shade:c>19?Relay:Dark,null,new Rect(x+c*cell,y+r*cell,(end-c)*cell,cell));
     c=end;
    }
   }
  }
  static double Arc(double t){return 4*t*(1-t);}
  // Standing with its feet at x, ground. "step" 0 to HopBeats-1 is one hop.
- public static void Hopping(DrawingContext dc,int step,double x,double ground,double cell){Draw(dc,Hop[step%HopBeats],x-12*cell,ground-17*cell,cell);}
+ public static void Hopping(DrawingContext dc,int step,double x,double ground,double cell,Brush fur=null){Draw(dc,Hop[step%HopBeats],x-12*cell,ground-17*cell,cell,fur);}
  // The key's scene on a wider stage: a run, then a hop onto the relay, onto the exit and back down.
  public static void Scene(DrawingContext dc,int beat,double width,double ground,double cell,double feet){
   int b=((beat%Beats)+Beats)%Beats;double step=2*cell,loop=Beats*step;

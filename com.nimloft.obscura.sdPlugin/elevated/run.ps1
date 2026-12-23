@@ -1,5 +1,5 @@
 # Hopscura for Stream Deck: runs elevated, started by the scheduled tasks that setup.ps1 registers.
-# Helper version: 1.2.0
+# Helper version: 1.3.0
 # The app and the plugin both install this file, and neither replaces a newer version. So a newer helper
 # must keep accepting the requests older versions send.
 # Installed to C:\ProgramData\Hopscura, which only Administrators can change.
@@ -124,6 +124,7 @@ try {
         'privacy' { $env:HOPSCURA_DECK_CHECK='1'; & $tool -LeakCheck @common *> $null }
         'speed' { & $tool -SpeedTest @common }
         'disconnect' { & $tool -Disconnect @common }
+        'entry' { & $tool -NewEntry @common }
         'connectExit' {
             $id = [string]$request.exit
             if ($id -notmatch '^[a-z0-9][a-z0-9-]{2,63}$') { throw "Not an exit id: '$id'." }
@@ -162,6 +163,8 @@ try {
             if ($why -notmatch '^[a-z]{1,12}$') { $why = switch ([string]$request.origin) { 'desktop' { 'app' } 'network' { 'auto' } default { 'deck' } } }
             $event = [ordered]@{k=[string]$last.stage; t=[DateTimeOffset]::Now.ToUnixTimeMilliseconds(); why=$why}
             $fields = @{about=$request.about; server=$last.server; city=$last.city; text=$last.text; note="$($last.killError) $($last.dnsError)".Trim()}
+            # The exit stayed. What changed is the entry server.
+            if ($last.entry -eq $true -and $last.stage -eq 'connected') { $event.k='entry'; $fields.server=$last.relay; $fields.city=$last.relayCity }
             foreach ($name in $fields.Keys) { $value = [string]$fields[$name]; if ($value) { $event[$name] = $value.Substring(0,[math]::Min(200,$value.Length)) } }
             [IO.File]::AppendAllText((Join-Path $data 'events.ndjson'),(ConvertTo-Json $event -Compress)+"`n")
         }

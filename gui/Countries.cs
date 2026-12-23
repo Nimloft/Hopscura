@@ -43,10 +43,17 @@ partial class Desktop {
  // First-hop servers, for choosing one by name. Obscura has no command for this, so the helper blocks the others.
  sealed class EntryServer {public string Id,Code,Text;}
  const string EntryPattern=@"\A[A-Za-z0-9][A-Za-z0-9-]{1,31}\z";
- static List<EntryServer> EntryServers(string raw){
+ // Fastest first where Obscura has measured a server lately, then the others by name.
+ static Dictionary<string,long> EntryTimes(string raw){
+  var all=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+  foreach(var x in Rows(raw))if(Regex.IsMatch(S(x,"id"),EntryPattern) && Val(x,"ms")!=null)all[S(x,"id")]=Num(x,"ms");
+  return all;
+ }
+ static List<EntryServer> EntryServers(string raw,Dictionary<string,long> times=null){
+  Func<string,long> ms=id=>{long n;return times!=null && times.TryGetValue(id,out n)?n:long.MaxValue;};
   return Rows(raw).Where(r=>Regex.IsMatch(S(r,"id"),EntryPattern) && Regex.IsMatch(S(r,"country_code"),@"\A[A-Za-z]{2}\z"))
-   .Select(r=>{var code=S(r,"country_code").ToUpperInvariant();return new EntryServer{Id=S(r,"id"),Code=code,Text=CountryName(code)+", "+S(r,"city_name")+"  ·  "+S(r,"id")};})
-   .OrderBy(x=>x.Text).ToList();
+   .Select(r=>{var code=S(r,"country_code").ToUpperInvariant();return new EntryServer{Id=S(r,"id"),Code=code,Text=CountryName(code)+", "+S(r,"city_name")+"  ·  "+S(r,"id")+(ms(S(r,"id"))==long.MaxValue?"":"  ·  "+ms(S(r,"id"))+" ms")};})
+   .OrderBy(x=>ms(x.Id)).ThenBy(x=>x.Text).ToList();
  }
  static bool EntryAllowed(string country,string only,string exclude){
   return country=="" || ((only=="" || only.Split(',').Contains(country)) && !exclude.Split(',').Contains(country));
@@ -59,13 +66,13 @@ partial class Desktop {
 #else
   try{raw=File.ReadAllText(Path.Combine(dir,"catalog","relays.json"));}catch(IOException){}catch(UnauthorizedAccessException){}
 #endif
-  var list=EntryServers(raw);
+  var list=EntryServers(raw,EntryTimes(Value("EntryTimings")));
   // Kept when the list cannot be read or no longer has it, so saving the profile does not quietly drop the choice.
   if(saved!="" && !list.Any(x=>x.Id.Equals(saved,StringComparison.OrdinalIgnoreCase)))list.Insert(0,new EntryServer{Id=saved,Code="",Text=saved+" (not in the last server list)"});
   Label(p,"Entry server");
   var pick=Choice(p,new[]{"Fastest, chosen by Obscura"}.Concat(list.Select(x=>x.Text)),1+list.FindIndex(x=>x.Id.Equals(saved,StringComparison.OrdinalIgnoreCase)));
   Named(pick,"Entry server");
-  Hint(p,list.Count==0?"The list appears here after your first connection.":"With one server chosen, Hopscura blocks the others. If it goes down, you cannot connect until you choose another.");
+  Hint(p,list.Count==0?"The list appears here after your first connection.":"With one server chosen, Hopscura blocks the others. If it goes down, you cannot connect until you choose another."+(list.Any(x=>x.Text.EndsWith(" ms"))?" Times are what Obscura measured when it last connected.":""));
   Func<EntryServer> now=()=>pick.SelectedIndex<1?null:list[pick.SelectedIndex-1];
   return new EntryPick{Id=()=>now()==null?"":now().Id,Country=()=>now()==null?"":now().Code};
  }

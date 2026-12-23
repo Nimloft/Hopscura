@@ -36,6 +36,7 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 | `-ExcludeCountries` | | Never exits in these countries, e.g. `US,GB` |
 | `-ExitId` | | Connect to this exit, as Obscura names it (e.g. `mullvad-nl-ams-wg-005`), and exit |
 | `-SameCity` | | With `-Where` and `-Action 1`: move to another server in the city you are connected to |
+| `-NewEntry` | | Keep the exit and move to another entry server. Skips the ones just used until the next normal connection. Needs administrator rights |
 | `-EntryServer` | | Only this first-hop server, e.g. `BRU-001`. Stays until you choose another or use `-ClearRelayFilter` |
 | `-Disconnect` | | Disconnect Obscura and exit |
 | `-LeakCheck` | | Check the exit, DNS and IPv6, then exit |

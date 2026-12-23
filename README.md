@@ -31,7 +31,7 @@ The app has no installer and runs from whichever folder you extract it to. It ad
 Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
 
 ```powershell
-(Get-FileHash .\Hopscura-1.2.0-Windows-x64.zip -Algorithm SHA256).Hash
+(Get-FileHash .\Hopscura-1.3.0-Windows-x64.zip -Algorithm SHA256).Hash
 ```
 
 If they match, choose **More info → Run anyway**.
@@ -98,8 +98,9 @@ Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A s
 ### Keep a favourite exit or investigate a slow connection
 
 - In the app, choose **Add this exit** on **Overview** while connected to keep up to 12 favourites. Connect to them there or from the tray icon. They are separate from Stream Deck keys.
-- **Find a new exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It keeps the profile this connection was made with, unless you have chosen another on Overview since. It is in the Overview banner while you are connected, and turns orange when a connection is SLOW or LOSS.
-- **Same city**, beside it, moves to another server in the city you are in and keeps your profile’s rules. Set **When held** on a Fastest exit key to do the same from Stream Deck.
+- **Find a new exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It keeps the profile this connection was made with, unless you have chosen another on Overview since. It is **New exit** under the exit on Overview while you are connected, and turns orange when a connection is SLOW or LOSS.
+- **New entry**, under the relay on Overview, keeps your exit and moves to the fastest other entry server your rules allow. The VPN has to disconnect for a few seconds. With the kill switch off, programs can use your normal connection in that time, so Hopscura asks first. The server you left is skipped until you next connect in another way. If your profile names one entry server, the button is off. It is also in the tray menu, in search, and as a keyboard shortcut.
+- **Same city**, beside **New exit**, moves to another server in the city you are in and keeps your profile’s rules. Set **When held** on a Fastest exit key to do the same from Stream Deck.
 - Assign **Favourite exit** to a particular server, or use **Instant connect** to reuse a known good exit. **VPN timer** can disconnect or pause the VPN for a set period. A pause that ends while the PC is asleep reconnects when it wakes, and a failed reconnection is tried up to ten times.
 - On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for benchmarks. Press on a history page to browse entries.
 - The **Latency graph** key shows the last ten minutes. Press it for jitter and lost pings.
@@ -174,7 +175,7 @@ These work while the app, including in the tray, or Stream Deck is open.
 - **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected.
 - **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped.
 - **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
-- **Keyboard shortcuts.** Set your own for connecting, finding a new exit, moving within the city and pausing the DNS filter. These need the app open or in the tray.
+- **Keyboard shortcuts.** Set your own for connecting, finding a new exit or entry, moving within the city and pausing the DNS filter. These need the app open or in the tray.
 
 ## Choose your DNS
 

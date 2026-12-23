@@ -36,6 +36,7 @@ param(
     [switch]$Learned,                            # Apply Stream Deck history and temporary exclusions
     [switch]$NewExit,                            # Prefer exits not used in the last 30 minutes
     [switch]$SameCity,                           # Move to another server in the city you are connected to
+    [switch]$NewEntry,                           # Keep the exit and move to another entry server
     [switch]$RankOnly,                           # Rank without Administrator rights. No connecting.
     [string]$ExitCountries = '',                 # Only exits in these countries, e.g. 'DE,NL'. Overrides Local/International
     [string]$ExcludeCountries = '',              # Never exits in these countries, e.g. 'US,GB'
@@ -195,14 +196,22 @@ function Read-RoutePolicy {
     return @{only=''; exclude=''}
 }
 
+# For a new connection. Servers skipped by "Find a new entry" only count for the connection it made.
+function Read-NextPolicy {
+    $saved = Read-RoutePolicy
+    if ($saved.skip) { $saved.PSObject.Properties.Remove('skip'); $script:DropSkip = $true }
+    return $saved
+}
+
 function Test-RelayCountry($Policy,[string]$Code) {
     $Code = $Code.ToUpperInvariant()
     return ($Code -match '^[A-Z]{2}$' -and (!$Policy.only -or $Code -in ($Policy.only -split ',')) -and
         $Code -notin ($Policy.exclude -split ','))
 }
 
-# A policy can also name one first-hop server. The country rules still apply to it.
+# A policy can also name one first-hop server, or some to skip for now. The country rules still apply.
 function Test-Relay($Policy,$Relay) {
+    if ($Policy.skip -and [string]$Relay.id -in ([string]$Policy.skip -split ',')) { return $false }
     return ((!$Policy.relay -or [string]$Relay.id -eq [string]$Policy.relay) -and (Test-RelayCountry $Policy $Relay.country_code))
 }
 
@@ -434,10 +443,12 @@ function Set-RelayRule([string[]]$Addresses) {
         (Compare-Object $Addresses $ips)) { throw 'Could not verify the active relay block.' }
 }
 
-function Set-RelayPolicy($Policy) {
+# -List: the servers, when they were read already. Nothing can be read while the VPN is down and the kill switch is on.
+function Set-RelayPolicy($Policy,$List) {
     $blocks = @()
-    if ($Policy.only -or $Policy.exclude -or $Policy.relay) {
-        $blocks = @(Get-RelayBlocks $Policy @(Read-Json "$ObscuraApi/relays"))
+    if ($Policy.only -or $Policy.exclude -or $Policy.relay -or $Policy.skip) {
+        if (!$List) { $List = @(Read-Json "$ObscuraApi/relays") }
+        $blocks = @(Get-RelayBlocks $Policy $List)
         Test-Cancel
     }
     if (!(Test-Path $StateKey)) { $null = New-Item -Path $StateKey -Force }
@@ -701,7 +712,8 @@ function Get-LiveRoute($State) {
 
 function Initialize-RelayFilter {
     if ($script:RelayReady) { return }
-    if ($Policy.only -or $Policy.exclude -or $Policy.relay -or $ClearRelayFilter) { Set-RelayPolicy $Policy }
+    if ($Policy.only -or $Policy.exclude -or $Policy.relay -or $ClearRelayFilter -or $script:DropSkip) { Set-RelayPolicy $Policy }
+    $script:DropSkip = $false
     $script:RelayReady = $true
 }
 
@@ -990,7 +1002,7 @@ function Get-ObscuraState($Status) {
     if ($state -notin 'connected','connecting','disconnected') { throw 'Unexpected status from the Obscura service. The app may have been updated.' }
     $detail = $vpn.$state
     [pscustomobject]@{State=$state; Relay=$detail.relay; Exit=$detail.exit; Transport=$detail.transport
-        ConnectError=$detail.connectError; TunnelArgs=$detail.tunnelArgs; LastExit=$Status.lastExit}
+        ConnectError=$detail.connectError; TunnelArgs=$detail.tunnelArgs; LastExit=$Status.lastExit; Version=[string]$Status.version}
 }
 
 function Format-ObscuraState($S) {
@@ -1047,7 +1059,7 @@ function Wait-ObscuraConnected([string]$ExitId,[int]$Seconds=45) {
                 Set-ObscuraTunnel $null $false
                 throw 'Unapproved or unknown exit country. Disconnect requested.'
             }
-            if (($Policy.only -or $Policy.exclude -or $Policy.relay) -and !(Test-Relay $Policy $now.Relay)) {
+            if (($Policy.only -or $Policy.exclude -or $Policy.relay -or $Policy.skip) -and !(Test-Relay $Policy $now.Relay)) {
                 Set-ObscuraTunnel $null $false
                 throw 'Obscura chose an unapproved or unknown first hop. Disconnect requested.'
             }
@@ -1090,6 +1102,71 @@ function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
     }
     Set-ObscuraTunnel @{exit=@{id=$ExitId}} $true -RankedExit
     Wait-ObscuraConnected $ExitId
+}
+
+# "Find a new entry": the same rules, without the entry server in use and those skipped just before it. Once every
+# server has been skipped, it starts over.
+function Get-NewEntryPolicy($Rules,[string]$Current,$List) {
+    if ($Rules.relay) { throw "Your rules always use entry server $($Rules.relay). Choose another one in the profile, or restore the defaults on the Firewall page." }
+    $next = @{only=[string]$Rules.only; exclude=[string]$Rules.exclude}
+    foreach ($field in 'split','strict','exitCountry','baseOnly','baseExclude') { if ($null -ne $Rules.$field) { $next.$field = $Rules.$field } }
+    $all = @(@([string]$Rules.skip -split ',') + $Current | Where-Object { $_ } | Select-Object -Unique) -join ','
+    foreach ($skip in $all,$Current) {
+        $next.skip = $skip
+        if (@($List | Where-Object { Test-Relay $next $_ }).Count) { return $next }
+    }
+    throw 'No other entry server fits your rules.'
+}
+
+# Keeps the exit. Obscura only looks for another first hop after a disconnect. If it finds none, the old one is put back.
+function Invoke-NewEntry {
+    $before = Get-ObscuraState
+    if ($before.State -ne 'connected') { throw 'Connect first. Then Hopscura can move to another entry server.' }
+    $id = [string]$before.Exit.id
+    $rules = Read-RoutePolicy
+    Write-Status 'lists' @{entry=$true}
+    # Everything that needs the internet comes first.
+    $list = @(Read-Json "$ObscuraApi/relays")
+    $next = Get-NewEntryPolicy $rules ([string]$before.Relay.id) $list
+    if ($rules.strict) { Assert-StrictExit $id $rules.exitCountry }
+    $made = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
+    $ProfileName = if ($made -and $made.exit -ceq $id) { [string]$made.profile } else { '' }
+    Test-Cancel
+    Write-Status 'connecting' @{entry=$true; server=[string]$before.Exit.provider_id; city=[string]$before.Exit.city_name}
+    Write-Host "Leaving entry server $($before.Relay.id) ($($before.Relay.city_name)). The exit stays $($before.Exit.provider_id)."
+    $selector = @{exit=@{id=$id}}
+    $dropped = $false
+    try {
+        $Policy = $next
+        Set-RelayPolicy $next $list
+        $script:RelayReady = $true
+        $dropped = $true
+        Set-ObscuraTunnel $null $false
+        Wait-ObscuraDisconnected
+        Set-ObscuraTunnel $selector $true -RankedExit
+        $state = Wait-ObscuraConnected $id
+    } catch {
+        $why = $_.Exception.Message
+        $cancelled = $_.Exception -is [OperationCanceledException]
+        if (!$dropped) { throw }
+        try {
+            $CancelFile = ''
+            $Policy = $rules
+            Set-RelayPolicy $rules $list
+            $script:RelayReady = $true
+            Set-ObscuraTunnel $null $false
+            Wait-ObscuraDisconnected
+            Set-ObscuraTunnel $selector $true -RankedExit
+            $null = Wait-ObscuraConnected $id
+            $null = Complete-Connection $id
+        } catch { throw "Could not move to another entry server, or go back to the old one. Connect again. $why" }
+        if ($cancelled) { throw [OperationCanceledException]::new('Cancelled.') }
+        throw "Could not move to another entry server, so the old rules are back. $why"
+    }
+    Write-Host "Connected and verified  |  $(Format-ObscuraState $state)" -ForegroundColor Green
+    $killError = Complete-Connection $id
+    Write-Status 'connected' @{entry=$true; killError=$killError; exit=$id; server=[string]$state.Exit.provider_id; city=[string]$state.Exit.city_name
+        country=([string]$state.Exit.country_code).ToUpperInvariant(); ms=$null; relay=[string]$state.Relay.id; relayCity=[string]$state.Relay.city_name}
 }
 
 # Remember the connection so it can be put back if a test is interrupted.
@@ -1186,6 +1263,16 @@ function Get-LastRelayRace([datetime]$Since = [datetime]::MinValue) {
         $list = @($rtt.GetEnumerator() | Sort-Object Value,Name | ForEach-Object { [pscustomobject]@{Relay=$_.Name; Ms=$_.Value} })
         return [pscustomobject]@{Chosen=$chosen; Port=$port; Time=$time; Relays=$list}
     }
+}
+
+# What Obscura measured to each entry server, for the list in the app. Servers it was not allowed to use keep their last time.
+function Save-EntryTimings($Race) {
+    $rows = @($Race.Relays | Where-Object { $_ -and [string]$_.Relay -match '\A[A-Za-z0-9][A-Za-z0-9-]{1,31}\z' })
+    if (!$rows.Count) { return }
+    $time = ([DateTimeOffset]$Race.Time).ToUnixTimeMilliseconds()
+    $new = @($rows | ForEach-Object { @{id=[string]$_.Relay; ms=[int]$_.Ms; t=$time} })
+    $old = @(Read-LocalList 'EntryTimings' | Where-Object { $_ -and [string]$_.id -notin $rows.Relay -and $time-[long]$_.t -lt 604800000 })
+    Save-LocalValue 'EntryTimings' (ConvertTo-Json -InputObject @($new + $old | Select-Object -First 150) -Compress)
 }
 
 function Format-RelayRace($Race,[int]$Count=4) {
@@ -3077,7 +3164,52 @@ function Get-TunnelCounters {
     if ($nic) { $nic.GetIPv4Statistics() }
 }
 
+# Obscura answers a status request that names the current version only when something changes. One such request stays
+# open while nothing is going on. So the monitor can rest for a few seconds and still see a drop at once.
+function Open-StatusWatch([string]$Version) {
+    $pipe = [IO.Pipes.NamedPipeClientStream]::new('.','obscuravpn',[IO.Pipes.PipeDirection]::InOut,[IO.Pipes.PipeOptions]::Asynchronous)
+    try {
+        $pipe.Connect(1000)
+        $body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{getStatus=@{knownVersion=$Version}} -Compress))
+        $length = [BitConverter]::GetBytes([uint32]$body.Length)
+        [Array]::Reverse($length)
+        $pipe.Write($length,0,4)
+        $pipe.Write($body,0,$body.Length)
+        $pipe.Flush()
+        return @{pipe=$pipe; version=$Version; clock=[Diagnostics.Stopwatch]::StartNew(); read=$pipe.ReadAsync((New-Object byte[] 4),0,4)}
+    } catch { $pipe.Dispose(); throw }
+}
+
+# Rests until Obscura reports a change, a Hopscura job starts or the time is up. Returns the request if it is still open.
+function Wait-StatusChange($Watch,[string]$Version,[double]$Seconds) {
+    if ($Watch -and $Watch.version -cne $Version) { $Watch.pipe.Dispose(); $Watch = $null }
+    if (!$Watch) { try { $Watch = Open-StatusWatch $Version } catch { Start-Sleep -Seconds 1; return $null } }
+    $run = Join-Path $env:LOCALAPPDATA 'Hopscura\run.json'
+    $was = [IO.File]::GetLastWriteTimeUtc($run)
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+        $answered = try { $Watch.read.Wait(250) } catch { $true }
+        if ($answered) {
+            $Watch.pipe.Dispose()
+            # Never more than once a second, however often Obscura has something to say.
+            $left = 1000 - $Watch.clock.ElapsedMilliseconds
+            if ($left -gt 0) { Start-Sleep -Milliseconds $left }
+            return $null
+        }
+        if ([IO.File]::GetLastWriteTimeUtc($run) -ne $was) { break }
+    }
+    return $Watch
+}
+
+# True when nothing needs a look every second: no job, no change under way and no automation waiting for a quiet moment.
+function Test-Calm($State,[bool]$Job,$Auto,[string]$Kill,[bool]$PortWanted,[datetime]$Now) {
+    if (!$State -or !$State.Version -or $State.State -notin 'connected','disconnected') { return $false }
+    if ($Job -or $PortWanted -or $Auto.pending -or ($Kill -eq 'ready' -and $State.State -eq 'connected')) { return $false }
+    return !($Auto.rotateAt -and $Auto.rotateAt - [DateTimeOffset]::new($Now).ToUnixTimeMilliseconds() -lt 600000)
+}
+
 function Invoke-Monitor {
+    $watch = $null
     $lastNetworkPoll = [datetime]::MinValue
     $network = ''; $handled = ''; $binding = ''; $blockedReason = ''; $networkError = ''
     $recorded = [datetime]::MinValue
@@ -3230,7 +3362,7 @@ function Invoke-Monitor {
         if ($exitId -and $HeartbeatFile -and !$inJob -and $portTries -gt 0) {
             $portTries--
             if (!$portTries -and !$port) { $portSince = [datetime]::MinValue }
-            try { $race = Get-LastRelayRace $portSince; if ($race -and $race.Port -and $race.Chosen -eq $lastRelay) { $port = $race.Port; $portTries = 0 } } catch {}
+            try { $race = Get-LastRelayRace $portSince; if ($race -and $race.Port -and $race.Chosen -eq $lastRelay) { $port = $race.Port; $portTries = 0; Save-EntryTimings $race } } catch {}
         }
         if ($exitId -and $port) { $data.port = $port }
         if ($polled -and $s -and !$jobRunning) {
@@ -3278,7 +3410,11 @@ function Invoke-Monitor {
             Write-Host "$(Format-Health $quality). Switching to the fastest exit..." -ForegroundColor Yellow
             try { Invoke-RankAndAct ($Where -eq 'Local') '1' } catch { Write-Warning $_.Exception.Message }
         }
-        Start-Sleep -Seconds 1
+        if ($HeartbeatFile -and (Test-Calm $s ($jobRunning -or $inJob) $auto $kill ($exitId -and !$port -and $portTries -gt 0) (Get-Date))) { $watch = Wait-StatusChange $watch $s.Version 3 }
+        else {
+            if ($watch) { $watch.pipe.Dispose(); $watch = $null }
+            Start-Sleep -Seconds 1
+        }
     }
 }
 
@@ -3442,6 +3578,17 @@ if ($FirewallAction) {
     Write-Status 'firewall' @{text="Firewall: $FirewallAction complete"; enabled=$report.enabled; count=$report.addresses.Count}
     return
 }
+if ($NewEntry) {
+    try {
+        if (!(Test-Elevated)) { throw '-NewEntry needs Administrator rights.' }
+        Write-Status 'start'; Invoke-NewEntry
+    } catch {
+        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled'; Write-Host 'Cancelled.'; exit 2 }
+        Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
+    }
+    return
+}
+$Policy = Read-NextPolicy
 $InheritedCountry = ''
 if ($Policy.strict -and !$ClearRelayFilter -and !$BothHops -and !$ProfileName -and ($ExitId -or !$StrictCountries)) {
     # An unscoped recovery or direct selection must not silently move the strict pin.
@@ -3595,7 +3742,7 @@ while ($true) {
     if ($Control) {
         if ($current.State -eq 'connected') { Write-Host "Route: $(Get-LiveRoute $current) | $($current.Relay.country_code) -> $($current.Exit.country_code)" }
         $activePolicy = Read-RoutePolicy
-        Write-Host "Persistent relay filter | allow: $($activePolicy.only) | exclude: $($activePolicy.exclude)$(if ($activePolicy.relay) { " | entry server: $($activePolicy.relay)" })"
+        Write-Host "Persistent relay filter | allow: $($activePolicy.only) | exclude: $($activePolicy.exclude)$(if ($activePolicy.relay) { " | entry server: $($activePolicy.relay)" })$(if ($activePolicy.skip) { " | skipped for now: $($activePolicy.skip)" })"
         Write-Host '[R] Apply relay filter   [C] Clear firewall filter   [S] Save profile   [P] Connect profile'
     }
     Write-Host "[M] Privacy Mode: $([bool]$PrivacyMode)"
@@ -3630,7 +3777,7 @@ while ($true) {
                     Invoke-RankAndAct $false '1'
                 } finally {
                     $BothHops = ''; $AvoidCountries = ''; $script:RelayReady = $false
-                    $Policy = Read-RoutePolicy
+                    $Policy = Read-NextPolicy
                 }
             } }
             'D' { $SeparateCountries = !$SeparateCountries; $Policy = Get-BasePolicy $Policy; $ClearRelayFilter=$true }
@@ -3671,7 +3818,7 @@ while ($true) {
                         $ProfileName = ''; $ProfileDns = $null; $ClearRelayFilter = $false; $script:RelayReady = $false
                         $BothHops = ''; $AvoidCountries = ''; $EntryServer = ''
                         $PrivacyMode = $priorPrivacy; $SeparateCountries=$priorSplit; $StrictCountries=$priorStrict
-                        $Policy = Read-RoutePolicy
+                        $Policy = Read-NextPolicy
                         $IncludeSet = ConvertTo-CountrySet $ExitCountries 'Exits'
                         $ExcludeSet = ConvertTo-CountrySet $ExcludeCountries 'Excluded exits'
                     }

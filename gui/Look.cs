@@ -34,11 +34,13 @@ partial class Desktop {
   "#FF6025 #FF6025","#FF7A6B #FF7A6B","#180E0B #180E0B","#190D09 #190D09",
   // Tints and small parts
   "#3F2922 #FFE3D8","#4A2C22 #FFE3D8","#503025 #FFE3D8","#3F2B24 #FFE3D8","#373031 #F3E7E1","#302320 #FFEDE5","#3A2A17 #FFF1DC","#A45B40 #D98B6C","#4A3A35 #E8D5CC","#4B484C #B9B2AC",
-  "#464548 #B9B2AC","#787578 #8A837D","#464649 #A8A19B","#E1DDDA #FFFFFF","#7C787A #8A837D","#FFFFFE #000000"
+  "#464548 #B9B2AC","#787578 #8A837D","#464649 #A8A19B","#E1DDDA #FFFFFF","#7C787A #8A837D","#FFFFFE #000000",
+  // The map
+  "#3D393C #D8D1CB","#FFF4D9 #8A5A34","#D9202022 #D9FFFFFF","#FF612B #D9480F","#55E3BE #0B8A6E"
  }.ToDictionary(x=>x.Split(' ')[0],x=>x.Split(' ')[1]);
  static Color Shade(string c){
   string other=c;
-  if(c[0]=='!')other=c.Substring(1);                    // The banner and the map are pictures. They look the same in both.
+  if(c[0]=='!')other=c.Substring(1);                    // The banner is a picture. It looks the same in both.
   else if(light && !Light.TryGetValue(c,out other)){
 #if PREVIEW
    throw new Exception("No light colour for "+c);
