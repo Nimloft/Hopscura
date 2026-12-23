@@ -32,8 +32,11 @@ function Set-ItemProperty { param($LiteralPath,$Name,$Value,$Path) $reg["$Path$L
 function Remove-ItemProperty { param($LiteralPath,$Name,$ErrorAction) foreach($n in $Name){$reg[$LiteralPath].Remove($n)} }
 function Get-DnsClientDohServerAddress { param($ServerAddress,$ErrorAction) if($ServerAddress){if($script:doh[$ServerAddress]){[pscustomobject]$script:doh[$ServerAddress]}}else{$script:doh.Values|ForEach-Object{[pscustomobject]$_}} }
 function Add-DnsClientDohServerAddress { param($ServerAddress,$DohTemplate,$AllowFallbackToUdp,$AutoUpgrade) if($script:failAdd){throw 'no'}; $script:doh[$ServerAddress]=@{ServerAddress=$ServerAddress;DohTemplate=$DohTemplate;AutoUpgrade=$AutoUpgrade;AllowFallbackToUdp=$AllowFallbackToUdp} }
-function Set-DnsClientDohServerAddress { param($ServerAddress,$DohTemplate,$AllowFallbackToUdp,$AutoUpgrade,$ErrorAction) $script:doh[$ServerAddress]=@{ServerAddress=$ServerAddress;DohTemplate=$DohTemplate;AutoUpgrade=$AutoUpgrade;AllowFallbackToUdp=$AllowFallbackToUdp} }
-function Remove-DnsClientDohServerAddress { param([Parameter(ValueFromPipeline)]$ServerAddress) $script:doh.Remove($ServerAddress) }
+# A provider that loses its encryption settings while Windows still sends lookups to it would get them unencrypted.
+function Watch-Plain($Address) { if ($reg.nrpt -and $Address -in ($reg.nrpt.GenericDNSServers -split ';')) { $script:plain+=@($Address) } }
+$plain=@()
+function Set-DnsClientDohServerAddress { param($ServerAddress,$DohTemplate,$AllowFallbackToUdp,$AutoUpgrade,$ErrorAction) if(!$AutoUpgrade){Watch-Plain $ServerAddress}; $script:doh[$ServerAddress]=@{ServerAddress=$ServerAddress;DohTemplate=$DohTemplate;AutoUpgrade=$AutoUpgrade;AllowFallbackToUdp=$AllowFallbackToUdp} }
+function Remove-DnsClientDohServerAddress { param([Parameter(ValueFromPipeline)]$ServerAddress) Watch-Plain $ServerAddress; $script:doh.Remove($ServerAddress) }
 function Clear-DnsClientCache {}
 function Get-ScheduledTask { param($TaskName,$TaskPath,$ErrorAction) if($script:task){$script:task} }
 function Stop-ScheduledTask { param($TaskName,$ErrorAction) }
@@ -131,6 +134,7 @@ Assert-Rejected { Suspend-DnsFilter 5 } 'pausing while disconnected'
 $reg.nrpt=@{GenericDNSServers='100.64.0.1'}
 Set-Dns @{provider='obscura'}
 Assert-True (!$task -and $reg.nrpt.GenericDNSServers -eq '100.64.0.1' -and !$doh['149.112.112.112']) 'Obscura DNS not restored'
+Assert-True (!$plain.Count) "Lookups could go out unencrypted to $plain while DNS changed"
 # Pausing Obscura's own filters uses a temporary task that removes itself.
 Suspend-DnsFilter 5
 Assert-True ($task -and (Get-DnsInfo).provider -eq 'obscura' -and (Get-DnsInfo).health -eq 'paused') 'Own filters not paused'
@@ -174,7 +178,27 @@ Assert-True ($reg.nrpt.GenericDNSServers -eq '100.64.0.1' -and !$task) 'DNS left
 Set-Item Function:\Register-DnsKeeper $plainKeeper; $reg.Remove('relayfile')
 
 # The service itself, on a loopback port, with made-up providers that count what they are asked. Nothing leaves this PC.
-Add-Type -Path (Join-Path $root 'com.nimloft.obscura.sdPlugin\elevated\DnsRelay.cs') -ReferencedAssemblies System,System.Core
+# The extra class gives the choice between providers made-up answers: a reply code per provider, or - for no connection. It returns who was asked and the code.
+$relayCode=[IO.File]::ReadAllText((Join-Path $root 'com.nimloft.obscura.sdPlugin\elevated\DnsRelay.cs')) + @'
+namespace Hopscura { public static class DnsRelayTest {
+    public static string Ask(string codes) {
+        var asked = new List<string>();
+        var order = codes.Select((c, i) => new DnsUpstream { Key = c.ToString() + i }).ToArray();
+        try {
+            var reply = DnsRelay.Ask(order, u => {
+                lock (asked) asked.Add(u.Key.Substring(1));
+                return u.Key[0] == '-' ? null : new byte[] { 0, 0, 0x81, (byte)(0x80 | (u.Key[0] - '0')) };
+            });
+            return string.Join(",", asked) + "=" + (reply[3] & 15);
+        } catch (IOException) { return string.Join(",", asked) + "=none"; }
+    }
+} }
+'@
+Add-Type -TypeDefinition $relayCode -ReferencedAssemblies System,System.Core
+# A lookup that fails at one provider goes to one other, not to all of them. A provider that cannot be reached is skipped.
+foreach ($x in @('0222','0=0'),@('2022','0,1=0'),@('2222','0,1=2'),@('2-02','0,1,2=0'),@('2---','0,1,2,3=2'),@('-300','0,1=3'),@('2','0=2'),@('--','0,1,0,1=none')) {
+    $got=[Hopscura.DnsRelayTest]::Ask($x[0]); Assert-True ($got -eq $x[1]) "Providers asked for $($x[0]): $got, not $($x[1])"
+}
 # The published example of the encryption behind Oblivious DNS (RFC 9180, A.1.1).
 Assert-True ([Hopscura.DnsRelay]::SealWith('52c4a758a802cd8b936eceea314432798d5baf2d7e9235dc084ab1b9cfa2f736','37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150f741f1bf4431','3948cfe0ad1ddb695d780e59077195da6c56506b027329794ab02bca80815c4d','4f6465206f6e2061204772656369616e2055726e','436f756e742d30','4265617574792069732074727574682c20747275746820626561757479') -eq
     'f938558b5d72f1a23810b4be2ab4f84331acc02fc97babc53a52ae8218a355a96d8770ac83d07bea87e13c512a') 'Oblivious DNS encryption'

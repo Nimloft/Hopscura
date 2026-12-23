@@ -1062,6 +1062,7 @@ function Wait-ObscuraConnected([string]$ExitId,[int]$Seconds=45) {
     $lastError = $null
     do {
         Start-Sleep -Milliseconds 500
+        Test-Cancel
         $now = Get-ObscuraState
         if ($now.State -eq 'connected' -and (!$ExitId -or $now.Exit.id -eq $ExitId)) {
             if (($Policy.split -or $Policy.strict) -and (Get-CountryViolation $now $Policy)) {
@@ -1127,6 +1128,7 @@ function Save-ObscuraTunnel {
 }
 
 function Restore-ObscuraTunnel($Saved) {
+    $CancelFile = ''    # Cancelling is what brought us here. It must not stop this too.
     try {
         if ($Saved.Active) {
             # Strict mode looks the exit up first. That was done before the test, while the lists could still be read.
@@ -1142,7 +1144,28 @@ function Restore-ObscuraTunnel($Saved) {
     } catch { Write-Warning "Could not restore the previous connection: $($_.Exception.Message) Check Obscura." }
 }
 
+# The connection with its first-hop rules, which a new connection may replace.
+function Save-Connection {
+    $tunnel = Save-ObscuraTunnel
+    $rules = Read-RoutePolicy
+    $blocks = @(Get-RelayRuleAddresses)
+    if ($rules.strict -and $tunnel.Active) {
+        try { Assert-StrictExit $tunnel.Selector.exit.id $rules.exitCountry; $tunnel.Checked = $true } catch { Write-Verbose $_.Exception.Message }
+    }
+    [pscustomobject]@{Tunnel=$tunnel; Policy=$rules; Blocks=$blocks}
+}
+
+function Restore-Connection($Saved) {
+    $Policy = $Saved.Policy
+    # A problem with the firewall must not keep the VPN off. The first hop is still checked after connecting.
+    try { Restore-RelayPolicy $Policy $Saved.Blocks }
+    catch { Write-Warning "Could not restore your first-hop rules: $($_.Exception.Message)" }
+    $script:RelayReady = $true
+    Restore-ObscuraTunnel $Saved.Tunnel
+}
+
 function Invoke-ObscuraReconnect {
+    $CancelFile = ''    # Stopping halfway would leave the VPN off.
     $saved = Save-ObscuraTunnel
     if (!$saved.Active) { Write-Host 'Obscura is disconnected. Changes apply on the next connect.'; return }
     Write-Host 'Reconnecting Obscura...'
@@ -1544,12 +1567,7 @@ function Invoke-ExitTest($Rows) {
     Write-Host "`nTEST  |  $n exits x $Rounds rounds  |  warm-up + $PerVisit new TCP connections to Cloudflare 1.1.1.1:443 per visit$speedNote" -ForegroundColor Cyan
     Write-Host 'Rounds visit the exits in a rotating order so short-lived network changes affect them equally.'
     Write-Host "Obscura reconnects for every visit, so your connection drops briefly each time. Ctrl+C restores your previous connection."
-    $saved = Save-ObscuraTunnel
-    $savedPolicy = Read-RoutePolicy
-    $savedBlocks = @(Get-RelayRuleAddresses)
-    if ($savedPolicy.strict -and $saved.Active) {
-        try { Assert-StrictExit $saved.Selector.exit.id $savedPolicy.exitCountry; $saved.Checked = $true } catch { Write-Verbose $_.Exception.Message }
-    }
+    $saved = Save-Connection
     $completed = $false
     $stats = @{}
     foreach ($row in $Rows) {
@@ -1573,6 +1591,7 @@ function Invoke-ExitTest($Rows) {
                     for ($w=1; $w -le 3 -and !$warm; $w++) { $warm = Read-TunnelSample $source; if (!$warm) { Start-Sleep -Milliseconds 700 } }
                     if (!$warm) { throw 'no traffic got through after connecting' }
                 } catch {
+                    if ($_.Exception -is [OperationCanceledException]) { throw }
                     Write-Host ''
                     Write-Warning "  visit failed: $($_.Exception.Message)"
                     $st.Attempts += $PerVisit; $st.Fails += $PerVisit
@@ -1653,13 +1672,7 @@ function Invoke-ExitTest($Rows) {
     } finally {
         if (!$completed) {
             Write-Warning 'Test stopped before finishing. Restoring your previous Obscura connection...'
-            $CancelFile = ''
-            $Policy = $savedPolicy
-            # A problem with the firewall must not keep the VPN off. The first hop is still checked after connecting.
-            try { Restore-RelayPolicy $Policy $savedBlocks }
-            catch { Write-Warning "Could not restore your first-hop rules: $($_.Exception.Message)" }
-            $script:RelayReady = $true
-            Restore-ObscuraTunnel $saved
+            Restore-Connection $saved
         }
     }
 }
@@ -1671,8 +1684,14 @@ function Invoke-ConnectExit($Row) {
     if ($null -ne $Row.Total) { $estimate = [int]$Row.Total }
     Write-Host "Connecting to $($Row.Exit.Server) ($($Row.Exit.City))..."
     Write-Status 'connecting' @{server=$Row.Exit.Server; city=$Row.Exit.City; ms=$estimate}
+    $saved = Save-Connection
     $start = Get-Date
-    $state = Connect-ObscuraExit $Row.Exit.ID $Row.Exit.Code
+    try { $state = Connect-ObscuraExit $Row.Exit.ID $Row.Exit.Code }
+    catch [OperationCanceledException] {
+        Write-Host 'Cancelled. Restoring your previous Obscura connection...'
+        Restore-Connection $saved
+        throw
+    }
     Write-Host "Connected and verified  |  $(Format-ObscuraState $state)" -ForegroundColor Green
     $killError = Complete-Connection $Row.Exit.ID
     $dnsError = Use-ProfileDns
@@ -1922,6 +1941,13 @@ function Remove-MachineState {
     catch { foreach ($name in @((Get-Item -LiteralPath $StateKey).Property)) { Remove-ItemProperty -LiteralPath $StateKey -Name $name -Force -ErrorAction Stop } }
 }
 
+# Lookups go to Mullvad's DNS inside the VPN while a provider's encryption settings change. Without those they would leave the VPN unencrypted.
+function Set-InterimDns {
+    if (!(Test-Path -LiteralPath $NrptKey)) { return }
+    Set-ItemProperty -LiteralPath $NrptKey -Name GenericDNSServers -Value $TunnelDns
+    Clear-DnsClientCache
+}
+
 function Remove-CustomDns([switch]$KeepRule) {
     $config = Get-DnsTaskConfig
     $task = Get-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue
@@ -1929,6 +1955,7 @@ function Remove-CustomDns([switch]$KeepRule) {
         Stop-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue
         Unregister-ScheduledTask -TaskName $DnsTaskName -Confirm:$false
     }
+    if ($config -and ($config.doh -or $config.nextdns)) { Set-InterimDns }
     if ($config -and $config.doh) {
         foreach ($d in @($config.doh)) {
             if ($d.prev) {
@@ -2143,6 +2170,7 @@ function Set-Dns($Choice,[switch]$NoWait) {
     } catch {
         # Half-applied DNS would leave plain lookups going to an encrypted provider. Put Obscura's own back.
         $why = $_.Exception.Message
+        if ($description.doh.Count) { Set-InterimDns }
         foreach ($d in $description.doh) {
             if ($d.prev) { Set-DnsClientDohServerAddress -ServerAddress $d.ip -DohTemplate $d.prev.template -AutoUpgrade $d.prev.auto -AllowFallbackToUdp $d.prev.fallback -ErrorAction SilentlyContinue | Out-Null }
             else { Remove-DnsClientDohServerAddress -ServerAddress $d.ip -ErrorAction SilentlyContinue }

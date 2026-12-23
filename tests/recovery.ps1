@@ -36,7 +36,33 @@ foreach ($case in 'none','rules','strict','refused') {
     if ($case -ne 'refused') { Assert-True ($policy.only -eq $before.only -and "$rule" -eq $(if ($case -eq 'none') { '' } else { '1.1.1.1 2.2.2.2' })) "${case}: the first-hop rules were not restored" }
     else { Assert-True ("$warned" -match 'first-hop rules') 'Did not say that the rules could not be restored' }
 }
-Remove-Item Function:Test-Path,Function:Write-Host
+
+# ---- Cancelling while Obscura connects: stop waiting, and put the connection and its rules back.
+foreach ($name in 'Wait-ObscuraConnected','Connect-ObscuraExit','Restore-ObscuraTunnel') {
+    . ([scriptblock]::Create($body.Ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true).Extent.Text))
+}
+function Start-Sleep {}
+function Get-Item { @{LastWriteTime=(Get-Date)} }
+function Test-Relay { $true }
+# Obscura never reaches the new exit. The cancel file appears after the request, so the first check has passed.
+function Invoke-ObscuraService($Command) {
+    $script:sent+=$Command.setTunnelArgs
+    if ($script:sent.Count -eq 1) { $script:policy=$testPolicy; $script:rule=@('9.9.9.9'); $script:cancelled=$true }
+}
+function Test-Path { param($Path,$LiteralPath) if ($LiteralPath -eq 'cancel') { $cancelled } else { $true } }
+$CancelFile='cancel'
+foreach ($case in 'direct','test') {
+    $before=[pscustomobject]@{only='DE'; exclude=''; relay=''; split=$false; strict=$false; exitCountry='nl'}
+    $policy=$before; $rule=@('1.1.1.1','2.2.2.2'); $sent=@(); $warned=@(); $offline=$false; $refuse=$false; $cancelled=$false; $RelayReady=$true
+    $clock=[Diagnostics.Stopwatch]::StartNew(); $why=$null
+    try { if ($case -eq 'direct') { Invoke-ConnectExit $rows[0] } else { Invoke-ExitTest $rows } } catch { $why=$_.Exception }
+    Assert-True ($why -is [OperationCanceledException] -and $clock.Elapsed.TotalSeconds -lt 20) "${case}: not cancelled: $why"
+    Assert-True ($sent.Count -eq 2 -and $sent[0].args.exit.exit.id -eq 'mullvad-nl-new' -and $sent[1].active -and $sent[1].args.exit.exit.id -eq 'mullvad-nl-old') "${case}: the previous connection was not restored"
+    Assert-True ($policy.only -eq 'DE' -and "$rule" -eq '1.1.1.1 2.2.2.2') "${case}: the first-hop rules were not restored"
+    Assert-True ("$warned" -notmatch 'Could not') "${case}: $warned"
+}
+$CancelFile=''
+Remove-Item Function:Test-Path,Function:Write-Host,Function:Start-Sleep,Function:Get-Item
 
 # ---- Administrator scripts load modules and curl settings only from Windows
 $temp=Join-Path ([IO.Path]::GetTempPath()) "hopscura-$([guid]::NewGuid().ToString('N'))"

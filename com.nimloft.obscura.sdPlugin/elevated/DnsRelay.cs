@@ -111,21 +111,31 @@ public static class DnsRelay {
     // One that has not answered after a moment is joined by the next. It then rests, so later lookups skip it.
     static byte[] Forward(byte[] query) {
         bool added; var sent = Prepare(query, out added);
-        var order = Order(Site(query)); var tasks = new List<Task<byte[]>>(); int next = 0; bool again = false;
+        var reply = Ask(Order(Site(query)), u => Try(u, sent));
+        return added ? WithoutOptions(reply) : reply;
+    }
+    // A provider that works but could not look the name up (code 2) gets a second opinion from one other. Asking them all would show each of them the site.
+    internal static byte[] Ask(DnsUpstream[] order, Func<DnsUpstream, byte[]> ask) {
+        var tasks = new List<Task<byte[]>>(); int next = 0; bool again = false; byte[] failed = null;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (true) {
-            if (next < order.Length) { var u = order[next++]; tasks.Add(Task.Factory.StartNew(() => Try(u, sent), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)); }
+            if (next < order.Length && (failed == null || tasks.Count == 0)) { var u = order[next++]; tasks.Add(Task.Factory.StartNew(() => ask(u), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)); }
             else if (tasks.Count == 0) {
+                if (failed != null) return failed;
                 // Everything failed at once: one more round, for a connection that was closed or refused in passing.
                 if (again || clock.ElapsedMilliseconds > 4000) throw new IOException("No provider answered.");
                 again = true; next = 0; Thread.Sleep(150); continue;
             }
             int left = 9000 - (int)clock.ElapsedMilliseconds;
-            if (left <= 0) throw new TimeoutException();
-            int done = Task.WaitAny(tasks.ToArray(), next < order.Length ? Math.Min(left, NextAfter) : left);
+            if (left <= 0) { if (failed != null) return failed; throw new TimeoutException(); }
+            int done = Task.WaitAny(tasks.ToArray(), failed != null ? Math.Min(left, Attempt) : next < order.Length ? Math.Min(left, NextAfter) : left);
+            if (done < 0 && failed != null) return failed;
             while (done >= 0) {
                 var reply = tasks[done].Result; tasks.RemoveAt(done);
-                if (reply != null) return added ? WithoutOptions(reply) : reply;
+                if (reply != null) {
+                    if ((reply[3] & 15) != 2 || failed != null) return reply;
+                    failed = reply;
+                }
                 if (tasks.Count == 0) break;
                 done = Task.WaitAny(tasks.ToArray(), 0);
             }
@@ -135,10 +145,8 @@ public static class DnsRelay {
         try {
             var reply = u.Target != "" ? Oblivious(u, query) : OverTls(u, query);
             if (reply.Length < 12 || (reply[2] & 0x80) == 0 || (reply[3] & 15) == 5) throw new IOException("Refused.");
-            u.Fails = 0;
-            // This provider works but could not look the name up. Another one may.
-            if ((reply[3] & 15) == 2 && upstreams.Length > 1) return null;
-            Interlocked.Increment(ref u.Answered);
+            u.Fails = 0; u.RestUntil = default(DateTime);
+            if ((reply[3] & 15) != 2 || upstreams.Length == 1) Interlocked.Increment(ref u.Answered);
             return reply;
         } catch (Exception) {
             if (Interlocked.Increment(ref u.Fails) >= 2) u.RestUntil = DateTime.UtcNow.AddSeconds(Rest);

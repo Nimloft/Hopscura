@@ -102,6 +102,10 @@ test('switching leaves an exit with failing probes, and works without ping estim
   s.db.servers.usually.avg=35;
   assert.equal(s.candidate([{id:'usually',ms:null},{id:'new-one',ms:null}],now).target,'usually');
 });
+test('an overdue timer shows zero, not negative seconds',()=>{
+  const text=JSON.stringify(utilityKey('timer',{settings:{}},{db:{timer:{mode:'pause',due:5000}}},base,40000));
+  assert.match(text,/0m 0s/);
+});
 test('privacy and favourite requests are constrained',()=>{
   assert.deepEqual(buildRequest('privacy'),{action:'privacy'});
   assert.equal(favorite({server:'NL-AMS-WG-006'}),base.exit);

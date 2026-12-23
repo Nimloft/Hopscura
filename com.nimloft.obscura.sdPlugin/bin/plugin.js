@@ -559,13 +559,13 @@ function onDial(event, context, a, payload) {
   renderAll();
 }
 
-// Asks GitHub for the latest release at most once a day, and only while a settings page is open.
+// Asks GitHub for the latest release at most once a day, and only while a settings page is open. Without an answer it asks again after an hour.
 const RELEASES = 'https://api.github.com/repos/Nimloft/Hopscura/releases/latest';
 const VERSION = readJson(path.join(__dirname, '..', 'manifest.json'))?.Version;
 let updateCheck = { at: 0, version: null };
 function latestVersion() {
   if (!VERSION || Date.now() - updateCheck.at < 86400000) return Promise.resolve(updateCheck.version);
-  updateCheck = { at: Date.now(), version: null };
+  updateCheck.at = Date.now() - 86400000 + 3600000;
   return new Promise((resolve) => {
     const req = https.get(RELEASES, { timeout: 8000, headers: { 'User-Agent': 'Hopscura', Accept: 'application/vnd.github+json' } }, (res) => {
       let body = '';
@@ -574,7 +574,7 @@ function latestVersion() {
       res.on('end', () => {
         try {
           const tag = JSON.parse(body).tag_name;
-          if (L.isNewer(tag, VERSION)) updateCheck.version = L.parseVersion(tag).join('.');
+          if (L.parseVersion(tag)) updateCheck = { at: Date.now(), version: L.isNewer(tag, VERSION) ? L.parseVersion(tag).join('.') : null };
         } catch (_) { /* no release, or no answer */ }
         resolve(updateCheck.version);
       });

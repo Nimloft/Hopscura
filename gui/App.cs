@@ -152,7 +152,7 @@ partial class Desktop {
   var m=Regex.Match(File.ReadAllText(Path.Combine(folder,"run.ps1")),@"Helper version: (\d+\.\d+\.\d+)");
   return m.Success?new Version(m.Groups[1].Value):null;
  }
- // Asks GitHub for the latest release when the app opens and once a day after that. It only tells the user.
+ // Asks GitHub for the latest release when the app opens and once a day after that, or an hour later without an answer. It only tells the user.
  const string Releases="Nimloft/Hopscura/releases/latest";
  long lastUpdateCheck;
  static string NewerRelease(string json,Version current){
@@ -162,19 +162,20 @@ partial class Desktop {
  }
  void CheckForUpdate(){
   if(preview || Value("CheckUpdates")=="0" || Now-lastUpdateCheck<86400000)return;
-  lastUpdateCheck=Now;
+  lastUpdateCheck=Now-86400000+3600000;
   var current=Assembly.GetExecutingAssembly().GetName().Version;
   Task.Run(()=>{
-   string found=null;
+   string found=null;bool answered=false;
    try{
     ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
     using(var web=new WebClient()){
      web.Headers["User-Agent"]="Hopscura";web.Headers["Accept"]="application/vnd.github+json";
-     found=NewerRelease(web.DownloadString("https://api.github.com/repos/"+Releases),current);
+     found=NewerRelease(web.DownloadString("https://api.github.com/repos/"+Releases),current);answered=true;
     }
    }catch{}
-   if(found==null)return;
+   if(!answered)return;
    window.Dispatcher.BeginInvoke(new Action(()=>{
+    lastUpdateCheck=Now;if(found==null)return;
     var button=Find<Button>("Update");button.Content="Get version "+found;button.Visibility=Visibility.Visible;
    }));
   });
@@ -825,13 +826,15 @@ partial class Desktop {
   Btn(actions,"Save profile",()=>save(),true);
   Btn(actions,"Save & connect",()=>{var n=save();if(n!=null){Remember(n);Connect(n,false,false);}});
   if(name!="")Btn(actions,"Delete",()=>{
-   if(!Ask("Delete "+name+"? Networks linked to it are unlinked too.","Delete",true))return;
-   var bindings=Rows(Value("Networks"));bindings.RemoveAll(x=>S(x,"profile").Equals(name,StringComparison.OrdinalIgnoreCase));Save("Networks",bindings);
+   if(!Ask("Delete "+name+"? Its network links, program rules and schedules are removed too.","Delete",true))return;
+   foreach(var list in new[]{"Networks","AppProfiles","Schedules"}){var rows=Rows(Value(list));if(Unlink(rows,name)>0)Save(list,rows);}
    using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true)){key.DeleteValue(name);}
    editor=null;EditProfile("");Note("Deleted "+name);
   });
   ((Button)actions.Children[actions.Children.Count-1]).Margin=new Thickness(0);
  }
+ // Removes what would use a deleted profile. Returns how many entries that was.
+ static int Unlink(List<Map> rows,string profile){return rows.RemoveAll(x=>S(x,"profile").Equals(profile,StringComparison.OrdinalIgnoreCase));}
  static void Empty(Panel p,string glyph,string title,string hint){
   var box=Box(p);
   Gap(box,17);
@@ -1120,6 +1123,8 @@ partial class Desktop {
   Must(CleanTime("8:05")=="08:05","time");Refused(()=>CleanTime("24:00"),"time 24:00");
   Must(AppRules("[{\"app\":\"a.exe\",\"profile\":\"P\"},{\"app\":\"..\\\\a.exe\",\"profile\":\"P\"},{\"app\":\"b.exe\",\"profile\":\"bad name\"}]").Count==1,"program rules");
   Must(SchedulesIn(Value("Schedules")).Count==2 && SchedulesIn(Value("Schedules").Replace("controld-family","network").Replace("08:30","8:30")).Count==0,"schedules");
+  var linkedTo=Rows("[{\"kind\":\"connect\",\"profile\":\"travel\"},{\"kind\":\"connect\",\"profile\":\"\"},{\"kind\":\"dns\",\"provider\":\"quad9\"},{\"app\":\"a.exe\",\"profile\":\"Travel2\"}]");
+  Must(Unlink(linkedTo,"Travel")==1 && linkedTo.Count==3 && Unlink(linkedTo,"Travel")==0,"entries of a deleted profile");
   Must(DaysText("1111100")=="Weekdays" && DaysText("1010000")=="Mon, Wed","days");
   Must(RouteMap.Land(2.3,48.8) && RouteMap.Land(-100,40) && RouteMap.Land(134,-25) && RouteMap.Land(494,-25) && !RouteMap.Land(-35,45) && !RouteMap.Land(51,40),"map outlines");
   var places=RouteMap.Cities(SampleCities);
@@ -1191,7 +1196,7 @@ partial class Desktop {
   var asks=new StackPanel{Background=B("#111112")};asks.Resources.MergedDictionaries.Add(window.Resources);Button no;
   asks.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,window.FontFamily);
   Add(asks,DialogCard("Save your changes to Travel?",false,new[]{"Save","Don't save"},i=>{},out no));
-  Add(asks,DialogCard("Delete Travel? Networks linked to it are unlinked too.",true,new[]{"Delete"},i=>{},out no));
+  Add(asks,DialogCard("Delete Travel? Its network links, program rules and schedules are removed too.",true,new[]{"Delete"},i=>{},out no));
   asks.Measure(new Size(508,440));asks.Arrange(new Rect(0,0,508,440));asks.UpdateLayout();snap(asks,508,440,"dialogs");
   System.Windows.Forms.ToolStripManager.Renderer=new MenuLook();
   using(var menu=new System.Windows.Forms.ContextMenuStrip()){

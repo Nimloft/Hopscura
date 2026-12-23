@@ -32,6 +32,7 @@ function Complete-Connection { '' }
 function Connect-ObscuraExit { return 'mock' }
 function Format-ObscuraState { return 'mock' }
 function Get-LastRelayRace {}
+function Save-Connection {}
 function Write-Status($stage,$data){ $script:reports[$stage] = ($data | ConvertTo-Json -Compress) }
 foreach ($total in @($null,27)) {
     $reports=@{}

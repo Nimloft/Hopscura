@@ -13,7 +13,7 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   const frames=[],loops=[],files=new Map(),scripts=[],written=new Map(),asked=[];
   const helper={mine:'installed',theirs:'installed'};
   files.set('manifest.json','{"Version":"1.0.0.0"}');
-  let inspector='';
+  let inspector='',offline=false;
   class Socket extends EventEmitter{
     constructor(){super();socket=this}
     send(s){frames.push(JSON.parse(s))}
@@ -35,9 +35,13 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
     unlinkSync(f){files.delete(name(f))}
   };
   const imports={'./ws':{Socket},fs:fakeFs,https:{get(url,options,cb){
-    asked.push(url);const res=new EventEmitter();
-    setImmediate(()=>{cb(res);res.emit('data','{"tag_name":"v1.2.0"}');res.emit('end')});
-    return new EventEmitter();
+    asked.push(url);const res=new EventEmitter(),req=new EventEmitter();
+    setImmediate(()=>{
+      if(offline)req.emit('error',Error('offline'));
+      else {cb(res);res.emit('data','{"tag_name":"v1.2.0"}');res.emit('end')}
+      req.emit('close');
+    });
+    return req;
   }},child_process:{execFile:(file,argv,options,cb)=>{
     const at=argv.indexOf('-EncodedCommand');
     if(at>=0)scripts.push(Buffer.from(argv[at+1],'base64').toString('utf16le'));
@@ -149,9 +153,15 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   assert.equal(replies().at(-1).update,'1.2.0');
   send('sendToPlugin','connect',{listProfiles:true});await wait();await wait();
   assert.equal(asked.length,1);assert.match(asked[0],/^https:\/\/api\.github\.com\/repos\/Nimloft\/Hopscura\//);
+  // Without an answer it asks again after an hour, not a day, and keeps what it knew.
+  const look=async()=>{send('sendToPlugin','connect',{listProfiles:true});await wait();await wait()};
+  now+=2*86400000;offline=true;await look();assert.equal(asked.length,2);
+  now+=60000;await look();assert.equal(asked.length,2);assert.equal(replies().at(-1).update,'1.2.0');
+  now+=3600000;offline=false;await look();assert.equal(asked.length,3);
+  now+=3700000;await look();assert.equal(asked.length,3);
   now+=2*86400000;inspector=inspector.replace('updates=','updates=0');
   send('sendToPlugin','connect',{listProfiles:true});await wait();await wait();
-  assert.equal(asked.length,1);assert.equal(replies().at(-1).update,undefined);
+  assert.equal(asked.length,3);assert.equal(replies().at(-1).update,undefined);
   assert.deepEqual({...reply.slowLimits},{percent:100,extra:40});assert.deepEqual([...reply.profiles],['Travel']);
   send('willAppear','firewall',{settings:{firewallMode:'reset'}});
   send('keyUp','firewall');await wait();

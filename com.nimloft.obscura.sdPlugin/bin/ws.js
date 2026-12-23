@@ -25,8 +25,11 @@ class Socket extends EventEmitter {
       this.emit('open');
       if (head && head.length) this.onData(head);
     });
-    req.on('error', (e) => this.emit('error', e));
-    req.on('response', () => this.emit('error', new Error('WebSocket upgrade refused')));
+    // Without a connection there is no socket to report the end, so say it here. Once is enough.
+    let over = false;
+    const fail = (e) => { if (over) return; over = true; req.destroy(); this.emit('error', e); this.emit('close'); };
+    req.on('error', fail);
+    req.on('response', () => fail(new Error('WebSocket upgrade refused')));
     req.end();
   }
 
