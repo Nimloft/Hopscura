@@ -31,14 +31,7 @@ if ($Disconnect) {
     if (!(Test-Elevated)) { throw "-Disconnect needs Administrator rights." }
     try {
         Write-Status 'disconnecting'
-        Set-ObscuraTunnel $null $false
-        Wait-ObscuraDisconnected
-        try { Sync-LanRoutes $false } catch { Write-Warning $_.Exception.Message }
-        # You asked to disconnect, so normal traffic may flow again. The kill switch returns with the next connection.
-        if ((Get-KillSwitch).on) {
-            try { Clear-KillSwitchFilters }
-            catch { throw "Disconnected, but the kill switch still blocks the internet. Turn it off, or restart Windows. $($_.Exception.Message)" }
-        }
+        Invoke-Disconnect
         Write-Host 'Disconnected.' -ForegroundColor Green
         Write-Status 'disconnected'
     } catch { Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
@@ -382,7 +375,7 @@ while ($true) {
                         $now = Wait-ObscuraConnected $null
                         $null = Complete-Connection $now.Exit.id
                         Write-Host "Connected: $(Format-ObscuraState $now)" -ForegroundColor Green
-                    } else { Set-ObscuraTunnel $null $false; Wait-ObscuraDisconnected; Sync-LanRoutes $false; if ((Get-KillSwitch).on) { Clear-KillSwitchFilters }; Write-Host 'Disconnected.' -ForegroundColor Green }
+                    } else { Invoke-Disconnect; Write-Host 'Disconnected.' -ForegroundColor Green }
                 }
             }
             '7' { Invoke-LeakCheck }

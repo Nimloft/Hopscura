@@ -159,6 +159,7 @@ partial class Desktop {
   Must(CleanProfile(WelcomeProfile("apart"))!=null,"welcome profile");
   Must(Heading("Delete A? It goes.")[1]=="It goes." && Heading("First\n\nSecond?")[0]=="First" && Heading("Only")[1]=="","question heading");
   string log="**********************\r\nUsername: PC\\jane\r\n**********************\r\nHome country  France (FR)\r\nconnected via relay PAR-001 (Paris) to exit nl-ams-wg-006 at 10:20:30\r\nC:\\Users\\jane\\x 203.0.113.9 2001:db8::1 fe80:1:2:3:4:5:6:7 me@example.com https://dns.nextdns.io/abcdef/pc on HomeWifi\r\n";
+  Must(Scrub("Leaving entry server BRU-001 (Brussels). The exit stays nl-ams-wg-006.",new string[0])=="Leaving entry server [removed]. The exit stays nl-ams-wg-006." && Scrub("Expected relay: AMS-002, from RTT",new string[0])=="Expected relay: [removed], from RTT","entry servers in diagnostics");
   string clean=Scrub(log,new[]{"jane","HomeWifi"});
   foreach(var secret in new[]{"jane","France","PAR-001","Paris","203.0","2001:","fe80","me@","abcdef","HomeWifi"})Must(!clean.Contains(secret),"diagnostics kept "+secret+": "+clean);
   Must(clean.Contains("nl-ams-wg-006") && clean.Contains("10:20:30"),"diagnostics lost useful text: "+clean);

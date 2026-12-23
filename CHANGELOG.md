@@ -30,10 +30,11 @@ Install the 1.4.0 helper when Hopscura asks. Avoiding hosting companies and most
 - A task started by a key, a schedule or a linked network no longer shows the progress text of the last thing you did in the app.
 - Reconnecting from **Settings** tries once more when a step fails, instead of leaving you disconnected, and says so if that fails too.
 - A DNS change that fails halfway no longer leaves the old provider half set up. Obscura's own DNS comes back, and Hopscura says when it could not.
-- If the kill switch cannot be turned off, Hopscura tries again and then says that it may still block the internet. The same goes for disconnecting.
+- If the kill switch cannot be turned off, Hopscura tries again and then says that it may still block the internet. The same goes for disconnecting. If Obscura's service has stopped, disconnecting lifts the block.
 - Resuming the DNS filter no longer says that it is back on when it is not.
 - Cancelling says that your previous connection was kept only if you had one.
 - **Overview** shows the names of the countries in your settings, not their codes.
+- **Copy diagnostics** removes the names of all entry servers, not only the one in use.
 - **New exit** says **My settings** instead of an internal name when you point at it.
 
 ### Thanks

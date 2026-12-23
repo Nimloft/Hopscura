@@ -127,6 +127,8 @@ partial class Desktop {
   text=Regex.Replace(text,@"(?m)^Obscura's relay race:.*$","Obscura's relay race: [removed]");
   text=Regex.Replace(text,@"(?m)^(Ranking using physical IP region) \S+","$1 [removed]");
   text=Regex.Replace(text,@"\brelay [A-Za-z0-9-]+(?: \([^)\r\n]*\))?","relay [removed]");
+  // Entry servers are named like BRU-001. Exits, which stay in, look like nl-ams-wg-006.
+  text=Regex.Replace(text,@"\b[A-Z]{3}-[0-9]{3}\b(?: \([^)\r\n]*\))?","[removed]");
   text=Regex.Replace(text,@"(nextdns\.io|controld\.com)/[A-Za-z0-9/-]+","$1/[removed]",RegexOptions.IgnoreCase);
   foreach(var word in own.Where(w=>w!=null && w.Length>2).Distinct().OrderByDescending(w=>w.Length))
    text=Regex.Replace(text,@"(?<![A-Za-z0-9])"+Regex.Escape(word)+@"(?![A-Za-z0-9])","[removed]",RegexOptions.IgnoreCase);

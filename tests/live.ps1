@@ -1,9 +1,10 @@
 # Tests Hopscura on this PC with the installed helper and the real VPN. Run it from your own PowerShell before a release:
-#   .\tests\live.ps1                    everything, about 15 minutes
+#   .\tests\live.ps1                    everything, 15 to 20 minutes
 #   .\tests\live.ps1 -Only Open,Port    some parts
+# Stay for the first two minutes: Windows asks for permission to stop Obscura's service, for the Service part.
 # It connects and disconnects many times. Close Hopscura first for the App part. Your exit, entry server rules, DNS, key setting, kill switch and
 # Obscura settings are put back at the end, also after Ctrl+C. The timeline, route history and benchmarks keep the test's entries.
-param([ValidateSet('City','Entry','Keys','Lan','Port','Open','Routes','Dns','Settings','Kill','Rules','App')][string[]]$Only)
+param([ValidateSet('Service','Hosts','City','Entry','Keys','Lan','Port','Open','Routes','Dns','Settings','Kill','Rules','App')][string[]]$Only)
 $ErrorActionPreference='Stop'
 [Net.ServicePointManager]::SecurityProtocol='Tls12'
 $data=Join-Path $env:LOCALAPPDATA 'Hopscura'; $user='HKCU:\Software\Hopscura'; $machine='HKLM:\SOFTWARE\Hopscura'
@@ -93,6 +94,45 @@ try {
         $r=Send $any; $now=Read-Line1 $line
         Check 'open connection does not stay outside' ($was -eq $home1 -and $now -ne $home1) "before $was, after $now, new $(Get-Country), $(Say $r)"
         $line=Open-Line; $r=Send @{action='obscura';name='reconnect'}; Check 'reconnect' ($r.stage -eq 'connected' -and (Get-Country) -ne $home1) (Say $r)
+    }
+    Part 'Service' {
+        # Obscura's service stops, as when it hangs while Windows starts. The kill switch must hold, disconnecting must end it, and connecting must start the service.
+        $service={ [string](Get-Service 'Obscura VPN Service').Status }
+        $null=Send $any; $null=Send @{action='killswitch';mode='on';lan=$true}; $null=Get-Live 'connected' { $s.killSwitch -eq 'on' }
+        try { Start-Process "$env:SystemRoot\System32\sc.exe" -ArgumentList 'stop "Obscura VPN Service"' -Verb RunAs -WindowStyle Hidden -Wait } catch {}
+        foreach ($i in 1..40) { if ((& $service) -eq 'Stopped') { break }; Start-Sleep -Milliseconds 500 }
+        if ((& $service) -ne 'Stopped') { Check 'service stopped for the test' $false 'Windows was not given permission, or the service would not stop' }
+        else {
+            $s=Get-Live 'unknown' { $s.service -eq 'stopped' } 45; Check 'says that the service stopped' ($s.service -eq 'stopped') $s.text
+            $seen=Get-Country; Check 'kill switch holds without the service' ($seen -eq 'none') "seen from $seen"
+            $r=Send @{action='disconnect'}; $seen=Get-Country; Check 'disconnecting gives the internet back' ($r.stage -eq 'disconnected' -and $seen -eq $home1) "$(Say $r) seen from $seen"
+            Check 'and leaves the service stopped' ((& $service) -eq 'Stopped') (& $service)
+            $r=Send $any; Check 'connecting starts the service' ($r.stage -eq 'connected' -and (& $service) -eq 'Running' -and (Get-Country) -notin $home1,'none') (Say $r)
+        }
+        $null=Send @{action='killswitch';mode='off'}; $null=Get-Live 'connected' { $s.killSwitch -eq 'off' }
+    }
+    Part 'Hosts' {
+        # DataPacket has the most exits, and some countries have no other.
+        $by=@{}; foreach ($m in (Read-Data 'catalog\mullvad.json').wireguard.relays) { if ($m.active) { $by[[string]$m.hostname]=[string]$m.provider } }
+        $avoid='DataPacket'; $away=@($exits | Where-Object { $_.country_code -ne $home1 -and $by[[string]$_.provider_id] })
+        # A city with exits at DataPacket and at least three elsewhere, so that avoiding makes a difference.
+        $mixed=$away | Group-Object { "$($_.country_code) $($_.city_code)" } | Where-Object { @($_.Group | Where-Object { $by[[string]$_.provider_id] -eq $avoid }).Count -and @($_.Group | Where-Object { $by[[string]$_.provider_id] -ne $avoid }).Count -ge 3 } | Select-Object -First 1
+        $lone=$away | Group-Object country_code | Where-Object { !@($_.Group | Where-Object { $by[[string]$_.provider_id] -ne $avoid }).Count } | Select-Object -First 1
+        if ($mixed) {
+            $r=Send ($any+@{countries=$mixed.Name.Split(' ')[0].ToUpper();excludeHosts=$avoid}); $s=Get-Live 'connected' { $s.exitHost }
+            Check "avoids $avoid" ($r.stage -eq 'connected' -and $by[[string]$s.server] -and $by[[string]$s.server] -ne $avoid) "$(Say $r) at $($by[[string]$s.server])"
+            Check 'names the company behind the exit' ($s.exitHost -eq $by[[string]$s.server]) "exit $($s.exitHost), entry $(if ($s.relayHost) { $s.relayHost } else { 'unknown' })"
+            $fine=($mixed.Group | Where-Object { $by[[string]$_.provider_id] -ne $avoid })[0].id; $null=Send @{action='connectExit';exit=$fine;excludeHosts=$avoid}
+            foreach ($n in 1..2) { $r=Send ($any+@{sameCity=$true}); $s=Get-Live; Check 'still avoided within the city' ($r.stage -eq 'connected' -and $by[[string]$s.server] -and $by[[string]$s.server] -ne $avoid) "$(Say $r) at $($by[[string]$s.server])" }
+            $was=(Get-Live).server; $bad=($mixed.Group | Where-Object { $by[[string]$_.provider_id] -eq $avoid })[0].id
+            $r=Send @{action='connectExit';exit=$bad;excludeHosts=$avoid}; Check "an exit at $avoid is refused" ($r.stage -eq 'error' -and $r.text -match $avoid -and (Get-Live).server -eq $was) (Say $r)
+        }
+        if ($lone) {
+            $was=(Get-Live).server; $r=Send ($any+@{countries=$lone.Name.ToUpper();excludeHosts=$avoid})
+            Check "$($lone.Name.ToUpper()) only has $avoid, still connected" ($r.stage -eq 'error' -and $r.text -match $avoid -and (Get-Live).server -eq $was) (Say $r)
+        }
+        Check 'found places to test' ($mixed -and $lone) "$($mixed.Name), $($lone.Name)"
+        Reset-Rules $any
     }
     $null=Send ($any+@{countries=$land}); $null=Get-Live
     Part 'City' {
@@ -218,6 +258,7 @@ try {
     }
 } finally {
     Write-Host "`nPutting your setup back" -ForegroundColor Cyan
+    if ((Get-Service 'Obscura VPN Service').Status -ne 'Running') { $null=Send $any; $null=Get-Live }
     Remove-ItemProperty "$user\Profiles" 'live-test' -ErrorAction SilentlyContinue
     foreach ($name in $saved.Keys) { if ($null -eq $saved[$name]) { Remove-ItemProperty $user $name -ErrorAction SilentlyContinue } else { Set-ItemProperty $user $name $saved[$name] } }
     $s=Read-Data 'state.json'

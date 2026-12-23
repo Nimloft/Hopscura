@@ -160,6 +160,24 @@ function Wait-ObscuraDisconnected([int]$Seconds=20) {
     throw "Obscura did not disconnect within $Seconds s."
 }
 
+function Invoke-Disconnect {
+    try { Set-ObscuraTunnel $null $false; Wait-ObscuraDisconnected }
+    catch {
+        # Without its service there is no tunnel, so that is disconnected too. Otherwise nobody knows, and the block stays.
+        $why = $_.Exception.Message
+        $service = Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue
+        if ($service -and $service.Status -ne 'Stopped') {
+            throw "$why$(if ((Get-KillSwitch).on) { ' The kill switch may still block the internet. Turn it off if you cannot get online.' })"
+        }
+    }
+    try { Sync-LanRoutes $false } catch { Write-Warning $_.Exception.Message }
+    # You asked to disconnect, so normal traffic may flow again. The kill switch returns with the next connection.
+    if ((Get-KillSwitch).on) {
+        try { Clear-KillSwitchFilters }
+        catch { throw "Disconnected, but the kill switch still blocks the internet. Turn it off, or restart Windows. $($_.Exception.Message)" }
+    }
+}
+
 # Same command the app sends when you press Connect, but with one specific exit server.
 function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
     # Check before updating the machine policy or interrupting a working tunnel.

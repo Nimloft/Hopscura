@@ -151,6 +151,8 @@ $settings=@(
     @{name='Kill switch on'; kill='on'; vpn='connected'}
     @{name='Kill switch ready'; kill='on'; vpn='disconnected'}
     @{name='Kill switch off'; kill='off'; vpn='connected'}
+    @{name='Disconnect with the kill switch on'; leave=$true; vpn='connected'}
+    @{name='Disconnect after the service stopped'; leave=$true; vpn='disconnected'; stopped=$true}
 )
 function Invoke-SettingCase($Action,[string]$Mode,[int]$At) {
     $StateKey='state'; $NrptKey='nrpt'; $SettingsKey='user'; $TunnelDns='10.64.0.1'; $DnsTaskName='Obscura Custom DNS'; $DnsRelayFile='relayfile'; $DnsRelayAddress='127.0.0.54'; $RuleProgram='obscura'
@@ -181,16 +183,24 @@ function Invoke-SettingCase($Action,[string]$Mode,[int]$At) {
     function Get-ObscuraAdapterDns { '100.64.0.1' }
     function Test-DnsWorks { $true }
     function Get-ObscuraState { $null=Touch 'status'; [pscustomobject]@{State=$pc.vpn} }
+    function Sync-LanRoutes {}
+    function Get-Service { [pscustomobject]@{Status=$(if ($Action.stopped) { 'Stopped' } else { 'Running' })} }
+    function Invoke-ObscuraService($Command) { $null=Touch 'service'; if ($Action.stopped) { throw 'The Obscura VPN service is not responding.' }; $pc.vpn='disconnected' }
     function Set-KillSwitchFilters([bool]$Lan,[bool]$Rehearse) { $null=Touch 'filters'; if (!$Rehearse) { $pc.filters=40 }; 40 }
     function Clear-KillSwitchFilters { $null=Touch 'clearing filters'; $pc.filters=0 }
     function Get-KillSwitchFilters { $pc.filters }
     function Write-Status($Stage,$Data) { $pc.said=$Data }
     if ($Action.from) { $null=Set-Dns (Resolve-DnsChoice @{provider=$Action.from}) }
-    if ($Action.kill -eq 'off') { Save-KillSwitch $true $true; $p.filters=40 }
+    if ($Action.leave -or $Action.kill -eq 'off') { Save-KillSwitch $true $true; $p.filters=40 }
     $p.steps=0; $p.at=$At; $p.mode=$Mode; $why=''
-    try { $null=if ($Action.kill) { Invoke-KillSwitch $Action.kill $true } else { Invoke-DnsAction 'set' (ConvertTo-Json @{provider=$Action.to}) } } catch { $why=$_.Exception.Message }
+    try { $null=if ($Action.leave) { Invoke-Disconnect } elseif ($Action.kill) { Invoke-KillSwitch $Action.kill $true } else { Invoke-DnsAction 'set' (ConvertTo-Json @{provider=$Action.to}) } } catch { $why=$_.Exception.Message }
     $p.at=0
     if ($Mode -eq 'none' -and $why) { return "failed without a reason: $why" }
+    if ($Action.leave) {
+        if (!$why) { if ($p.vpn -ne 'disconnected' -or $p.filters) { return "said it disconnected, but the VPN is $($p.vpn), filters: $($p.filters)" } }
+        elseif ($p.filters -and $why -notmatch 'kill switch') { return "still blocks the internet, and only said: $why" }
+        return
+    }
     if ($Action.kill) {
         $on=(Get-KillSwitch).on
         if (!$why) { if ($on -ne ($Action.kill -eq 'on') -or [bool]$p.filters -ne ($on -and $p.vpn -eq 'connected')) { return "said it worked, but saved: $on, filters: $($p.filters)" }; return }
