@@ -15,6 +15,8 @@ $data = Join-Path $env:LOCALAPPDATA 'Hopscura'
 $status = Join-Path $data 'status.json'
 $null = New-Item -ItemType Directory -Force -Path $data
 $tool = [ScriptBlock]::Create([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Hopscura.cmd')))
+# The same version of the tool, from the same locked folder.
+. ([ScriptBlock]::Create($tool.Ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Write-WholeFile' },$true).Extent.Text))
 
 if ($Monitor) {
     # Stops by itself when the plugin stops touching heartbeat (Stream Deck closed).
@@ -26,12 +28,12 @@ $requestFile = Join-Path $data 'request.json'
 $cancelFile = Join-Path $data 'cancel'
 function Set-Status([string]$Stage,[string]$Text) {
     $json = ConvertTo-Json @{stage=$Stage; text=$Text; time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds()} -Compress
-    try { [IO.File]::WriteAllText($status,$json) } catch {}
+    try { Write-WholeFile $status $json } catch {}
 }
 # The plugin follows this process id to know when the run has ended, whatever the Windows language.
 $runFile = Join-Path $data 'run.json'
 $runInfo = @{pid=$PID; time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds()}
-[IO.File]::WriteAllText($runFile,(ConvertTo-Json $runInfo -Compress))
+Write-WholeFile $runFile (ConvertTo-Json $runInfo -Compress)
 # Drop a cancel left by an earlier run, but keep one made while this run was starting.
 if ([IO.File]::Exists($cancelFile) -and [IO.File]::GetLastWriteTimeUtc($cancelFile) -lt [IO.File]::GetLastWriteTimeUtc($requestFile)) {
     Remove-Item -LiteralPath $cancelFile -Force -ErrorAction SilentlyContinue
@@ -174,5 +176,5 @@ try {
     if ($transcribing) { try { Stop-Transcript | Out-Null } catch {} }
     # Say this run has ended: Windows can give its process id to another program.
     $runInfo.done = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
-    try { [IO.File]::WriteAllText($runFile,(ConvertTo-Json $runInfo -Compress)) } catch {}
+    try { Write-WholeFile $runFile (ConvertTo-Json $runInfo -Compress) } catch {}
 }

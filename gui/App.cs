@@ -57,7 +57,16 @@ partial class Desktop {
  static bool Yes(Map m,string k){return Equals(Val(m,k),true);}
  static long Num(Map m,string k){long n;return long.TryParse(S(m,k),out n)?n:0;}
  static Map Parse(string raw){try{return Json.Deserialize<Map>(raw)??new Map();}catch{return new Map();}}
- Map Read(string file){try{return Parse(File.ReadAllText(F(file)));}catch{return new Map();}}
+ Map Read(string file){try{return Parse(ReadShared(F(file)));}catch{return new Map();}}
+ // The helper can replace or add to the file meanwhile. File.ReadAllText would make that fail.
+ static string ReadShared(string path){
+  using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))using(var reader=new StreamReader(file))return reader.ReadToEnd();
+ }
+ // Newest first. The helper writes one sample per line, oldest first (Add-RouteSample in Hopscura.cmd). Earlier versions kept them in the registry.
+ static List<Map> RouteSamples(string path,string saved){
+  if(!File.Exists(path))return Rows(saved);
+  return ReadShared(path).Split('\n').Reverse().Select(Parse).Where(x=>Num(x,"time")>0).Take(720).ToList();
+ }
 #if PREVIEW
  static readonly Map Samples=new Map{
   {"AppProfiles","[{\"app\":\"game.exe\",\"profile\":\"Gaming\",\"auto\":true},{\"app\":\"browser.exe\",\"profile\":\"Travel\"}]"},
@@ -921,7 +930,7 @@ partial class Desktop {
  }
  void History(){
   historyTime=Num(state,"sampleAt");
-  var data=Rows(Value("RouteSamples"));
+  var data=RouteSamples(F("routes.ndjson"),Value("RouteSamples"));
 #if PREVIEW
   if(preview) {
    data=Enumerable.Range(0,60).Select(i=>new Map{{"ms",i==14?null:(object)(30+(int)(6*Math.Cos(i*.4))+(i%5)+(i%17==0?17:0))},
@@ -962,7 +971,7 @@ partial class Desktop {
    Header(table,new[]{S(x,"entry")+" → "+S(x,"country"),group.Key,ok.Count>0?Math.Round(ok.Average(z=>Num(z,"ms")))+" ms":"—",group.Count().ToString(),(group.Count()-ok.Count).ToString()},false);
   }
   Gap(table,14);
-  Btn(Line(table),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, benchmark results, daily summaries and exit times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours"})Save(k,new object[0]);Open(4);}});
+  Btn(Line(table),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, benchmark results, daily summaries and exit times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours"})Save(k,new object[0]);File.Delete(F("routes.ndjson"));Open(4);}});
  }
  void Firewall(){
   KillCard();
@@ -1125,6 +1134,12 @@ partial class Desktop {
   Must(SchedulesIn(Value("Schedules")).Count==2 && SchedulesIn(Value("Schedules").Replace("controld-family","network").Replace("08:30","8:30")).Count==0,"schedules");
   var linkedTo=Rows("[{\"kind\":\"connect\",\"profile\":\"travel\"},{\"kind\":\"connect\",\"profile\":\"\"},{\"kind\":\"dns\",\"provider\":\"quad9\"},{\"app\":\"a.exe\",\"profile\":\"Travel2\"}]");
   Must(Unlink(linkedTo,"Travel")==1 && linkedTo.Count==3 && Unlink(linkedTo,"Travel")==0,"entries of a deleted profile");
+  string samples=Path.GetTempFileName();
+  try{
+   File.WriteAllText(samples,"{\"time\":1,\"exit\":\"a\"}\nbroken\n{\"time\":2,\"exit\":\"b\"}\n{\"ti");
+   using(File.Open(samples,FileMode.Append,FileAccess.Write,FileShare.Read)){var read=RouteSamples(samples,"");Must(read.Count==2 && S(read[0],"exit")=="b","route samples");}
+  }finally{File.Delete(samples);}
+  Must(RouteSamples(samples,"[{\"time\":3}]").Count==1,"route samples from the registry");
   Must(DaysText("1111100")=="Weekdays" && DaysText("1010000")=="Mon, Wed","days");
   Must(RouteMap.Land(2.3,48.8) && RouteMap.Land(-100,40) && RouteMap.Land(134,-25) && RouteMap.Land(494,-25) && !RouteMap.Land(-35,45) && !RouteMap.Land(51,40),"map outlines");
   var places=RouteMap.Cities(SampleCities);

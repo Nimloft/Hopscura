@@ -123,7 +123,7 @@ The monitor probes the tunnel about every 20 seconds and takes the first three s
 
 The limit starts at the baseline plus 50% plus 20 ms, so a 30 ms baseline warns above 65 ms. Change it under **Settings → Slow connection warning** in the app or **SLOW limit** in a Fastest exit key's settings. The app and all keys share it. **Overview** says whether latency is normal for this route and gives the reason for any warning. Point at the latency to see the baseline and the limit.
 
-**Slow or failing** in the key's settings chooses what each key does: show the warning, switch to the fastest exit, or do nothing. On **SLOW** it switches only when another exit should be clearly faster. On **LOSS** it moves to the best-ranked other exit, and works from a saved server list if the tunnel has stopped. Strict mode and relay filters need a live list, so they can keep it on the failing exit. It goes back if the new exit is worse, and waits ten minutes between switches.
+**Slow or failing** in the key's settings chooses what each key does: show the warning, switch to the fastest exit, or do nothing. On **SLOW** it switches only when another exit should be clearly faster. On **LOSS** it moves to the best-ranked other exit, and works from a saved server list if the tunnel has stopped. Strict mode and relay filters need a live list, so they can keep it on the failing exit. It goes back if the new exit is worse, and waits ten minutes between switches. Switching works only while that key is visible on Stream Deck, not from a key in another folder or page.
 
 Exits that were slow are skipped for 30 minutes, unless every exit you allow was slow.
 
@@ -229,7 +229,7 @@ In **Firewall**, use **Check blocked servers**, **Update server list** or **Rest
 
 Keep Stream Deck or the desktop app running for background strict checks, history and network switching. Closing both stops the helper after its heartbeat expires. The firewall rule persists. The desktop app defaults to private ranking for unprofiled connections. Saving a profile does not connect until you apply it or bind it to a network.
 
-The last 720 tunnel samples and 100 benchmark visits, plus any network bindings, rules, 35 days of summaries and exit times, are local to the Windows user under `HKCU\Software\Hopscura`. The timeline is `%LOCALAPPDATA%\Hopscura\events.ndjson`, and has its own **Clear timeline** button. **Clear route data** removes the measurements, summaries and exit times without removing bindings or Stream Deck session history.
+The last 720 tunnel samples are in `%LOCALAPPDATA%\Hopscura\routes.ndjson`. The last 100 benchmark visits, plus any network bindings, rules, 35 days of summaries and exit times, are local to the Windows user under `HKCU\Software\Hopscura`. The timeline is `%LOCALAPPDATA%\Hopscura\events.ndjson`, and has its own **Clear timeline** button. **Clear route data** removes the measurements, summaries and exit times without removing bindings or Stream Deck session history.
 
 ## Terminal shortcuts
 
@@ -274,7 +274,7 @@ Filtered tool and plugin connections refresh the address list. Changes to relay 
 - Without the app, run `com.nimloft.obscura.sdPlugin\elevated\uninstall.ps1` in administrator PowerShell.
 - If nothing can reach the internet, the kill switch may be blocking it. Turn it off on Overview or in the tray, run `Hopscura.cmd -KillSwitch off` in an administrator Command Prompt, or restart Windows.
 - If DNS stops working, choose **Use Obscura DNS** on the DNS page, or open **2 → 4 → 4** in the launcher.
-- Profiles and measurements stay under `HKCU\Software\Hopscura`. The machine policy lives under `HKLM\SOFTWARE\Hopscura`. Session history and the timeline stay in `%LOCALAPPDATA%\Hopscura`.
+- Profiles and benchmark results stay under `HKCU\Software\Hopscura`. The machine policy lives under `HKLM\SOFTWARE\Hopscura`. Session history, latency samples and the timeline stay in `%LOCALAPPDATA%\Hopscura`.
 
 See the [terminal and DNS guide](docs/terminal.md) for command-line options, DNS commands and the services Hopscura contacts.
 
@@ -301,6 +301,7 @@ node --test tests/*.test.js
 ./tests/obscura.ps1
 ./tests/connection.ps1
 ./tests/recovery.ps1
+./tests/files.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
 

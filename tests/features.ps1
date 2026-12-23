@@ -44,7 +44,8 @@ function Read-TunnelSample {
     [pscustomobject]@{Ms=$value;Loc='nl'}
 }
 function Write-Status($Stage,$Data){$script:reports[$Stage]=$Data}
-function Add-RouteSample($Name,$Sample){$script:measures+=$Sample}
+function Add-RouteSample($Sample){$script:measures+=$Sample}
+function Add-Benchmark($Sample){$script:measures+=$Sample}
 function Get-Item { @{LastWriteTime=(Get-Date)} }
 function Get-ScheduledTask { @{State='Ready'} }
 function Get-NetworkName { 'Work' }

@@ -25,7 +25,7 @@ function Assert-Throws([scriptblock]$Body,[string]$What) {
 # --- load functions ----------------------------------------------------------------------------
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseInput($text,[ref]$null,[ref]$errors)
-$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Limit-Samples','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet','Read-Catalog'
+$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Limit-Samples','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet','Read-Catalog','Write-WholeFile'
 foreach ($f in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
     if ($f.Name -in $wanted) { . ([ScriptBlock]::Create($f.Extent.Text)) }
 }
