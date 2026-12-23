@@ -1,7 +1,7 @@
 # Tests Hopscura on this PC with the installed helper and the real VPN. Run it from your own PowerShell before a release:
 #   .\tests\live.ps1                    everything, about 15 minutes
 #   .\tests\live.ps1 -Only Open,Port    some parts
-# It connects and disconnects many times. Close Hopscura first for the App part. Your exit, first-hop rules, DNS, key setting, kill switch and
+# It connects and disconnects many times. Close Hopscura first for the App part. Your exit, entry server rules, DNS, key setting, kill switch and
 # Obscura settings are put back at the end, also after Ctrl+C. The timeline, route history and benchmarks keep the test's entries.
 param([ValidateSet('City','Entry','Keys','Lan','Port','Open','Routes','Dns','Settings','Kill','Rules','App')][string[]]$Only)
 $ErrorActionPreference='Stop'
@@ -212,7 +212,7 @@ try {
             Start-Sleep 2; $was=$s.server; $town=$s.city; Click 'Another server in the same city'; $r=Wait-Job1 60; $s=Get-Live; Check 'Same city' ($r.stage -eq 'connected' -and $s.server -ne $was -and $s.city -eq $town) (Say $r)
             Start-Sleep 2; $was=$s; Set-ItemProperty $user EntryWarning '0'; Click 'Find a new entry'; $r=Wait-Job1 90; $s=Get-Live; Check 'New entry keeps the exit' ($r.stage -eq 'connected' -and $s.server -eq $was.server -and $s.relay -ne $was.relay) "$($was.relay) to $($s.relay), $($r.took) s"
             $s=Get-Live 'connected' { $s.port } 15; Start-Sleep 2; Check 'Overview shows the port' ([bool]($window.FindFirst('Descendants',[Windows.Automation.PropertyCondition]::new($ui::HelpTextProperty,"Port $($s.port)")))) "port $($s.port)"
-            foreach ($page in 'Profiles','Networks','Automation','Protection','Firewall','Checks','DNS','Activity','Timeline','Benchmarks','Route history','Settings','Overview') { Click $page; Start-Sleep -Milliseconds 800; Check "page $page" (!$app.HasExited -and $window.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition).Count -gt 40) '' }
+            foreach ($page in 'Profiles','Networks','Automation','Protection','Firewall','Checks','DNS','Activity','Timeline','Benchmarks','Route history','Settings','Obscura','Backup and help','App','Overview') { Click $page; Start-Sleep -Milliseconds 800; Check "page $page" (!$app.HasExited -and $window.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition).Count -gt 40) '' }
             Click 'Disconnect'; $r=Wait-Job1 60; Check 'Disconnect' ($r.stage -eq 'disconnected') (Say $r)
         } finally { if (!$app.HasExited) { $null=$app.CloseMainWindow(); if (!$app.WaitForExit(4000)) { $app.Kill() } } }
     }
