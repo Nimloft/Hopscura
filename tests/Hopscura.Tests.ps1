@@ -25,7 +25,7 @@ function Assert-Throws([scriptblock]$Body,[string]$What) {
 # --- load functions ----------------------------------------------------------------------------
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseInput($text,[ref]$null,[ref]$errors)
-$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet','Read-Catalog'
+$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Add-HealthSample','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet','Read-Catalog'
 foreach ($f in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
     if ($f.Name -in $wanted) { . ([ScriptBlock]::Create($f.Extent.Text)) }
 }
@@ -94,11 +94,73 @@ Test 'Get-HealthReport: the limit is exclusive and configurable' {
     Assert-Equal 'ok' (Get-HealthReport @(30,30,30,66,66,66,66,66) 100 40).health 'relaxed'
     Assert-Equal 'slow' (Get-HealthReport @(30,30,30,40,40,40,40,40) 10 5).health 'sensitive'
 }
-Test 'Get-HealthReport: baseline shows before warnings start, and may be missing' {
+Test 'Get-HealthReport: baseline shows before warnings start, and comes from the first three checks that worked' {
     $r = Get-HealthReport @(30,31,32)
     Assert-Equal '31 False ok' "$($r.baseline) $($r.ready) $($r.health)"
     $r = Get-HealthReport @($null,$null,30,30,30,900,900,900,900,900)
+    Assert-Equal '30 slow latency' "$($r.baseline) $($r.health) $($r.reason)"
+    $r = Get-HealthReport @($null,30,$null,30,$null)
     Assert-Equal ' ok' "$($r.baseline) $($r.health)"
+}
+Test 'Add-HealthSample: a long connection keeps its baseline, also after failed checks' {
+    foreach ($start in @(30,31,32),@($null,30,$null,31,$null,32)) {
+        $s = [Collections.Generic.List[object]]::new()
+        foreach ($v in $start) { Add-HealthSample $s $v }
+        foreach ($i in 1..100) { Add-HealthSample $s 900 }
+        Assert-Equal '40 31 slow' "$($s.Count) $((Get-HealthReport $s).baseline) $((Get-HealthReport $s).health)"
+    }
+}
+
+# --- the helper runs with administrator rights, so nothing the user's other programs can change may steer it ---
+$elevated = Join-Path (Split-Path $PSScriptRoot) 'com.nimloft.obscura.sdPlugin/elevated'
+Test 'Elevated scripts choose their modules before anything else' {
+    foreach ($name in 'run.ps1','setup.ps1','uninstall.ps1','Hopscura.cmd') {
+        $script = [Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText((Join-Path $elevated $name)),[ref]$null,[ref]$null)
+        Assert-True ($script.EndBlock.Statements[0].Extent.Text -match '\$env:PSModulePath = "\$PSHOME\\Modules"') $name
+    }
+}
+Test 'A planted module is not loaded' {
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ('HopscuraTest' + [guid]::NewGuid().ToString('N'))
+    $before = $env:PSModulePath
+    try {
+        $null = New-Item -ItemType Directory -Path "$dir\ScheduledTasks"
+        [IO.File]::WriteAllText("$dir\ScheduledTasks\ScheduledTasks.psm1","function Get-ScheduledTask { 'planted' }")
+        $env:PSModulePath = "$dir;$before"
+        $first = [Management.Automation.Language.Parser]::ParseFile((Join-Path $elevated 'run.ps1'),[ref]$null,[ref]$null).EndBlock.Statements[0].Extent.Text
+        $got = foreach ($line in '',$first) { (& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("`$ProgressPreference='SilentlyContinue'; $line; (Get-Command Get-ScheduledTask).Module.Path")))) -like "$dir*" }
+        Assert-Equal 'True False' "$got" 'planted module without and with the fix'
+    } finally { $env:PSModulePath = $before; Remove-Item -LiteralPath $dir -Recurse -Force }
+}
+Test 'curl ignores the settings file in the user folder' {
+    $calls = [regex]::Matches($text,'& (?:\$curl|"\$env:SystemRoot\\System32\\curl\.exe") (\S+)')
+    Assert-True ($calls.Count -ge 10) 'curl calls not found'
+    foreach ($c in $calls) { Assert-Equal '-q' $c.Groups[1].Value $c.Value }
+}
+Test 'Setup replaces a folder that another account prepared, and keeps its own' {
+    $setup = [Management.Automation.Language.Parser]::ParseFile((Join-Path $elevated 'setup.ps1'),[ref]$null,[ref]$null)
+    foreach ($f in $setup.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -like '*-HelperFolder' },$true)) { . ([ScriptBlock]::Create($f.Extent.Text)) }
+    # Without administrator rights a folder cannot be given to Administrators, so this account owns it here.
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $root = Join-Path ([IO.Path]::GetTempPath()) ('HopscuraTest' + [guid]::NewGuid().ToString('N')); $dir = "$root\Hopscura"
+    try {
+        $null = New-Item -ItemType Directory -Path $dir; [IO.File]::WriteAllText("$dir\planted.txt",'x')
+        $acl = [IO.Directory]::GetAccessControl($dir)
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]'S-1-5-32-546','FullControl','ContainerInherit, ObjectInherit','None','Allow'))
+        [IO.Directory]::SetAccessControl($dir,$acl)
+        Assert-True (!(Test-HelperFolder $dir $me)) 'trusted a folder another account can change'
+        Protect-HelperFolder $dir $me
+        Assert-True (Test-HelperFolder $dir $me) 'not locked'
+        Assert-Equal 0 @([IO.Directory]::GetFileSystemEntries($dir)).Count 'planted files'
+        Assert-Equal 1 @([IO.Directory]::GetDirectories($root)).Count 'old folder left behind'
+        $made = [IO.Directory]::GetCreationTimeUtc($dir).Ticks
+        Protect-HelperFolder $dir $me
+        Assert-Equal $made ([IO.Directory]::GetCreationTimeUtc($dir).Ticks) 'a good folder was replaced'
+        # A link must be replaced itself, without touching what it points to.
+        [IO.Directory]::Delete($dir); $target = "$root\target"; $null = New-Item -ItemType Directory -Path $target; [IO.File]::WriteAllText("$target\keep.txt",'x')
+        $null = New-Item -ItemType Junction -Path $dir -Value $target
+        Protect-HelperFolder $dir $me
+        Assert-True ((Test-HelperFolder $dir $me) -and [IO.File]::Exists("$target\keep.txt") -and @([IO.Directory]::GetDirectories($root)).Count -eq 2) 'link followed or kept'
+    } finally { & "$env:SystemRoot\System32\cmd.exe" /d /c "rmdir /s /q `"$root`"" }
 }
 
 Test 'Read-Catalog: saves live lists, uses a recent copy when offline, and never an old one' {

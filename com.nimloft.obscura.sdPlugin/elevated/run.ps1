@@ -6,6 +6,8 @@
 #   "Hopscura"          run.ps1           one run: reads request.json, accepts only the fixed choices below
 #   "Hopscura Monitor"  run.ps1 -Monitor  reports Obscura's state and latency while the plugin is running
 param([switch]$Monitor)
+# First of all, before any command loads a module: only Windows' own, never one from the user's folders.
+$env:PSModulePath = "$PSHOME\Modules"
 $ErrorActionPreference = 'Stop'
 $data = Join-Path $env:LOCALAPPDATA 'Hopscura'
 $status = Join-Path $data 'status.json'

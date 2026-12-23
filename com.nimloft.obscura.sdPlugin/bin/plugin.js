@@ -559,28 +559,28 @@ function onDial(event, context, a, payload) {
   renderAll();
 }
 
-// Asks GitHub for the latest release at most once a day, and only while a settings page is open.
+// Asks GitHub for the latest release at most once a day, or an hour after no answer, and only while a settings page is open.
 const RELEASES = 'https://api.github.com/repos/Nimloft/Hopscura/releases/latest';
 const VERSION = readJson(path.join(__dirname, '..', 'manifest.json'))?.Version;
-let updateCheck = { at: 0, version: null };
+let updateCheck = { next: 0, version: null };
 function latestVersion() {
-  if (!VERSION || Date.now() - updateCheck.at < 86400000) return Promise.resolve(updateCheck.version);
-  updateCheck = { at: Date.now(), version: null };
+  if (!VERSION || Date.now() < updateCheck.next) return Promise.resolve(updateCheck.version);
+  updateCheck.next = Date.now() + 3600000;
   return new Promise((resolve) => {
     const req = https.get(RELEASES, { timeout: 8000, headers: { 'User-Agent': 'Hopscura', Accept: 'application/vnd.github+json' } }, (res) => {
       let body = '';
       res.on('data', (d) => { body += d; if (body.length > 1e6) req.destroy(); });
-      res.on('error', () => resolve(null));
+      res.on('error', () => resolve(updateCheck.version));
       res.on('end', () => {
         try {
           const tag = JSON.parse(body).tag_name;
-          if (L.isNewer(tag, VERSION)) updateCheck.version = L.parseVersion(tag).join('.');
-        } catch (_) { /* no release, or no answer */ }
-        resolve(updateCheck.version);
+          if (!L.parseVersion(tag)) return;
+          updateCheck = { next: Date.now() + 86400000, version: L.isNewer(tag, VERSION) ? L.parseVersion(tag).join('.') : null };
+        } catch (_) { /* no release, or no answer */ } finally { resolve(updateCheck.version); }
       });
     });
     req.on('timeout', () => req.destroy());
-    req.on('error', () => resolve(null));
+    req.on('error', () => resolve(updateCheck.version));
     req.on('close', () => resolve(updateCheck.version));
   });
 }

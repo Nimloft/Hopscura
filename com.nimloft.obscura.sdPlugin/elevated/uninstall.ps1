@@ -1,6 +1,8 @@
 # Hopscura: removes the background helper, run elevated by the app (one Windows prompt).
 # Turns the kill switch off, restores Obscura's own DNS, removes the relay firewall rule, then removes the scheduled tasks and
 # C:\ProgramData\Hopscura. Saved profiles and history belong to the Windows user, so the app handles those.
+# First of all, before any command loads a module: only Windows' own, never one from the user's folders.
+$env:PSModulePath = "$PSHOME\Modules"
 $ErrorActionPreference = 'Stop'
 $TaskName = 'Hopscura'
 $dir = Join-Path $env:ProgramData 'Hopscura'

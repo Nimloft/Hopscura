@@ -13,7 +13,7 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   const frames=[],loops=[],files=new Map(),scripts=[],written=new Map(),asked=[];
   const helper={mine:'installed',theirs:'installed'};
   files.set('manifest.json','{"Version":"1.0.0.0"}');
-  let inspector='';
+  let inspector='',offline=false;
   class Socket extends EventEmitter{
     constructor(){super();socket=this}
     send(s){frames.push(JSON.parse(s))}
@@ -35,9 +35,10 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
     unlinkSync(f){files.delete(name(f))}
   };
   const imports={'./ws':{Socket},fs:fakeFs,https:{get(url,options,cb){
-    asked.push(url);const res=new EventEmitter();
+    asked.push(url);const res=new EventEmitter(),req=new EventEmitter();
+    if(offline){setImmediate(()=>{req.emit('error',Error('offline'));req.emit('close')});return req}
     setImmediate(()=>{cb(res);res.emit('data','{"tag_name":"v9.0.0"}');res.emit('end')});
-    return new EventEmitter();
+    return req;
   }},child_process:{execFile:(file,argv,options,cb)=>{
     const at=argv.indexOf('-EncodedCommand');
     if(at>=0)scripts.push(Buffer.from(argv[at+1],'base64').toString('utf16le'));
@@ -149,9 +150,14 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   assert.equal(replies().at(-1).update,'9.0.0');
   send('sendToPlugin','connect',{listProfiles:true});await wait();await wait();
   assert.equal(asked.length,1);assert.match(asked[0],/^https:\/\/api\.github\.com\/repos\/Nimloft\/Hopscura\//);
+  // Without an answer it asks again after an hour, not a day, and keeps what it knew.
+  const list=async()=>{send('sendToPlugin','connect',{listProfiles:true});await wait();await wait();await wait()};
+  now+=2*86400000;offline=true;await list();assert.equal(asked.length,2);assert.equal(replies().at(-1).update,'9.0.0');
+  offline=false;now+=1800000;await list();assert.equal(asked.length,2);
+  now+=1800001;await list();assert.equal(asked.length,3);
   now+=2*86400000;inspector=inspector.replace('updates=','updates=0');
   send('sendToPlugin','connect',{listProfiles:true});await wait();await wait();
-  assert.equal(asked.length,1);assert.equal(replies().at(-1).update,undefined);
+  assert.equal(asked.length,3);assert.equal(replies().at(-1).update,undefined);
   assert.deepEqual({...reply.slowLimits},{percent:100,extra:40});assert.deepEqual([...reply.profiles],['Travel']);
   send('willAppear','firewall',{settings:{firewallMode:'reset'}});
   send('keyUp','firewall');await wait();
@@ -174,4 +180,18 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   assert.equal(setups(),before2+1);
   await tick({state:'unknown',missing:true});now+=20000;await tick({state:'unknown',missing:true});
   assert.match(key(),/installed/);
+});
+test('a refused connection closes the socket, so the plugin exits',{timeout:10000},async()=>{
+  const {Socket}=require(path.join(dir,'ws.js')),http=require('node:http');
+  const server=http.createServer((q,r)=>r.end('no'));
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const port=server.address().port;
+  const events=()=>new Promise(done=>{const seen=[],s=new Socket('ws://127.0.0.1:'+port);s.on('error',()=>seen.push('error'));s.on('close',()=>{seen.push('close');setTimeout(()=>done(seen.join()),50)})});
+  assert.equal(await events(),'error,close','not a WebSocket server');
+  server.closeAllConnections();await new Promise(done=>server.close(done));
+  assert.equal(await events(),'error,close','nothing listening');
+});
+test('an overdue timer shows zero',()=>{
+  const {duration}=require(path.join(dir,'dashboard.js'));
+  assert.deepEqual([-5000,0,65000,3600000].map(duration),['0m 0s','0m 0s','1m 5s','1h 0m']);
 });

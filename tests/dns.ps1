@@ -82,12 +82,26 @@ $doh['9.9.9.9'].AllowFallbackToUdp=$true
 Assert-True (!(Get-DnsInfo).encrypted) 'Called encrypted with plain fallback allowed'
 $doh['9.9.9.9'].AllowFallbackToUdp=$false
 Assert-True ((Test-SameDns (Resolve-DnsChoice @{provider='quad9'})) -and !(Test-SameDns (Resolve-DnsChoice @{provider='adguard'}))) 'Same DNS check'
+# On the way to another provider, the old one must not be asked in plain text.
+$plainRemove=${function:Remove-DnsClientDohServerAddress}; $script:exposed=$false
+function Remove-DnsClientDohServerAddress { param([Parameter(ValueFromPipeline)]$ServerAddress) if ($reg.nrpt.GenericDNSServers -match [regex]::Escape($ServerAddress)) { $script:exposed=$true }; $script:doh.Remove($ServerAddress) }
 Set-Dns (Resolve-DnsChoice @{provider='controld-p2'})
+Assert-True (!$exposed) 'Encryption was removed from a server still in use'
 Assert-True (!$doh['9.9.9.9'].AutoUpgrade -and !$doh['149.112.112.112'] -and $doh['76.76.2.11']) 'Old provider left behind'
 Set-DnsState DnsHealth failing; Set-DnsState DnsCheckedAt ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
 Assert-True ((Get-DnsInfo).health -eq 'failing') 'Failure not reported'
 $reg.nrpt.GenericDNSServers='100.64.0.1'
 Assert-True ((Get-DnsInfo).health -eq 'applying' -and !(Get-DnsInfo).encrypted) 'Obscura rewrote the rule'
+
+# The kill switch blocks the local network, so DNS there would leave the PC without lookups.
+$reg.state.KillSwitch='{"on":true,"lan":true}'; $had=$reg.nrpt.GenericDNSServers; $approved=$reg.state.DnsCustom
+foreach ($ip in '192.168.1.1','10.0.0.53','172.20.0.1','fd00::1') {
+    Assert-Rejected { Invoke-DnsAction 'custom' (ConvertTo-Json @{servers=@('9.9.9.9',$ip);template=''} -Compress) } "$ip with the kill switch on"
+    Assert-Rejected { Set-Dns @{provider='custom';servers=@($ip);template=''} } "$ip from a profile with the kill switch on"
+}
+Assert-True ($reg.nrpt.GenericDNSServers -eq $had -and $reg.state.DnsCustom -eq $approved) 'A refused DNS server changed something'
+Assert-DnsAllowed 'custom' @('9.9.9.9','10.64.0.1','2620:fe::fe')
+$reg.state.KillSwitch='{"on":false,"lan":true}'; Assert-DnsAllowed 'custom' @('192.168.1.1')
 
 # Profiles: apply once, and report a failure without throwing after the VPN has connected.
 $ProfileDns=@{provider='adguard'}
@@ -96,6 +110,7 @@ $ProfileDns=@{provider='nextdns'}
 Assert-True ((Use-ProfileDns 3>$null) -match 'NextDNS profile') 'Profile DNS error lost'
 $script:failAdd=$true
 Assert-Rejected { Set-Dns (Resolve-DnsChoice @{provider='dnssb'}) } 'a failed DNS change'
+Assert-True (!$exposed) 'A failed change exposed a server still in use'
 Assert-True ($reg.nrpt.GenericDNSServers -eq '100.64.0.1' -and !$task) 'Failed change left DNS half applied'
 $script:failAdd=$false
 
@@ -174,7 +189,14 @@ Assert-True ($reg.nrpt.GenericDNSServers -eq '100.64.0.1' -and !$task) 'DNS left
 Set-Item Function:\Register-DnsKeeper $plainKeeper; $reg.Remove('relayfile')
 
 # The service itself, on a loopback port, with made-up providers that count what they are asked. Nothing leaves this PC.
-Add-Type -Path (Join-Path $root 'com.nimloft.obscura.sdPlugin\elevated\DnsRelay.cs') -ReferencedAssemblies System,System.Core
+$fake=@'
+
+namespace Hopscura { public static class Fake {
+    public static List<string> Asked = new List<string>(); public static int Code; public static string Down = "";
+    public static void Use() { DnsRelay.TestAnswer = (u, q) => { lock (Asked) Asked.Add(u.Key); if (u.Key == Down) throw new IOException(); var r = (byte[])q.Clone(); r[2] |= 0x80; r[3] = (byte)(r[3] & 0xF0 | (Asked.Count == 1 || Code == 2 ? 2 : 0)); return r; }; }
+} }
+'@
+Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $root 'com.nimloft.obscura.sdPlugin\elevated\DnsRelay.cs'))+$fake) -ReferencedAssemblies System,System.Core
 # The published example of the encryption behind Oblivious DNS (RFC 9180, A.1.1).
 Assert-True ([Hopscura.DnsRelay]::SealWith('52c4a758a802cd8b936eceea314432798d5baf2d7e9235dc084ab1b9cfa2f736','37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150f741f1bf4431','3948cfe0ad1ddb695d780e59077195da6c56506b027329794ab02bca80815c4d','4f6465206f6e2061204772656369616e2055726e','436f756e742d30','4265617574792069732074727574682c20747275746820626561757479') -eq
     'f938558b5d72f1a23810b4be2ab4f84331acc02fc97babc53a52ae8218a355a96d8770ac83d07bea87e13c512a') 'Oblivious DNS encryption'
@@ -188,7 +210,16 @@ $firsts=@(1..300 | ForEach-Object { [Hopscura.DnsRelay]::FirstFor("site$_.com") 
 Assert-True (@($firsts | Group-Object | Where-Object { $_.Count -gt 60 }).Count -eq 3 -and [Hopscura.DnsRelay]::FirstFor('site7.com') -eq $firsts[6]) 'Sites are not spread evenly, or not kept'
 # No provider can be reached, so the answer is a failure (code 2) and never an unencrypted lookup.
 $client=[Net.Sockets.UdpClient]::new(); $client.Client.ReceiveTimeout=12000; $client.Connect('127.0.0.1',$testPort)
-$q=New-DnsQuery 'example.com'; $null=$client.Send($q,$q.Length); $from=[Net.IPEndPoint]::new([Net.IPAddress]::Any,0); $r=$client.Receive([ref]$from); $client.Close()
+$q=New-DnsQuery 'example.com'; $null=$client.Send($q,$q.Length); $from=[Net.IPEndPoint]::new([Net.IPAddress]::Any,0); $r=$client.Receive([ref]$from)
+# A name that cannot be looked up is not told to every provider: one other is asked, and its answer counts.
+[Hopscura.Fake]::Use()
+foreach ($x in @(2,'',2,2),@(0,'',2,0),@(2,'second',2,2)) {
+    [Hopscura.Fake]::Asked.Clear(); [Hopscura.Fake]::Code=$x[0]; $site="broken$($x[0])$($x[1]).com"
+    [Hopscura.Fake]::Down=if ($x[1]) { @('a','b','c' | Where-Object { $_ -ne [Hopscura.DnsRelay]::FirstFor($site) })[0] } else { '' }
+    $b=New-DnsQuery $site; $null=$client.Send($b,$b.Length); $s=$client.Receive([ref]$from)
+    Assert-True ([Hopscura.Fake]::Asked.Count -eq $x[2] -and ($s[3] -band 15) -eq $x[3]) "$site asked $([Hopscura.Fake]::Asked -join ','), code $($s[3] -band 15)"
+}
+$client.Close()
 Assert-True ($r[0] -eq $q[0] -and $r[1] -eq $q[1] -and ($r[3] -band 15) -eq 2 -and $r[7] -eq 0) 'Unreachable providers did not give a failure'
 
 # A task from 1.0.0 is registered again with the same NextDNS profile and device.

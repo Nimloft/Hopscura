@@ -2,7 +2,8 @@
 const {metrics}=require('./session');
 const compact=id=>String(id||'').replace(/^mullvad-/,'');
 const duration=ms=>{
-  const min=Math.floor(Math.max(0,ms)/60000);
+  ms=Math.max(0,ms);
+  const min=Math.floor(ms/60000);
   return min>=60 ? Math.floor(min/60)+'h '+min%60+'m' : min+'m '+Math.floor(ms/1000)%60+'s';
 };
 const bytes=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':Math.round(n/1000)+' KB';
@@ -89,4 +90,4 @@ function favorite(settings){
   const id=String(settings.server||'').trim().toLowerCase();
   return id && !id.startsWith('mullvad-')?'mullvad-'+id:id;
 }
-module.exports={dashboard,utilityKey,pageCount,privacy,favorite};
+module.exports={dashboard,duration,utilityKey,pageCount,privacy,favorite};

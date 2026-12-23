@@ -170,27 +170,28 @@ partial class Desktop {
  }
  // Asks GitHub for the latest release when the app opens and once a day after that. It only tells the user.
  const string Releases="Nimloft/Hopscura/releases/latest";
- long lastUpdateCheck;
+ long nextUpdateCheck;
  static string NewerRelease(string json,Version current){
   var m=Regex.Match(S(Parse(json),"tag_name"),@"^v?(\d+\.\d+\.\d+)$");
   if(!m.Success)return null;
   return new Version(m.Groups[1].Value)>new Version(current.Major,current.Minor,current.Build)?m.Groups[1].Value:null;
  }
  void CheckForUpdate(){
-  if(preview || Value("CheckUpdates")=="0" || Now-lastUpdateCheck<86400000)return;
-  lastUpdateCheck=Now;
+  if(preview || Value("CheckUpdates")=="0" || Now<nextUpdateCheck)return;
+  nextUpdateCheck=Now+3600000;                           // Without an answer, ask again in an hour.
   var current=Assembly.GetExecutingAssembly().GetName().Version;
   Task.Run(()=>{
-   string found=null;
+   string found=null;bool answered=false;
    try{
     ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
     using(var web=new WebClient()){
      web.Headers["User-Agent"]="Hopscura";web.Headers["Accept"]="application/vnd.github+json";
-     found=NewerRelease(web.DownloadString("https://api.github.com/repos/"+Releases),current);
+     found=NewerRelease(web.DownloadString("https://api.github.com/repos/"+Releases),current);answered=true;
     }
    }catch{}
-   if(found==null)return;
+   if(!answered)return;
    window.Dispatcher.BeginInvoke(new Action(()=>{
+    nextUpdateCheck=Now+86400000;if(found==null)return;
     var button=Find<Button>("Update");button.Content="Get version "+found;button.Visibility=Visibility.Visible;
    }));
   });
@@ -653,7 +654,7 @@ partial class Desktop {
   Setting(app,"Bunny runs while connecting","In the banner and on the route map. Stays still if animation is turned off in Windows. Stream Deck has its own setting.",Value("Bunny")!="0",on=>{Save("Bunny",on?1:0);ReadBunny();});
   Setting(app,"Ask before a new entry server","Finding one disconnects you for a few seconds. Only asks while the kill switch is off.",Value("EntryWarning")!="0",on=>Save("EntryWarning",on?1:0));
   Setting(app,"Check for updates","Asks GitHub once a day and tells you if there is a newer version. Also applies to the Stream Deck plugin.",Value("CheckUpdates")!="0",on=>{
-   Save("CheckUpdates",on?1:0);lastUpdateCheck=0;if(!on)Find<Button>("Update").Visibility=Visibility.Collapsed;});
+   Save("CheckUpdates",on?1:0);nextUpdateCheck=0;if(!on)Find<Button>("Update").Visibility=Visibility.Collapsed;});
   Setting(app,"Show notifications","Tells you when checks start failing, strict mode disconnects you or your DNS provider stops answering.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
   Btn(Line(app),"Open the welcome guide",()=>{step=0;tasks=null;Open(WelcomePage);}).Margin=new Thickness(0,12,0,0);
   ObscuraCard();
@@ -884,14 +885,16 @@ partial class Desktop {
   Btn(actions,"Save profile",()=>save(),true);
   Btn(actions,"Save & connect",()=>{var n=save();if(n!=null){Remember(n);Connect(n,false,false);}});
   if(name!="")Btn(actions,"Delete",()=>{
-   if(!Ask("Delete "+name+"? Networks linked to it are unlinked too.","Delete",true))return;
-   var bindings=Rows(Value("Networks"));bindings.RemoveAll(x=>S(x,"profile").Equals(name,StringComparison.OrdinalIgnoreCase));Save("Networks",bindings);
+   if(!Ask("Delete "+name+"? Networks, programs and schedules that use it no longer will.","Delete",true))return;
+   foreach(var rules in new[]{"Networks","AppProfiles","Schedules"})if(Value(rules)!="")Save(rules,Without(Value(rules),name));
    using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true)){key.DeleteValue(name);}
    if(Value("LastProfile").Trim('"')==name)Remember(Own());
    editor=null;EditProfile("");Note("Deleted "+name);
   });
   ((Button)actions.Children[actions.Children.Count-1]).Margin=new Thickness(0);
  }
+ // Rules for networks, programs and times, without those that use a profile.
+ static List<Map> Without(string rules,string profile){return Rows(rules).Where(x=>!S(x,"profile").Equals(profile,StringComparison.OrdinalIgnoreCase)).ToList();}
  static void Empty(Panel p,string glyph,string title,string hint){
   var box=Box(p);
   Gap(box,17);
@@ -1204,6 +1207,8 @@ partial class Desktop {
   Must(CleanTime("8:05")=="08:05","time");Refused(()=>CleanTime("24:00"),"time 24:00");
   Must(AppRules("[{\"app\":\"a.exe\",\"profile\":\"P\"},{\"app\":\"..\\\\a.exe\",\"profile\":\"P\"},{\"app\":\"b.exe\",\"profile\":\"bad name\"}]").Count==1,"program rules");
   Must(SchedulesIn(Value("Schedules")).Count==2 && SchedulesIn(Value("Schedules").Replace("controld-family","network").Replace("08:30","8:30")).Count==0,"schedules");
+  var kept=Without("[{\"app\":\"a.exe\",\"profile\":\"Work\"},{\"app\":\"b.exe\",\"profile\":\"Home\"},{\"kind\":\"dns\",\"provider\":\"quad9\"}]","work");
+  Must(kept.Count==2 && S(kept[0],"app")=="b.exe","rules of a deleted profile");
   Must(DaysText("1111100")=="Weekdays" && DaysText("1010000")=="Mon, Wed","days");
   Must(RouteMap.Land(2.3,48.8) && RouteMap.Land(-100,40) && RouteMap.Land(134,-25) && RouteMap.Land(494,-25) && !RouteMap.Land(-35,45) && !RouteMap.Land(51,40),"map outlines");
   var places=RouteMap.Cities(SampleCities);

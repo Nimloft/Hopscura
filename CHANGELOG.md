@@ -18,7 +18,24 @@ A new entry server at the press of a button, and an Overview with everything in 
 - **Lighter in the background.** The monitor looks less often while the connection is steady, and still notices a drop at once.
 - **Smoother.** Route history updates in place, and only the bunny is redrawn while it runs.
 
-Install the 1.3.0 helper when Hopscura asks. **New entry**, entry server latency and the lighter monitor need it.
+Install the 1.3.0 helper when Hopscura asks. **New entry**, entry server latency, the lighter monitor and most of the fixes below need it.
+
+### Security
+
+- The background helper loads only Windows' own PowerShell modules, and ignores curl settings in your user folder. Before, another program running under your account could use either to get administrator rights without a Windows prompt.
+- Setup replaces the helper's folder if another account on the PC made it first, instead of keeping that account's access.
+- Changing DNS provider no longer removes the old one's encryption while Windows is still using it.
+- With **Spread DNS lookups**, a name that cannot be looked up goes to one other provider at most, not to all of them.
+
+### Fixed
+
+- An exit test that fails or is stopped puts your earlier connection back, also when the server list cannot be read.
+- **Cancel** works while waiting for a connection, and goes back to how it was.
+- The slow connection warning works when the first checks of a connection fail.
+- DNS servers on your own network are refused while the kill switch is on, because it blocks them.
+- Deleting a profile also removes the program rules and schedules that use it.
+- A failed check for updates is repeated after an hour instead of a day.
+- The Stream Deck plugin closes if it cannot reach Stream Deck, and a timer that has run out shows zero.
 
 ## Hopscura 1.2.0
 

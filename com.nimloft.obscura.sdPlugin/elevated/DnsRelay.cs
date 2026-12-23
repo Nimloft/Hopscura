@@ -33,6 +33,7 @@ public static class DnsRelay {
     static bool spread;
     static byte[] secret = new byte[0];
     static int relayNow, active;
+    public static Func<DnsUpstream, byte[], byte[]> TestAnswer;  // Tests only: answers in place of the providers.
     public static string TestSource;                           // Tests only: the local address to use instead of the VPN's.
 
     public static void Start(string address, int port, DnsUpstream[] servers, string[] obliviousRelays, bool spreadSites, byte[] key) {
@@ -109,23 +110,29 @@ public static class DnsRelay {
 
     // ---- Choosing a provider
     // One that has not answered after a moment is joined by the next. It then rests, so later lookups skip it.
+    // One that works but could not look the name up gets a second opinion from a single other provider, not from all of them.
     static byte[] Forward(byte[] query) {
         bool added; var sent = Prepare(query, out added);
-        var order = Order(Site(query)); var tasks = new List<Task<byte[]>>(); int next = 0; bool again = false;
+        var order = Order(Site(query)); var tasks = new List<Task<byte[]>>(); int next = 0, stop = order.Length; bool again = false; byte[] failure = null;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (true) {
-            if (next < order.Length) { var u = order[next++]; tasks.Add(Task.Factory.StartNew(() => Try(u, sent), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)); }
+            if (next < stop) { var u = order[next++]; tasks.Add(Task.Factory.StartNew(() => Try(u, sent), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)); }
             else if (tasks.Count == 0) {
+                if (failure != null) return failure;
                 // Everything failed at once: one more round, for a connection that was closed or refused in passing.
                 if (again || clock.ElapsedMilliseconds > 4000) throw new IOException("No provider answered.");
                 again = true; next = 0; Thread.Sleep(150); continue;
             }
             int left = 9000 - (int)clock.ElapsedMilliseconds;
-            if (left <= 0) throw new TimeoutException();
-            int done = Task.WaitAny(tasks.ToArray(), next < order.Length ? Math.Min(left, NextAfter) : left);
+            if (left <= 0) { if (failure != null) return failure; throw new TimeoutException(); }
+            int done = Task.WaitAny(tasks.ToArray(), next < stop ? Math.Min(left, NextAfter) : left);
             while (done >= 0) {
                 var reply = tasks[done].Result; tasks.RemoveAt(done);
-                if (reply != null) return added ? WithoutOptions(reply) : reply;
+                if (reply != null) {
+                    if (added) reply = WithoutOptions(reply);
+                    if ((reply[3] & 15) != 2 || failure != null) return reply;
+                    failure = reply; stop = tasks.Count > 0 ? next : Math.Min(next + 1, order.Length);
+                }
                 if (tasks.Count == 0) break;
                 done = Task.WaitAny(tasks.ToArray(), 0);
             }
@@ -133,12 +140,10 @@ public static class DnsRelay {
     }
     static byte[] Try(DnsUpstream u, byte[] query) {
         try {
-            var reply = u.Target != "" ? Oblivious(u, query) : OverTls(u, query);
+            var reply = TestAnswer != null ? TestAnswer(u, query) : u.Target != "" ? Oblivious(u, query) : OverTls(u, query);
             if (reply.Length < 12 || (reply[2] & 0x80) == 0 || (reply[3] & 15) == 5) throw new IOException("Refused.");
             u.Fails = 0;
-            // This provider works but could not look the name up. Another one may.
-            if ((reply[3] & 15) == 2 && upstreams.Length > 1) return null;
-            Interlocked.Increment(ref u.Answered);
+            if ((reply[3] & 15) != 2) Interlocked.Increment(ref u.Answered);
             return reply;
         } catch (Exception) {
             if (Interlocked.Increment(ref u.Fails) >= 2) u.RestUntil = DateTime.UtcNow.AddSeconds(Rest);

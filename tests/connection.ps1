@@ -293,6 +293,45 @@ Assert-True (!(Test-Calm $steady $false @{rotateAt=$soon} 'on' $false $at) -and 
     $refuse=$true; Assert-True ($null -eq (Wait-StatusChange $null 'v1' 3)) 'A refused request must fall back to one look a second'
 }
 
+# ---- Going back after a stopped test or a cancelled connection, with no internet and strict rules
+& {
+    $rules='{"only":"NL","exclude":"GB","split":true,"strict":true,"exitCountry":"DE","baseOnly":"","baseExclude":""}'
+    $machine=@{}; $cancelNow=$false; $downAt=0
+    function Get-ItemProperty { param($LiteralPath,$Name,$ErrorAction) if ($machine.ContainsKey([string]$Name)) { [pscustomobject]@{$Name=$machine[$Name]} } }
+    function Set-ItemProperty { param($LiteralPath,$Name,$Value) $machine[$Name]=$Value }
+    function Test-Path { $true }
+    function Read-Json { throw 'offline' }
+    function Get-NetFirewallRule { if ($machine.blocked) { 'rule' } }
+    function Get-NetFirewallAddressFilter { param([Parameter(ValueFromPipeline)]$Rule) process { [pscustomobject]@{RemoteAddress=@($machine.blocked)} } }
+    function Set-RelayRule($Addresses) { if ($noFirewall) { throw 'firewall' }; $machine.blocked=@($Addresses) }
+    function Get-ObscuraState { [pscustomobject]@{State=$vpn.state;Exit=$vpn.exit;Relay=@{id='AMS-001';country_code='nl'};Transport='quic';TunnelArgs=@{exit=@{exit=@{id=$vpn.exit.id}}}} }
+    function Invoke-ObscuraService($Command) {
+        $to=$Command.setTunnelArgs; $script:sent+=$(if ($to.active) { [string]$to.args.exit.exit.id } else { 'off' })
+        $vpn.state=if (!$to.active) { 'disconnected' } elseif ($to.args.exit.exit.id -eq 'old-exit') { 'connected' } else { 'connecting' }
+        if ($to.active) { $vpn.exit=@{id=$to.args.exit.exit.id;country_code='de'} }
+    }
+    function Update-WireGuardKey {}
+    function Close-OutsideConnection {}
+    foreach ($fn in $body.Ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Invoke-ConnectExit','Invoke-ExitTest'},$false)) { . ([scriptblock]::Create($fn.Extent.Text)) }
+    $Rounds=1; $PerVisit=2; $SpeedMB=0; $CompareRoutes=$false
+    function Test-Cancel { if ($CancelFile -and $vpn.state -eq 'connecting') { throw [OperationCanceledException]::new('Cancelled.') } }
+    $row=[pscustomobject]@{Total=$null;Exit=[pscustomobject]@{ID='new-exit';Server='new';City='x';Code='FR'}}
+    # The new exit gets other rules, as it does for real.
+    function Connect-ObscuraExit { $Policy=New-RelayPolicy '' 'FR'; Set-RelayPolicy $Policy $relays; $script:RelayReady=$true; Set-ObscuraTunnel @{exit=@{id='new-exit'}} $true -RankedExit; Wait-ObscuraConnected 'new-exit' }
+    foreach ($case in 'cancel','test','firewall') {
+        $machine.Clear(); $machine.RelayPolicy=$rules; $machine.blocked=@('1.1.1.1'); $script:sent=@(); $noFirewall=$false
+        $vpn=@{state='connected';exit=@{id='old-exit';country_code='de'}}; $CancelFile='cancel'; $Policy=New-RelayPolicy '' ''
+        $why=if ($case -eq 'cancel') { Assert-Rejected { Invoke-ConnectExit $row } 'a cancelled connection' }
+        else {
+            function Test-Cancel { if ($CancelFile -and $sent.Count) { $script:noFirewall=($case -eq 'firewall'); Set-Variable noFirewall ($case -eq 'firewall') -Scope 1; throw [OperationCanceledException]::new('Cancelled.') } }
+            Assert-Rejected { Invoke-ExitTest @($row) } 'a stopped test'
+        }
+        Assert-True ($why -eq 'Cancelled.') "$case hid the reason: $why"
+        Assert-True ($sent[-1] -eq 'old-exit' -and $vpn.state -eq 'connected') "$case left the VPN on: $($sent -join ',')"
+        if ($case -ne 'firewall') { Assert-True (($machine.RelayPolicy | ConvertFrom-Json).exitCountry -eq 'DE' -and "$($machine.blocked)" -eq '1.1.1.1') "$case did not put the rules back" }
+    }
+}
+
 # ---- run.ps1 passes on only checked values
 $run=[IO.File]::ReadAllText((Join-Path $folder 'run.ps1'))
 Assert-True ($run.Contains("sameCity -is [bool]") -and $run.Contains("throw 'Invalid entry server.'") -and $run.Contains("'entry' { & `$tool -NewEntry @common }")) 'run.ps1 does not check the new fields'

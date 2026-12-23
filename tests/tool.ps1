@@ -5,7 +5,7 @@ foreach($name in 'Hopscura.cmd','run.ps1','setup.ps1','uninstall.ps1'){
     $ast=[Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText((Join-Path $root $name)),[ref]$null,[ref]$errors)
     if($errors){throw $errors[0]}
     if($name -eq 'Hopscura.cmd'){
-        foreach($fn in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-CountryViolation','Get-LiveRoute','Read-RoutePolicy','Get-RouteVerdict','Test-RelayCountry','Get-TunnelCounters','Get-LearnedOrder','Invoke-Monitor','Get-Health','Get-HealthReport','Read-SlowLimits','Format-Health','Get-Median','Invoke-LeakCheck','Invoke-ConnectExit','Use-ProfileDns','Get-DnsProviderServers','Get-DnsTaskConfig','New-Automation','New-Ledger'},$false)){
+        foreach($fn in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-CountryViolation','Get-LiveRoute','Read-RoutePolicy','Get-RouteVerdict','Test-RelayCountry','Get-TunnelCounters','Get-LearnedOrder','Invoke-Monitor','Get-Health','Get-HealthReport','Add-HealthSample','Read-SlowLimits','Format-Health','Get-Median','Invoke-LeakCheck','Invoke-ConnectExit','Use-ProfileDns','Get-DnsProviderServers','Get-DnsTaskConfig','New-Automation','New-Ledger'},$false)){
             . ([scriptblock]::Create($fn.Extent.Text))
         }
     }

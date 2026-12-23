@@ -3,15 +3,40 @@
 # and SYSTEM can change it, and registers the scheduled task "Hopscura" that runs run.ps1 with
 # Administrator rights for the signed-in user. The plugin runs setup again whenever the bundled files change.
 param([Parameter(Mandatory)][string]$Source)
+# First of all, before any command loads a module: only Windows' own, never one from the user's folders.
+$env:PSModulePath = "$PSHOME\Modules"
 $ErrorActionPreference = 'Stop'
 $TaskName = 'Hopscura'
 $dir = Join-Path $env:ProgramData 'Hopscura'
 
-$null = New-Item -ItemType Directory -Force -Path $dir
-# Owner Administrators; no inherited rights; Administrators and SYSTEM full control, Users read and run only.
-& icacls.exe $dir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
-& icacls.exe $dir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Could not set permissions on the setup folder.' }
+# Only Administrators and SYSTEM own it or can change it, Users read and run, nothing is inherited and nobody else is named.
+function Test-HelperFolder([string]$Path,[string]$Owner) {
+    if ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) { return $false }
+    try { $acl = [IO.Directory]::GetAccessControl($Path,'Owner, Access') } catch { return $false }
+    $sid = [Security.Principal.SecurityIdentifier]
+    if (!$acl.AreAccessRulesProtected -or $acl.GetOwner($sid).Value -notin $Owner,'S-1-5-18') { return $false }
+    foreach ($rule in $acl.GetAccessRules($true,$true,$sid)) {
+        if ($rule.IdentityReference.Value -in 'S-1-5-32-544','S-1-5-18') { continue }
+        if ($rule.IdentityReference.Value -ne 'S-1-5-32-545' -or ([int]$rule.FileSystemRights -band -bnot 0x1200a9)) { return $false }
+    }
+    return $true
+}
+# Any account can make this folder before Hopscura does, and keep rights to it. Such a folder is moved away, not repaired.
+function Protect-HelperFolder([string]$Path,[string]$Owner = 'S-1-5-32-544') {
+    $aside = ''
+    if ([IO.Directory]::Exists($Path) -or [IO.File]::Exists($Path)) {
+        if (Test-HelperFolder $Path $Owner) { return }
+        $aside = "$Path.old-$([guid]::NewGuid().ToString('N'))"
+        [IO.Directory]::Move($Path,$aside)
+    }
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetSecurityDescriptorSddlForm("O:${Owner}D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1200a9;;;BU)")
+    $null = [IO.Directory]::CreateDirectory($Path,$acl)
+    if (!(Test-HelperFolder $Path $Owner)) { throw 'Could not set permissions on the setup folder.' }
+    # rmdir removes a link itself, never what it points to.
+    if ($aside) { & "$([Environment]::SystemDirectory)\cmd.exe" /d /c "rmdir /s /q `"$aside`"" *> $null }
+}
+Protect-HelperFolder $dir
 foreach ($file in 'run.ps1','Hopscura.cmd','DnsRelay.cs') {
     Copy-Item -LiteralPath (Join-Path $Source $file) -Destination (Join-Path $dir $file) -Force
 }
