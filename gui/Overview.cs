@@ -62,14 +62,14 @@ partial class Desktop {
   }
   Send(new Map{{"action","entry"}});
  }
+ static string NewExitTip(string used){return "Connects to an exit you have not used in the last 30 minutes, with "+(used==""?"any exit outside your country":IsMine(used)?MineTitle:"your profile "+used)+".";}
  void UpdateHops(bool on,bool working,bool setup){
   bool show=!setup && (on || working),free=on && !busy && !setup;string pinned=S(policy,"relay");
   foreach(var b in new[]{newEntry,switchRoute,switchCity}){b.Visibility=show?Visibility.Visible:Visibility.Collapsed;b.IsEnabled=free;}
   newEntry.IsEnabled=free && pinned=="";
   newEntry.ToolTip=pinned!=""?"Your rules always use entry server "+pinned+". Choose another one in the profile."
    :"Keeps your exit and moves to the fastest other entry server. The VPN disconnects for a few seconds.";
-  string used=on?UsedProfile():"";
-  switchRoute.ToolTip="Connects to an exit you have not used in the last 30 minutes, with "+(used==""?"any exit outside your country":"your profile "+used)+".";
+  switchRoute.ToolTip=NewExitTip(on?UsedProfile():"");
   switchCity.ToolTip="Moves to another server in "+S(state,"city","the city you are in")+". The connection drops for a few seconds.";
  }
 

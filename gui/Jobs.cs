@@ -99,18 +99,25 @@ partial class Desktop {
   if(File.Exists(path))throw new Exception("Another VPN task is starting. Try again in a moment.");
   using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))
   using(var writer=new StreamWriter(stream)){writer.Write(Json.Serialize(req));}
-  requested=Now;busy=true;waiting=true;cancelling=false;Forget();
+  requested=Now;busy=true;waiting=true;expecting=true;cancelling=false;Forget();
   lastAction=S(req,"action");
   testing=S(req,"method")=="compare" || S(req,"method")=="test" || Yes(Profile(S(req,"profile")),"test");
   try{
    using(var task=Hidden("schtasks.exe","/Run /TN \""+Job+"\"")){
     if(task.WaitForExit(1500) && task.ExitCode!=0)throw new Exception("Unable to start the VPN task. Run setup again.");
    }
-  }catch{busy=false;ready=false;waiting=false;File.Delete(path);throw;}
+  }catch{busy=false;ready=false;waiting=expecting=false;File.Delete(path);throw;}
   Note(lastAction=="disconnect"?"Disconnecting…":lastAction=="privacy"?"Checking your privacy…":lastAction=="speed"?"Testing the speed of this exit…":lastAction=="entry"?"Finding a new entry server…":lastAction=="firewall"?"Checking the firewall…":lastAction=="killswitch"?"Changing the kill switch…":lastAction=="obscura"?"Changing Obscura…":lastAction=="dns"?(S(req,"mode")=="speed"?"Testing DNS providers…":"Changing DNS…"):"Connecting…");
  }
  void CancelJob(){File.WriteAllText(F("cancel"),"");cancelling=true;Note("Cancelling. This waits for the current step.");}
 
+ // What this window asked for last says nothing about a task that a key, a schedule or a linked network started.
+ long runSeen;bool expecting;
+ void FollowRun(long run){
+  if(run==runSeen || (expecting && run<requested))return; // Nothing new, or ours has not started yet.
+  if(!expecting){lastAction="";testing=false;}
+  runSeen=run;expecting=false;
+ }
  // What the running task is doing, whoever started it: this window, a key or a linked network.
  // Read once per look. One look asks for it many times.
  Map stageNow,runNow;
@@ -185,6 +192,8 @@ partial class Desktop {
   if(next=="connect")Connect(LastProfile(),false,false,false,"start");
  }
  void Connect(string profile,bool compare,bool fresh,bool speed=false,string why="",bool city=false){
+  // A change to My settings made a moment ago counts. The first one also makes them the choice.
+  if((profile=="" || IsMine(profile)) && SaveNow() && profile=="" && !city)profile=LastProfile();
   var req=new Map{{"action","connect"},{"where","International"},{"privacyMode",true}};
   if(profile!="")req["profile"]=profile;
   if(compare)req["method"]="compare";

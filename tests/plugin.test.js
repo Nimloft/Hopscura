@@ -137,6 +137,37 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   await tick(loss);await tick(loss);await tick(loss);
   assert.doesNotMatch(key(),/SLOW|LOSS/);
   assert.equal(files.has('request.json'),false,'"Do nothing" must not switch exits');
+  // An automatic switch that fails goes back to the old exit, whatever it left behind, and tries that once.
+  const claim=async()=>{for(let i=0;i<5;i++)await wait();const r=JSON.parse(files.get('request.json')||'{}');files.delete('request.json');return r};
+  const home='mullvad-nl-ams-wg-006',none={exit:undefined,ms:undefined};
+  for(const [target,left] of [['mullvad-de-fra-wg-001',{state:'connecting',...none}],['mullvad-de-ber-wg-001',{state:'disconnected',...none}],['mullvad-se-sto-wg-001',{exit:'mullvad-se-sto-wg-001'}]]){
+    now+=3600000;await tick();settings('switch');
+    files.set('automatic.json',JSON.stringify({time:now+3600000,exits:[{id:target,country:'DE',ms:10}]}));
+    for(let i=0;i<3;i++)await tick({health:'slow',reason:'latency',ms:140,recent:140});
+    assert.equal((await claim()).exit,target);
+    await finish({stage:'error',text:'Obscura did not connect'});await tick(left);
+    assert.equal((await claim()).exit,home,`did not go back: ${JSON.stringify(left)}`);
+    await finish({stage:'error',text:'Obscura did not connect'});await tick({state:'disconnected',...none});await tick({state:'disconnected',...none});
+    assert.equal((await claim()).exit,undefined,'went back more than once');
+    await tick();
+  }
+  // Nothing to do when the helper went back by itself.
+  now+=3600000;await tick();
+  files.set('automatic.json',JSON.stringify({time:now+3600000,exits:[{id:'mullvad-fr-par-wg-001',country:'FR',ms:10}]}));
+  for(let i=0;i<3;i++)await tick({health:'slow',reason:'latency',ms:140,recent:140});
+  assert.equal((await claim()).exit,'mullvad-fr-par-wg-001');
+  await finish({stage:'error',text:'It did not connect. Your earlier connection is back.'});await tick();await tick();
+  assert.equal((await claim()).exit,undefined,'reconnected a connection that was already back');
+  // Disconnecting in the app right after such a failure is respected.
+  now+=3600000;await tick();
+  files.set('automatic.json',JSON.stringify({time:now+3600000,exits:[{id:'mullvad-ch-zrh-wg-001',country:'CH',ms:10}]}));
+  for(let i=0;i<3;i++)await tick({health:'slow',reason:'latency',ms:140,recent:140});
+  assert.equal((await claim()).exit,'mullvad-ch-zrh-wg-001');
+  await finish({stage:'error',text:'Obscura did not connect'});
+  files.set('status.json',JSON.stringify({stage:'disconnected',origin:'desktop',time:now+20000}));await tick({state:'disconnected',...none});
+  assert.equal((await claim()).exit,undefined,'connected again after a manual disconnect');
+  await tick();
+  settings('off');
   // The shared limit: only valid numbers reach the registry.
   inspector='limits=100,40\r\nupdates=\r\nTravel\r\n';scripts.length=0;
   send('sendToPlugin','connect',{slowLimits:{percent:"1'; calc",extra:40}});await wait();

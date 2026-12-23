@@ -20,7 +20,7 @@ using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 using Forms=System.Windows.Forms;
 
-[assembly:AssemblyVersion("1.3.0.0")]
+[assembly:AssemblyVersion("1.3.1.0")]
 [assembly:AssemblyProduct("Hopscura")]
 [assembly:AssemblyTitle("Hopscura")]
 [assembly:AssemblyDescription("Independent companion for Obscura VPN")]
@@ -71,8 +71,9 @@ partial class Desktop {
   else if(Now-Num(state,"time")>13000)state=new Map();
   policy=Parse((string)Registry.GetValue(@"HKEY_LOCAL_MACHINE\"+HK,"RelayPolicy",""));
   busy=Running() || (requested>0 && Now-requested<3500 && Num(RunInfo(),"time")<requested);stageNow=null;
+  FollowRun(Num(RunInfo(),"time"));
   if(waiting && !File.Exists(F("request.json")))waiting=false;
-  if(waiting && Now-requested>15000){waiting=false;File.Delete(F("request.json"));Note("Windows did not start the VPN task. Try again, or restart the PC if it keeps happening.",true);}
+  if(waiting && Now-requested>15000){waiting=expecting=false;File.Delete(F("request.json"));Note("Windows did not start the VPN task. Try again, or restart the PC if it keeps happening.",true);}
   if(!busy)cancelling=false;
   disconnecting=busy && (S(Stage(),"stage")=="disconnecting" || (Stage().Count==0 && lastAction=="disconnect" && Now-requested<20000));
   cancel.Visibility=busy && !disconnecting && page!=0?Visibility.Visible:Visibility.Collapsed;
@@ -220,13 +221,13 @@ partial class Desktop {
   Find<Button>("Tray").Click+=(o,e)=>window.Hide();Find<Button>("Mini").Click+=(o,e)=>Safe(()=>ShowMini(true));
   var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
   timer.Tick+=(o,e)=>{if(!Resting())Safe(Tick);};WatchFiles();
-  window.IsVisibleChanged+=(o,e)=>{if(Seen)Safe(UpdatePage);};window.StateChanged+=(o,e)=>{if(Seen)Safe(UpdatePage);};
+  window.IsVisibleChanged+=(o,e)=>{if(Seen)Safe(UpdatePage);else Leaving();};window.StateChanged+=(o,e)=>{if(Seen)Safe(UpdatePage);else Leaving();};
   app.SessionEnding+=(o,e)=>exiting=true;                // Never hold up a shutdown.
   window.Closing+=(o,e)=>{
    Safe(KeepPlace);
    if(exiting)return;
    if(Value("CloseToTray")=="1"){e.Cancel=true;window.Hide();return;}
-   bool leave=false;Safe(()=>leave=MayLeave());e.Cancel=!leave;
+   bool leave=false;Safe(()=>leave=MayLeave());e.Cancel=!leave;exiting=leave;
   };
   app.Exit+=(o,e)=>{timer.Stop();if(watcher!=null)watcher.Dispose();tray.Visible=false;tray.Dispose();};
   // Opening Hopscura again shows this window instead of starting a second copy.

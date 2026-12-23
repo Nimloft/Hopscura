@@ -12,6 +12,7 @@ function Invoke-ExitTest($Rows) {
     $saved = Save-ObscuraTunnel
     $script:RulesBefore = $null
     $completed = $false
+    $problem = $null
     $stats = @{}
     foreach ($row in $Rows) {
         $stats[$row.Exit.ID] = [pscustomobject]@{Exit=$row.Exit; Ms=[Collections.Generic.List[double]]::new()
@@ -76,6 +77,8 @@ function Invoke-ExitTest($Rows) {
                 }
             }
         }
+        # Cancelled during the last visit. Otherwise the last exit would be kept if it won.
+        Test-Cancel
         $results = @(foreach ($st in $stats.Values) {
             $median = if ($st.Ms.Count) { [math]::Round((Get-Median $st.Ms),1) } else { $null }
             $jitter = if ($st.Jitter.Count) { [math]::Round(($st.Jitter | Measure-Object -Average).Average,1) } else { $null }
@@ -112,12 +115,18 @@ function Invoke-ExitTest($Rows) {
         $dnsError = Use-ProfileDns
         Write-Host "Connected and verified  |  $(Format-ObscuraState $now)" -ForegroundColor Green
         Write-Status 'connected' @{killError=$killError; exit=$win.Exit.ID; server=$win.Exit.Server; city=$win.Exit.City; country=$win.Exit.Code; ms=[int]$win.Median; measured=$true; dnsError=$dnsError}
-    } finally {
+    } catch { $problem = $_ }
+    finally {
+        # Also reached with Ctrl+C.
         if (!$completed) {
             Write-Warning 'Test stopped before finishing. Restoring your previous Obscura connection...'
             Undo-Connection $saved
         }
     }
+    if (!$problem) { return }
+    $left = if (!$completed) { Get-UndoProblem $saved }
+    if ($left) { throw "$($problem.Exception.Message) $left" }
+    throw $problem
 }
 
 function Invoke-ConnectExit($Row) {
@@ -129,11 +138,29 @@ function Invoke-ConnectExit($Row) {
     Write-Status 'connecting' @{server=$Row.Exit.Server; city=$Row.Exit.City; ms=$estimate}
     $start = Get-Date
     $script:RulesBefore = $null
-    $saved = if ($CancelFile) { Save-ObscuraTunnel }
+    $saved = Save-ObscuraTunnel
     try { $state = Connect-ObscuraExit $Row.Exit.ID $Row.Exit.Code }
-    catch [OperationCanceledException] {
-        if ($saved) { Write-Host 'Cancelled. Going back to how it was...'; Undo-Connection $saved }
-        throw [OperationCanceledException]::new('Cancelled.')
+    catch {
+        $problem = $_
+        if ($problem.Exception -is [OperationCanceledException]) {
+            Write-Host 'Cancelled. Going back to how it was...'
+            Undo-Connection $saved
+            $left = Get-UndoProblem $saved
+            if ($left) { throw "Cancelled. $left" }
+            throw [OperationCanceledException]::new('Cancelled.')
+        }
+        # Without an earlier connection there is nothing to go back to. Obscura may still get through by itself.
+        if (!$saved.ExitId) { throw $problem }
+        $now = try { Get-ObscuraState } catch {}
+        $kept = $now.State -eq 'connected' -and $now.Exit.id -eq $saved.ExitId
+        # It failed before anything was changed.
+        if ($kept -and !$script:RulesBefore) { throw $problem }
+        Write-Warning "$($problem.Exception.Message) Going back to your earlier connection..."
+        # A refused route may still be closing.
+        if ($now.State -eq 'connected' -and !$kept) { try { Wait-ObscuraDisconnected } catch {} }
+        Undo-Connection $saved
+        $left = Get-UndoProblem $saved
+        throw "$($problem.Exception.Message) $(if ($left) { $left } else { 'Your earlier connection is back.' })"
     }
     Write-Host "Connected and verified  |  $(Format-ObscuraState $state)" -ForegroundColor Green
     $killError = Complete-Connection $Row.Exit.ID

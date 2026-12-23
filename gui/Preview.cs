@@ -93,6 +93,9 @@ partial class Desktop {
   Must(NavOrder.Length==Pages.Length-1 && NavOrder.Distinct().Count()==NavOrder.Length && GroupOf(WelcomePage)<0 && PlaceNames.Length==Groups.Length,"every page has one place");
   // My settings
   var fresh=Fresh();Must(CleanProfile(fresh)!=null && Also(fresh,false)=="" && Shown("")==AnyExit && Shown("my-settings")==MineTitle && Shown("Work")=="Work","untouched settings");
+  Must(NewExitTip("My-settings").EndsWith("with My settings.") && NewExitTip("Work").EndsWith("your profile Work.") && NewExitTip("").EndsWith("outside your country."),"the name in the New exit tip");
+  Func<string,string,string,bool> homeStops=(country,where,home)=>{try{CheckHome("LON-001",country,where,home);return false;}catch(Exception){return true;}};
+  Must(homeStops("GB","Abroad","GB") && !homeStops("FR","Abroad","GB") && !homeStops("GB","International","GB") && !homeStops("","Abroad","GB") && AllCountries.ContainsKey(Home()),"an entry server at home");
   var abroad=Parse("{\"where\":\"Exclude\",\"countries\":\"\",\"exclude\":\"FR,US\",\"relay\":{\"only\":\"\",\"exclude\":\"FR,US\",\"id\":\"BRU-001\"},\"privacy\":true,\"test\":false,\"strict\":true}");
   var single=WithRoute(abroad,2);Must(S(single,"where")=="International" && S((Map)single["relay"],"exclude")=="" && S((Map)single["relay"],"id")=="BRU-001" && S(single,"exclude")=="FR,US" && Yes(single,"strict") && S(abroad,"where")=="Exclude","leaving a rule for both hops");
   var both=WithRoute(single,0);Must(S((Map)both["relay"],"exclude")=="FR,US" && CleanProfile(both)!=null,"a rule for both hops covers the entry server");
@@ -140,8 +143,23 @@ partial class Desktop {
   foreach(var secret in new[]{"jane","France","PAR-001","Paris","203.0","2001:","fe80","me@","abcdef","HomeWifi"})Must(!clean.Contains(secret),"diagnostics kept "+secret+": "+clean);
   Must(clean.Contains("nl-ams-wg-006") && clean.Contains("10:20:30"),"diagnostics lost useful text: "+clean);
  }
+ // Checks that need the window's own state.
+ void WindowChecks(){
+  // A task of this window keeps its name. One started elsewhere does not get it.
+  requested=1000;expecting=true;runSeen=0;lastAction="entry";testing=true;
+  FollowRun(500);bool early=lastAction=="entry" && expecting;FollowRun(1200);FollowRun(1200);
+  Must(early && lastAction=="entry" && testing,"a task of this window");
+  FollowRun(5000);Must(lastAction=="" && !testing,"a task started elsewhere");
+  requested=runSeen=0;
+  // My settings, changed and not saved yet
+  int saves=0;string typed="new",stored="old";
+  editor=new Editor{Auto=true,Look=()=>typed,Changed=()=>typed!=stored,Save=()=>{saves++;stored=typed;return Mine;}};
+  Must(SaveNow() && !SaveNow() && saves==1,"a change is saved before the window goes");
+  editor=new Editor{Auto=false,Look=()=>"",Changed=()=>true,Save=()=>{saves++;return "";}};
+  Must(!SaveNow() && saves==1,"a named profile still asks first");editor=null;
+ }
  void Render(){
-  preview=true;new Application();Build();Checks();
+  preview=true;new Application();Build();Checks();WindowChecks();
   state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true,\"tracker\":true},\"dns\":{\"provider\":\"controld\",\"name\":\"Control D\",\"id\":\"abcd1234\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
   notice.Text="Connected   ·   Network: Home";
   for(int i=0;i<Pages.Length+1;i++){

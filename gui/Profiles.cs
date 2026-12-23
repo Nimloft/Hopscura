@@ -97,6 +97,7 @@ partial class Desktop {
    if((i==4 && include=="") || (i==1 && skip==""))throw new Exception("Choose at least one country.");
    string first=entry.Id();
    if(first!="" && !EntryAllowed(entry.Country(),allow,block))throw new Exception("Entry server "+first+" is in a country this profile does not allow.");
+   CheckHome(first,entry.Country(),Modes[i],Home());
    if(allow.Split(',').Intersect(block.Split(',')).Any(x=>x!=""))throw new Exception("The entry server cannot be both only in and never in the same country.");
    if(!mine && !n.Equals(name,StringComparison.OrdinalIgnoreCase) && Names().Contains(n,StringComparer.OrdinalIgnoreCase) && !Ask("Replace profile "+n+"?","Replace"))return null;
    var data=new Map{{"where",Modes[i]},{"countries",include},{"exclude",skip},{"relay",new Map{{"only",allow},{"exclude",block}}},

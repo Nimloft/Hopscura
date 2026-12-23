@@ -47,6 +47,15 @@ partial class Desktop {
  static void CheckEntry(string id,string country,Map p){
   var r=Val(p,"relay") as Map;
   if(id!="" && !EntryAllowed(country,S(r,"only"),S(r,"exclude")))throw new Exception("Entry server "+id+" is in a country these settings do not allow.");
+  CheckHome(id,country,S(p,"where"),Home());
+ }
+ // "Both hops outside my country" cannot use an entry server at home. The helper finds the country in the same way.
+ static void CheckHome(string id,string country,string where,string home){
+  if(id!="" && country!="" && where==Modes[0] && country==home)throw new Exception("Entry server "+id+" is in "+CountryName(home)+", your country in Windows. Choose another entry server or another route.");
+ }
+ static string Home(){
+  string geo=(Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\International\Geo","Name",null) as string??"").ToUpperInvariant();
+  return AllCountries.ContainsKey(geo)?geo:System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName.ToUpperInvariant();
  }
  // What else is set, in a few words. The route, entry server and separation are left out when they are on screen already.
  static string Also(Map p,bool whole){
@@ -126,5 +135,17 @@ partial class Desktop {
   if(editor.Tried)return;
   editor.Tried=true;
   try{editor.Save();Note("Saved. Used the next time you connect.");}catch(Exception e){Note(e.Message+" Not saved yet.",true);}
+ }
+ // Saves a change at once, for when it cannot wait. True when there was one.
+ bool SaveNow(){
+  if(editor==null || !editor.Auto || !editor.Changed())return false;
+  editor.Seen=editor.Look();editor.Tried=true;
+  try{editor.Save();}catch(Exception e){throw new Exception("Your last change to My settings is not saved. "+e.Message);}
+  return true;
+ }
+ // The window is going away, and a change is only saved by itself while it is on screen.
+ void Leaving(){
+  if(exiting)return;
+  try{SaveNow();}catch(Exception e){Note(e.Message,true);tray.ShowBalloonTip(5000,"Hopscura",e.Message,System.Windows.Forms.ToolTipIcon.Warning);}
  }
 }

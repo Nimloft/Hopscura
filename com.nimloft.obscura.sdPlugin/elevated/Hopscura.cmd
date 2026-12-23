@@ -62,6 +62,7 @@ param(
 # First of all, before any command loads a module: only Windows' own folders, never what the user's settings point to.
 $env:PSModulePath = "$PSHOME\Modules;$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\Modules"
 $env:SystemRoot = [IO.Path]::GetDirectoryName([Environment]::SystemDirectory); $env:windir = $env:SystemRoot
+$env:ProgramData = [Environment]::GetFolderPath('CommonApplicationData')
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -1266,6 +1267,19 @@ function Undo-Connection($Saved) {
     Restore-ObscuraTunnel $Saved
 }
 
+# After Undo-Connection: nothing when everything is as it was, otherwise what to tell the user.
+function Get-UndoProblem($Saved) {
+    if ($Saved.Active -and !$Saved.ExitId) { return }     # It was still connecting, so there is nothing to compare with.
+    for ($try=1; $try -le 6; $try++) {
+        $now = try { Get-ObscuraState } catch {}
+        if ($Saved.ExitId) { if ($now.State -eq 'connected' -and $now.Exit.id -eq $Saved.ExitId) { return } }
+        elseif ($now.State -eq 'disconnected') { return }
+        Start-Sleep -Milliseconds 400
+    }
+    if ($Saved.ExitId) { return 'Your earlier connection could not be put back. Connect again.' }
+    return 'Hopscura could not disconnect again. Check Obscura.'
+}
+
 function Invoke-ObscuraReconnect {
     $saved = Save-ObscuraTunnel
     if (!$saved.Active) { Write-Host 'Obscura is disconnected. Changes apply on the next connect.'; return }
@@ -1683,6 +1697,7 @@ function Invoke-ExitTest($Rows) {
     $saved = Save-ObscuraTunnel
     $script:RulesBefore = $null
     $completed = $false
+    $problem = $null
     $stats = @{}
     foreach ($row in $Rows) {
         $stats[$row.Exit.ID] = [pscustomobject]@{Exit=$row.Exit; Ms=[Collections.Generic.List[double]]::new()
@@ -1747,6 +1762,8 @@ function Invoke-ExitTest($Rows) {
                 }
             }
         }
+        # Cancelled during the last visit. Otherwise the last exit would be kept if it won.
+        Test-Cancel
         $results = @(foreach ($st in $stats.Values) {
             $median = if ($st.Ms.Count) { [math]::Round((Get-Median $st.Ms),1) } else { $null }
             $jitter = if ($st.Jitter.Count) { [math]::Round(($st.Jitter | Measure-Object -Average).Average,1) } else { $null }
@@ -1783,12 +1800,18 @@ function Invoke-ExitTest($Rows) {
         $dnsError = Use-ProfileDns
         Write-Host "Connected and verified  |  $(Format-ObscuraState $now)" -ForegroundColor Green
         Write-Status 'connected' @{killError=$killError; exit=$win.Exit.ID; server=$win.Exit.Server; city=$win.Exit.City; country=$win.Exit.Code; ms=[int]$win.Median; measured=$true; dnsError=$dnsError}
-    } finally {
+    } catch { $problem = $_ }
+    finally {
+        # Also reached with Ctrl+C.
         if (!$completed) {
             Write-Warning 'Test stopped before finishing. Restoring your previous Obscura connection...'
             Undo-Connection $saved
         }
     }
+    if (!$problem) { return }
+    $left = if (!$completed) { Get-UndoProblem $saved }
+    if ($left) { throw "$($problem.Exception.Message) $left" }
+    throw $problem
 }
 
 function Invoke-ConnectExit($Row) {
@@ -1800,11 +1823,29 @@ function Invoke-ConnectExit($Row) {
     Write-Status 'connecting' @{server=$Row.Exit.Server; city=$Row.Exit.City; ms=$estimate}
     $start = Get-Date
     $script:RulesBefore = $null
-    $saved = if ($CancelFile) { Save-ObscuraTunnel }
+    $saved = Save-ObscuraTunnel
     try { $state = Connect-ObscuraExit $Row.Exit.ID $Row.Exit.Code }
-    catch [OperationCanceledException] {
-        if ($saved) { Write-Host 'Cancelled. Going back to how it was...'; Undo-Connection $saved }
-        throw [OperationCanceledException]::new('Cancelled.')
+    catch {
+        $problem = $_
+        if ($problem.Exception -is [OperationCanceledException]) {
+            Write-Host 'Cancelled. Going back to how it was...'
+            Undo-Connection $saved
+            $left = Get-UndoProblem $saved
+            if ($left) { throw "Cancelled. $left" }
+            throw [OperationCanceledException]::new('Cancelled.')
+        }
+        # Without an earlier connection there is nothing to go back to. Obscura may still get through by itself.
+        if (!$saved.ExitId) { throw $problem }
+        $now = try { Get-ObscuraState } catch {}
+        $kept = $now.State -eq 'connected' -and $now.Exit.id -eq $saved.ExitId
+        # It failed before anything was changed.
+        if ($kept -and !$script:RulesBefore) { throw $problem }
+        Write-Warning "$($problem.Exception.Message) Going back to your earlier connection..."
+        # A refused route may still be closing.
+        if ($now.State -eq 'connected' -and !$kept) { try { Wait-ObscuraDisconnected } catch {} }
+        Undo-Connection $saved
+        $left = Get-UndoProblem $saved
+        throw "$($problem.Exception.Message) $(if ($left) { $left } else { 'Your earlier connection is back.' })"
     }
     Write-Host "Connected and verified  |  $(Format-ObscuraState $state)" -ForegroundColor Green
     $killError = Complete-Connection $Row.Exit.ID
@@ -2511,8 +2552,8 @@ function Get-SavedNextDns {
     if ($item -and $item.NextDnsProfile -match '^[0-9a-z]{6}$') {
         return [pscustomobject]@{Profile=[string]$item.NextDnsProfile; Device=[string]$item.NextDnsDevice}
     }
-    # Set up before profiles were saved: recover it from the active encrypted DNS entry.
-    $entry = Get-DnsClientDohServerAddress -ServerAddress '45.90.28.0' -ErrorAction SilentlyContinue
+    # Set up before profiles were saved: recover it from the active encrypted DNS entry. Windows 10 does not have this command.
+    $entry = try { Get-DnsClientDohServerAddress -ServerAddress '45.90.28.0' -ErrorAction SilentlyContinue } catch {}
     if ($entry -and $entry.DohTemplate -match '^https://dns\.nextdns\.io/([0-9a-z]{6})(?:/([A-Za-z0-9\-]+))?$') {
         return [pscustomobject]@{Profile=$Matches[1]; Device=[string]$Matches[2]}
     }

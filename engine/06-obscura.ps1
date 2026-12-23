@@ -259,6 +259,19 @@ function Undo-Connection($Saved) {
     Restore-ObscuraTunnel $Saved
 }
 
+# After Undo-Connection: nothing when everything is as it was, otherwise what to tell the user.
+function Get-UndoProblem($Saved) {
+    if ($Saved.Active -and !$Saved.ExitId) { return }     # It was still connecting, so there is nothing to compare with.
+    for ($try=1; $try -le 6; $try++) {
+        $now = try { Get-ObscuraState } catch {}
+        if ($Saved.ExitId) { if ($now.State -eq 'connected' -and $now.Exit.id -eq $Saved.ExitId) { return } }
+        elseif ($now.State -eq 'disconnected') { return }
+        Start-Sleep -Milliseconds 400
+    }
+    if ($Saved.ExitId) { return 'Your earlier connection could not be put back. Connect again.' }
+    return 'Hopscura could not disconnect again. Check Obscura.'
+}
+
 function Invoke-ObscuraReconnect {
     $saved = Save-ObscuraTunnel
     if (!$saved.Active) { Write-Host 'Obscura is disconnected. Changes apply on the next connect.'; return }

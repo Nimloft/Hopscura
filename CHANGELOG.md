@@ -1,5 +1,31 @@
 # Release notes
 
+## Hopscura 1.3.1
+
+Fixes for when something goes wrong halfway, such as a connection that fails.
+
+Install the 1.3.1 helper when Hopscura asks. Most of the fixes below need it.
+
+### Security
+
+- Setup, removing the helper and the helper itself find Windows' shared data folder and `icacls.exe` at their fixed places, not through settings another program could change.
+
+### Fixed
+
+- A connection that fails puts your earlier connection and its rules back. Before, only **Cancel** did.
+- If your earlier connection cannot be put back, Hopscura says so. Before, it could say that it was kept.
+- Cancelling an exit test during its last exit is no longer ignored when that exit wins.
+- A Stream Deck key that switches a slow exit by itself goes back to the old exit when the new one fails.
+- On Windows 10, the DNS menu in the terminal opens again, so **2 → 4 → 4** can restore Obscura's DNS.
+- A change to **My settings** is saved when you hide or minimise the window straight away, and before connecting.
+- With **Both hops outside my country**, an entry server in your own country is refused when you choose it, not when you connect.
+- A task started by a key, a schedule or a linked network no longer shows the progress text of the last thing you did in the app.
+- **New exit** says **My settings** instead of an internal name when you point at it.
+
+### Thanks
+
+Thank you to Pine ([devendra-ry](https://github.com/devendra-ry)) and [Mirokrodolio](https://github.com/Mirokrodolio) for reviewing 1.3.0 so carefully. Between them they found all but one of these problems, and Mirokrodolio also suggested the fixes for the exit test, the Stream Deck key and the DNS menu.
+
 ## Hopscura 1.3.0
 
 A new entry server at the press of a button, and an Overview with everything in reach.

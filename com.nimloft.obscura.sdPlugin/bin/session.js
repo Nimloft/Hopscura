@@ -119,7 +119,7 @@ class Sessions {
   }
   // Arm only while a fresh monitor confirms a connection. A manual stop disarms retries.
   stop(){
-    this.recovery=null; this.rollback=null; this.trial=null;
+    this.recovery=null; this.rollback=null; this.trial=null; this.failed=null;
     delete this.db.timer;
   }
   schedule(mode,minutes,now){

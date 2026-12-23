@@ -31,7 +31,7 @@ The app has no installer and runs from whichever folder you extract it to. It ad
 Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
 
 ```powershell
-(Get-FileHash .\Hopscura-1.3.0-Windows-x64.zip -Algorithm SHA256).Hash
+(Get-FileHash .\Hopscura-1.3.1-Windows-x64.zip -Algorithm SHA256).Hash
 ```
 
 If they match, choose **More info → Run anyway**.
@@ -308,6 +308,7 @@ node --test tests/*.test.js
 ./tests/obscura.ps1
 ./tests/connection.ps1
 ./tests/files.ps1
+./tests/failures.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
 

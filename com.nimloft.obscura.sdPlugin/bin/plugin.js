@@ -289,8 +289,7 @@ function finish(status) {
   } else {
     if(was?.extra.trial){
       sessions.penalize(was.extra.trial.target,Date.now());
-      sessions.rollback=was.extra.trial.exit;
-      sessions.failedTarget=was.extra.trial.target;
+      if(was.phase==='run') sessions.failed=was.extra.trial;
     }
     saveSessions();
     showError(was && was.kind === 'disconnect' ? 'NOT STOPPED' : 'FAILED', status.text || 'Unknown error');
@@ -331,12 +330,11 @@ function automate(){
   const now=Date.now();
   if(job || obscura.source!=='monitor' || !setupOk || obscura.blocked || busyElsewhere()) return;
   const keys=[...actions.values()].filter(a=>a.action===KEY);
-  if(sessions.failedTarget){
-    const target=sessions.failedTarget;
-    sessions.failedTarget=null;
-    const exit=sessions.rollback;
-    sessions.rollback=null;
-    if(exit && (obscura.state==='disconnected' || obscura.exit===target)){
+  // Not in sessions.rollback, which ends with the session. While Obscura still tries the new exit, the monitor names none.
+  if(sessions.failed){
+    const {exit,target}=sessions.failed;
+    sessions.failed=null;
+    if(['connecting','disconnected'].includes(obscura.state) || obscura.exit===target){
       start('connectExit',{},{exit,reason:'Rollback'});
       return;
     }

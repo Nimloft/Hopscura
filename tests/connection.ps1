@@ -330,6 +330,57 @@ Assert-True (!(Test-Calm $steady $false @{rotateAt=$soon} 'on' $false $at) -and 
         Assert-True ($sent[-1] -eq 'old-exit' -and $vpn.state -eq 'connected') "$case left the VPN on: $($sent -join ',')"
         if ($case -ne 'firewall') { Assert-True (($machine.RelayPolicy | ConvertFrom-Json).exitCountry -eq 'DE' -and "$($machine.blocked)" -eq '1.1.1.1') "$case did not put the rules back" }
     }
+
+    # ---- A connection that fails by itself
+    function Wait-ObscuraDisconnected { $script:sent+='waited' }
+    function Connect-ObscuraExit {
+        if ($case -eq 'early') { throw 'Strict mode blocked it.' }
+        $Policy=New-RelayPolicy '' 'FR'; Set-RelayPolicy $Policy $relays; $script:RelayReady=$true
+        Set-ObscuraTunnel @{exit=@{id='new-exit'}} $true -RankedExit
+        if ($case -eq 'refused') { $vpn.state='connected' }
+        if ($case -eq 'lost') { $script:lost=$true }
+        throw 'It did not connect.'
+    }
+    function Restore-ObscuraTunnel($Saved) { if (!$lost) { Set-ObscuraTunnel @{exit=@{id=$Saved.ExitId}} $true -RankedExit } }
+    foreach ($case in 'failed','refused','lost','early','first') {
+        $machine.Clear(); $machine.RelayPolicy=$rules; $machine.blocked=@('1.1.1.1'); $script:sent=@(); $script:lost=$false; $noFirewall=$false
+        $vpn=@{state=$(if ($case -eq 'first') { 'disconnected' } else { 'connected' });exit=@{id='old-exit';country_code='de'}}; $CancelFile=''; $Policy=New-RelayPolicy '' ''
+        $why=Assert-Rejected { Invoke-ConnectExit $row } 'a failed connection'
+        $expect=@{failed='It did not connect. Your earlier connection is back.'; refused='It did not connect. Your earlier connection is back.'
+            lost='It did not connect. Your earlier connection could not be put back. Connect again.'; early='Strict mode blocked it.'; first='It did not connect.'}[$case]
+        Assert-True ($why -eq $expect) "$case said: $why"
+        $steps=@{failed='new-exit,old-exit'; refused='new-exit,waited,old-exit'; lost='new-exit'; early=''; first='new-exit'}[$case]
+        Assert-True (($sent -join ',') -eq $steps) "$case took other steps: $($sent -join ',')"
+        if ($case -in 'failed','refused','lost') { Assert-True (($machine.RelayPolicy | ConvertFrom-Json).exitCountry -eq 'DE' -and "$($machine.blocked)" -eq '1.1.1.1') "$case did not put the rules back" }
+    }
+}
+
+# ---- Cancelling while the last exit of a test is measured, also when that exit would win
+& {
+    foreach ($fn in $body.Ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-ExitTest'},$false)) { . ([scriptblock]::Create($fn.Extent.Text)) }
+    function Save-ObscuraTunnel { 'before' }
+    function Undo-Connection($Saved) { $script:undone=$Saved }
+    function Get-UndoProblem {}
+    function Connect-ObscuraExit($Id) { $script:here=$Id; Get-ObscuraState }
+    function Get-ObscuraState { [pscustomobject]@{State='connected';Exit=@{id=$here;country_code='fr'};Relay=@{id='AMS-001';country_code='nl'};Transport='quic'} }
+    function Get-TunnelSource { 'mock' }
+    function Read-TunnelSample { if ($here -eq 'last' -and $press) { $script:pressed=$true }; [pscustomobject]@{Ms=$(if ($here -eq $fast) { 10 } else { 50 });Loc='fr'} }
+    function Test-Cancel { if ($pressed) { throw [OperationCanceledException]::new('Cancelled.') } }
+    function Complete-Connection($Id) { $script:kept=$Id }
+    function Add-Benchmark {}
+    function Get-LastRelayRace {}
+    function Use-ProfileDns {}
+    function Out-Host {}
+    $Rounds=1; $PerVisit=2; $SpeedMB=0; $CompareRoutes=$false; $CompareSpeed=$false
+    $rows=@(foreach ($id in 'first','last') { [pscustomobject]@{Exit=[pscustomobject]@{ID=$id;Server=$id;City='x';Code='FR'}} })
+    foreach ($fast in 'last','first') {
+        $script:kept=''; $script:undone=''; $script:pressed=$false; $press=$false
+        Invoke-ExitTest $rows
+        Assert-True ($kept -eq $fast -and !$undone) "A whole test must keep the fastest exit, not '$kept'"
+        $script:kept=''; $press=$true
+        $why=Assert-Rejected { Invoke-ExitTest $rows } "cancelling during the last visit, with '$fast' in front"
+        Assert-True ($why -eq 'Cancelled.' -and $undone -eq 'before' -and !$kept) "Cancelled, but kept '$kept': $why"
+    }
 }
 
 # ---- run.ps1 passes on only checked values

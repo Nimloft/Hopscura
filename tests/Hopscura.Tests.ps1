@@ -118,7 +118,17 @@ Test 'Elevated scripts choose their modules before anything else' {
     foreach ($name in 'run.ps1','setup.ps1','uninstall.ps1','Hopscura.cmd') {
         $script = [Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText((Join-Path $elevated $name)),[ref]$null,[ref]$null)
         Assert-True ($script.EndBlock.Statements[0].Extent.Text -match '^\$env:PSModulePath = "\$PSHOME\\Modules' -and $script.EndBlock.Statements[1].Extent.Text -match '^\$env:SystemRoot = ') $name
+        Assert-Equal "`$env:ProgramData = [Environment]::GetFolderPath('CommonApplicationData')" $script.EndBlock.Statements[3].Extent.Text $name
+        foreach ($call in $script.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] },$true)) { Assert-True ($call.GetCommandName() -notlike '*.exe' -or $call.GetCommandName() -like '*\*') "$name finds $($call.GetCommandName()) through the path" }
     }
+}
+Test 'The shared data folder does not follow the user settings' {
+    $before = $env:ProgramData
+    try {
+        $env:ProgramData = 'C:\planted'
+        $line = "`$env:ProgramData = [Environment]::GetFolderPath('CommonApplicationData'); `$env:ProgramData"
+        Assert-Equal ([Environment]::GetFolderPath('CommonApplicationData')) (& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command $line)
+    } finally { $env:ProgramData = $before }
 }
 Test 'A planted module is not loaded' {
     $dir = Join-Path ([IO.Path]::GetTempPath()) ('HopscuraTest' + [guid]::NewGuid().ToString('N'))

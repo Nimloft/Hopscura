@@ -29,6 +29,7 @@ try{ Invoke-Monitor }catch{if($_.Exception.Message -ne 'finished'){throw}}
 if (!$result.sampleAt -or $result.exit -ne 'sample' -or $null -ne $result.ms){throw 'monitor output'}
 if ($result.slowPercent -ne 50 -or $result.slowExtraMs -ne 20 -or $result.health -ne 'ok' -or $result.ready -or $result.failedProbes -ne 1){throw 'monitor health output'}
 function Complete-Connection { '' }
+function Save-ObscuraTunnel {}
 function Connect-ObscuraExit { return 'mock' }
 function Format-ObscuraState { return 'mock' }
 function Get-LastRelayRace {}
