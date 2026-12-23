@@ -1,0 +1,287 @@
+# ============================================================================================
+# Obscura service (pipe). Needs Administrator. The status reply holds the account number: never print it raw.
+# ============================================================================================
+# -TimeoutMs gives up on a slow reply, for calls the monitor makes. 0 waits.
+function Read-PipeBytes($Pipe,[int]$Count,[int]$TimeoutMs = 0) {
+    $buffer = New-Object byte[] $Count
+    $done = 0
+    while ($done -lt $Count) {
+        if ($TimeoutMs) {
+            $wait = $Pipe.ReadAsync($buffer,$done,$Count-$done)
+            if (!$wait.Wait($TimeoutMs)) { throw 'The Obscura service took too long to answer.' }
+            $read = $wait.Result
+        } else { $read = $Pipe.Read($buffer,$done,$Count-$done) }
+        if ($read -le 0) { throw 'The Obscura service closed the connection.' }
+        $done += $read
+    }
+    return ,$buffer
+}
+
+function Invoke-ObscuraService($Command,[int]$TimeoutMs = 0) {
+    $body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Command -Compress -Depth 12))
+    $pipe = [IO.Pipes.NamedPipeClientStream]::new('.','obscuravpn',[IO.Pipes.PipeDirection]::InOut,[IO.Pipes.PipeOptions]::Asynchronous)
+    try {
+        try { $pipe.Connect(5000) } catch {
+            $inner = $_.Exception
+            while ($inner.InnerException) { $inner = $inner.InnerException }
+            if ($inner -is [UnauthorizedAccessException]) { throw 'The Obscura service refused access. Run as Administrator.' }
+            if (!(Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue)) { throw 'Obscura VPN is not installed.' }
+            throw 'The Obscura VPN service is not responding. Check that Obscura is installed and running.'
+        }
+        $length = [BitConverter]::GetBytes([uint32]$body.Length)
+        [Array]::Reverse($length)
+        $pipe.Write($length,0,4)
+        $pipe.Write($body,0,$body.Length)
+        $pipe.Flush()
+        $head = Read-PipeBytes $pipe 4 $TimeoutMs
+        [Array]::Reverse($head)
+        $size = [BitConverter]::ToUInt32($head,0)
+        if ($size -gt 10000000) { throw 'The Obscura service reply was too large.' }
+        $reply = [Text.Encoding]::UTF8.GetString((Read-PipeBytes $pipe $size $TimeoutMs)) | ConvertFrom-Json
+    } finally { $pipe.Dispose() }
+    $names = @($reply.PSObject.Properties.Name)
+    if ($names -contains 'Err') { throw "The Obscura service returned an error: $($reply.Err)" }
+    if ($names -notcontains 'Ok') { throw 'Unexpected reply from the Obscura service. The app may have been updated.' }
+    return $reply.Ok
+}
+
+function Get-ObscuraStatus { Invoke-ObscuraService @{getStatus=@{knownVersion=$null}} }
+
+function Get-ObscuraState($Status) {
+    if (!$Status) { $Status = Get-ObscuraStatus }
+    $vpn = $Status.vpnStatus
+    $state = @($vpn.PSObject.Properties.Name)[0]
+    if ($state -notin 'connected','connecting','disconnected') { throw 'Unexpected status from the Obscura service. The app may have been updated.' }
+    $detail = $vpn.$state
+    [pscustomobject]@{State=$state; Relay=$detail.relay; Exit=$detail.exit; Transport=$detail.transport
+        ConnectError=$detail.connectError; TunnelArgs=$detail.tunnelArgs; LastExit=$Status.lastExit; Version=[string]$Status.version}
+}
+
+function Format-ObscuraState($S) {
+    switch ($S.State) {
+        'connected'  { "connected via relay $($S.Relay.id) ($($S.Relay.city_name)) to exit $($S.Exit.provider_id) ($($S.Exit.city_name)), $($S.Transport)" }
+        'connecting' { 'connecting' + $(if ($S.ConnectError) { " (last error: $($S.ConnectError))" } else { '' }) }
+        default      { 'disconnected' }
+    }
+}
+
+function Assert-StrictExit([string]$Id,[string]$Country) {
+    if ($Id -notmatch '^[a-z0-9][a-z0-9-]{2,63}$' -or $Country -notmatch '^[a-z]{2}$') {
+        throw 'Strict mode requires a specific exit and country.'
+    }
+    $matchesById = @((Read-Json "$ObscuraApi/exits2").exits | Where-Object { $_.id -ceq $Id })
+    if ($matchesById.Count -ne 1 -or $matchesById[0].country_code -ne $Country) {
+        throw "Strict mode blocked exit outside $Country or unavailable in the catalog."
+    }
+}
+
+function Set-ObscuraTunnel($Selector,[bool]$Active,[switch]$RankedExit) {
+    # Reconnect, resume and restore can carry an old or automatic selector.
+    if ($Active -and !$RankedExit) {
+        $currentRules = Read-RoutePolicy
+        if ($currentRules.strict) {
+            Assert-StrictExit $Selector.exit.id $currentRules.exitCountry
+            $Selector = @{exit=@{id=[string]$Selector.exit.id}}
+            $Policy = $currentRules
+            Set-RelayPolicy $Policy
+            $script:RelayReady = $true
+        }
+    }
+    if ($Active) { Initialize-RelayFilter; Update-WireGuardKey }
+    $tunnel = if ($Selector) { @{exit=$Selector} } else { $null }
+    $null = Invoke-ObscuraService @{setTunnelArgs=@{args=$tunnel; active=$Active}}
+    if (!(Test-Path $StateKey)) { $null = New-Item -Path $StateKey -Force }
+    Set-ItemProperty -LiteralPath $StateKey -Name ExpectedExit -Value $(if ($Active) { [string]$Selector.exit.id } else { '' })
+}
+
+function Wait-ObscuraConnected([string]$ExitId,[int]$Seconds=45) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $lastError = $null
+    do {
+        Start-Sleep -Milliseconds 500
+        $now = Get-ObscuraState
+        if ($now.State -eq 'connected' -and (!$ExitId -or $now.Exit.id -eq $ExitId)) {
+            if (($Policy.split -or $Policy.strict) -and (Get-CountryViolation $now $Policy)) {
+                Set-ObscuraTunnel $null $false
+                throw 'Country policy mismatch. Disconnect requested.'
+            }
+            # Separation adds the exit country to the relay block only. Validate
+            # the exit against the original shared restrictions, without that addition.
+            if ($BothHops -and $ExitId -and !(Test-RelayCountry (Get-BasePolicy $Policy) $now.Exit.country_code)) {
+                Set-ObscuraTunnel $null $false
+                throw 'Unapproved or unknown exit country. Disconnect requested.'
+            }
+            if (($Policy.only -or $Policy.exclude -or $Policy.relay -or $Policy.skip) -and !(Test-Relay $Policy $now.Relay)) {
+                Set-ObscuraTunnel $null $false
+                throw 'Obscura chose an unapproved or unknown first hop. Disconnect requested.'
+            }
+            return $now
+        }
+        if ($now.ConnectError) { $lastError = $now.ConnectError }
+        Test-Cancel
+    } while ($clock.Elapsed.TotalSeconds -lt $Seconds)
+    $target = if ($ExitId) { " to $ExitId" } else { '' }
+    $hint = try { if (!(Get-ObscuraStatus).featureFlags.tcpTlsTunnel) { ' If this network restricts VPNs, turn on the TCP/TLS tunnel in Settings.' } } catch {}
+    throw "Obscura did not connect$target within $Seconds s.$(if ($lastError) { " Last error: $lastError." })$hint"
+}
+
+function Wait-ObscuraDisconnected([int]$Seconds=20) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 400
+        if ((Get-ObscuraState).State -eq 'disconnected') { return }
+    } while ($clock.Elapsed.TotalSeconds -lt $Seconds)
+    throw "Obscura did not disconnect within $Seconds s."
+}
+
+# Same command the app sends when you press Connect, but with one specific exit server.
+function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
+    # Check before updating the machine policy or interrupting a working tunnel.
+    if ($StrictCountries) { Assert-StrictExit $ExitId $ExitCountry }
+    if ($SeparateCountries -or $StrictCountries) {
+        $Policy = New-ConnectionPolicy (Get-BasePolicy $Policy) $ExitCountry $SeparateCountries $StrictCountries
+        Set-RelayPolicy $Policy
+        $script:RelayReady = $true
+    }
+    $again = $BothHops -or $SeparateCountries -or $StrictCountries -or $Policy.relay
+    if ($again -or $Policy.only -or $Policy.exclude) {
+        Initialize-RelayFilter
+        $before = Get-ObscuraState
+        # Asking Obscura for the current exit can leave its old first hop in place, also one that is no longer allowed.
+        if ($before.State -eq 'connected' -and (($again -and $before.Exit.id -eq $ExitId) -or !(Test-Relay $Policy $before.Relay))) {
+            Set-ObscuraTunnel $null $false
+            Wait-ObscuraDisconnected
+        }
+    }
+    Set-ObscuraTunnel @{exit=@{id=$ExitId}} $true -RankedExit
+    Wait-ObscuraConnected $ExitId
+}
+
+# "Find a new entry": the same rules, without the entry server in use and those skipped just before it. Once every
+# server has been skipped, it starts over.
+function Get-NewEntryPolicy($Rules,[string]$Current,$List) {
+    if ($Rules.relay) { throw "Your rules always use entry server $($Rules.relay). Choose another one in the profile, or restore the defaults on the Firewall page." }
+    $next = @{only=[string]$Rules.only; exclude=[string]$Rules.exclude}
+    foreach ($field in 'split','strict','exitCountry','baseOnly','baseExclude') { if ($null -ne $Rules.$field) { $next.$field = $Rules.$field } }
+    $all = @(@([string]$Rules.skip -split ',') + $Current | Where-Object { $_ } | Select-Object -Unique) -join ','
+    foreach ($skip in $all,$Current) {
+        $next.skip = $skip
+        if (@($List | Where-Object { Test-Relay $next $_ }).Count) { return $next }
+    }
+    throw 'No other entry server fits your rules.'
+}
+
+# Keeps the exit. Obscura only looks for another first hop after a disconnect. If it finds none, the old one is put back.
+function Invoke-NewEntry {
+    $before = Get-ObscuraState
+    if ($before.State -ne 'connected') { throw 'Connect first. Then Hopscura can move to another entry server.' }
+    $id = [string]$before.Exit.id
+    $rules = Read-RoutePolicy
+    Write-Status 'lists' @{entry=$true}
+    # Everything that needs the internet comes first.
+    $list = @(Read-Json "$ObscuraApi/relays")
+    $next = Get-NewEntryPolicy $rules ([string]$before.Relay.id) $list
+    if ($rules.strict) { Assert-StrictExit $id $rules.exitCountry }
+    $made = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
+    $ProfileName = if ($made -and $made.exit -ceq $id) { [string]$made.profile } else { '' }
+    Test-Cancel
+    Write-Status 'connecting' @{entry=$true; server=[string]$before.Exit.provider_id; city=[string]$before.Exit.city_name}
+    Write-Host "Leaving entry server $($before.Relay.id) ($($before.Relay.city_name)). The exit stays $($before.Exit.provider_id)."
+    $selector = @{exit=@{id=$id}}
+    $dropped = $false
+    try {
+        $Policy = $next
+        Set-RelayPolicy $next $list
+        $script:RelayReady = $true
+        $dropped = $true
+        Set-ObscuraTunnel $null $false
+        Wait-ObscuraDisconnected
+        Set-ObscuraTunnel $selector $true -RankedExit
+        $state = Wait-ObscuraConnected $id
+    } catch {
+        $why = $_.Exception.Message
+        $cancelled = $_.Exception -is [OperationCanceledException]
+        if (!$dropped) { throw }
+        try {
+            $CancelFile = ''
+            $Policy = $rules
+            Set-RelayPolicy $rules $list
+            $script:RelayReady = $true
+            Set-ObscuraTunnel $null $false
+            Wait-ObscuraDisconnected
+            Set-ObscuraTunnel $selector $true -RankedExit
+            $null = Wait-ObscuraConnected $id
+            $null = Complete-Connection $id
+        } catch { throw "Could not move to another entry server, or go back to the old one. Connect again. $why" }
+        if ($cancelled) { throw [OperationCanceledException]::new('Cancelled.') }
+        throw "Could not move to another entry server, so the old rules are back. $why"
+    }
+    Write-Host "Connected and verified  |  $(Format-ObscuraState $state)" -ForegroundColor Green
+    $killError = Complete-Connection $id
+    Write-Status 'connected' @{entry=$true; killError=$killError; exit=$id; server=[string]$state.Exit.provider_id; city=[string]$state.Exit.city_name
+        country=([string]$state.Exit.country_code).ToUpperInvariant(); ms=$null; relay=[string]$state.Relay.id; relayCity=[string]$state.Relay.city_name}
+}
+
+# Remember the connection so it can be put back if a test is interrupted.
+function Save-ObscuraTunnel {
+    $s = Get-ObscuraState
+    $selector = if ($s.TunnelArgs) { $s.TunnelArgs.exit } else { $s.LastExit }
+    [pscustomobject]@{Active=($s.State -ne 'disconnected'); Selector=$selector; ExitId=$(if ($s.State -eq 'connected') { $s.Exit.id })}
+}
+
+function Restore-ObscuraTunnel($Saved) {
+    try {
+        if ($Saved.Active) {
+            # Strict mode looks an exit up first, which fails without the internet. This one passed before, and the route is checked below.
+            $known = $Policy.strict -and $Saved.ExitId
+            $selector = if ($known) { @{exit=@{id=[string]$Saved.ExitId}} } else { $Saved.Selector }
+            Set-ObscuraTunnel $selector $true -RankedExit:([bool]$known)
+            $s = Wait-ObscuraConnected $null
+            Close-OutsideConnection
+            Write-Host "Restored: $(Format-ObscuraState $s)" -ForegroundColor Green
+        } else {
+            Set-ObscuraTunnel $null $false
+            Write-Host 'Restored: disconnected, as before.' -ForegroundColor Green
+        }
+    } catch { Write-Warning "Could not restore the previous connection: $($_.Exception.Message) Check Obscura." }
+}
+
+# Back to the rules and the connection from before. Needs no internet, and a problem with the rules must not keep the VPN down.
+function Undo-Connection($Saved) {
+    $CancelFile = ''
+    $before = $script:RulesBefore
+    $Policy = if ($before) { $before.policy } else { Read-RoutePolicy }
+    if ($before) {
+        try { Set-RelayPolicy $Policy $null $before.blocks }
+        catch { Write-Warning "Your earlier relay rules could not be put back: $($_.Exception.Message)" }
+    }
+    $script:RelayReady = $true
+    Restore-ObscuraTunnel $Saved
+}
+
+function Invoke-ObscuraReconnect {
+    $saved = Save-ObscuraTunnel
+    if (!$saved.Active) { Write-Host 'Obscura is disconnected. Changes apply on the next connect.'; return }
+    Write-Host 'Reconnecting Obscura...'
+    $currentRules = Read-RoutePolicy
+    $selector = $saved.Selector
+    if ($currentRules.strict) {
+        # Every check comes first: with the kill switch on, nothing can be looked up while the VPN is down.
+        Assert-StrictExit $selector.exit.id $currentRules.exitCountry
+        $selector = @{exit=@{id=[string]$selector.exit.id}}
+        Set-RelayPolicy $currentRules
+        $script:RelayReady = $true
+    }
+    $Policy = $currentRules
+    Initialize-RelayFilter
+    Test-Cancel
+    $CancelFile = ''                             # From here, going back and going on are the same thing.
+    Set-ObscuraTunnel $null $false
+    Wait-ObscuraDisconnected
+    Set-ObscuraTunnel $selector $true -RankedExit:([bool]$currentRules.strict)
+    $s = Wait-ObscuraConnected $null
+    Close-OutsideConnection
+    Write-Host "Reconnected: $(Format-ObscuraState $s)" -ForegroundColor Green
+    return $s
+}
+

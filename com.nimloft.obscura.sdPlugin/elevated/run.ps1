@@ -6,13 +6,16 @@
 #   "Hopscura"          run.ps1           one run: reads request.json, accepts only the fixed choices below
 #   "Hopscura Monitor"  run.ps1 -Monitor  reports Obscura's state and latency while the plugin is running
 param([switch]$Monitor)
-# First of all, before any command loads a module: only Windows' own, never one from the user's folders.
-$env:PSModulePath = "$PSHOME\Modules"
+# First of all, before any command loads a module: only Windows' own folders, never what the user's settings point to.
+$env:PSModulePath = "$PSHOME\Modules;$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\Modules"
+$env:SystemRoot = [IO.Path]::GetDirectoryName([Environment]::SystemDirectory); $env:windir = $env:SystemRoot
 $ErrorActionPreference = 'Stop'
 $data = Join-Path $env:LOCALAPPDATA 'Hopscura'
 $status = Join-Path $data 'status.json'
 $null = New-Item -ItemType Directory -Force -Path $data
 $tool = [ScriptBlock]::Create([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Hopscura.cmd')))
+# From the same locked file.
+. ([ScriptBlock]::Create($tool.Ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Write-WholeFile' },$true).Extent.Text))
 
 if ($Monitor) {
     # Stops by itself when the plugin stops touching heartbeat (Stream Deck closed).
@@ -24,12 +27,12 @@ $requestFile = Join-Path $data 'request.json'
 $cancelFile = Join-Path $data 'cancel'
 function Set-Status([string]$Stage,[string]$Text) {
     $json = ConvertTo-Json @{stage=$Stage; text=$Text; time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds()} -Compress
-    try { [IO.File]::WriteAllText($status,$json) } catch {}
+    try { Write-WholeFile $status $json } catch {}
 }
 # The plugin follows this process id to know when the run has ended, whatever the Windows language.
 $runFile = Join-Path $data 'run.json'
 $runInfo = @{pid=$PID; time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds()}
-[IO.File]::WriteAllText($runFile,(ConvertTo-Json $runInfo -Compress))
+Write-WholeFile $runFile (ConvertTo-Json $runInfo -Compress)
 # Drop a cancel left by an earlier run, but keep one made while this run was starting.
 if ([IO.File]::Exists($cancelFile) -and [IO.File]::GetLastWriteTimeUtc($cancelFile) -lt [IO.File]::GetLastWriteTimeUtc($requestFile)) {
     Remove-Item -LiteralPath $cancelFile -Force -ErrorAction SilentlyContinue
@@ -175,5 +178,5 @@ try {
     if ($transcribing) { try { Stop-Transcript | Out-Null } catch {} }
     # Say this run has ended: Windows can give its process id to another program.
     $runInfo.done = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
-    try { [IO.File]::WriteAllText($runFile,(ConvertTo-Json $runInfo -Compress)) } catch {}
+    try { Write-WholeFile $runFile (ConvertTo-Json $runInfo -Compress) } catch {}
 }

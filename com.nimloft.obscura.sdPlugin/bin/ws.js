@@ -26,7 +26,8 @@ class Socket extends EventEmitter {
       if (head && head.length) this.onData(head);
     });
     // Never connected: also say 'close', because the plugin only exits on that.
-    const failed = (e) => { this.emit('error', e); if (!this.sock) this.emit('close'); };
+    let over = false;
+    const failed = (e) => { if (over) return; this.emit('error', e); if (!this.sock) { over = true; this.emit('close'); } };
     req.on('error', failed);
     req.on('response', (res) => { res.on('error', () => {}); res.destroy(); failed(new Error('WebSocket upgrade refused')); });
     req.end();

@@ -7,6 +7,7 @@ function Read-Match([string]$File,[string]$Pattern) {
     if (!$m.Success) { throw "No version found in $File" }
     $m.Groups[1].Value
 }
+& (Join-Path $PSScriptRoot 'engine.ps1') -Check
 & (Join-Path $root 'gui\build.ps1')
 $version=Read-Match "$plugin\manifest.json" '"Version"\s*:\s*"(\d+\.\d+\.\d+)'
 $found=[ordered]@{

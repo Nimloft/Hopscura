@@ -22,7 +22,7 @@ Install the 1.3.0 helper when Hopscura asks. **New entry**, entry server latency
 
 ### Security
 
-- The background helper loads only Windows' own PowerShell modules, and ignores curl settings in your user folder. Before, another program running under your account could use either to get administrator rights without a Windows prompt.
+- The background helper loads only Windows' own PowerShell modules and programs, and ignores curl settings in your user folder. Before, another program running under your account could use these to get administrator rights without a Windows prompt.
 - Setup replaces the helper's folder if another account on the PC made it first, instead of keeping that account's access.
 - Changing DNS provider no longer removes the old one's encryption while Windows is still using it.
 - With **Spread DNS lookups**, a name that cannot be looked up goes to one other provider at most, not to all of them.
@@ -36,6 +36,13 @@ Install the 1.3.0 helper when Hopscura asks. **New entry**, entry server latency
 - Deleting a profile also removes the program rules and schedules that use it.
 - A failed check for updates is repeated after an hour instead of a day.
 - The Stream Deck plugin closes if it cannot reach Stream Deck, and a timer that has run out shows zero.
+- The app and the keys never read a half-written status file.
+- Route history is kept in a file instead of being rewritten in the registry every 20 seconds. What you have moves over by itself.
+- A key's settings say that switching when slow only works while the key is visible.
+
+### Thanks
+
+Thank you to Pine ([devendra-ry](https://github.com/devendra-ry)) for a careful review of 1.2.0. It found the security problems and the bugs under **Fixed**, and suggested how to solve them.
 
 ## Hopscura 1.2.0
 

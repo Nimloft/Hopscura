@@ -25,7 +25,7 @@ function Assert-Throws([scriptblock]$Body,[string]$What) {
 # --- load functions ----------------------------------------------------------------------------
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseInput($text,[ref]$null,[ref]$errors)
-$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Add-HealthSample','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet','Read-Catalog'
+$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Add-HealthSample','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet','Read-Catalog','Write-WholeFile'
 foreach ($f in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
     if ($f.Name -in $wanted) { . ([ScriptBlock]::Create($f.Extent.Text)) }
 }
@@ -36,6 +36,7 @@ Test 'keeps Windows line endings and the batch header' {
     Assert-True ($text.StartsWith("<# :`r`n")) 'starts with the batch/PowerShell header'
     Assert-True (!($text -match "[^`r]`n")) 'every line ends with CRLF'
 }
+Test 'is what the files in engine make' { $null = & (Join-Path $root 'tools/engine.ps1') -Check }
 Test 'loads every function under test' { foreach ($w in $wanted) { Assert-True (Get-Command $w -ErrorAction SilentlyContinue) $w } }
 
 Test 'Test-PublicAddress accepts public IPv4' { Assert-True (Test-PublicAddress '193.32.126.240') 'public'; Assert-True (Test-PublicAddress '8.8.8.8') '8.8.8.8' }
@@ -116,7 +117,7 @@ $elevated = Join-Path (Split-Path $PSScriptRoot) 'com.nimloft.obscura.sdPlugin/e
 Test 'Elevated scripts choose their modules before anything else' {
     foreach ($name in 'run.ps1','setup.ps1','uninstall.ps1','Hopscura.cmd') {
         $script = [Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText((Join-Path $elevated $name)),[ref]$null,[ref]$null)
-        Assert-True ($script.EndBlock.Statements[0].Extent.Text -match '\$env:PSModulePath = "\$PSHOME\\Modules"') $name
+        Assert-True ($script.EndBlock.Statements[0].Extent.Text -match '^\$env:PSModulePath = "\$PSHOME\\Modules' -and $script.EndBlock.Statements[1].Extent.Text -match '^\$env:SystemRoot = ') $name
     }
 }
 Test 'A planted module is not loaded' {

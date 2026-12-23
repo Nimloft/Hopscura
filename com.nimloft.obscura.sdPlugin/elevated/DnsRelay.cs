@@ -142,8 +142,8 @@ public static class DnsRelay {
         try {
             var reply = TestAnswer != null ? TestAnswer(u, query) : u.Target != "" ? Oblivious(u, query) : OverTls(u, query);
             if (reply.Length < 12 || (reply[2] & 0x80) == 0 || (reply[3] & 15) == 5) throw new IOException("Refused.");
-            u.Fails = 0;
-            if ((reply[3] & 15) != 2) Interlocked.Increment(ref u.Answered);
+            u.Fails = 0; u.RestUntil = default(DateTime);
+            if ((reply[3] & 15) != 2 || upstreams.Length == 1) Interlocked.Increment(ref u.Answered);
             return reply;
         } catch (Exception) {
             if (Interlocked.Increment(ref u.Fails) >= 2) u.RestUntil = DateTime.UtcNow.AddSeconds(Rest);

@@ -3,8 +3,9 @@
 # and SYSTEM can change it, and registers the scheduled task "Hopscura" that runs run.ps1 with
 # Administrator rights for the signed-in user. The plugin runs setup again whenever the bundled files change.
 param([Parameter(Mandatory)][string]$Source)
-# First of all, before any command loads a module: only Windows' own, never one from the user's folders.
-$env:PSModulePath = "$PSHOME\Modules"
+# First of all, before any command loads a module: only Windows' own folders, never what the user's settings point to.
+$env:PSModulePath = "$PSHOME\Modules;$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\Modules"
+$env:SystemRoot = [IO.Path]::GetDirectoryName([Environment]::SystemDirectory); $env:windir = $env:SystemRoot
 $ErrorActionPreference = 'Stop'
 $TaskName = 'Hopscura'
 $dir = Join-Path $env:ProgramData 'Hopscura'
@@ -38,7 +39,10 @@ function Protect-HelperFolder([string]$Path,[string]$Owner = 'S-1-5-32-544') {
 }
 Protect-HelperFolder $dir
 foreach ($file in 'run.ps1','Hopscura.cmd','DnsRelay.cs') {
-    Copy-Item -LiteralPath (Join-Path $Source $file) -Destination (Join-Path $dir $file) -Force
+    # A new file each time, so nothing of an older file or link stays.
+    $target = Join-Path $dir $file
+    if ([IO.File]::Exists($target)) { Remove-Item -LiteralPath $target -Force }
+    Copy-Item -LiteralPath (Join-Path $Source $file) -Destination $target
 }
 & icacls.exe "$dir\*" /reset /C /Q | Out-Null
 

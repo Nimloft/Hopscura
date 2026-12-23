@@ -234,7 +234,7 @@ In **Firewall**, use **Check blocked servers**, **Update server list** or **Rest
 
 Keep Stream Deck or the desktop app running for background strict checks, history and network switching. Closing both stops the helper after its heartbeat expires. The firewall rule persists. The desktop app defaults to private ranking for unprofiled connections. Saving a profile does not connect until you apply it or bind it to a network.
 
-The last 720 tunnel samples and 100 benchmark visits, plus any network bindings, rules, 35 days of summaries and exit times, are local to the Windows user under `HKCU\Software\Hopscura`. The timeline is `%LOCALAPPDATA%\Hopscura\events.ndjson`, and has its own **Clear timeline** button. **Clear route data** removes the measurements, summaries and exit times without removing bindings or Stream Deck session history.
+The last 720 tunnel samples are in `%LOCALAPPDATA%\Hopscura\routes.ndjson`. The last 100 benchmark visits, plus any network bindings, rules, 35 days of summaries and exit times, are local to the Windows user under `HKCU\Software\Hopscura`. The timeline is `%LOCALAPPDATA%\Hopscura\events.ndjson`, and has its own **Clear timeline** button. **Clear route data** removes the measurements, summaries and exit times without removing bindings or Stream Deck session history.
 
 ## Terminal shortcuts
 
@@ -279,7 +279,7 @@ Filtered tool and plugin connections refresh the address list. Changes to relay 
 - Without the app, run `com.nimloft.obscura.sdPlugin\elevated\uninstall.ps1` in administrator PowerShell.
 - If nothing can reach the internet, the kill switch may be blocking it. Turn it off on Overview or in the tray, run `Hopscura.cmd -KillSwitch off` in an administrator Command Prompt, or restart Windows.
 - If DNS stops working, choose **Use Obscura DNS** on the DNS page, or open **2 → 4 → 4** in the launcher.
-- Profiles and measurements stay under `HKCU\Software\Hopscura`. The machine policy lives under `HKLM\SOFTWARE\Hopscura`. Session history and the timeline stay in `%LOCALAPPDATA%\Hopscura`.
+- Profiles and benchmark results stay under `HKCU\Software\Hopscura`. The machine policy lives under `HKLM\SOFTWARE\Hopscura`. Session history, latency samples and the timeline stay in `%LOCALAPPDATA%\Hopscura`.
 
 See the [terminal and DNS guide](docs/terminal.md) for command-line options, DNS commands and the services Hopscura contacts.
 
@@ -295,6 +295,8 @@ AI tools write most of Nimloft's code. We decide what each app should do and tes
 
 On x64 Windows with .NET Framework 4.8, run `./gui/build.ps1` in PowerShell. The optional `-Preview` build produces `backup/Preview.exe`, which renders the desktop pages using a sample connection. The plugin requires Node.js 20 or later for tests and, if you want to validate it, Elgato’s CLI.
 
+`Hopscura.cmd` is joined from the files in `engine`, because it has to be a single file. Change those files, then run `./tools/engine.ps1`.
+
 ```powershell
 node --test tests/*.test.js
 ./tests/Hopscura.Tests.ps1
@@ -305,6 +307,7 @@ node --test tests/*.test.js
 ./tests/automation.ps1
 ./tests/obscura.ps1
 ./tests/connection.ps1
+./tests/files.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
 

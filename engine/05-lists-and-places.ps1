@@ -1,0 +1,162 @@
+function Read-Json($Url) {
+    $last = if ($HaveCatalogCopy) { 1 } else { 3 }
+    $wait = if ($HaveCatalogCopy) { 12 } else { 35 }
+    for ($attempt=1; $attempt -le $last; $attempt++) {
+        try {
+            $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec $wait
+            $script:JsonText = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
+            return ($script:JsonText | ConvertFrom-Json)
+        } catch {
+            if ($attempt -eq $last) {
+                $why = if ($Admin -and (Get-KillSwitch).on -and (Get-KillSwitchFilters) -gt 0) { ' The kill switch may be blocking it. Turn it off to connect this way.' }
+                throw "Cannot read $Url - $($_.Exception.Message)$why"
+            }
+            Start-Sleep -Seconds $attempt
+        }
+    }
+}
+
+# Server lists used to find or name an exit. When the tunnel stops carrying traffic the lists cannot be read either,
+# so a copy up to 7 days old makes it possible to leave that exit. The firewall and strict mode always read live lists.
+function Read-Catalog([string]$Url,[string]$Name) {
+    $file = if ($CatalogDir) { [IO.Path]::Combine($CatalogDir,"$Name.json") }
+    $HaveCatalogCopy = $file -and [IO.File]::Exists($file) -and ([datetime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($file)).TotalDays -lt 7
+    if (!($HaveCatalogCopy -and $script:CatalogOffline)) {
+        $script:JsonText = $null
+        try {
+            $live = Read-Json $Url
+            if ($file -and $script:JsonText) {
+                try { $null = [IO.Directory]::CreateDirectory($CatalogDir); Write-WholeFile $file $script:JsonText } catch {}
+            }
+            return $live
+        } catch { if (!$HaveCatalogCopy) { throw }; $script:CatalogOffline = $true }
+        Write-Warning 'The server lists cannot be read now. Using the last saved copy.'
+    }
+    return ([IO.File]::ReadAllText($file) | ConvertFrom-Json)
+}
+
+# Only send ICMP to literal public IPv4 addresses. Ignore private and special ranges.
+function Test-PublicAddress([string]$Address) {
+    $ip = $null
+    if ($Address -notmatch '^([0-9]{1,3}\.){3}[0-9]{1,3}$' -or
+        ![Net.IPAddress]::TryParse($Address,[ref]$ip) -or $ip.ToString() -ne $Address) { return $false }
+    $a,$b,$c,$d = $ip.GetAddressBytes()
+    return !($a -in 0,10,127 -or $a -ge 224 -or
+        ($a -eq 100 -and $b -ge 64 -and $b -le 127) -or
+        ($a -eq 169 -and $b -eq 254) -or ($a -eq 172 -and $b -ge 16 -and $b -le 31) -or
+        ($a -eq 192 -and ($b -eq 168 -or ($b -eq 0 -and $c -in 0,2) -or ($b -eq 88 -and $c -eq 99))) -or
+        ($a -eq 198 -and ($b -in 18,19 -or ($b -eq 51 -and $c -eq 100))) -or
+        ($a -eq 203 -and $b -eq 0 -and $c -eq 113))
+}
+
+function Get-CountryRegion([string]$Name) {
+    $Name = $Name.Trim()
+    if ($Name -in 'UK','U.K.','Britain','Great Britain','England','Scotland','Wales','Northern Ireland') { $Name='GB' }
+    if ($Name -in 'USA','United States of America') { $Name='US' }
+    if ($Name -match '^[a-z]{2}$') {
+        try { return [Globalization.RegionInfo]::new($Name.ToUpperInvariant()) } catch { return }
+    }
+    foreach ($culture in [Globalization.CultureInfo]::GetCultures('SpecificCultures')) {
+        try { $region=[Globalization.RegionInfo]::new($culture.Name) } catch { continue }
+        if ($region.TwoLetterISORegionName -match '^[A-Z]{2}$' -and
+            $Name -in $region.EnglishName,$region.NativeName,$region.DisplayName,$region.ThreeLetterISORegionName) {
+            return $region
+        }
+    }
+}
+
+# Country of your own internet connection, from Cloudflare's trace page. The request is bound to the physical
+# adapter, so it reports your real location even while a VPN is connected. Returns nothing if that isn't possible:
+# without a physical adapter the answer would be the VPN exit's country, which is wrong.
+function Get-IpCountry {
+    $physical = Get-PhysicalAdapter
+    if (!$physical) { return }
+    $trace = & "$env:SystemRoot\System32\curl.exe" -q -4 --silent --fail --noproxy '*' --interface $physical.IP --connect-timeout 4 --max-time 6 'https://1.1.1.1/cdn-cgi/trace'
+    if ($LASTEXITCODE -ne 0) { return }
+    $loc = (($trace | Where-Object { $_ -like 'loc=*' } | Select-Object -First 1) -replace '^loc=','').Trim()
+    if ($loc -match '^[A-Z]{2}$' -and $loc -notin 'XX','T1') { return Get-CountryRegion $loc }
+}
+
+# Fallback: the country set in Windows (Settings > Time & language > Region), then the regional format.
+function Get-WindowsCountry {
+    $geo = Get-ItemPropertyValue -LiteralPath 'HKCU:\Control Panel\International\Geo' -Name Name -ErrorAction SilentlyContinue
+    if ($geo -match '^[A-Z]{2}$') { $r = Get-CountryRegion $geo; if ($r) { return $r } }
+    $culture = [Globalization.RegionInfo]::CurrentRegion.TwoLetterISORegionName
+    if ($culture -match '^[A-Z]{2}$') { return Get-CountryRegion $culture }
+}
+
+function Get-Median($Values) {
+    $sorted = @($Values | Sort-Object)
+    $n = $sorted.Count
+    return ($sorted[[int][math]::Floor(($n-1)/2)] + $sorted[[int][math]::Floor($n/2)]) / 2.0
+}
+
+function Get-DistanceKm($Lat1,$Lon1,$Lat2,$Lon2) {
+    $rad = [math]::PI / 180
+    $dLat = ($Lat2-$Lat1)*$rad
+    $dLon = ($Lon2-$Lon1)*$rad
+    $h = [math]::Pow([math]::Sin($dLat/2),2) + [math]::Cos($Lat1*$rad)*[math]::Cos($Lat2*$rad)*[math]::Pow([math]::Sin($dLon/2),2)
+    # 1.0, not 1: an integer first argument makes PowerShell pick Math.Min(int,int) and truncate.
+    return 2 * 6371 * [math]::Asin([math]::Min(1.0,[math]::Sqrt($h)))
+}
+
+function Get-CountryName($Code) {
+    try { return [Globalization.RegionInfo]::new(([string]$Code).ToUpperInvariant()).EnglishName } catch { return ([string]$Code).ToUpperInvariant() }
+}
+
+function Read-Choice([string]$Prompt) { return ([string](Read-Host $Prompt)).Trim() }
+
+# ICMP from a chosen source address. Windows sends a packet out of the adapter that owns its source
+# address, so binding to the physical adapter measures your own line even while Obscura is connected.
+if (-not ('ObscuraIcmp' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+public static class ObscuraIcmp {
+    [DllImport("iphlpapi.dll", SetLastError = true)] static extern IntPtr IcmpCreateFile();
+    [DllImport("iphlpapi.dll", SetLastError = true)] static extern bool IcmpCloseHandle(IntPtr handle);
+    [DllImport("iphlpapi.dll", SetLastError = true)] static extern uint IcmpSendEcho2Ex(IntPtr handle, IntPtr evt,
+        IntPtr apc, IntPtr ctx, uint source, uint destination, byte[] data, ushort size, IntPtr options,
+        IntPtr reply, uint replySize, uint timeout);
+    static uint ToAddress(string ip) { return BitConverter.ToUInt32(IPAddress.Parse(ip).GetAddressBytes(), 0); }
+    public static int[] Ping(string source, string[] targets, int timeoutMs, int parallel) {
+        int[] result = new int[targets.Length];
+        uint from = string.IsNullOrEmpty(source) ? 0u : ToAddress(source);
+        ParallelOptions options = new ParallelOptions();
+        options.MaxDegreeOfParallelism = parallel;
+        Parallel.For(0, targets.Length, options, () => IcmpCreateFile(), (i, state, handle) => {
+            result[i] = -1;
+            IntPtr reply = Marshal.AllocHGlobal(512);
+            try {
+                byte[] data = new byte[32];
+                uint count = IcmpSendEcho2Ex(handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, from,
+                    ToAddress(targets[i]), data, (ushort)data.Length, IntPtr.Zero, reply, 512, (uint)timeoutMs);
+                if (count > 0 && Marshal.ReadInt32(reply, 4) == 0) { result[i] = Marshal.ReadInt32(reply, 8); }
+            } finally { Marshal.FreeHGlobal(reply); }
+            return handle;
+        }, handle => IcmpCloseHandle(handle));
+        return result;
+    }
+}
+'@
+}
+
+# The adapter that carries the default route outside any VPN tunnel.
+function Get-PhysicalAdapter {
+    $vpn = 'Obscura|WireGuard|Wintun|Mullvad|Nym|TAP-|TUN|Tunnel'
+    $best = $null
+    foreach ($route in @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)) {
+        $adapter = Get-NetAdapter -InterfaceIndex $route.ifIndex -ErrorAction SilentlyContinue
+        if (!$adapter -or $adapter.Status -ne 'Up' -or "$($adapter.Name) $($adapter.InterfaceDescription)" -match $vpn) { continue }
+        $metric = $route.RouteMetric + (Get-NetIPInterface -InterfaceIndex $route.ifIndex -AddressFamily IPv4).InterfaceMetric
+        $ip = Get-NetIPAddress -InterfaceIndex $route.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1
+        if ($ip -and (!$best -or $metric -lt $best.Metric)) {
+            $best = [pscustomobject]@{IP=$ip.IPAddress; Name=$adapter.Name; Index=$route.ifIndex; Metric=$metric; Hop=[string]$route.NextHop}
+        }
+    }
+    return $best
+}
+

@@ -10,6 +10,7 @@ if not defined HOPSCURA_NOPAUSE (echo. & pause)
 exit /b
 #>
 # Hopscura: fastest relay, Top 5 Mullvad exits, exit testing, custom DNS and settings.
+# Joined by tools/engine.ps1 from the files in engine/. Change those, then run it.
 # Windows PowerShell 5.1 or PowerShell 7. Talks to Obscura's own Windows service the way the Obscura app does
 # (named pipe \\.\pipe\obscuravpn), using commands from the open-source obscuravpn-client.
 param(
@@ -58,8 +59,9 @@ param(
     [switch]$Cleanup,                            # Undo every system change before the helper is removed
     [switch]$Migrate                             # Move settings saved under the old name, then exit (used by setup)
 )
-# First of all, before any command loads a module: only Windows' own, never one from the user's folders.
-if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = "$PSHOME\Modules" }
+# First of all, before any command loads a module: only Windows' own folders, never what the user's settings point to.
+$env:PSModulePath = "$PSHOME\Modules;$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\Modules"
+$env:SystemRoot = [IO.Path]::GetDirectoryName([Environment]::SystemDirectory); $env:windir = $env:SystemRoot
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -70,6 +72,7 @@ $NrptKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolic
 $DnsTaskName = 'Obscura Custom DNS'
 $SettingsKey = 'HKCU:\Software\Hopscura'
 $CatalogDir = Join-Path $env:LOCALAPPDATA 'Hopscura\catalog'   # Last server lists, for when the tunnel stops working
+$RouteFile = Join-Path $env:LOCALAPPDATA 'Hopscura\routes.ndjson'   # Latency samples. Too many for the registry
 $StateKey = 'HKLM:\SOFTWARE\Hopscura'         # Written by the SYSTEM DNS task
 $LegacyName = 'ObscuraTool'                  # Earlier name. Only used to move existing settings
 $ServiceLog = Join-Path $env:windir 'System32\config\systemprofile\AppData\Local\Obscura\logs\rust-log.ndjson'
@@ -105,13 +108,34 @@ if (!$History -and !$Admin -and !$RankOnly -and (Get-Service -Name 'Obscura VPN 
 # ============================================================================================
 # General helpers
 # ============================================================================================
+# The app and the plugin read these files at any moment. A finished file is renamed over the old one, so they never see half
+# of it. Windows refuses while someone has the old one open in the wrong way, so try again. run.ps1 uses this function too.
+function Write-WholeFile([string]$Path,[string]$Text) {
+    if ($PSVersionTable.PSVersion.Major -lt 6 -and !('HopscuraFiles' -as [type])) {
+        # .NET Framework cannot rename over a file. Add-Type would start the C# compiler for every job.
+        $type = [AppDomain]::CurrentDomain.DefineDynamicAssembly([Reflection.AssemblyName]'HopscuraFiles','Run').DefineDynamicModule('HopscuraFiles').DefineType('HopscuraFiles','Public')
+        $type.DefinePInvokeMethod('MoveFileExW','kernel32.dll','Public,Static,PinvokeImpl','Standard',[bool],@([string],[string],[int]),'Winapi','Unicode').SetImplementationFlags('PreserveSig')
+        $null = $type.CreateType()
+    }
+    $new = "$Path.$PID.tmp"
+    try {
+        [IO.File]::WriteAllText($new,$Text)
+        for ($try=1; $try -le 15; $try++) {
+            if ('HopscuraFiles' -as [type]) { if (('HopscuraFiles' -as [type])::MoveFileExW($new,$Path,1)) { return } }
+            else { try { [IO.File]::Move($new,$Path,$true); return } catch {} }
+            [Threading.Thread]::Sleep(20)
+        }
+        [IO.File]::WriteAllText($Path,$Text)
+    } finally { [IO.File]::Delete($new) }
+}
+
 # Progress for other programs (the Stream Deck plugin). Does nothing without -StatusFile.
 function Write-Status([string]$Stage,[hashtable]$Data = @{}) {
     if (!$StatusFile) { return }
     if ($env:HOPSCURA_DESKTOP -eq '1') { $Data.origin = 'desktop' }
     $Data.stage = $Stage
     $Data.time = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
-    try { [IO.File]::WriteAllText($StatusFile,(ConvertTo-Json $Data -Compress)) } catch {}
+    try { Write-WholeFile $StatusFile (ConvertTo-Json $Data -Compress) } catch {}
 }
 
 # -CancelFile: the Stream Deck key creates it to stop a run. Checked between steps.
@@ -353,10 +377,31 @@ function Get-MonitorEvents([hashtable]$Seen,[string]$State,[string]$Server,[stri
     if ($Quality) { $Seen.health = $Quality.health }
 }
 
-function Add-RouteSample($Name,$Sample) {
-    $limit = if ($Name -eq 'RouteSamples') { 720 } else { 100 }
-    $all = @($Sample) + @(Read-LocalList $Name | Select-Object -First ($limit-1))
-    Save-LocalValue $Name (ConvertTo-Json -InputObject $all -Compress -Depth 4)
+function Add-Benchmark($Sample) {
+    $all = @($Sample) + @(Read-LocalList 'Benchmarks' | Select-Object -First 99)
+    Save-LocalValue 'Benchmarks' (ConvertTo-Json -InputObject $all -Compress -Depth 4)
+}
+
+# The last 720 latency samples, newest first. The file has one per line, oldest first, so adding one does not write the rest
+# again. The app reads it too (RouteSamples in gui/Data.cs).
+function Read-RouteSamples([int]$First = 720) {
+    # Without a file they are still where versions before 1.3.0 kept them.
+    if (!$RouteFile -or ![IO.File]::Exists($RouteFile)) { Read-LocalList 'RouteSamples' | Select-Object -First $First; return }
+    $lines = [IO.File]::ReadAllLines($RouteFile)
+    for ($i=$lines.Count-1; $i -ge 0 -and $First -gt 0; $i--) {
+        $sample = try { $lines[$i] | ConvertFrom-Json } catch {}
+        if ($sample.time) { $sample; $First-- }
+    }
+}
+
+function Add-RouteSample($Sample) {
+    $file = [IO.FileInfo]$RouteFile
+    if ($file.Exists -and $file.Length -le 250000) { [IO.File]::AppendAllText($RouteFile,(ConvertTo-Json $Sample -Compress)+"`n"); return }
+    # Too long, or the first one in the file: keep the newest, and take over what the registry has.
+    $keep = @($Sample) + @(Read-RouteSamples 719)
+    [array]::Reverse($keep)
+    Write-WholeFile $RouteFile ((@($keep | ForEach-Object { ConvertTo-Json $_ -Compress }) -join "`n") + "`n")
+    Remove-ItemProperty -LiteralPath $SettingsKey -Name RouteSamples -ErrorAction SilentlyContinue
 }
 
 function Get-NetworkName {
@@ -826,7 +871,7 @@ function Read-Catalog([string]$Url,[string]$Name) {
         try {
             $live = Read-Json $Url
             if ($file -and $script:JsonText) {
-                try { $null = [IO.Directory]::CreateDirectory($CatalogDir); [IO.File]::WriteAllText($file,$script:JsonText) } catch {}
+                try { $null = [IO.Directory]::CreateDirectory($CatalogDir); Write-WholeFile $file $script:JsonText } catch {}
             }
             return $live
         } catch { if (!$HaveCatalogCopy) { throw }; $script:CatalogOffline = $true }
@@ -1386,7 +1431,7 @@ function Invoke-SpeedTest {
     if ($null -eq $down -and $null -eq $up) { throw 'The speed test server did not answer. It may be refusing this exit.' }
     $sample = New-RouteSample $state $got
     $sample | Add-Member -NotePropertyMembers @{down=$down; up=$up}
-    Add-RouteSample 'Benchmarks' $sample
+    Add-Benchmark $sample
     $text = "$($where.server): $(if ($null -ne $down) { "$down Mbps down" } else { 'download failed' }), $(if ($null -ne $up) { "$up Mbps up" } else { 'upload failed' })"
     Write-Host $text -ForegroundColor Green
     Write-Status 'speed' ($where + @{down=$down; up=$up; ms=$sample.ms; text=$text})
@@ -1426,7 +1471,7 @@ function Select-NewExit($Exits) {
     $current = if ($Control) { try { [string](Get-ObscuraState).Exit.provider_id } catch {} }
     $since = [DateTimeOffset]::Now.AddMinutes(-30).ToUnixTimeMilliseconds()
     $used = @{}
-    foreach ($sample in @(Read-LocalList 'RouteSamples')) { if ([long]$sample.time -gt [long]$used[[string]$sample.exit]) { $used[[string]$sample.exit] = [long]$sample.time } }
+    foreach ($sample in @(Read-RouteSamples)) { if ([long]$sample.time -gt [long]$used[[string]$sample.exit]) { $used[[string]$sample.exit] = [long]$sample.time } }
     $others = @($Exits | Where-Object { $_.Server -ne $current })
     if (!$others.Count) { return $Exits }
     $new = @($others | Where-Object { [long]$used[[string]$_.Server] -le $since })
@@ -1619,7 +1664,7 @@ function Get-Ranking([bool]$WantLocal) {
         $rows = @(foreach ($r in $best) { [ordered]@{id=$r.Exit.ID; server=$r.Exit.Server; city=$r.Exit.City; country=$r.Exit.Code
             ms=$r.Total; direct=$r.Exit.Ping; host=$r.Exit.Host; owned=$r.Exit.Owned; ram=$r.Exit.Ram} })
         $json = ConvertTo-Json @{time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds(); relay=$relay.ID; exits=$rows} -Depth 4 -Compress
-        try { [IO.File]::WriteAllText($ResultFile,$json) } catch { Write-Warning "Could not write ${ResultFile}: $($_.Exception.Message)" }
+        try { Write-WholeFile $ResultFile $json } catch { Write-Warning "Could not write ${ResultFile}: $($_.Exception.Message)" }
     }
     return [pscustomobject]@{Best=$best; Relay=$relay}
 }
@@ -1690,7 +1735,7 @@ function Invoke-ExitTest($Rows) {
                     if ($null -ne $up) { $speed += " down, $up up" }
                     $sample | Add-Member -NotePropertyMembers @{down=$st.Speed; up=$up}
                 }
-                Add-RouteSample 'Benchmarks' $sample
+                Add-Benchmark $sample
                 $race = Get-LastRelayRace $visitStart.AddSeconds(-1)
                 $relayNote = "relay $($state.Relay.id)"
                 if ($race) { $own = $race.Relays | Where-Object Relay -eq $state.Relay.id | Select-Object -First 1; if ($own) { $relayNote += " ($($own.Ms) ms)" } }
@@ -2266,6 +2311,7 @@ function Use-ProfileDns {
     if (!$ProfileDns) { return '' }
     try {
         $choice = Resolve-DnsChoice $ProfileDns
+        Assert-DnsAllowed $choice.provider $choice.servers
         if (!(Test-SameDns $choice)) { $null = Set-Dns $choice -NoWait }
         return ''
     } catch {
@@ -2569,6 +2615,7 @@ function Show-DnsMenu {
                     Test-CurrentDns
                 }
                 '2' {
+                    Assert-DnsAllowed 'network'
                     $choice = Resolve-DnsChoice @{provider='network'}
                     Write-Host 'Lookups will go to your router outside the VPN. Your router''s DNS settings (e.g. NextDNS) apply,'
                     Write-Host 'and the DNS provider sees your home IP address, not the VPN exit.' -ForegroundColor Yellow
@@ -2578,6 +2625,7 @@ function Show-DnsMenu {
                 }
                 '3' {
                     $list = @((Read-Choice 'DNS server IP addresses, comma separated') -split '[,; ]+' | Where-Object { $_ })
+                    Assert-DnsAllowed 'custom' $list
                     Save-CustomDns $list (Read-Choice 'DNS over HTTPS address, e.g. https://dns.quad9.net/dns-query (Enter for plain DNS)')
                     Set-Dns (Resolve-DnsChoice @{provider='custom'})
                     Test-CurrentDns
@@ -3276,7 +3324,7 @@ function Invoke-Monitor {
         $polled = $HeartbeatFile -and ((Get-Date)-$lastNetworkPoll).TotalSeconds -ge 10
         if ($polled) {
             try {
-                $recentRoutes = @(Read-LocalList 'RouteSamples' | Select-Object -First 12)
+                $recentRoutes = @(Read-RouteSamples 12)
                 $recentBenchmarks = @(Read-LocalList 'Benchmarks' | Select-Object -First 10)
             } catch { $recentRoutes=@(); $recentBenchmarks=@() }
             $lastNetworkPoll = Get-Date
@@ -3399,7 +3447,7 @@ function Invoke-Monitor {
             if (($HeartbeatFile -or $Control) -and $lastSample -ne $recorded) {
                 try {
                     $recorded = $lastSample
-                    Add-RouteSample 'RouteSamples' (New-RouteSample $s (,$lastMs))
+                    Add-RouteSample (New-RouteSample $s (,$lastMs))
                     Add-LedgerSample $ledger $data.server $lastMs (Get-Date)
                 } catch { $data.historyError = $_.Exception.Message }
             }
@@ -3832,7 +3880,7 @@ while ($true) {
             'B' { if ($Control) { try { $CompareRoutes=$true; Invoke-RankAndAct $false 'T' } finally { $CompareRoutes=$false } } }
             'H' { foreach ($kind in 'Benchmarks','RouteSamples') {
                 Write-Host $kind
-                Read-LocalList $kind | Select-Object -First 20 | Format-Table @{n='When';e={[DateTimeOffset]::FromUnixTimeMilliseconds($_.time).LocalDateTime}},relay,entry,exit,country,ms,jitter,failed,attempts -AutoSize | Out-Host
+                $(if ($kind -eq 'Benchmarks') { Read-LocalList $kind | Select-Object -First 20 } else { Read-RouteSamples 20 }) | Format-Table @{n='When';e={[DateTimeOffset]::FromUnixTimeMilliseconds($_.time).LocalDateTime}},relay,entry,exit,country,ms,jitter,failed,attempts -AutoSize | Out-Host
             } }
             'N' { Show-NetworkProfiles }
             'F' { if ($Control) { if ((Read-Choice 'Refresh blocked IPs first? [Y/N]') -eq 'Y') { Set-RelayPolicy (Read-RoutePolicy) }; Get-FirewallReport } }
