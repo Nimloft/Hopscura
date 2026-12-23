@@ -40,7 +40,8 @@ function Save-RouteProfile {
     }
     $entry = Read-Choice 'Entry server, e.g. BRU-001 (blank lets Obscura pick the fastest)'
     if ($entry) { $relay.id = [string](New-RelayPolicy '' '' $entry).relay }
-    $avoidHosts = @(ConvertTo-HostSet (Read-Choice 'Never exit at these hosting companies, e.g. DataPacket (optional)')) -join ','
+    $hostList = ConvertTo-HostSet (Read-Choice 'Never exit at these hosting companies, e.g. DataPacket (optional)')
+    $avoidHosts = @($hostList) -join ','
     $privateRank = (Read-Choice 'Privacy Mode: skip direct ranking probes? [Y/N]') -eq 'Y'
     $test = (Read-Choice 'Test shortlisted exits through the tunnel before choosing? [Y/N]') -eq 'Y'
     $split = (Read-Choice 'Require different countries on each hop? [Y/N]') -eq 'Y'

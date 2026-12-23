@@ -86,7 +86,7 @@ function Complete-Connection([string]$Id) {
     $script:KeyFresh = $false
     try { Sync-LanRoutes $true } catch { Write-Warning "Local network access: $($_.Exception.Message)" }
     Close-OutsideConnection
-    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName} -Compress) } catch {}
+    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName; hosts=(@($HostSet | Where-Object { $_ }) -join ',')} -Compress) } catch {}
     return Use-KillSwitch
 }
 

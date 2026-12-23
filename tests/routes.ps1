@@ -205,4 +205,15 @@ foreach ($pair in @('gui\Hosts.cs','HostNames=\{(.*?)\}'),@('com.nimloft.obscura
     $list=[regex]::Match([IO.File]::ReadAllText("$root\$($pair[0])"),$pair[1]).Groups[1].Value -replace '["'' ]',''
     if ($list -cne ($HostNames -join ',')) { throw "$($pair[0]) lists other hosting companies" }
 }
+# A profile saved in the terminal, and what a connection remembers for the next move.
+& {
+    $answers=[Collections.Queue]::new(@('Test','International','','','','','Datacamp,xtom','N','N','N','N','N'))
+    function Read-Choice { $answers.Dequeue() }; function Get-ItemProperty {}; function Test-Path { $true }; function Get-DnsInfo { @{name='x'} }; function Write-Host {}
+    function Set-ItemProperty { param($LiteralPath,$Name,$Value) $script:saved=$Value }; $ProfileKey='p'
+    Save-RouteProfile; if (($saved | ConvertFrom-Json).hosts -cne 'DataPacket,xtom') { throw "The terminal saved: $saved" }
+    function Sync-LanRoutes {}; function Close-OutsideConnection {}; function Use-KillSwitch { '' }; function Save-LocalValue($Name,$Value) { $script:saved=$Value }
+    $ProfileName=''
+    $HostSet=ConvertTo-HostSet 'M247'; $null=Complete-Connection 'e1'; if (($saved | ConvertFrom-Json).hosts -cne 'M247') { throw "Remembered: $saved" }
+    $HostSet=ConvertTo-HostSet ''; $null=Complete-Connection 'e1'; if (($saved | ConvertFrom-Json).hosts -cne '') { throw "Remembered: $saved" }
+}
 'Hosting company checks passed'

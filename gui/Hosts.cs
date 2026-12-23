@@ -23,7 +23,7 @@ partial class Desktop {
   var chosen=HostList(saved);var wrap=Add(p,new WrapPanel());
   // One that was saved and is not in the list stays, so saving does not quietly drop it.
   var ticks=HostNames.Concat(chosen.Where(h=>!HostNames.Contains(h,StringComparer.OrdinalIgnoreCase)))
-   .Select(h=>{var c=Check(wrap,h,chosen.Contains(h,StringComparer.OrdinalIgnoreCase));c.Width=140;c.Margin=new Thickness(0,3,0,3);return c;}).ToList();
+   .Select(h=>{var c=Check(wrap,h,chosen.Contains(h,StringComparer.OrdinalIgnoreCase));c.Width=196;c.Margin=new Thickness(0,3,40,3);return c;}).ToList();
   Hint(p,"Never exit at these companies. DataPacket also runs most of Obscura's entry servers, so avoiding its exits usually keeps one company from hosting both ends.");
   return ()=>string.Join(",",ticks.Where(c=>c.IsChecked==true).Select(c=>(string)c.Content));
  }

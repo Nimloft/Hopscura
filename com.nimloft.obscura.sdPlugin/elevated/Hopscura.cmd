@@ -829,7 +829,8 @@ function Save-RouteProfile {
     }
     $entry = Read-Choice 'Entry server, e.g. BRU-001 (blank lets Obscura pick the fastest)'
     if ($entry) { $relay.id = [string](New-RelayPolicy '' '' $entry).relay }
-    $avoidHosts = @(ConvertTo-HostSet (Read-Choice 'Never exit at these hosting companies, e.g. DataPacket (optional)')) -join ','
+    $hostList = ConvertTo-HostSet (Read-Choice 'Never exit at these hosting companies, e.g. DataPacket (optional)')
+    $avoidHosts = @($hostList) -join ','
     $privateRank = (Read-Choice 'Privacy Mode: skip direct ranking probes? [Y/N]') -eq 'Y'
     $test = (Read-Choice 'Test shortlisted exits through the tunnel before choosing? [Y/N]') -eq 'Y'
     $split = (Read-Choice 'Require different countries on each hop? [Y/N]') -eq 'Y'
@@ -1267,6 +1268,7 @@ function Invoke-NewEntry {
     if ($rules.strict) { Assert-StrictExit $id $rules.exitCountry }
     $made = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
     $ProfileName = if ($made -and $made.exit -ceq $id) { [string]$made.profile } else { '' }
+    $HostSet = ConvertTo-HostSet $(if ($made -and $made.exit -ceq $id) { $made.hosts })     # Kept for the next move.
     Test-Cancel
     Write-Status 'connecting' @{entry=$true; server=[string]$before.Exit.provider_id; city=[string]$before.Exit.city_name}
     Write-Host "Leaving entry server $($before.Relay.id) ($($before.Relay.city_name)). The exit stays $($before.Exit.provider_id)."
@@ -2511,6 +2513,7 @@ function Resume-DnsFilter {
     Set-DnsState DnsPausedUntil 0
     $clock = [Diagnostics.Stopwatch]::StartNew()
     while ((Get-NrptServers) -eq $TunnelDns -and $clock.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 400 }
+    if ((Get-NrptServers) -eq $TunnelDns) { throw 'The DNS filter did not come back. Lookups still use Mullvad DNS inside the VPN. Choose your DNS provider again.' }
     Write-Host 'DNS filter is back on.' -ForegroundColor Green
 }
 
@@ -3118,7 +3121,7 @@ function Complete-Connection([string]$Id) {
     $script:KeyFresh = $false
     try { Sync-LanRoutes $true } catch { Write-Warning "Local network access: $($_.Exception.Message)" }
     Close-OutsideConnection
-    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName} -Compress) } catch {}
+    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName; hosts=(@($HostSet | Where-Object { $_ }) -join ',')} -Compress) } catch {}
     return Use-KillSwitch
 }
 
@@ -3771,7 +3774,10 @@ if ($Disconnect) {
         Wait-ObscuraDisconnected
         try { Sync-LanRoutes $false } catch { Write-Warning $_.Exception.Message }
         # You asked to disconnect, so normal traffic may flow again. The kill switch returns with the next connection.
-        if ((Get-KillSwitch).on) { Clear-KillSwitchFilters }
+        if ((Get-KillSwitch).on) {
+            try { Clear-KillSwitchFilters }
+            catch { throw "Disconnected, but the kill switch still blocks the internet. Turn it off, or restart Windows. $($_.Exception.Message)" }
+        }
         Write-Host 'Disconnected.' -ForegroundColor Green
         Write-Status 'disconnected'
     } catch { Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
@@ -3922,6 +3928,11 @@ function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
         $before = Get-ObscuraState
         if ($before.State -ne 'connected') { throw 'Connect first. Then Hopscura can move to another server in the same city.' }
         $CityNow = $before.Exit
+        # Without a profile, the companies this connection had to avoid still count.
+        if (!$ProfileName -and !$HostSet.Count) {
+            $made = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
+            if ($made -and $made.exit -ceq [string]$before.Exit.id) { $HostSet = ConvertTo-HostSet $made.hosts }
+        }
         # Servers in one city are equally far away, so pings would only cost time.
         $Preset = '1'; $PrivacyMode = $true
     }

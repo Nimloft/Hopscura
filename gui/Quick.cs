@@ -36,7 +36,7 @@ partial class Desktop {
   add("Connect with My settings","Route","",()=>{Remember(Own());Connect(Own(),false,false);});add("Edit My settings","Route","change route entry server",()=>{Open(1);if(page==1)EditProfile(Mine);});
   foreach(var name in Names()){var n=name;add("Connect with "+n,"Profile","",()=>{Remember(n);Connect(n,false,false);});add("Edit "+n,"Profile","change",()=>{Open(1);if(page==1)EditProfile(n);});}
   foreach(var item in Favourites()){var f=item;add("Connect to "+S(f,"city")+", "+S(f,"server"),"Favourite",CountryName(S(f,"country")),()=>ConnectExit(f));}
-  foreach(var code in Served("exits").OrderBy(CountryName)){var c=code;add("Connect to "+CountryName(c),"Fastest exit there",c+" country",()=>Send(new Map{{"action","connect"},{"where","International"},{"countries",c},{"privacyMode",true}}));}
+  foreach(var code in Served("exits").OrderBy(CountryName)){var c=code;add("Connect to "+CountryName(c),"Fastest exit there",c+" country",()=>Send(new Map{{"action","connect"},{"where","International"},{"countries",c},{"privacyMode",true},{"excludeHosts",string.Join(",",HostList(S(ChosenRules(),"hosts")))}}));}
   foreach(var p in Places){var x=p.Split('|');int n=int.Parse(x[1]);add(x[0],PathOf(n),x[2],()=>{Open(n);if(page==n)Reveal(x[0]);});}
   return all;
  }

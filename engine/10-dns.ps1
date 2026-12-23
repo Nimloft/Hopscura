@@ -565,6 +565,7 @@ function Resume-DnsFilter {
     Set-DnsState DnsPausedUntil 0
     $clock = [Diagnostics.Stopwatch]::StartNew()
     while ((Get-NrptServers) -eq $TunnelDns -and $clock.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 400 }
+    if ((Get-NrptServers) -eq $TunnelDns) { throw 'The DNS filter did not come back. Lookups still use Mullvad DNS inside the VPN. Choose your DNS provider again.' }
     Write-Host 'DNS filter is back on.' -ForegroundColor Green
 }
 

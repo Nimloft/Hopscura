@@ -244,6 +244,14 @@ Assert-True ((Get-DnsTaskConfig).id -eq 'abcdef') 'Refusal changed DNS'
     try { Show-DnsMenu } catch { throw "The DNS menu stopped on Windows 10: $($_.Exception.Message)" }
     Assert-True ($pick -eq 2 -and !(Get-DnsTaskConfig)) 'Option 4 did not restore Obscura DNS on Windows 10'
 }
+# Resuming waits for the background task to put the filter back. If it does not, that is what is said.
+& {
+    function Get-DnsTaskConfig { @{provider='quad9'} }; function Start-Sleep { $script:slept++; if ($slept -ge $backAt) { $script:rule='9.9.9.9' } }; function Get-NrptServers { $rule }
+    function New-TestClock { New-Object psobject | Add-Member -PassThru ScriptProperty Elapsed { [timespan]::FromSeconds($slept) } }
+    . ([scriptblock]::Create(${function:Resume-DnsFilter}.ToString().Insert(0,'function Resume-DnsFilter {').Replace('[Diagnostics.Stopwatch]::StartNew()','(New-TestClock)')+'}'))
+    $script:slept=0; $script:rule=$TunnelDns; $backAt=3; Resume-DnsFilter
+    $script:slept=0; $script:rule=$TunnelDns; $backAt=1000; Assert-Rejected { Resume-DnsFilter } 'a filter that did not come back'
+}
 'DNS checks passed'
 
 if ($Live) {

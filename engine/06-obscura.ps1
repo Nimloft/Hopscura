@@ -184,6 +184,7 @@ function Invoke-NewEntry {
     if ($rules.strict) { Assert-StrictExit $id $rules.exitCountry }
     $made = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
     $ProfileName = if ($made -and $made.exit -ceq $id) { [string]$made.profile } else { '' }
+    $HostSet = ConvertTo-HostSet $(if ($made -and $made.exit -ceq $id) { $made.hosts })     # Kept for the next move.
     Test-Cancel
     Write-Status 'connecting' @{entry=$true; server=[string]$before.Exit.provider_id; city=[string]$before.Exit.city_name}
     Write-Host "Leaving entry server $($before.Relay.id) ($($before.Relay.city_name)). The exit stays $($before.Exit.provider_id)."
