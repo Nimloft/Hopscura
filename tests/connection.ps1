@@ -332,6 +332,33 @@ Assert-True (!(Test-Calm $steady $false @{rotateAt=$soon} 'on' $false $at) -and 
     }
 }
 
+# ---- Cancelling while the last exit of a test is measured, also when that exit would win
+& {
+    foreach ($fn in $body.Ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-ExitTest'},$false)) { . ([scriptblock]::Create($fn.Extent.Text)) }
+    function Save-ObscuraTunnel { 'before' }
+    function Undo-Connection($Saved) { $script:undone=$Saved }
+    function Connect-ObscuraExit($Id) { $script:here=$Id; Get-ObscuraState }
+    function Get-ObscuraState { [pscustomobject]@{State='connected';Exit=@{id=$here;country_code='fr'};Relay=@{id='AMS-001';country_code='nl'};Transport='quic'} }
+    function Get-TunnelSource { 'mock' }
+    function Read-TunnelSample { if ($here -eq 'last' -and $press) { $script:pressed=$true }; [pscustomobject]@{Ms=$(if ($here -eq $fast) { 10 } else { 50 });Loc='fr'} }
+    function Test-Cancel { if ($pressed) { throw [OperationCanceledException]::new('Cancelled.') } }
+    function Complete-Connection($Id) { $script:kept=$Id }
+    function Add-Benchmark {}
+    function Get-LastRelayRace {}
+    function Use-ProfileDns {}
+    function Out-Host {}
+    $Rounds=1; $PerVisit=2; $SpeedMB=0; $CompareRoutes=$false; $CompareSpeed=$false
+    $rows=@(foreach ($id in 'first','last') { [pscustomobject]@{Exit=[pscustomobject]@{ID=$id;Server=$id;City='x';Code='FR'}} })
+    foreach ($fast in 'last','first') {
+        $script:kept=''; $script:undone=''; $script:pressed=$false; $press=$false
+        Invoke-ExitTest $rows
+        Assert-True ($kept -eq $fast -and !$undone) "A whole test must keep the fastest exit, not '$kept'"
+        $script:kept=''; $press=$true
+        $why=Assert-Rejected { Invoke-ExitTest $rows } "cancelling during the last visit, with '$fast' in front"
+        Assert-True ($why -eq 'Cancelled.' -and $undone -eq 'before' -and !$kept) "Cancelled, but kept '$kept': $why"
+    }
+}
+
 # ---- run.ps1 passes on only checked values
 $run=[IO.File]::ReadAllText((Join-Path $folder 'run.ps1'))
 Assert-True ($run.Contains("sameCity -is [bool]") -and $run.Contains("throw 'Invalid entry server.'") -and $run.Contains("'entry' { & `$tool -NewEntry @common }")) 'run.ps1 does not check the new fields'

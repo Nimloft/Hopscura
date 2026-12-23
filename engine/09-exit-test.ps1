@@ -76,6 +76,8 @@ function Invoke-ExitTest($Rows) {
                 }
             }
         }
+        # Cancelled during the last visit. Otherwise the last exit would be kept if it won.
+        Test-Cancel
         $results = @(foreach ($st in $stats.Values) {
             $median = if ($st.Ms.Count) { [math]::Round((Get-Median $st.Ms),1) } else { $null }
             $jitter = if ($st.Jitter.Count) { [math]::Round(($st.Jitter | Measure-Object -Average).Average,1) } else { $null }
