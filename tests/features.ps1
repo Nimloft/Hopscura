@@ -1,4 +1,16 @@
 $ErrorActionPreference='Stop'
+# Lifting the block also makes Windows forget the lookups that failed during it. That may fail, the block is gone.
+& {
+    $code=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '../com.nimloft.obscura.sdPlugin/elevated/Hopscura.cmd'))
+    $fn=[scriptblock]::Create($code).Ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Clear-KillSwitchFilters'},$true)
+    $order=[Collections.Generic.List[string]]::new()
+    function Initialize-KillSwitch {}
+    function Lift { $order.Add('lift') }
+    function Clear-DnsClientCache { [CmdletBinding()]param() $order.Add('forget'); throw 'refused' }
+    . ([scriptblock]::Create($fn.Extent.Text.Replace('[HopscuraGate]::Clear()','Lift')))
+    Clear-KillSwitchFilters
+    if ("$order" -ne 'lift forget') { throw "Lifting the block: $order" }
+}
 $file=Join-Path $PSScriptRoot '../com.nimloft.obscura.sdPlugin/elevated/Hopscura.cmd'
 $body=[scriptblock]::Create([IO.File]::ReadAllText($file))
 foreach ($fn in $body.Ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$false)) {

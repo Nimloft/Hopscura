@@ -322,7 +322,7 @@ node --test tests/*.test.js
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
 
-`./tests/live.ps1` tests the installed helper and the app with your real VPN. It takes 15 to 20 minutes, connects and disconnects many times, and puts your setup back at the end. Near the start, Windows asks for permission to stop Obscura’s service, to check that connecting starts it again.
+`./tests/live.ps1` tests the installed helper and the app with your real VPN. It takes 25 to 30 minutes, connects and disconnects many times, and puts your setup back at the end. Near the start, Windows asks for permission to stop Obscura’s service, to check that connecting starts it again.
 
 `./tools/package.ps1` builds the app, checks that every file has the same version, and creates the ZIP and the `.streamDeckPlugin` file. It prints their SHA-256 fingerprints.
 

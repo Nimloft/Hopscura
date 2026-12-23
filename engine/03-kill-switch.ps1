@@ -155,7 +155,11 @@ public static class HopscuraGate {
 }
 # Thin wrappers, so tests can stand in for Windows.
 function Set-KillSwitchFilters([bool]$Lan,[bool]$Rehearse) { Initialize-KillSwitch; [HopscuraGate]::Set($RuleProgram,$Lan,$Rehearse) }
-function Clear-KillSwitchFilters { Initialize-KillSwitch; [HopscuraGate]::Clear() }
+function Clear-KillSwitchFilters {
+    Initialize-KillSwitch; [HopscuraGate]::Clear()
+    # Windows remembers the lookups that failed during the block, and would keep saying that those sites do not exist.
+    try { Clear-DnsClientCache -ErrorAction Stop } catch {}
+}
 function Get-KillSwitchFilters { Initialize-KillSwitch; [HopscuraGate]::Count() }
 
 # The saved choice. "lan" keeps printers, file shares and casting working while traffic to the internet is blocked.

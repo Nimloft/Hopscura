@@ -34,6 +34,7 @@ Install the 1.4.0 helper when Hopscura asks. Avoiding hosting companies and most
 - Resuming the DNS filter no longer says that it is back on when it is not.
 - Cancelling says that your previous connection was kept only if you had one.
 - **Overview** shows the names of the countries in your settings, not their codes.
+- Websites open straight away after disconnecting or turning the kill switch off. Windows could keep saying for a moment that a site you tried during the block does not exist.
 - **Copy diagnostics** removes the names of all entry servers, not only the one in use.
 - **New exit** says **My settings** instead of an internal name when you point at it.
 

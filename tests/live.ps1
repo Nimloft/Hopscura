@@ -1,5 +1,5 @@
 # Tests Hopscura on this PC with the installed helper and the real VPN. Run it from your own PowerShell before a release:
-#   .\tests\live.ps1                    everything, 15 to 20 minutes
+#   .\tests\live.ps1                    everything, 25 to 30 minutes
 #   .\tests\live.ps1 -Only Open,Port    some parts
 # Stay for the first two minutes: Windows asks for permission to stop Obscura's service, for the Service part.
 # It connects and disconnects many times. Close Hopscura first for the App part. Your exit, entry server rules, DNS, key setting, kill switch and
@@ -72,7 +72,7 @@ $exits=(Read-Data 'catalog\exits.json').exits; $relays=Read-Data 'catalog\relays
 if (!(Test-Path "$user\Profiles")) { $null=New-Item "$user\Profiles" }
 # With separate countries, the saved list also holds the exit country. The base lists are the user's own.
 $relay=if ($rules.split) { @{only=[string]$rules.baseOnly; exclude=[string]$rules.baseExclude} } else { @{only=[string]$rules.only; exclude=[string]$rules.exclude} }
-$allowed=@($relays | Where-Object { (!$rules.only -or $_.country_code -in $rules.only.Split(',')) -and $_.country_code -notin ([string]$rules.exclude).Split(',') })
+$allowed=@($relays | Where-Object { (!$relay.only -or $_.country_code -in $relay.only.Split(',')) -and $_.country_code -notin $relay.exclude.Split(',') })
 $keep=@{relayCountries=[string]$relay.only; excludeRelays=[string]$relay.exclude}
 # Strict mode and separate countries outlast an ordinary change of filter, so clear everything before putting the rules back.
 function Reset-Rules($Connect) {
@@ -112,12 +112,11 @@ try {
         $null=Send @{action='killswitch';mode='off'}; $null=Get-Live 'connected' { $s.killSwitch -eq 'off' }
     }
     Part 'Hosts' {
-        # DataPacket has the most exits, and some countries have no other.
+        # DataPacket in detail, then every company.
         $by=@{}; foreach ($m in (Read-Data 'catalog\mullvad.json').wireguard.relays) { if ($m.active) { $by[[string]$m.hostname]=[string]$m.provider } }
         $avoid='DataPacket'; $away=@($exits | Where-Object { $_.country_code -ne $home1 -and $by[[string]$_.provider_id] })
         # A city with exits at DataPacket and at least three elsewhere, so that avoiding makes a difference.
         $mixed=$away | Group-Object { "$($_.country_code) $($_.city_code)" } | Where-Object { @($_.Group | Where-Object { $by[[string]$_.provider_id] -eq $avoid }).Count -and @($_.Group | Where-Object { $by[[string]$_.provider_id] -ne $avoid }).Count -ge 3 } | Select-Object -First 1
-        $lone=$away | Group-Object country_code | Where-Object { !@($_.Group | Where-Object { $by[[string]$_.provider_id] -ne $avoid }).Count } | Select-Object -First 1
         if ($mixed) {
             $r=Send ($any+@{countries=$mixed.Name.Split(' ')[0].ToUpper();excludeHosts=$avoid}); $s=Get-Live 'connected' { $s.exitHost }
             Check "avoids $avoid" ($r.stage -eq 'connected' -and $by[[string]$s.server] -and $by[[string]$s.server] -ne $avoid) "$(Say $r) at $($by[[string]$s.server])"
@@ -127,11 +126,25 @@ try {
             $was=(Get-Live).server; $bad=($mixed.Group | Where-Object { $by[[string]$_.provider_id] -eq $avoid })[0].id
             $r=Send @{action='connectExit';exit=$bad;excludeHosts=$avoid}; Check "an exit at $avoid is refused" ($r.stage -eq 'error' -and $r.text -match $avoid -and (Get-Live).server -eq $was) (Say $r)
         }
-        if ($lone) {
-            $was=(Get-Live).server; $r=Send ($any+@{countries=$lone.Name.ToUpper();excludeHosts=$avoid})
-            Check "$($lone.Name.ToUpper()) only has $avoid, still connected" ($r.stage -eq 'error' -and $r.text -match $avoid -and (Get-Live).server -eq $was) (Say $r)
+        Check 'found a city to test' ([bool]$mixed) $mixed.Name
+        # Every company in turn: avoided where it has most exits, the only one left, and in each country that has no other.
+        $everyone=@($away | ForEach-Object { $by[[string]$_.provider_id] } | Sort-Object -Unique)
+        foreach ($p in $everyone) {
+            $lands=@($away | Group-Object country_code | ForEach-Object { [pscustomobject]@{code=$_.Name.ToUpper(); share=@($_.Group | Where-Object { $by[[string]$_.provider_id] -eq $p }).Count/$_.Count} } | Where-Object share -GT 0 | Sort-Object share -Descending)
+            $most=$lands | Where-Object share -LT 1 | Select-Object -First 1
+            if ($most) {
+                $r=Send ($any+@{countries=$most.code;excludeHosts=$p}); $s=Get-Live; $at=$by[[string]$s.server]
+                Check "$p avoided in $($most.code)" ($r.stage -eq 'connected' -and $s.country -eq $most.code -and $at -and $at -ne $p) "$(Say $r) at $at, $p has $([math]::Round(100*$most.share))% there"
+            }
+            $r=Send ($any+@{excludeHosts=(@($everyone | Where-Object { $_ -ne $p }) -join ',')}); $s=Get-Live; $at=$by[[string]$s.server]
+            Check "all avoided except $p" ($r.stage -eq 'connected' -and $at -eq $p) "$(Say $r) at $at"
+            $was=$s.server; $bad=@($away | Where-Object { $by[[string]$_.provider_id] -eq $p -and $_.provider_id -ne $was })[0]
+            if ($bad) { $r=Send @{action='connectExit';exit=$bad.id;excludeHosts=$p}; Check "an exit at $p is refused" ($r.stage -eq 'error' -and $r.text -match [regex]::Escape($p) -and (Get-Live).server -eq $was) (Say $r) }
+            foreach ($land1 in @($lands | Where-Object share -EQ 1)) {
+                $r=Send ($any+@{countries=$land1.code;excludeHosts=$p}); $s=Get-Live
+                Check "$($land1.code) only has $p, still connected" ($r.stage -eq 'error' -and $r.text -match [regex]::Escape($p) -and $s.server -eq $was) (Say $r)
+            }
         }
-        Check 'found places to test' ($mixed -and $lone) "$($mixed.Name), $($lone.Name)"
         Reset-Rules $any
     }
     $null=Send ($any+@{countries=$land}); $null=Get-Live
@@ -150,8 +163,9 @@ try {
         $pin=$allowed[0].id; $r=Send ($any+$keep+@{entryServer=$pin}); $s=Get-Live
         Check "only entry server $pin" ($r.stage -eq 'connected' -and $s.relay -eq $pin -and $s.route -eq 'Match') "$(Say $r) relay $($s.relay)"
         $r=Send ($any+@{sameCity=$true}); $s=Get-Live; Check 'kept by a switch within the city' ($r.stage -eq 'connected' -and $s.relay -eq $pin) "$(Say $r) relay $($s.relay)"
-        $out=$relays | Where-Object { $_.id -notin $allowed.id } | Select-Object -First 1
-        foreach ($bad in @('ZZZ-999','A;calc')+@($out.id | Where-Object { $_ })) { $was=(Get-Live).server; $r=Send ($any+$keep+@{entryServer=$bad}); $s=Get-Live; Check "$bad refused, still connected" ($r.stage -eq 'error' -and $s.server -eq $was -and $s.relay -eq $pin) (Say $r) }
+        # The last one exists, in a country the same request avoids.
+        $out=$relays | Where-Object country_code -NE $allowed[0].country_code | Select-Object -First 1
+        foreach ($bad in 'ZZZ-999','A;calc',$out.id) { $was=(Get-Live).server; $r=Send ($any+@{entryServer=$bad;relayCountries='';excludeRelays=$(if ($bad -eq $out.id) { $out.country_code.ToUpper() } else { '' })}); $s=Get-Live; Check "$bad refused, still connected" ($r.stage -eq 'error' -and $s.server -eq $was -and $s.relay -eq $pin) (Say $r) }
         # The same exit again, after avoiding the country of the first hop in use.
         $exit=(Get-Live).exit; $from=($relays | Where-Object id -EQ $pin).country_code.ToUpper()
         $r=Send @{action='connectExit';exit=$exit;excludeRelays=$from}; $s=Get-Live; Check "same exit, now avoiding $from" ($r.stage -eq 'connected' -and $s.exit -eq $exit -and $s.relayCountry -ne $from) "$(Say $r) relay $($s.relay)"
@@ -230,9 +244,11 @@ try {
         Set-ItemProperty $user AppProfiles '[{"app":"hopscura-live.exe","profile":"live-test","auto":true}]'; Start-Sleep 6
         $program=Start-Process $copy -ArgumentList '-t','127.0.0.1' -WindowStyle Hidden -PassThru
         try { Check 'a program opens' ((Wait-Event 'program' $from 70) -and (Get-Live).country -eq $land) (Get-Live).autoNote } finally { $from=Now; $program.Kill() }
-        Check 'and closes' (Wait-Event 'programend' $from 70) (Get-Live).autoNote
+        # Back to the profile chosen last, which can test exits first. A busy connection also makes it wait, for at most two minutes.
+        Check 'and closes' (Wait-Event 'programend' $from 240) (Get-Live).autoNote
         Remove-ItemProperty $user AppProfiles; $program.WaitForExit(); Remove-Item $copy
-        $null=Send ($any+$other); $at=(Get-Date).AddMinutes(1).ToString('HH:mm'); $from=Now
+        # That profile may have brought strict mode back.
+        $r=Send ($any+$other+@{clearRelayFilter=$true}); Check 'away again' ($r.stage -eq 'connected') (Say $r); $at=(Get-Date).AddMinutes(1).ToString('HH:mm'); $from=Now
         Set-ItemProperty $user Schedules ('[{"id":"livetest","time":"'+$at+'","days":"1111111","kind":"connect","on":true,"profile":"live-test"}]')
         Check 'a schedule' ((Wait-Event 'schedule' $from 100) -and (Get-Live).country -eq $land) "for $at"
         Remove-ItemProperty $user Schedules
@@ -264,7 +280,8 @@ try {
     $s=Read-Data 'state.json'
     if ($s.killSwitch -ne 'off') { $null=Send @{action='killswitch';mode='off'} }
     foreach ($name in 'tcp','padding','smallMtu','quantum','autoConnect','lan') { if ([bool]$s.obscura.$name -ne [bool]$first.obscura.$name) { $null=Send @{action='obscura';name=$name;on=[bool]$first.obscura.$name} } }
-    $back=if ($first.exit) { $first.exit } else { ($exits | Where-Object country_code -NE $home1)[0].id }
+    # Rules can hold the country of the last exit, also while disconnected.
+    $back=if ($first.exit) { $first.exit } else { @(@($exits | Where-Object country_code -EQ $rules.exitCountry)+@($exits | Where-Object country_code -NE $home1))[0].id }
     Reset-Rules @{action='connectExit';exit=$back}
     $dns=$first.dns.provider; if ($dns -and (Get-Live).dns.provider -ne $dns) { $null=Send @{action='dns';mode='set';provider=$dns;id=[string]$first.dns.id;device=[string]$first.dns.device} }
     if ($kill.on) { $null=Send @{action='killswitch';mode='on';lan=($kill.lan -ne $false)} }
