@@ -233,6 +233,17 @@ Assert-True (([Text.Encoding]::Unicode.GetByteCount($keeper)*4/3) -lt 24000) 'Th
 function Get-Command {}
 Assert-Rejected { Set-Dns (Resolve-DnsChoice @{provider='quad9'}) } 'encrypted DNS on Windows 10'
 Assert-True ((Get-DnsTaskConfig).id -eq 'abcdef') 'Refusal changed DNS'
+# Without a saved NextDNS ID, the terminal menu must still open there, so that option 4 can bring Obscura's own DNS back.
+& {
+    function Get-DnsClientDohServerAddress { throw [Management.Automation.CommandNotFoundException]::new('No such command') }
+    function Get-PhysicalAdapter {}
+    function Test-CurrentDns {}
+    function Read-Choice { $script:picks[$script:pick++] }
+    $reg.user=@{}; $script:picks='4',''; $script:pick=0
+    $script:task=[pscustomobject]@{State='Running';Description='{"ver":2,"provider":"custom","name":"Custom DNS","servers":["10.0.0.53"],"template":""}'}
+    try { Show-DnsMenu } catch { throw "The DNS menu stopped on Windows 10: $($_.Exception.Message)" }
+    Assert-True ($pick -eq 2 -and !(Get-DnsTaskConfig)) 'Option 4 did not restore Obscura DNS on Windows 10'
+}
 'DNS checks passed'
 
 if ($Live) {

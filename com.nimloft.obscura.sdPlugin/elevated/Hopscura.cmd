@@ -2511,8 +2511,8 @@ function Get-SavedNextDns {
     if ($item -and $item.NextDnsProfile -match '^[0-9a-z]{6}$') {
         return [pscustomobject]@{Profile=[string]$item.NextDnsProfile; Device=[string]$item.NextDnsDevice}
     }
-    # Set up before profiles were saved: recover it from the active encrypted DNS entry.
-    $entry = Get-DnsClientDohServerAddress -ServerAddress '45.90.28.0' -ErrorAction SilentlyContinue
+    # Set up before profiles were saved: recover it from the active encrypted DNS entry. Windows 10 does not have this command.
+    $entry = try { Get-DnsClientDohServerAddress -ServerAddress '45.90.28.0' -ErrorAction SilentlyContinue } catch {}
     if ($entry -and $entry.DohTemplate -match '^https://dns\.nextdns\.io/([0-9a-z]{6})(?:/([A-Za-z0-9\-]+))?$') {
         return [pscustomobject]@{Profile=$Matches[1]; Device=[string]$Matches[2]}
     }
