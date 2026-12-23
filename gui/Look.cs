@@ -84,14 +84,13 @@ partial class Desktop {
   if(Application.Current!=null)foreach(var b in Inks.Where(x=>x.Key[0]=='#').ToList())Application.Current.Resources["c_"+b.Key.Substring(1)]=new SolidColorBrush(b.Value.Color);
   TitleBar();
   zoom=Zoom();
-  Scale(window,Find<Grid>("Root"));
+  Scale(Find<Grid>("Root"));
   var room=SystemParameters.WorkArea;
   window.MinWidth=Math.Min(920*zoom,room.Width);window.MinHeight=Math.Min(720*zoom,room.Height);
   if(mini!=null){mini.Close();mini=null;}
  }
- void Scale(DependencyObject owner,FrameworkElement what){
+ void Scale(FrameworkElement what){
   what.LayoutTransform=zoom==1?Transform.Identity:new ScaleTransform(zoom,zoom);
-  TextOptions.SetTextFormattingMode(owner,zoom==1?TextFormattingMode.Display:TextFormattingMode.Ideal);
  }
  void TitleBar(){
   var handle=new System.Windows.Interop.WindowInteropHelper(window).Handle;if(handle==IntPtr.Zero)return;

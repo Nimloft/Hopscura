@@ -212,7 +212,7 @@ try {
             Start-Sleep 2; $was=$s.server; $town=$s.city; Click 'Another server in the same city'; $r=Wait-Job1 60; $s=Get-Live; Check 'Same city' ($r.stage -eq 'connected' -and $s.server -ne $was -and $s.city -eq $town) (Say $r)
             Start-Sleep 2; $was=$s; Set-ItemProperty $user EntryWarning '0'; Click 'Find a new entry'; $r=Wait-Job1 90; $s=Get-Live; Check 'New entry keeps the exit' ($r.stage -eq 'connected' -and $s.server -eq $was.server -and $s.relay -ne $was.relay) "$($was.relay) to $($s.relay), $($r.took) s"
             $s=Get-Live 'connected' { $s.port } 15; Start-Sleep 2; Check 'Overview shows the port' ([bool]($window.FindFirst('Descendants',[Windows.Automation.PropertyCondition]::new($ui::HelpTextProperty,"Port $($s.port)")))) "port $($s.port)"
-            foreach ($page in 'Profiles','DNS','Networks','Automation','Checks','Benchmarks','Route history','Timeline','Firewall','Settings','Overview') { Click $page; Start-Sleep -Milliseconds 800; Check "page $page" (!$app.HasExited -and $window.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition).Count -gt 40) '' }
+            foreach ($page in 'Profiles','Networks','Automation','Protection','Firewall','Checks','DNS','Activity','Timeline','Benchmarks','Route history','Settings','Overview') { Click $page; Start-Sleep -Milliseconds 800; Check "page $page" (!$app.HasExited -and $window.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition).Count -gt 40) '' }
             Click 'Disconnect'; $r=Wait-Job1 60; Check 'Disconnect' ($r.stage -eq 'disconnected') (Say $r)
         } finally { if (!$app.HasExited) { $null=$app.CloseMainWindow(); if (!$app.WaitForExit(4000)) { $app.Kill() } } }
     }

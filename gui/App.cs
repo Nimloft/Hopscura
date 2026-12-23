@@ -34,7 +34,11 @@ partial class Desktop {
  readonly string installed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"Hopscura");
  static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
  static readonly string[] Pages={"Overview","Profiles","Networks","Benchmarks","Route history","Firewall","Settings","DNS","Automation","Checks","Timeline","Welcome"};
- static readonly int[] NavOrder={0,1,DnsPage,2,AutoPage,CheckPage,3,4,ActivityPage,5,6};
+ // The sidebar's places. One with several pages shows them as tabs.
+ static readonly string[] PlaceNames={"Overview","Profiles","Protection","Activity","Settings"},PlaceHints={null,"Profiles, networks and automation","DNS, firewall and checks","Route history, timeline and benchmarks",null};
+ static readonly int[][] Groups={new[]{0},new[]{1,2,AutoPage},new[]{DnsPage,5,CheckPage},new[]{4,ActivityPage,3},new[]{6}};
+ static readonly int[] NavOrder=Groups.SelectMany(g=>g).ToArray();
+ static int GroupOf(int page){return Array.FindIndex(Groups,g=>g.Contains(page));}
  static readonly string[] Icons={"\uE80F","\uE8F1","\uE701","\uE9D9","\uE81C","\uEA18","\uE713","\uE774","\uE823","\uE9D5","\uE787","\uE80F"};
  const string AnyExit="Fastest outside my country";
  static readonly string[] Modes={"Abroad","Exclude","International","Local","Countries"};
@@ -42,7 +46,7 @@ partial class Desktop {
  StackPanel content;
  TextBlock notice;
  Button setup,cancel;
- readonly Button[] tabs=new Button[Pages.Length];
+ readonly Button[] places=new Button[Groups.Length];int tabsFor=-1;
  int page=-1;
  Map state=new Map(),status=new Map(),policy=new Map();
  bool ready,busy,installing,waiting,exiting,cancelling,testing,disconnecting;
@@ -113,8 +117,11 @@ partial class Desktop {
  static string Stamp(Map m,string k){var d=DateTimeOffset.FromUnixTimeMilliseconds(Num(m,k)).LocalDateTime;return d.ToString(d.Year==DateTime.Now.Year?"d MMM, HH:mm":"d MMM yyyy, HH:mm");}
  T Find<T>(string n) where T:class{return (T)window.FindName(n);}
  static T Add<T>(Panel p,T t) where T:UIElement{p.Children.Add(t);return t;}
+ // Windows 11 has a cut of its font for large text, a smaller one for codes and server names, and rounder icons. Earlier versions use the second name.
+ static readonly FontFamily Large=new FontFamily("Segoe UI Variable Display, Segoe UI"),Code=new FontFamily("Segoe UI Variable Small, Segoe UI"),Glyphs=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
  static TextBlock Text(Panel p,string s,double sz=14,string color=White,bool bold=false){
-  return Add(p,new TextBlock{Text=s,FontSize=sz,Foreground=B(color),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center});
+  var t=Add(p,new TextBlock{Text=s,FontSize=sz,Foreground=B(color),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center});
+  if(sz>=20)t.FontFamily=Large;return t;
  }
  static StackPanel Box(Panel p,string color="#202022"){
   var inner=new StackPanel();
@@ -429,12 +436,23 @@ partial class Desktop {
   Find<StackPanel>("PageActions").Children.Clear();
   currentHero=null;
   page=index;setup.Visibility=ready || preview || index==0?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
-  Find<TextBlock>("TitleText").Text=Pages[index];
-  for(int i=0;i<tabs.Length;i++){if(tabs[i]==null)continue;tabs[i].Tag=i==index?"on":null;tabs[i].Foreground=B(i==index?Accent:Muted);}
+  int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
+  for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].Foreground=B(i==group?Accent:Muted);}
+  ShowTabs(group,index);
   switch(index){case 0:Overview();break;case 1:EditProfile("");break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case WelcomePage:WelcomeView();break;}
  }
+ // Made again only for another place, so a tab keeps the keyboard focus.
+ void ShowTabs(int group,int index){
+  var strip=Find<StackPanel>("Tabs");
+  if(group!=tabsFor){
+   tabsFor=group;strip.Children.Clear();
+   if(group>=0 && Groups[group].Length>1)foreach(int i in Groups[group]){int target=i;var b=Btn(strip,Pages[i],()=>Open(target));b.Style=(Style)window.FindResource("TabItem");b.Margin=new Thickness(0,0,24,0);b.DataContext=target;}
+   ((FrameworkElement)strip.Parent).Visibility=strip.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
+  }
+  foreach(Button b in strip.Children){bool here=(int)b.DataContext==index;b.Tag=here?"on":null;b.Foreground=B(here?White:Muted);System.Windows.Automation.AutomationProperties.SetItemStatus(b,here?"Selected":"");}
+ }
  TextBlock link,relay,exit,relayId,exitId,transport,latency,verdict,networkLabel,connectionDetail,relayCode,exitCode;
- StackPanel routeStats;Cells metrics;
+ StackPanel routeStats;
  TextBlock networkStatus,latencyNote,portNote,healthReason,limitExample;
  StackPanel chips;Button dnsChip;DockPanel advice;
  TextBox slowPercent,slowExtra;
@@ -448,19 +466,18 @@ partial class Desktop {
  ComboBox selected;
  long historyTime;
  static TextBlock Mono(Panel p,string name,string color=Muted,double size=13){
-  var line=Text(p,name,size,color);line.FontFamily=new FontFamily("Consolas");return line;
+  var line=Text(p,name,size,color);line.FontFamily=Code;return line;
  }
  static TextBlock Icon(Panel p,string glyph,string color=Accent,double size=16){
-  var t=Text(p,glyph,size,color);t.FontFamily=new FontFamily("Segoe MDL2 Assets");return t;
+  var t=Text(p,glyph,size,color);t.FontFamily=Glyphs;return t;
  }
  static TextBlock Metric(Panel p,string glyph,string name){
   var col=Add(p,new StackPanel());
   var line=Line(col);Icon(line,glyph,Peach,14).Margin=new Thickness(0,0,8,0);
   Text(line,name,13,Muted);Gap(col,6);return Text(col,"—",18,White,true);
  }
- static TextBlock Endpoint(Panel p,string number,string title,out TextBlock code,out TextBlock id){
-  var hdr=Line(p); Mono(hdr,number,Accent).Margin=new Thickness(0,0,9,0);
-  Text(hdr,title,13,Muted,true);
+ static TextBlock Endpoint(Panel p,string title,out TextBlock code,out TextBlock id){
+  Text(p,title,13,Muted,true);
   Gap(p,6);
   var place=Add(p,new DockPanel{LastChildFill=false});
   var badge=Add(place,new Border{CornerRadius=new CornerRadius(5),Padding=new Thickness(7,3,7,3),Background=B("#373031"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,10,0)});
@@ -559,8 +576,8 @@ partial class Desktop {
   Add(arrow,new System.Windows.Shapes.Line{X1=0,X2=72,Y1=0,Y2=0,Stroke=B("#A45B40"),StrokeThickness=2,StrokeDashArray=new DoubleCollection{2,3},VerticalAlignment=VerticalAlignment.Center});
   var point=Add(arrow,new Border{Background=B("#3F2B24"),Width=32,Height=32,CornerRadius=new CornerRadius(16),HorizontalAlignment=HorizontalAlignment.Center});
   var icon=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};point.Child=icon;Icon(icon,"\uE72A");
-  relay=Endpoint(a,"01","Obscura relay",out relayCode,out relayId);
-  exit=Endpoint(b,"02","Mullvad exit",out exitCode,out exitId);
+  relay=Endpoint(a,"Obscura relay",out relayCode,out relayId);
+  exit=Endpoint(b,"Mullvad exit",out exitCode,out exitId);
   // Each hop's buttons sit under it.
   var forEntry=Line(a);var forExit=Line(b);forEntry.Margin=forExit.Margin=new Thickness(-9,5,0,0);
   newEntry=Soft(Btn(forEntry,"New entry",NewEntry),"Find a new entry");
@@ -569,18 +586,21 @@ partial class Desktop {
   relayId.Visibility=exitId.Visibility=Visibility.Collapsed;        // Shown when pointing at the name.
   routeStats=Add(top,new StackPanel());
   Gap(routeStats,12);Add(routeStats,new Border{Height=1,Background=B("#383739")});Gap(routeStats,14);
-  metrics=Columns(routeStats,2);transport=Metric(metrics,"\uE72E","Transport");latency=Metric(metrics,"\uE9D9","Latency");verdict=Metric(metrics,"\uE73E","Route check");
-  portNote=Text((Panel)transport.Parent,"",13,Muted);portNote.Margin=new Thickness(0,1,0,0);
-  latencyColumn=(StackPanel)latency.Parent;latencyColumn.Children.Remove(latency);
-  var latencyRow=Add(latencyColumn,new DockPanel());
-  spark=Add(latencyRow,new Spark{Width=84,Height=26,Margin=new Thickness(8,0,16,0),Visibility=Visibility.Collapsed});DockPanel.SetDock(spark,Dock.Right);sparkRoute=null;Named(spark,"Recent latency");
-  latency.TextWrapping=TextWrapping.NoWrap;latencyRow.Children.Add(latency);
-  latencyNote=Text(latencyColumn,"",13,Muted);latencyNote.Margin=new Thickness(0,1,0,0);
+  // How the connection is doing, in one line.
+  var stats=Add(routeStats,new DockPanel{MinHeight=26});
+  spark=Add(stats,new Spark{Width=84,Height=26,Margin=new Thickness(8,0,0,0),Visibility=Visibility.Collapsed});DockPanel.SetDock(spark,Dock.Right);sparkRoute=null;Named(spark,"Recent latency");
+  var facts=Add(stats,new WrapPanel{VerticalAlignment=VerticalAlignment.Center});
+  Func<string,string,StackPanel> fact=(glyph,name)=>{var l=Line(facts);l.Background=Brushes.Transparent;l.Margin=new Thickness(0,0,26,0);Icon(l,glyph,Peach,14).Margin=new Thickness(0,1,8,0);Named(l,name);return l;};
+  latencyColumn=fact("\uE9D9","Latency");latency=Text(latencyColumn,"—",15,White,true);latencyNote=Text(latencyColumn,"",13,Muted);latencyNote.Margin=new Thickness(9,1,0,0);
+  var carrier=fact("\uE72E","Transport");transport=Text(carrier,"—",13,Muted,true);portNote=Text(carrier,"",13,Muted,true);portNote.Margin=new Thickness(9,0,0,0);
+  verdict=Text(fact("\uE7BA","Route check"),"—",13,Muted,true);
   advice=Add(routeStats,new DockPanel{Margin=new Thickness(0,12,0,0)});
   healthReason=Text(advice,"",13,Muted);
-  // Side by side, so both are in view without scrolling.
-  var pair=Columns(content,2);pair.Gap=14;
-  ConnectionCard(pair);var saved=Box(pair);
+  // Two ways to choose the next connection, side by side in one card.
+  var pair=Add(Box(content),new Grid());
+  foreach(var w in new[]{1.0,0,1.0})pair.ColumnDefinitions.Add(new ColumnDefinition{Width=w==0?new GridLength(49):new GridLength(w,GridUnitType.Star)});
+  Grid.SetColumn(Add(pair,new Border{Width=1,Background=B("#383739"),HorizontalAlignment=HorizontalAlignment.Center}),1);
+  ConnectionCard(Add(pair,new StackPanel()));var saved=Add(pair,new StackPanel());Grid.SetColumn(saved,2);
   var heading=Add(saved,new DockPanel{MinHeight=34});
   addFavourite=Btn(Line(heading),"Add this exit",()=>{
    var rows=Favourites();
@@ -748,7 +768,7 @@ partial class Desktop {
   verdict.Text=S(state,"route","—");verdict.Foreground=B(Amber);
   // The route is checked all the time, but only a problem needs a place here.
   bool wrong=on && verdict.Text!="Match" && verdict.Text!="—";
-  ((FrameworkElement)verdict.Parent).Visibility=wrong?Visibility.Visible:Visibility.Collapsed;metrics.Across=wrong?3:2;metrics.Gap=wrong?12:104;metrics.InvalidateMeasure();
+  ((FrameworkElement)verdict.Parent).Visibility=wrong?Visibility.Visible:Visibility.Collapsed;
   routeStats.Visibility=on?Visibility.Visible:Visibility.Collapsed;
   UpdateHealth(on);UpdateSpark(on);
   networkStatus.Text=S(state,"networkProfile")==""?"":"This network uses the profile "+S(state,"networkProfile")+".";
@@ -823,7 +843,7 @@ partial class Desktop {
 
   var options=Box(content);
   Text(options,"Route preferences",17,White,true);Gap(options,5);
-  var split=Check(options,"Use a different country for each hop",Yes(p,"separate"));
+  var split=Check(options,SplitTitle,Yes(p,"separate"));
   var strict=Check(options,"Disconnect if a hop ends up in the wrong country",Yes(p,"strict"));
   Hint(options,"Works while this app or Stream Deck is running. After disconnecting, your traffic can leave outside the VPN.");
   var privacy=Check(options,"Privacy Mode: choose an exit without pinging servers directly",(name=="" && seed==null) || Yes(p,"privacy"));
@@ -1060,19 +1080,14 @@ partial class Desktop {
    Find<Image>("Brand").Source=bitmap;
   }
   var nav=Find<StackPanel>("Nav");
-  foreach(int i in NavOrder){
-   int target=i;
-   if(i==6)Gap(nav,8);
-   if(i==0 || i==CheckPage){
-    if(i>0)Gap(nav,12);
-    Mono(nav,i==0?"CONNECTION":"DIAGNOSTICS","#A29C9C",12).Margin=new Thickness(13,0,0,8);
-   }
-   var btn=Btn(nav,"",()=>Open(target));tabs[i]=btn;btn.Style=(Style)window.FindResource("NavItem");
-   btn.HorizontalContentAlignment=HorizontalAlignment.Left;btn.Padding=new Thickness(13,8,10,8);Named(btn,Pages[i]);btn.Margin=new Thickness(0,0,0,1);
+  for(int i=0;i<Groups.Length;i++){
+   int target=Groups[i][0];
+   var btn=Btn(nav,"",()=>Open(target));places[i]=btn;btn.ToolTip=PlaceHints[i];btn.Style=(Style)window.FindResource("NavItem");
+   btn.HorizontalContentAlignment=HorizontalAlignment.Left;btn.Padding=new Thickness(13,8,10,8);Named(btn,PlaceNames[i]);btn.Margin=new Thickness(0,0,0,4);
    var line=new StackPanel{Orientation=Orientation.Horizontal};
-   var icon=Text(line,Icons[i],16,Muted);icon.FontFamily=new FontFamily("Segoe MDL2 Assets");icon.Margin=new Thickness(0,0,12,0);
+   var icon=Text(line,Icons[target==DnsPage?5:target],16,Muted);icon.FontFamily=Glyphs;icon.Margin=new Thickness(0,0,12,0);
    icon.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=btn});
-   var caption=Text(line,Pages[i],14,White,true);caption.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=btn});
+   var caption=Text(line,PlaceNames[i],14,White,true);caption.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=btn});
    btn.Content=line;
   }
   setup.Click+=(o,e)=>Safe(Install);
@@ -1176,6 +1191,7 @@ partial class Desktop {
   var line=Recent(lately,"A","x");Must(line.Length==3 && line[0]==20 && double.IsNaN(line[1]) && line[2]==30 && Recent(lately,"C","x").Length==0,"recent latency");
   int stepAt;Must(JobSteps(new Map{{"stage","connecting"},{"entry",true}},false,out stepAt).Length==2 && stepAt==1 && JobSteps(new Map{{"stage","test"}},false,out stepAt).Length==3 && stepAt==1 && JobSteps(new Map{{"stage","ping"}},false,out stepAt).Length==2 && stepAt==0,"job steps");
   Must(Tell(Parse("{\"k\":\"entry\",\"t\":1,\"city\":\"Paris\",\"server\":\"PAR-002\",\"why\":\"app\"}"))[1]=="New entry server in Paris","new entry in the timeline");
+  Must(NavOrder.Length==Pages.Length-1 && NavOrder.Distinct().Count()==NavOrder.Length && GroupOf(WelcomePage)<0 && PlaceNames.Length==Groups.Length,"every page has one place");
   // My settings
   var fresh=Fresh();Must(CleanProfile(fresh)!=null && Also(fresh,false)=="" && Shown("")==AnyExit && Shown("my-settings")==MineTitle && Shown("Work")=="Work","untouched settings");
   var abroad=Parse("{\"where\":\"Exclude\",\"countries\":\"\",\"exclude\":\"FR,US\",\"relay\":{\"only\":\"\",\"exclude\":\"FR,US\",\"id\":\"BRU-001\"},\"privacy\":true,\"test\":false,\"strict\":true}");
@@ -1300,9 +1316,9 @@ partial class Desktop {
   foreach(var p in new[]{0,1,3,4,5,6,DnsPage,AutoPage,CheckPage,ActivityPage,WelcomePage})shoot("light-"+p,p,1070,0);
   shoot("doc-light",0,1070,772);spreading("light-spread");
   quick();
-  Recolour(false);zoom=1.5;Scale(window,Find<Grid>("Root"));
+  Recolour(false);zoom=1.5;Scale(Find<Grid>("Root"));
   foreach(var p in new[]{0,3,AutoPage})shoot("large-"+p,p,1380,1000);
-  zoom=1;Scale(window,Find<Grid>("Root"));
+  zoom=1;Scale(Find<Grid>("Root"));
   // The map near and far, and the hare at work.
   foreach(var scene in new[]{"near:gb-lon:be-bru:nl-ams:2","far:gb-lon:us-lax:jp-tyo:9"}){
    var p=scene.Split(':');var all=RouteMap.Cities(SampleCities);

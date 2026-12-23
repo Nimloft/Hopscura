@@ -52,7 +52,9 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 **Overview** has a map with your country, the relay and the exit. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
 
-**My settings**, under **Connection** on Overview, is the route used when no profile is chosen. Change **Route** or **Entry server** there and it is saved at once, for the next time you connect. If you are connected, **Apply now** reconnects with it. **More options** has countries, strict mode, separation and DNS, and saves by itself too. Use **Save as profile** to keep a copy under a name, for a network, a program or a Stream Deck key. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
+The sidebar has five places. **Profiles** also holds **Networks** and **Automation**. **Protection** holds **DNS**, **Firewall** and **Checks**. **Activity** holds **Route history**, **Timeline** and **Benchmarks**. Each is a tab at the top.
+
+**My settings**, under **Connection** on Overview, is the route used when no profile is chosen. Change **Route**, **Entry server** or **Different countries for each hop** there and it is saved at once, for the next time you connect. If you are connected, **Apply now** reconnects with it. **More options** has countries, strict mode and DNS, and saves by itself too. Use **Save as profile** to keep a copy under a name, for a network, a program or a Stream Deck key. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
 
 ## A one-press route outside your country
 
@@ -226,7 +228,7 @@ You still need the official app to install or update Obscura, sign in and manage
 
 **Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **Restore defaults** in **Firewall** to let Obscura pick again.
 
-Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. Point at **Transport** on Overview to see the port in use.
+Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. Point at the transport, such as **QUIC**, on Overview to see the port in use.
 
 In **Firewall**, use **Check blocked servers**, **Update server list** or **Restore defaults**. On Stream Deck, assign **Relay firewall** to the reset action and hold for two seconds. This clears the active policy and keeps saved profiles.
 

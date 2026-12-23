@@ -93,7 +93,7 @@ partial class Desktop {
   if(searching || window.OwnedWindows.Count>0)return;
   Hit chosen=null;TextBox field;
   var dialog=Plain(608);dialog.Owner=window;dialog.WindowStartupLocation=WindowStartupLocation.Manual;
-  var card=SearchCard(h=>{chosen=h;dialog.Close();},out field);dialog.Content=card;Scale(dialog,card);
+  var card=SearchCard(h=>{chosen=h;dialog.Close();},out field);dialog.Content=card;Scale(card);
   var spot=window.PointToScreen(new Point(window.ActualWidth/2,74*zoom));var from=PresentationSource.FromVisual(window).CompositionTarget.TransformFromDevice;spot=from.Transform(spot);
   dialog.Left=spot.X-dialog.Width/2;dialog.Top=spot.Y;
   dialog.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.Escape)dialog.Close();};
@@ -130,7 +130,7 @@ partial class Desktop {
   UpdateMini();
   return new Border{Margin=new Thickness(12),Padding=new Thickness(14,11,8,11),CornerRadius=new CornerRadius(12),Background=B("#202022"),BorderBrush=B("#454447"),BorderThickness=new Thickness(1),Child=row,Effect=new DropShadowEffect{BlurRadius=12,ShadowDepth=2,Opacity=.45}};
  }
- static TextBlock Glyph(string glyph){var t=new TextBlock{Text=glyph,FontSize=14,FontFamily=new FontFamily("Segoe MDL2 Assets")};t.Foreground=B(Muted);return t;}
+ static TextBlock Glyph(string glyph){var t=new TextBlock{Text=glyph,FontSize=14,FontFamily=Glyphs};t.Foreground=B(Muted);return t;}
  void UpdateMini(){
   if(miniName==null)return;
   bool on=S(state,"state")=="connected",slow=S(state,"health")=="slow",working=busy && !Quiet;
@@ -145,7 +145,7 @@ partial class Desktop {
   if(!on){if(mini!=null)mini.Hide();return;}
   if(mini==null){
    mini=Plain(424);mini.Topmost=true;
-   var card=MiniCard(Restore,()=>mini.Hide());mini.Content=card;Scale(mini,card);
+   var card=MiniCard(Restore,()=>mini.Hide());mini.Content=card;Scale(card);
    card.MouseLeftButtonDown+=(o,e)=>{mini.DragMove();Save("MiniSpot",(int)mini.Left+","+(int)mini.Top);};
    var shown=mini;shown.Closing+=(o,e)=>{if(!exiting && mini==shown){e.Cancel=true;shown.Hide();}};
    mini.WindowStartupLocation=WindowStartupLocation.Manual;

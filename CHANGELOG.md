@@ -6,8 +6,10 @@ A new entry server at the press of a button, and an Overview with everything in 
 
 - **New entry** keeps your exit and moves to the fastest other entry server your rules allow. It is under the relay on **Overview**, in the tray menu and in search, and can have a keyboard shortcut. The VPN disconnects for a few seconds, so Hopscura asks first while the kill switch is off.
 - **Buttons where they belong.** **New entry** is under the relay. **New exit** and **Same city** are under the exit.
-- **My settings.** Choose a route and entry server on **Overview** and they are saved at once, without making a profile. **Apply now** uses them straight away if you are connected. **More options** has the rest, and **Save as profile** keeps a copy under a name.
-- **A calmer Overview.** Your connection and favourites sit side by side above the map. Server names and the port show when you point at them, and the route check appears only when something is wrong. **Mini window** is now beside **Minimize to tray**.
+- **My settings.** Choose a route, an entry server and whether the hops must be in different countries on **Overview**, and they are saved at once, without making a profile. **Apply now** uses them straight away if you are connected. **More options** has the rest, and **Save as profile** keeps a copy under a name.
+- **A calmer Overview.** Your connection and favourites share one card above the map, and latency and transport share one line. Server names and the port show when you point at them, and the route check appears only when something is wrong. **Mini window** is now beside **Minimize to tray**.
+- **A shorter sidebar.** Eleven pages are now five places. **Profiles** also holds **Networks** and **Automation**, **Protection** holds **DNS**, **Firewall** and **Checks**, and **Activity** holds **Route history**, **Timeline** and **Benchmarks**.
+- **Smoother text.** Letters are no longer snapped to whole pixels, and Windows 11's own font and icons are used where available.
 - **Latency at a glance.** Overview draws up to ten minutes beside the current figure.
 - **Clearer progress.** Connecting shows its steps by name, with a bar that moves smoothly.
 - **Entry servers show their latency**, as Obscura last measured it, with the fastest first.

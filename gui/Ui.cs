@@ -43,7 +43,7 @@ partial class Desktop {
   bool over=window.IsVisible && window.WindowState!=WindowState.Minimized;
   if(over)dialog.Owner=window;else{dialog.Topmost=true;dialog.ShowInTaskbar=true;}
   dialog.WindowStartupLocation=over?WindowStartupLocation.CenterOwner:WindowStartupLocation.CenterScreen;
-  var card=DialogCard(message,danger,actions,i=>{answer=i;dialog.Close();},out cancelIt);dialog.Content=card;Scale(dialog,card);
+  var card=DialogCard(message,danger,actions,i=>{answer=i;dialog.Close();},out cancelIt);dialog.Content=card;Scale(card);
   if(danger)dialog.ContentRendered+=(o,e)=>cancelIt.Focus();
   dialog.MouseLeftButtonDown+=(o,e)=>dialog.DragMove();
   dialog.ShowDialog();return answer;

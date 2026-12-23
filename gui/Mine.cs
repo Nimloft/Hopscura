@@ -12,6 +12,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 partial class Desktop {
  const string Mine="My-settings",MineTitle="My settings";
  static readonly string[] RouteNames={"Both hops outside my country","Avoid countries on both hops","Exit outside my country","Exit in my country","Choose exit countries"};
+ const string SplitTitle="Different countries for each hop";
  static bool IsMine(string name){return name.Equals(Mine,StringComparison.OrdinalIgnoreCase);}
 #if PREVIEW
  static string Own(){return "";}
@@ -47,7 +48,7 @@ partial class Desktop {
   var r=Val(p,"relay") as Map;
   if(id!="" && !EntryAllowed(country,S(r,"only"),S(r,"exclude")))throw new Exception("Entry server "+id+" is in a country these settings do not allow for the first hop.");
  }
- // What else is set, in a few words. The route and entry server are left out when they are on screen already.
+ // What else is set, in a few words. The route, entry server and separation are left out when they are on screen already.
  static string Also(Map p,bool whole){
   var r=Val(p,"relay") as Map;var parts=new List<string>();
   Func<string,string> places=codes=>string.Join(", ",codes.Split(',').Take(3).Select(c=>CountryName(c.ToLowerInvariant())))+(codes.Split(',').Length>3?" and "+(codes.Split(',').Length-3)+" more":"");
@@ -58,7 +59,7 @@ partial class Desktop {
   if(route>1 && S(r,"only")!="")parts.Add("Enters in "+places(S(r,"only")));
   if(route>1 && S(r,"exclude")!="")parts.Add("Never enters in "+places(S(r,"exclude")));
   if(whole && S(r,"id")!="")parts.Add("Enters at "+S(r,"id"));
-  if(Yes(p,"separate"))parts.Add("Different countries");
+  if(whole && Yes(p,"separate"))parts.Add("Different countries");
   if(Yes(p,"strict"))parts.Add("Strict mode");
   if(Yes(p,"test"))parts.Add("Tests exits first");
   var dns=Val(p,"dns") as Map;if(dns!=null)parts.Add("DNS: "+NameOf(S(dns,"provider")));
@@ -67,8 +68,7 @@ partial class Desktop {
 
  // ---- The card on Overview
  StackPanel routeFields;Button applyNow;
- void ConnectionCard(Panel pair){
-  var card=Box(pair);
+ void ConnectionCard(StackPanel card){
   Text(Add(card,new DockPanel{MinHeight=34}),"Connection",17,White,true).VerticalAlignment=VerticalAlignment.Center;Gap(card,6);
   selected=ProfileChoice(card);
   // Nothing to choose between until a profile is saved.
@@ -87,17 +87,26 @@ partial class Desktop {
    int was=Math.Max(0,Array.IndexOf(Modes,S(now,"where")));
    var route=Named(Choice(routeFields,RouteNames,was),"Route");
    var entry=EntryField(routeFields,S(Val(now,"relay") as Map,"id"),true);
+   var split=Check(routeFields,SplitTitle,Yes(now,"separate"));split.Margin=new Thickness(0,14,0,2);
+   split.ToolTip="The entry server and the exit are never in the same country. Works with every route.";
    Action<Func<Map>> keep=make=>{
     try{var made=make();CheckEntry(entry.Id(),entry.Country(),made);SaveMine(made);}
     catch(Exception e){Note(e.Message,true);}
     // After the list has closed. Also puts back a choice that could not be saved.
-    window.Dispatcher.BeginInvoke(new Action(()=>{if(page==0){FillRoute();UpdateOverview();}}));
+    window.Dispatcher.BeginInvoke(new Action(()=>{
+     if(page!=0)return;
+     // The fields are made again. The keyboard stays where it was.
+     int at=routeFields.Children.Cast<UIElement>().ToList().FindIndex(x=>x.IsKeyboardFocusWithin);
+     FillRoute();UpdateOverview();
+     if(at>=0 && at<routeFields.Children.Count)routeFields.Children[at].Focus();
+    }));
    };
    route.SelectionChanged+=(o,e)=>{
     int to=route.SelectedIndex;if(to<0)return;
     if(NeedsCountries(now,to)){window.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>{Open(1);if(page==1)EditProfile(Mine,to);})));return;}
     keep(()=>WithRoute(now,to));
    };
+   RoutedEventHandler apart=(o,e)=>keep(()=>{var made=Parse(Json.Serialize(now));made["separate"]=split.IsChecked==true;return made;});split.Checked+=apart;split.Unchecked+=apart;
    entry.Box.SelectionChanged+=(o,e)=>{if(entry.Box.SelectedIndex>=0)keep(()=>WithEntry(now,entry.Id()));};
   }
   string also=Also(now,!mine);

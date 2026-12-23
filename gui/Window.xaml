@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="Hopscura" Width="1070" Height="760" MinWidth="920" MinHeight="720" WindowStartupLocation="CenterScreen"
- FontFamily="Segoe UI" FontSize="14" Background="#111112" Foreground="#FAF8F6" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Background="#111112" Foreground="#FAF8F6" UseLayoutRounding="True">
  <Window.Resources>
   <Style TargetType="ScrollBar">
    <Setter Property="Width" Value="11"/>
@@ -19,7 +19,7 @@
   <Style x:Key="Ring"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="-3" RadiusX="11" RadiusY="11" Stroke="#FFB49A" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
   <Style x:Key="InnerRing"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="1" RadiusX="7" RadiusY="7" Stroke="#FFB49A" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
   <Style TargetType="ToolTip">
-   <Setter Property="Foreground" Value="#F2EFED"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13"/><Setter Property="MaxWidth" Value="340"/><Setter Property="HasDropShadow" Value="False"/>
+   <Setter Property="Foreground" Value="#F2EFED"/><Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/><Setter Property="FontSize" Value="13"/><Setter Property="MaxWidth" Value="340"/><Setter Property="HasDropShadow" Value="False"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToolTip">
     <Border Background="#2B2B2E" BorderBrush="#4A494C" BorderThickness="1" CornerRadius="6" Padding="10,7">
      <ContentPresenter><ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources></ContentPresenter>
@@ -51,6 +51,18 @@
     <ControlTemplate.Triggers>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Background" Value="#262629"/></Trigger>
      <Trigger Property="Tag" Value="on"><Setter TargetName="box" Property="Background" Value="#3F2922"/><Setter TargetName="mark" Property="Visibility" Value="Visible"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- One page of a place in the sidebar -->
+  <Style x:Key="TabItem" TargetType="Button">
+   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid Background="Transparent"><ContentPresenter x:Name="word" Margin="1,5,1,11"/>
+     <Border x:Name="mark" Height="3" CornerRadius="1.5" Background="#FF7745" VerticalAlignment="Bottom" Visibility="Hidden"/></Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="word" Property="Opacity" Value="0.75"/></Trigger>
+     <Trigger Property="Tag" Value="on"><Setter TargetName="mark" Property="Visibility" Value="Visible"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -90,7 +102,7 @@
       <Grid DockPanel.Dock="Right" Width="18" Height="18" Margin="8,0,0,0" VerticalAlignment="Center">
        <Ellipse x:Name="ring" Stroke="#6A686C" StrokeThickness="1"/>
        <Ellipse x:Name="dot" Fill="#FF6025" Visibility="Hidden"/>
-       <TextBlock x:Name="mark" FontFamily="Segoe MDL2 Assets" FontSize="10" Text="&#xE73E;" Foreground="#180E0B" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
+       <TextBlock x:Name="mark" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Text="&#xE73E;" Foreground="#180E0B" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
       </Grid>
       <ContentPresenter VerticalAlignment="Center"/>
      </DockPanel>
@@ -141,7 +153,7 @@
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
     <Grid x:Name="all">
      <Border x:Name="field" Background="{TemplateBinding Background}" BorderBrush="#424245" BorderThickness="1" CornerRadius="7"/>
-     <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="11" Text="&#xE70D;" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0" Foreground="#BEB9B6"/>
+     <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Text="&#xE70D;" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0" Foreground="#BEB9B6"/>
      <ToggleButton IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}" Focusable="False" ClickMode="Press">
       <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"/></ControlTemplate></ToggleButton.Template>
      </ToggleButton>
@@ -175,15 +187,15 @@
    <DockPanel Margin="15,26,15,18">
     <DockPanel DockPanel.Dock="Top" Margin="6,0,0,14">
      <Image x:Name="Brand" Width="38" Height="38" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-     <TextBlock FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0">Hop<Run Foreground="#FF7847">scura</Run></TextBlock>
+     <TextBlock FontSize="20" FontWeight="Bold" FontFamily="Segoe UI Variable Display, Segoe UI" VerticalAlignment="Center" Margin="10,0,0,0">Hop<Run Foreground="#FF7847">scura</Run></TextBlock>
     </DockPanel>
     <Button x:Name="Search" DockPanel.Dock="Top" Margin="0,0,0,14" Padding="12,6,10,7" MinHeight="34" Background="#252528" HorizontalContentAlignment="Stretch" ToolTip="Find a country, profile, page or setting" AutomationProperties.Name="Search">
      <DockPanel><TextBlock DockPanel.Dock="Right" Text="Ctrl+K" FontSize="12" FontWeight="Normal" VerticalAlignment="Center" Foreground="#A7A4A1"/>
-      <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE721;" VerticalAlignment="Center" Margin="0,1,10,0" Foreground="#B6B3B1"/>
+      <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Text="&#xE721;" VerticalAlignment="Center" Margin="0,1,10,0" Foreground="#B6B3B1"/>
       <TextBlock Text="Search" FontWeight="Normal" VerticalAlignment="Center" Foreground="#B6B3B1"/></DockPanel></Button>
     <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
      <DockPanel Margin="-6,0,-6,12">
-      <Button x:Name="Mini" DockPanel.Dock="Right" Width="42" Padding="0" Margin="6,0,0,0" Background="#252528" ToolTip="Mini window" AutomationProperties.Name="Mini window"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE73F;" Foreground="#B6B3B1"/></Button>
+      <Button x:Name="Mini" DockPanel.Dock="Right" Width="42" Padding="0" Margin="6,0,0,0" Background="#252528" ToolTip="Mini window" AutomationProperties.Name="Mini window"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Text="&#xE73F;" Foreground="#B6B3B1"/></Button>
       <Button x:Name="Tray" Content="Minimize to tray" Padding="6,8" Background="#252528"/>
      </DockPanel>
      <Button x:Name="Update" Visibility="Collapsed" Padding="10,7" Margin="0,0,0,8" Background="#FF6025" Foreground="#180E0B"/>
@@ -211,8 +223,9 @@
    <DockPanel MinHeight="40" MaxWidth="1180">
     <StackPanel x:Name="PageActions" DockPanel.Dock="Right" Orientation="Horizontal"/>
     <Button x:Name="Setup" DockPanel.Dock="Right" Content="Set up helper" Background="#FF6025" Foreground="#190D09" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,9,0"/>
-    <TextBlock x:Name="TitleText" FontWeight="SemiBold" FontSize="28" VerticalAlignment="Center"/>
+    <TextBlock x:Name="TitleText" FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="SemiBold" FontSize="28" VerticalAlignment="Center"/>
    </DockPanel></Grid>
+   <Grid DockPanel.Dock="Top" Margin="32,-6,32,16"><StackPanel x:Name="Tabs" Orientation="Horizontal" MaxWidth="1180"/></Grid>
    <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
     <ScrollViewer.Template><ControlTemplate TargetType="ScrollViewer"><Grid>
      <ScrollContentPresenter/>
