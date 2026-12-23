@@ -2,13 +2,19 @@
 
 ## Hopscura 1.4.0
 
-Fixes for when something goes wrong halfway, such as a connection that fails.
+Choose which hosting companies to avoid, a map that zooms in, and a way back when something goes wrong halfway.
 
-Install the 1.3.1 helper when Hopscura asks. Most of the fixes below need it.
+- **Avoid hosting companies.** In a profile or **My settings**, tick the companies your exit must never be at, such as DataPacket or M247. Fastest exit keys have **Avoid hosts**, and the terminal has `-ExcludeProvider` and server filters.
+- **See when one company hosts both ends.** Most of Obscura's entry servers are at DataPacket, which also hosts many of Mullvad's exits. **Overview** says so when the company behind your entry server and exit is the same, and **Avoid it** leaves that company out from the next connection on. Point at a server to see who hosts it. Hopscura says when it does not know.
+- **A closer map.** Short routes now fill the map instead of sitting in the middle of a continent, and the coasts of Europe are drawn in more detail.
+- **Clearer progress.** The app says when it is going back to your earlier connection, and shows what a task is doing when a key, a schedule or a network started it.
+
+Install the 1.4.0 helper when Hopscura asks. Avoiding hosting companies and most of the fixes below need it.
 
 ### Security
 
 - Setup, removing the helper and the helper itself find Windows' shared data folder and `icacls.exe` at their fixed places, not through settings another program could change.
+- The terminal and the Stream Deck plugin find the Windows programs they start as administrator at their fixed places too, and never in the current folder.
 
 ### Fixed
 
@@ -20,11 +26,16 @@ Install the 1.3.1 helper when Hopscura asks. Most of the fixes below need it.
 - A change to **My settings** is saved when you hide or minimise the window straight away, and before connecting.
 - With **Both hops outside my country**, an entry server in your own country is refused when you choose it, not when you connect.
 - A task started by a key, a schedule or a linked network no longer shows the progress text of the last thing you did in the app.
+- Reconnecting from **Settings** tries once more when a step fails, instead of leaving you disconnected, and says so if that fails too.
+- A DNS change that fails halfway no longer leaves the old provider half set up. Obscura's own DNS comes back, and Hopscura says when it could not.
+- If the kill switch cannot be turned off, Hopscura tries again and then says that it may still block the internet. The same goes for disconnecting.
+- Resuming the DNS filter no longer says that it is back on when it is not.
+- Cancelling says that your previous connection was kept only if you had one.
 - **New exit** says **My settings** instead of an internal name when you point at it.
 
 ### Thanks
 
-Thank you to Pine ([devendra-ry](https://github.com/devendra-ry)) and [Mirokrodolio](https://github.com/Mirokrodolio) for reviewing 1.3.0 so carefully. Between them they found all but one of these problems, and Mirokrodolio also suggested the fixes for the exit test, the Stream Deck key and the DNS menu.
+Thank you to Pine ([devendra-ry](https://github.com/devendra-ry)) and [Mirokrodolio](https://github.com/Mirokrodolio) for reviewing 1.3.0 so carefully. Between them they found many of these problems. Mirokrodolio also suggested the fixes for the exit test, the Stream Deck key and the DNS menu, and came up with avoiding hosting companies.
 
 ## Hopscura 1.3.0
 

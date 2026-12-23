@@ -50,7 +50,7 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 **Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, find a new exit, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
 
-**Overview** has a map with your country, the relay and the exit. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
+**Overview** has a map with your country, the entry server and the exit. It zooms in on short routes. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
 
 The sidebar has five places. **Profiles** also holds **Networks** and **Automation**. **Protection** holds **DNS**, **Firewall** and **Checks**. **Activity** holds **Route history**, **Timeline** and **Benchmarks**. Each is a tab at the top.
 
@@ -65,7 +65,7 @@ The sidebar has five places. **Profiles** also holds **Networks** and **Automati
 1. Select the **Fastest exit** key and leave **Saved profile** blank.
 2. Set **Route** to **Both outside my country**. This uses your Windows region, even when you travel. Add any other countries to **Exclude both**.
 3. Enable **Separation** to keep the two hops in different countries. Enable **Strict mode** to check the selected country and monitor later changes.
-4. Set **Choose by** to **Benchmark 3 routes and connect**. Turn on **Route badge** to see the country pair and transport.
+4. Enter `DataPacket` in **Avoid hosts** if one company should not host both ends. Set **Choose by** to **Benchmark 3 routes and connect**. Turn on **Route badge** to see the country pair and transport.
 5. **Press** while disconnected to connect. **Hold for 0.7 seconds** while connected to find another route. A short press while connected disconnects. Hold during a job to cancel it.
 
 For example, if your Windows region is the UK, a route through **Brussels → Amsterdam** satisfies both rules. A London relay would violate the home-country exclusion. An Amsterdam relay with an Amsterdam exit would violate separation.
@@ -73,7 +73,7 @@ For example, if your Windows region is the UK, a route through **Brussels → Am
 <details>
 <summary>See the Fastest exit settings for this example</summary>
 
-![Fastest exit settings with Both outside my country, Separation, Strict mode, Benchmark 3 routes and connect, and Switch server in the same city selected](docs/images/fastest-exit.png)
+![Fastest exit settings with Both outside my country, Separation, Strict mode, DataPacket under Avoid hosts, Benchmark 3 routes and connect, and Switch server in the same city selected](docs/images/fastest-exit.png)
 
 </details>
 
@@ -98,6 +98,15 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 In **Profiles**, create `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network. A network name alone cannot establish trust. Use **Forget** to unlink it.
 
 Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A saved profile overrides the key’s route settings. Applying a profile with empty relay lists clears an existing filter.
+
+### Keep one hosting company from seeing both ends
+
+Obscura runs your entry server and Mullvad your exit, but both rent most of their servers from hosting companies. When Hopscura was last updated, about nine in ten of Obscura's entry servers were at DataPacket, which also hosts many of Mullvad's exits. A company with both ends could compare when traffic goes in and comes out.
+
+- **Overview** says so when one company hosts both. Choose **Avoid it** to leave that company's exits out from the next connection on. Point at a server to see who hosts it.
+- To choose yourself, tick **Hosting companies to avoid** in a profile or **My settings**, or fill in **Avoid hosts** in a Fastest exit key's settings.
+- This changes only your exit. A favourite connects to its server whichever company hosts it.
+- Mullvad publishes who hosts its servers. Obscura does not, so Hopscura goes by who the entry server's address belonged to when this version was made. If it does not know, it says so.
 
 ### Keep a favourite exit or investigate a slow connection
 
