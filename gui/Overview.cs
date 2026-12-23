@@ -106,7 +106,7 @@ partial class Desktop {
  StackPanel stepLine;string stepLook;
  void ShowSteps(bool working){
   int at=0;string[] steps=null;
-  if(working && !cancelling && !disconnecting && lastAction!="connectExit" && lastAction!="disconnect")steps=JobSteps(Stage(),testing,out at);
+  if(working && !cancelling && !disconnecting && !Yes(Stage(),"back") && lastAction!="connectExit" && lastAction!="disconnect")steps=JobSteps(Stage(),testing,out at);
   string look=steps==null?"":string.Join("|",steps)+at;
   stepLine.Visibility=steps==null?Visibility.Collapsed:Visibility.Visible;
   if(look==stepLook)return;
@@ -212,6 +212,7 @@ partial class Desktop {
   Soft(Btn(tipButtons,"Turn on",()=>KillOn(true)),"Turn on the kill switch").ToolTip="Blocks the internet until the VPN is back. It also stops connections Hopscura cannot move into the VPN, such as a call that was already open.";
   var hide=Soft(Btn(tipButtons,"",()=>{Save("KillTip","0");UpdateOverview();}),"Hide the kill switch tip");hide.Content=Glyph("\uE711");hide.ToolTip="Hide";hide.Margin=new Thickness(0);
   Text(tipRow,"The kill switch is off, so programs use your normal connection if the VPN drops.",13,Muted).VerticalAlignment=VerticalAlignment.Center;
+  HostCard();
   var first=Box(content);
   setupCard=(Border)first.Parent;
   SetupStep(first,"01","Prepare your profiles","You can create and edit them before setting up the helper.");
@@ -338,13 +339,15 @@ partial class Desktop {
   portCard.Visibility=Port53(state,portHidden) && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   // One question at a time, and not where it cannot be used: with your network's own DNS.
   killTip.Visibility=TipKill(state,Value("KillTip")) && !busy && !installingNow && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
+  hostTip.Visibility=killTip.Visibility!=Visibility.Visible && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible && !busy && !installingNow && TipHost(state,Value("HostTip"),S(ChosenRules(),"hosts"))?Visibility.Visible:Visibility.Collapsed;
+  hostText.Text=SameHost(state)+" hosts both your entry server and your exit, so one company could see both ends.";
   killStatus.Text=KillText();killStatus.Foreground=B(Held || S(state,"killError")!=""?Amber:killStatus.Text=="On"?Good:White);
   link.Text=installingNow?"Set up Hopscura":on?"Connected":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":phase=="disconnected"?"Disconnected":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
   // The cities are right below while connected.
   connectionDetail.Text=installingNow?"Enable live status and silent VPN controls.":on?"":phase=="disconnected"?"Ready: "+Shown(LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):"Waiting for the background monitor…";
   bool working=busy && !installingNow && !Quiet;
   if(working){
-   link.Text=cancelling?"Cancelling…":disconnecting?"Disconnecting…":Yes(Stage(),"entry") || (lastAction=="entry" && Stage().Count<3)?"Changing entry…":S(Stage(),"stage")=="test"?"Testing exits…":S(Stage(),"stage")=="connecting"?"Connecting…":"Finding an exit…";
+   link.Text=cancelling?"Cancelling…":disconnecting?"Disconnecting…":Yes(Stage(),"back")?"Going back…":Yes(Stage(),"entry") || (lastAction=="entry" && Stage().Count<3)?"Changing entry…":S(Stage(),"stage")=="test"?"Testing exits…":S(Stage(),"stage")=="connecting"?"Connecting…":"Finding an exit…";
    connectionDetail.Text=StageText();
    Glide(progressFill,progress.Width*StageDone(),S(Stage(),"stage")=="connecting");
   }else ResetBar(progressFill);
@@ -354,7 +357,7 @@ partial class Desktop {
   chips.Visibility=working || installingNow?Visibility.Collapsed:Visibility.Visible;
   relay.Text=on?S(state,"relayCity",S(state,"relay")):phase=="disconnected"?"No entry":"Unavailable";
   exit.Text=on?S(state,"city"):phase=="disconnected"?"No exit":"Unavailable";
-  relay.ToolTip=on?relay.Text+"\n"+S(state,"relay"):null;exit.ToolTip=on?exit.Text+"\n"+S(state,"server"):null;
+  relay.ToolTip=on?relay.Text+"\n"+S(state,"relay")+"\n"+HostedBy(S(state,"relayHost")):null;exit.ToolTip=on?exit.Text+"\n"+S(state,"server")+"\n"+HostedBy(S(state,"exitHost")):null;
   relayCode.Text=on?S(state,"relayCountry","—"):"—";exitCode.Text=on?S(state,"country","—"):"—";
   relayId.Text=S(state,"relay","Entry server");exitId.Text=S(state,"server","Exit server");
   transport.Text=S(state,"transport","—").ToUpperInvariant();
@@ -375,7 +378,7 @@ partial class Desktop {
   dnsStatus.Text=dnsLook;dnsStatus.ToolTip=S(Dns,"name");dnsStatus.Foreground=B(DnsProblem!="" || dnsLook=="Filter paused"?Amber:White);
   dnsChip.Visibility=on && dnsLook!=""?Visibility.Visible:Visibility.Collapsed;
   toggle.Content=installingNow?(installing?"Setting up…":"Set up helper"):working?"Cancel":VpnActive?"Disconnect":"Connect";
-  toggle.IsEnabled=working?!cancelling && !disconnecting:!busy && !installing && (installingNow || phase=="disconnected" || VpnActive);
+  toggle.IsEnabled=working?!cancelling && !disconnecting && !Yes(Stage(),"back"):!busy && !installing && (installingNow || phase=="disconnected" || VpnActive);
   OnBanner(toggle,toggle.Content as string!="Disconnect" && toggle.Content as string!="Cancel");
   UpdateHops(on,working,installingNow);dns.IsEnabled=on && !busy && !installingNow;
   dns.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;

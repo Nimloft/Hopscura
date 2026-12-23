@@ -27,7 +27,8 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 | `-OwnedOnly` | | Mullvad-owned servers only |
 | `-RamOnly` | | RAM-only servers only |
 | `-Daita` | | DAITA servers only |
-| `-Provider` | | Only this hosting company, as Mullvad names it (e.g. `M247`) |
+| `-Provider` | | Only these hosting companies, as Mullvad names them (e.g. `M247,xtom`) |
+| `-ExcludeProvider` | | Never exits at these hosting companies (e.g. `DataPacket`) |
 | `-Rounds` | 3 | Exit test: visits per exit |
 | `-PerVisit` | 4 | Exit test: latency samples per visit |
 | `-SpeedMB` | 25 | Exit test: download size per exit in MB, 0 = skip the speed test |

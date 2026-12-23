@@ -78,6 +78,12 @@
   </div>
   </div>
   <div class="row">
+    <label for="excludeHosts">Avoid hosts</label>
+    <input type="text" id="excludeHosts" list="hosts" placeholder="e.g. DataPacket (optional)">
+  </div>
+  <datalist id="hosts"></datalist>
+  <p>Never exit at these hosting companies. Most entry servers are at DataPacket, so avoiding it there usually keeps one company from hosting both.</p>
+  <div class="row">
     <label for="speed">Ranking</label>
     <select id="speed">
       <option value="normal">Normal: 5 ping rounds</option>
@@ -143,9 +149,11 @@
     EU: 'AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE',
     NORDICS: 'DK,FI,NO,SE,IS', 'NORTH-AMERICA': 'US,CA,MX', 'ASIA-PACIFIC': 'AU,NZ,JP,SG,HK,KR,MY,ID,PH,TH',
   };
-  const DEFAULTS = { bothHops:'Separate', avoidCountries:'', profile:'', relayMode:'inherit', entryServer:'', holdAction:'fastest', relayCountries:'', excludeRelays:'', where: 'International', countries: '', exclude: '', speed: 'normal', method: 'fastest', slowAction: 'show', showExit: true };
+  const HOSTS = ['DataPacket','Tzulo','M247','31173','xtom','Eisenia','hostuniversal','HostRoyale','Zenlayer','Blix','techfutures','iRegister','Creanova','Veloxserv','PrivateLayer'];
+  const DEFAULTS = { excludeHosts: '', bothHops:'Separate', avoidCountries:'', profile:'', relayMode:'inherit', entryServer:'', holdAction:'fastest', relayCountries:'', excludeRelays:'', where: 'International', countries: '', exclude: '', speed: 'normal', method: 'fastest', slowAction: 'show', showExit: true };
   const $ = (id) => document.getElementById(id);
   const codes = (t) => !t.trim() || REGIONS[t.trim().toUpperCase()] || /^\s*[A-Za-z]{2}([\s,;]+[A-Za-z]{2})*\s*$/.test(t);
+  const hosts = (t) => t.split(/[,;]/).map((h) => h.trim().toLowerCase()).filter(Boolean).every((h) => [...HOSTS, 'datacamp', 'datacamp limited', 'cdn77'].some((x) => x.toLowerCase() === h));
   let socket, uuid, action, settings = {};
   let asked = 0, tries = 0, unsaved = false, timer, baseline = null, shared = {};
 
@@ -203,7 +211,7 @@
 
   function show() {
     const s = { ...DEFAULTS, ...settings };
-    for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction', 'entryServer', 'holdAction']) $(k).value = s[k];
+    for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction', 'entryServer', 'holdAction', 'excludeHosts']) $(k).value = s[k];
     $('profile').classList.toggle('bad',!!s.profile && !/^[a-z0-9_-]{1,32}$/i.test(s.profile.trim()));
     $('custom').classList.toggle('hidden',!!s.profile.trim());
     const shared = s.bothHops !== 'Separate';
@@ -224,11 +232,12 @@
     const only = s.where === 'Countries';
     $('countriesRow').classList.toggle('hidden', !only);
     $('regionRow').classList.toggle('hidden', !only);
+    $('excludeHosts').classList.toggle('bad', !hosts($('excludeHosts').value));
     for (const id of ['countries', 'exclude', 'relayCountries', 'excludeRelays']) $(id).classList.toggle('bad', !codes($(id).value));
   }
 
   function save() {
-    for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction', 'entryServer', 'holdAction']) settings[k] = $(k).value;
+    for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction', 'entryServer', 'holdAction', 'excludeHosts']) settings[k] = $(k).value;
     for (const k of ['separateCountries','strictCountries']) settings[k] = $(k).checked;
     settings.privacyMode = $('privacyMode').checked;
     settings.showRoute = $('showRoute').checked;
@@ -244,6 +253,7 @@
     uuid = propertyInspectorUUID;
     let controller = 'Keypad';
     try { const a = JSON.parse(actionInfo); action = a.action; settings = a.payload.settings || {}; controller = a.payload.controller || controller; } catch (_) { settings = {}; }
+    $('hosts').replaceChildren(...HOSTS.map((name) => new Option(name, name)));
     const dial = controller === 'Encoder';
     document.querySelectorAll('.keyOnly').forEach((e) => e.classList.toggle('hidden', dial));
     document.querySelectorAll('.dialOnly').forEach((e) => e.classList.toggle('hidden', !dial));
@@ -275,7 +285,7 @@
       if (m.event === 'didReceiveSettings') received(m.payload.settings || {});
     };
     for (const k of ['bothHops','avoidCountries','profile','relayMode','separateCountries','strictCountries','privacyMode','where', 'speed', 'method', 'slowAction', 'showExit', 'showRoute', 'recover']) $(k).addEventListener('change', save);
-    for (const k of ['countries', 'exclude', 'relayCountries', 'excludeRelays', 'entryServer', 'holdAction']) $(k).addEventListener('change', save);
+    for (const k of ['countries', 'exclude', 'relayCountries', 'excludeRelays', 'entryServer', 'holdAction', 'excludeHosts']) $(k).addEventListener('change', save);
     for (const k of ['slowPercent', 'slowExtra']) { $(k).addEventListener('change', saveLimit); }
     // Ask for it back, so the box always shows what is saved.
     $('animate').addEventListener('change', () => {

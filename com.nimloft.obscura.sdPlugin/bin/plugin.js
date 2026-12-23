@@ -143,7 +143,8 @@ async function setupIsCurrent() {
   return true;
 }
 
-// Runs setup.ps1 elevated: one Windows prompt. Resolves true if it finished without error.
+// Runs setup.ps1 elevated: one Windows prompt. Windows itself says where PowerShell is, not a variable another program can set.
+// Resolves true if it finished without error.
 let installing=false;
 async function refreshSetup(){
   if(installing || job) return;
@@ -156,7 +157,7 @@ async function refreshSetup(){
 }
 async function runSetup() {
   const inner = `-NoProfile -ExecutionPolicy Bypass -File "${path.join(BUNDLED, 'setup.ps1')}" -Source "${BUNDLED}"`;
-  const r = await ps(`try { $p = Start-Process -FilePath ${q(POWERSHELL)} -Verb RunAs -Wait -PassThru -WindowStyle Hidden ` +
+  const r = await ps(`try { $p = Start-Process -FilePath ([Environment]::SystemDirectory + '\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -Wait -PassThru -WindowStyle Hidden ` +
     `-ArgumentList ${q(inner)}; exit $p.ExitCode } catch { exit 1223 }`, 180000);
   log('setup exit', r.code, r.stderr.trim());
   return r.code === 0;
@@ -285,7 +286,7 @@ function finish(status) {
     obscura = { state: 'disconnected', source: obscura.source };
     flash = null;
   } else if (status.stage === 'cancelled') {
-    flash = { until: Date.now() + 4000, view: { mode: 'error', label: 'CANCELLED', color: '#ffb020', lines: wrap('Previous connection kept') } };
+    flash = { until: Date.now() + 4000, view: { mode: 'error', label: 'CANCELLED', color: '#ffb020', lines: wrap(status.connected ? 'Previous connection kept' : 'Nothing changed') } };
   } else {
     if(was?.extra.trial){
       sessions.penalize(was.extra.trial.target,Date.now());
@@ -374,6 +375,7 @@ function startRanking(settings,onRanked) {
     (req.profile ? '-ProfileName ' + q(req.profile) + ' ' : '') +
     (req.clearRelayFilter ? '-ClearRelayFilter ' : '') +
     (req.entryServer ? '-EntryServer ' + q(req.entryServer) + ' ' : '') +
+    (req.excludeHosts ? '-ExcludeProvider ' + q(req.excludeHosts) + ' ' : '') +
     '-RelayCountries ' + q(req.relayCountries || '') + ' -ExcludeRelays ' + q(req.excludeRelays || '') + ' ';
   const signature = JSON.stringify(settings);
   remove(PICKER_STATUS); remove(PICKER_CANCEL);

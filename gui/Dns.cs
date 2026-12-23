@@ -292,7 +292,7 @@ partial class Desktop {
   if(template=="" && !Ask("Use these servers without encryption? Lookups to public servers still travel inside the VPN to your exit.","Use them"))return;
   var spec=Convert.ToBase64String(Encoding.UTF8.GetBytes(Json.Serialize(new Map{{"servers",ips},{"template",template}})));
   string script="& ([ScriptBlock]::Create([IO.File]::ReadAllText('"+Path.Combine(installed,"Hopscura.cmd").Replace("'","''")+"'))) -DnsAction custom -DnsSpec '"+spec+"' -StatusFile '"+F("status.json").Replace("'","''")+"'";
-  requested=Now;lastAction="dns";
+  requested=Now;foreign=false;lastAction="dns";
   Elevate("-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(script)),ok=>{
    if(!ok && S(Read("status.json"),"stage")!="error")Note("The custom DNS servers were not applied.",true);
   });

@@ -13,6 +13,12 @@ function Connect-ExitById([string]$Id) {
         (($ProfileName -or $Where) -and !$BothHops -and !$IncludeSet.Count -and (($code -eq $OriginCode) -ne ($Where -eq 'Local')))) {
         throw 'Selected exit does not match the route. Refresh the picker.'
     }
+    if ($HostSet.Count) {
+        $servers = (Read-Catalog $MullvadApi 'mullvad').wireguard.relays
+        Assert-KnownHost $HostSet $servers
+        $hosted = [string]($servers | Where-Object { $_.hostname -eq $x.provider_id } | Select-Object -First 1).provider
+        if (!$hosted -or $HostSet.Contains($hosted)) { throw "That exit is at $(if ($hosted) { $hosted } else { 'an unknown hosting company' }), and your settings avoid $(@($HostSet) -join ', ')." }
+    }
     Invoke-ConnectExit ([pscustomobject]@{Total=$null; Exit=[pscustomobject]@{ID=[string]$x.id; Server=[string]$x.provider_id
         City=[string]$x.city_name; Code=([string]$x.country_code).ToUpperInvariant()}})
 }

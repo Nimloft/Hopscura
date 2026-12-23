@@ -386,4 +386,5 @@ Assert-True (!(Test-Calm $steady $false @{rotateAt=$soon} 'on' $false $at) -and 
 # ---- run.ps1 passes on only checked values
 $run=[IO.File]::ReadAllText((Join-Path $folder 'run.ps1'))
 Assert-True ($run.Contains("sameCity -is [bool]") -and $run.Contains("throw 'Invalid entry server.'") -and $run.Contains("'entry' { & `$tool -NewEntry @common }")) 'run.ps1 does not check the new fields'
+Assert-True ($run.Contains("throw 'Invalid hosting companies.'")) 'run.ps1 does not check the hosting companies'
 [Console]::WriteLine('Connection checks passed')

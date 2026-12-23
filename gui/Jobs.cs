@@ -99,7 +99,7 @@ partial class Desktop {
   if(File.Exists(path))throw new Exception("Another VPN task is starting. Try again in a moment.");
   using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))
   using(var writer=new StreamWriter(stream)){writer.Write(Json.Serialize(req));}
-  requested=Now;busy=true;waiting=true;expecting=true;cancelling=false;Forget();
+  requested=Now;busy=true;waiting=true;expecting=true;foreign=false;cancelling=false;Forget();
   lastAction=S(req,"action");
   testing=S(req,"method")=="compare" || S(req,"method")=="test" || Yes(Profile(S(req,"profile")),"test");
   try{
@@ -112,11 +112,22 @@ partial class Desktop {
  void CancelJob(){File.WriteAllText(F("cancel"),"");cancelling=true;Note("Cancelling. This waits for the current step.");}
 
  // What this window asked for last says nothing about a task that a key, a schedule or a linked network started.
- long runSeen;bool expecting;
- void FollowRun(long run){
-  if(run==runSeen || (expecting && run<requested))return; // Nothing new, or ours has not started yet.
-  if(!expecting){lastAction="";testing=false;}
-  runSeen=run;expecting=false;
+ // The helper writes down what each task was asked to do, a moment after it starts.
+ long runSeen;bool expecting,foreign;
+ void FollowRun(long run,string action){
+  if(run!=runSeen && !(expecting && run<requested)){      // A new one, and not while ours still has to start.
+   foreign=!expecting;if(foreign)testing=false;
+   runSeen=run;expecting=false;
+  }
+  if(foreign && !expecting)lastAction=action;
+ }
+ static string Doing(string action,string mode){
+  switch(action){
+   case "disconnect":return "Disconnecting…";case "privacy":return "Checking your privacy…";case "speed":return "Testing the speed of this exit…";
+   case "entry":return "Finding a new entry server…";case "firewall":return "Checking the firewall…";case "killswitch":return "Changing the kill switch…";
+   case "obscura":return "Changing Obscura…";case "dns":return mode=="speed"?"Testing DNS providers…":"Changing DNS…";
+  }
+  return "Starting";
  }
  // What the running task is doing, whoever started it: this window, a key or a linked network.
  // Read once per look. One look asks for it many times.
@@ -128,10 +139,12 @@ partial class Desktop {
   var run=RunInfo();var st=Read("status.json");
   return stageNow=busy && Num(st,"time")>=Num(run,"time")-1000 && Num(st,"time")>=requested-1000?st:new Map();
  }
- bool Quiet {get{return requested>0 && Num(RunInfo(),"time")<requested+60000 && (lastAction=="privacy" || lastAction=="firewall" || lastAction=="dns" || lastAction=="killswitch" || lastAction=="obscura" || lastAction=="speed") && (Stage().Count<3 || S(Stage(),"stage")=="dnstesting" || S(Stage(),"stage")=="speedtest");}}
+ bool Quiet {get{return (foreign || (requested>0 && Num(RunInfo(),"time")<requested+60000)) && (lastAction=="privacy" || lastAction=="firewall" || lastAction=="dns" || lastAction=="killswitch" || lastAction=="obscura" || lastAction=="speed") && (Stage().Count<3 || S(Stage(),"stage")=="dnstesting" || S(Stage(),"stage")=="speedtest");}}
+ static string CancelledText(Map st){return Yes(st,"connected")?"Cancelled. Your previous connection was kept.":"Cancelled.";}
  string StageText(){
   if(cancelling)return "Cancelling…";
   var st=Stage();string city=S(st,"city",S(st,"server"));
+  if(Yes(st,"back"))return "Going back to your earlier connection";
   long round=Math.Max(1,Num(st,"round")),of=Num(st,"of");
   if(Yes(st,"entry"))return S(st,"stage")=="connecting"?"Reconnecting to "+city:"Reading the server list";
   switch(S(st,"stage")){
@@ -144,7 +157,7 @@ partial class Desktop {
    case "speedtest":return "Measuring "+S(st,"step");
    case "dnstesting":return "Testing "+S(st,"name")+" DNS, "+S(st,"visit")+" of "+of;
   }
-  return "Starting";
+  return foreign?Doing(lastAction,""):"Starting";
  }
  double StageDone(){
   var st=Stage();double of=Math.Max(1,Num(st,"of")),round=Math.Max(1,Num(st,"round"));

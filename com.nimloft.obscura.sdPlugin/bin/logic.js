@@ -19,6 +19,14 @@ function normalizeCountries(input) {
   return [...new Set(parts)].join(',');
 }
 
+// "datacamp; m247" -> "DataPacket,m247". Null when it cannot be a list of hosting companies. The helper knows the names.
+function normalizeHosts(input) {
+  const parts = String(input || '').split(/[,;]/).map((h) => h.trim()).filter(Boolean)
+    .map((h) => (/^(datacamp( limited)?|cdn77)$/i.test(h) ? 'DataPacket' : h));
+  if (parts.length > 30 || !parts.every((h) => /^[a-z0-9][a-z0-9 ._&-]{0,39}$/i.test(h))) return null;
+  return parts.filter((h, i) => parts.findIndex((x) => x.toLowerCase() === h.toLowerCase()) === i).join(',');
+}
+
 // Settings -> the request run.ps1 accepts. Throws a short message for the key when a setting is wrong.
 function buildRequest(kind, settings = {}, extra = {}) {
   if (kind === 'firewall') {
@@ -48,6 +56,9 @@ function buildRequest(kind, settings = {}, extra = {}) {
     if (settings.separateCountries) route.separateCountries = true;
     if (settings.strictCountries) route.strictCountries = true;
     if (settings.privacyMode) route.privacyMode = true;
+    const hosts = normalizeHosts(settings.excludeHosts);
+    if (hosts === null) throw new Error('Avoid hosts: use names like DataPacket');
+    if (hosts) route.excludeHosts = hosts;
     if (settings.bothHops && settings.bothHops !== 'Separate') {
       if (!['Abroad','Exclude'].includes(settings.bothHops)) throw new Error('Invalid route mode');
       const avoid = normalizeCountries(settings.avoidCountries);
@@ -128,6 +139,7 @@ function stageView(job, elapsedMs) {
   if (job.kind === 'dns') return {...v,label:'DNS',line1:job.extra?.mode==='set'?'Switching':job.extra?.mode==='pause'?'Pausing':'Resuming',progress:0.5};
   if (job.kind === 'privacy') return {...v,label:'PRIVACY',line1:'Exit + DNS',progress:0.5};
   if (job.kind === 'disconnect') return { ...v, label: 'DISCONNECT', line1: 'Obscura', progress: 0.5 };
+  if (job.status?.back) return { ...v, hop: true, label: 'GOING BACK', labelColor: '#ffb020', line1: 'Earlier', line2: 'connection', progress: 0.8 };
   v.hop = true;                 // Finding or making a connection: the hare may run.
   const s = job.status;
   if (job.kind === 'connectExit') {
@@ -197,4 +209,4 @@ function dnsPress(settings, dns, held) {
   return provider === 'obscura' ? null : { mode: 'set', provider: 'obscura' };
 }
 
-module.exports = { dnsPress, parseVersion, isNewer, REGIONS, normalizeCountries, buildRequest, routesConnected, processAlive, clock, stageView, badgeText, slowLimits };
+module.exports = { dnsPress, parseVersion, isNewer, REGIONS, normalizeCountries, normalizeHosts, buildRequest, routesConnected, processAlive, clock, stageView, badgeText, slowLimits };

@@ -51,6 +51,8 @@ function Get-Ranking([bool]$WantLocal) {
     $mullvad = Read-Catalog $MullvadApi 'mullvad'
     $hosts = @{}
     foreach ($m in $mullvad.wireguard.relays) { $hosts[[string]$m.hostname] = $m }
+    $onlyHosts = ConvertTo-HostSet $Filter.Provider
+    Assert-KnownHost (@($onlyHosts) + @($HostSet) | Where-Object { $_ }) $mullvad.wireguard.relays
     $place = {
         param($Country,$City)
         $loc = $mullvad.locations."$(([string]$Country).ToLowerInvariant())-$(([string]$City).ToLowerInvariant())"
@@ -86,7 +88,9 @@ function Get-Ranking([bool]$WantLocal) {
         $ip = if ($m) { [string]$m.ipv4_addr_in }
         if (!$m -or !$m.active -or !(Test-PublicAddress $ip)) { $skipped++; continue }
         if (($Filter.Owned -and !$m.owned) -or ($Filter.RamOnly -and !$m.stboot) -or ($Filter.Daita -and !$m.daita) -or
-            ($Filter.Provider -and [string]$m.provider -ne $Filter.Provider)) { $filtered++; continue }
+            ($onlyHosts.Count -and !$onlyHosts.Contains([string]$m.provider)) -or
+            # An exit without a known company may be at the one to avoid.
+            ($HostSet.Count -and (!$m.provider -or $HostSet.Contains([string]$m.provider)))) { $filtered++; continue }
         if (!$targets.ContainsKey($ip)) { $targets[$ip] = [Collections.Generic.List[int]]::new() }
         [pscustomobject]@{ID=[string]$x.id; Server=[string]$x.provider_id; City=[string]$x.city_name; Code=$code
             Country=(Get-CountryName $code); Place=(& $place $x.country_code $x.city_code); IP=$ip
@@ -99,11 +103,11 @@ function Get-Ranking([bool]$WantLocal) {
     if ($BothHops) { $side = 'in'; $placeName = 'any country' }
     if ($IncludeSet.Count) { $side = 'in'; $placeName = (@($IncludeSet | Sort-Object | ForEach-Object { Get-CountryName $_ }) -join ', ') }
     if ($ExcludeSet.Count) { $placeName += " (not $((@($ExcludeSet | Sort-Object) -join ', ')))" }
-    if ($SameCity -and !$exits.Count) { throw "No other server in $($here.city_name) fits your choices. Use Find a new exit to change city." }
+    if ($SameCity -and !$exits.Count) { throw "No other server in $($here.city_name) fits your choices$(if ($HostSet.Count) { ', which avoid ' + (@($HostSet) -join ', ') }). Use Find a new exit to change city." }
     if (!$exits.Count) {
         if ($IncludeSet.Count) { throw "Obscura has no Mullvad exits in $placeName that match." }
         if ($WantLocal -and !$filtered) { throw "Obscura has no Mullvad exits in $($Origin.EnglishName). Choose 'Fastest exits outside $($Origin.EnglishName)' instead." }
-        throw "No exits $side $placeName match. $filtered removed by filters."
+        throw "No exits $side $placeName match. $filtered removed by filters$(if ($HostSet.Count) { ', including hosting companies you avoid: ' + (@($HostSet) -join ', ') })."
     }
     if ($NewExit -or $SameCity) { $exits = @(Select-NewExit $exits) }
     if ($PrivacyMode) {

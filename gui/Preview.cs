@@ -105,6 +105,14 @@ partial class Desktop {
   Must(!((Map)WithEntry(abroad,"")["relay"]).ContainsKey("id") && S((Map)WithEntry(fresh,"PAR-002")["relay"],"id")=="PAR-002","entry server in my settings");
   bool refused=false;try{CheckEntry("PAR-002","FR",abroad);}catch(Exception){refused=true;}Must(refused,"entry server in an avoided country");CheckEntry("BRU-001","BE",abroad);
   Must(Also(abroad,true).Contains("Strict mode") && Also(abroad,true).Contains("BRU-001") && !Also(abroad,false).Contains("BRU-001"),"what a profile does");
+  // 1.4.0: hosting companies, and what a cancelled task says.
+  var pair=Parse("{\"state\":\"connected\",\"relayHost\":\"DataPacket\",\"exitHost\":\"DataPacket\"}");
+  Must(SameHost(pair)=="DataPacket" && SameHost(Parse("{\"state\":\"connected\",\"relayHost\":\"\",\"exitHost\":\"\"}"))=="" && SameHost(Parse("{\"state\":\"connected\",\"relayHost\":\"DataPacket\",\"exitHost\":\"M247\"}"))=="" && SameHost(Parse("{\"state\":\"disconnected\",\"relayHost\":\"DataPacket\",\"exitHost\":\"DataPacket\"}"))=="","one company for both hops");
+  Must(TipHost(pair,"","") && !TipHost(pair,"\"0\"","") && !TipHost(pair,"","M247, datapacket"),"the hosting company tip");
+  var hosted=WithHost(WithHost(fresh,"DataPacket"),"datapacket");Must(S(hosted,"hosts")=="DataPacket" && S(CleanProfile(hosted),"hosts")=="DataPacket" && S(WithRoute(hosted,0),"hosts")=="DataPacket" && Also(hosted,false)=="No exits at DataPacket" && S(fresh,"hosts")=="","avoiding a hosting company");
+  hosted["hosts"]="a;b";Must(CleanProfile(hosted)==null,"a bad hosting company in a backup");
+  Must(HostField(new StackPanel(),"m247,Old Host")()=="M247,Old Host","the hosting company boxes");
+  Must(CancelledText(new Map{{"connected",true}}).Contains("kept") && !CancelledText(new Map()).Contains("kept"),"what a cancelled task says");
   Must(CleanTime("8:05")=="08:05","time");Refused(()=>CleanTime("24:00"),"time 24:00");
   Must(AppRules("[{\"app\":\"a.exe\",\"profile\":\"P\"},{\"app\":\"..\\\\a.exe\",\"profile\":\"P\"},{\"app\":\"b.exe\",\"profile\":\"bad name\"}]").Count==1,"program rules");
   Must(SchedulesIn(Value("Schedules")).Count==2 && SchedulesIn(Value("Schedules").Replace("controld-family","network").Replace("08:30","8:30")).Count==0,"schedules");
@@ -149,9 +157,13 @@ partial class Desktop {
  void WindowChecks(){
   // A task of this window keeps its name. One started elsewhere does not get it.
   requested=1000;expecting=true;runSeen=0;lastAction="entry";testing=true;
-  FollowRun(500);bool early=lastAction=="entry" && expecting;FollowRun(1200);FollowRun(1200);
+  FollowRun(500,"dns");bool early=lastAction=="entry" && expecting;FollowRun(1200,"");FollowRun(1200,"connect");
   Must(early && lastAction=="entry" && testing,"a task of this window");
-  FollowRun(5000);Must(lastAction=="" && !testing,"a task started elsewhere");
+  FollowRun(5000,"");Must(lastAction=="" && !testing,"a task started elsewhere");FollowRun(5000,"dns");
+  runNow=new Map{{"time",5000}};stageNow=new Map();Must(Quiet && StageText()=="Changing DNS…","a DNS change started elsewhere");
+  FollowRun(6000,"connect");runNow=new Map{{"time",6000}};Must(!Quiet && StageText()=="Starting","a connection started elsewhere");
+  stageNow=new Map{{"stage","connecting"},{"back",true}};Must(StageText()=="Going back to your earlier connection","going back");Forget();
+  foreign=false;
   requested=runSeen=0;
   // My settings, changed and not saved yet
   int saves=0;string typed="new",stored="old";
@@ -259,10 +271,11 @@ partial class Desktop {
   // Changed while connected, a named profile's options, and My settings in full.
   state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"port\":50000,\"route\":\"Match\",\"ms\":34,\"ready\":false,\"samples\":2,\"baseline\":30,\"killSwitch\":\"off\",\"dns\":{\"provider\":\"cloudflare\",\"name\":\"Cloudflare\",\"health\":\"ok\"}}");
   picked=true;shoot("apply",0,1070,900);shoot("apply-small",0,900,680);Recolour(true);shoot("apply-light",0,1070,900);ShowBeat(19);shoot("hare-light",-1,1070,900);Recolour(false);picked=false;
+  state["relayHost"]=state["exitHost"]="DataPacket";state["killSwitch"]="on";shoot("host",0,1070,772);shoot("host-small",0,900,680);
   state["route"]="Entry mismatch";shoot("mismatch",0,1070,772);
   Open(1);EditProfile(Mine);shoot("mine",-1,1070,0);editor=null;
   // A job under way: testing exits, a new entry server, and the smallest window.
-  foreach(var job in new[]{"test:{\"stage\":\"test\",\"round\":2,\"of\":3,\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}","entry:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}","entry-small:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}"}){
+  foreach(var job in new[]{"test:{\"stage\":\"test\",\"round\":2,\"of\":3,\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}","entry:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}","entry-small:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}","back:{\"stage\":\"connecting\",\"back\":true}"}){
    int cut=job.IndexOf(':');string name=job.Substring(0,cut);
    state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"ready\":true,\"killSwitch\":\"on\"}");
    busy=true;testing=name=="test";lastAction=testing?"connect":"entry";stageNow=Parse(job.Substring(cut+1));runNow=new Map();

@@ -206,8 +206,10 @@ function Invoke-KillSwitch([string]$Mode,[bool]$Lan = $true) {
     switch ($Mode) {
         'off' {
             # The setting first, so the monitor cannot put the filters back.
-            Save-KillSwitch $false (Get-KillSwitch).lan
-            Clear-KillSwitchFilters
+            for ($try=1; ; $try++) {
+                try { Save-KillSwitch $false (Get-KillSwitch).lan; Clear-KillSwitchFilters; break }
+                catch { if ($try -ge 2) { throw "The kill switch could not be turned off and may still block the internet. Try again, or restart Windows. $($_.Exception.Message)" } }
+            }
             $text = 'Kill switch is off. Traffic is no longer blocked.'
         }
         'on' {

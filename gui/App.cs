@@ -71,17 +71,17 @@ partial class Desktop {
   else if(Now-Num(state,"time")>13000)state=new Map();
   policy=Parse((string)Registry.GetValue(@"HKEY_LOCAL_MACHINE\"+HK,"RelayPolicy",""));
   busy=Running() || (requested>0 && Now-requested<3500 && Num(RunInfo(),"time")<requested);stageNow=null;
-  FollowRun(Num(RunInfo(),"time"));
+  FollowRun(Num(RunInfo(),"time"),S(RunInfo(),"action"));
   if(waiting && !File.Exists(F("request.json")))waiting=false;
   if(waiting && Now-requested>15000){waiting=expecting=false;File.Delete(F("request.json"));Note("Windows did not start the VPN task. Try again, or restart the PC if it keeps happening.",true);}
   if(!busy)cancelling=false;
   disconnecting=busy && (S(Stage(),"stage")=="disconnecting" || (Stage().Count==0 && lastAction=="disconnect" && Now-requested<20000));
-  cancel.Visibility=busy && !disconnecting && page!=0?Visibility.Visible:Visibility.Collapsed;
+  cancel.Visibility=busy && !disconnecting && !Yes(Stage(),"back") && page!=0?Visibility.Visible:Visibility.Collapsed;
   var st=Read("status.json");
   if(Num(st,"time")>lastStatus && Num(st,"time")>=requested && Now-Num(st,"time")<30000){
    status=st;lastStatus=Num(st,"time");
    string stage=S(st,"stage");
-   string msg=S(st,"text",stage=="connected"?(Yes(st,"entry")?"Now entering through "+S(st,"relayCity",S(st,"relay"))+". Your exit is the same":"Connected to "+S(st,"city")):stage=="disconnected"?"Disconnected":stage=="cancelled"?"Cancelled. Your previous connection was kept.":StageText());
+   string msg=S(st,"text",stage=="connected"?(Yes(st,"entry")?"Now entering through "+S(st,"relayCity",S(st,"relay"))+". Your exit is the same":"Connected to "+S(st,"city")):stage=="disconnected"?"Disconnected":stage=="cancelled"?CancelledText(st):StageText());
    if(stage=="leak"){KeepPrivacy(st);msg=Verdict(Privacy(st))+".";}
    if(stage=="killswitch" && page==0)UpdateOverview();
    bool killFailed=stage=="connected" && S(st,"killError")!="";

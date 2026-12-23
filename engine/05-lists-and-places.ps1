@@ -35,6 +35,46 @@ function Read-Catalog([string]$Url,[string]$Name) {
     return ([IO.File]::ReadAllText($file) | ConvertFrom-Json)
 }
 
+# Who hosts an entry server. Obscura does not say, so this goes by the network that announces its address. Every one of these
+# belonged to Datacamp Limited, which Mullvad calls DataPacket, when they were looked up in RIPEstat on 23 December 2026.
+# Any other address is unknown, never "different".
+$EntryHosts = [ordered]@{DataPacket=@('121.127.40.0/24','121.127.44.0/24','138.199.24.0/23','138.199.40.0/23','138.199.51.0/24','152.233.22.0/23'
+    '152.233.58.0/24','152.233.78.0/24','156.146.53.0/24','169.150.246.0/24','185.156.47.0/24','185.229.190.0/23','195.181.166.0/24','195.181.170.0/24'
+    '212.102.40.0/23','212.102.48.0/24','212.102.54.0/23','212.102.58.0/23','46.151.196.0/24','79.127.130.0/24','79.127.137.0/24','79.127.207.0/24'
+    '79.127.209.0/24','79.127.216.0/24','79.127.221.0/24','79.127.223.0/24','79.127.224.0/24','79.127.229.0/24','79.127.246.0/24','79.127.249.0/24'
+    '79.127.255.0/24','84.17.54.0/23','87.249.128.0/24','89.187.166.0/23','89.187.170.0/23','89.187.184.0/22','89.222.109.0/24','89.222.113.0/24'
+    '95.173.193.0/24','95.173.207.0/24'); 'IT7 Networks'=@('212.50.232.0/22')}
+function Get-EntryHost([string]$Address) {
+    if (!(Test-PublicAddress $Address)) { return '' }
+    $number = { param($Text) $b = [Net.IPAddress]::Parse($Text).GetAddressBytes(); [Array]::Reverse($b); [BitConverter]::ToUInt32($b,0) }
+    $ip = & $number $Address
+    foreach ($name in $EntryHosts.Keys) {
+        foreach ($range in $EntryHosts[$name]) {
+            $start,$bits = $range.Split('/')
+            $from = & $number $start
+            if ($ip -ge $from -and $ip -lt $from + [math]::Pow(2,32-[int]$bits)) { return $name }
+        }
+    }
+    return ''
+}
+
+# The companies behind both hops, from the lists saved last. Nothing is looked up. Empty is unknown.
+function Get-HopHosts([string]$Relay,[string]$Server) {
+    $hosts = @{entry=''; exit=''}
+    if (!$CatalogDir -or $Relay -notmatch '\A[A-Za-z0-9-]{2,32}\z' -or $Server -notmatch '\A[a-z0-9-]{3,64}\z') { return $hosts }
+    try {
+        $row = [IO.File]::ReadAllText([IO.Path]::Combine($CatalogDir,'relays.json')) | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.id -eq $Relay } | Select-Object -First 1
+        $hosts.entry = Get-EntryHost ([string]$row.ip_v4)
+    } catch {}
+    # The list is long, so only this server's line is read.
+    try {
+        $all = [IO.File]::ReadAllText([IO.Path]::Combine($CatalogDir,'mullvad.json'))
+        $found = [regex]::Match($all,"`"hostname`":`"$Server`"[^{}]*?`"provider`":`"([^`"\\]{1,40})`"")
+        if ($found.Success) { $hosts.exit = $found.Groups[1].Value }
+    } catch {}
+    return $hosts
+}
+
 # Only send ICMP to literal public IPv4 addresses. Ignore private and special ranges.
 function Test-PublicAddress([string]$Address) {
     $ip = $null

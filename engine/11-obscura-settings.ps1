@@ -180,7 +180,7 @@ function Invoke-ObscuraSetting([string]$Name,[bool]$On) {
         if ([bool]$now.featureFlags.($flags[$Name]) -ne $On) { throw 'Obscura did not keep the change.' }
         $text = "$label is $(if ($On) { 'on' } else { 'off' })$(if (!$now.vpnStatus.PSObject.Properties['disconnected']) { '. Reconnect to use the change' } else { ' for the next connection' })."
     }
-    Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())     # The monitor reads Obscura again at once.
+    try { Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) } catch {}     # The monitor reads Obscura again at once.
     Write-Host $text
     Write-Status 'obscura' @{text=$text; ok=$true; mode=$Name}
 }

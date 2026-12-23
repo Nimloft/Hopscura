@@ -4,6 +4,8 @@ rem ===== Hopscura: one self-contained file. Double-click to run, from any folde
 rem The batch lines below start PowerShell and hand it the rest of this same file.
 setlocal
 set "HOPSCURA_CMD=%~f0"
+rem Never a powershell.exe that happens to be in the current folder.
+set "NoDefaultCurrentDirectoryInExePath=1"
 powershell.exe -NoProfile -Command "& ([ScriptBlock]::Create([IO.File]::ReadAllText($env:HOPSCURA_CMD))) %*"
 if "%errorlevel%"=="99" exit /b 0
 if not defined HOPSCURA_NOPAUSE (echo. & pause)
@@ -24,7 +26,9 @@ param(
     [ValidateRange(0,200)][int]$SpeedMB = 25,    # Test: download size per exit, 0 = no speed test
     [string]$CountryCode,
     [string]$Action,                             # With -Where: 1-5 connects to that rank, T tests all
-    [switch]$OwnedOnly, [switch]$RamOnly, [switch]$Daita, [string]$Provider = '',
+    [switch]$OwnedOnly, [switch]$RamOnly, [switch]$Daita,
+    [string]$Provider = '',                      # Only exits at these hosting companies, as Mullvad names them, e.g. 'M247,xtom'
+    [string]$ExcludeProvider = '',               # Never exits at these hosting companies, e.g. 'DataPacket'
     [ValidateSet('','Abroad','Exclude')][string]$BothHops, [string]$AvoidCountries = '',
     [switch]$SeparateCountries, [switch]$StrictCountries, [switch]$CompareRoutes,
     [switch]$CompareSpeed,                       # With -CompareRoutes: also measure download and upload, and keep the fastest
@@ -95,9 +99,9 @@ if (!$History -and !$Admin -and !$RankOnly -and (Get-Service -Name 'Obscura VPN 
     Write-Host 'Asking Windows for Administrator rights (needed to control Obscura)...'
     try {
         if ($env:HOPSCURA_CMD) {
-            Start-Process -FilePath $env:ComSpec -Verb RunAs -ArgumentList "/c `"`"$env:HOPSCURA_CMD`" $argLine`""
+            Start-Process -FilePath ([Environment]::SystemDirectory + "\cmd.exe") -Verb RunAs -ArgumentList "/c `"`"$env:HOPSCURA_CMD`" $argLine`""
         } else {
-            Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList "-NoProfile -NoExit -File `"$PSCommandPath`" $argLine"
+            Start-Process -FilePath ([Environment]::SystemDirectory + "\WindowsPowerShell\v1.0\powershell.exe") -Verb RunAs -ArgumentList "-NoProfile -NoExit -File `"$PSCommandPath`" $argLine"
         }
         exit 99
     } catch {

@@ -161,3 +161,48 @@ foreach ($BothHops in 'Abroad','Exclude') {
     }
 }
 'Separated shared-route checks passed'
+
+# Hosting companies to avoid: in the list, for one exit chosen directly, in a profile, and with a name that does not exist.
+$constants=[scriptblock]::Create($source).Ast.FindAll({param($n) $n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -in '$HostNames','$EntryHosts'},$false)
+foreach ($a in $constants) { . ([scriptblock]::Create($a.Extent.Text)) }
+& {
+    function Read-Json($url) {
+        if ($url -eq 'api/relays') { return $relays }
+        if ($url -eq 'api/exits2') { return @{exits=@(foreach ($n in 'a','b','c') { @{id="nl-$n";country_code='nl';city_code='ams';provider_id="nl-$n";city_name='Amsterdam'} })} }
+        return @{wireguard=@{relays=@(@{hostname='nl-a';active=$true;ipv4_addr_in='9.9.9.9';provider='DataPacket'},@{hostname='nl-b';active=$true;ipv4_addr_in='8.8.4.4';provider='M247'},@{hostname='nl-c';active=$true;ipv4_addr_in='8.8.8.8'})}}
+    }
+    $OriginCode='GB'; $BothHops=''; $ProfileName=''; $Where=''; $InheritedCountry=''; $PrivacyMode=$true; $Filter=@{}
+    $IncludeSet=ConvertTo-CountrySet '' 'x'; $ExcludeSet=ConvertTo-CountrySet '' 'x'
+    function Get-Names { (@((Get-Ranking $false).Best | ForEach-Object { $_.Exit.ID }) | Sort-Object) -join ',' }
+    $HostSet=ConvertTo-HostSet ''
+    if ((Get-Names) -ne 'nl-a,nl-b,nl-c') { throw 'Nothing to avoid must change nothing' }
+    foreach ($name in 'DataPacket','datapacket',' Datacamp ','CDN77') { $HostSet=ConvertTo-HostSet $name; if ((Get-Names) -ne 'nl-b') { throw "Avoiding '$name' gave $(Get-Names)" } }
+    $script:picked=''; Assert-Rejected { Connect-ExitById 'nl-a' }; Assert-Rejected { Connect-ExitById 'nl-c' }
+    Connect-ExitById 'nl-b'; if ($script:picked -ne 'nl-b') { throw 'An exit at another company was refused' }
+    $HostSet=ConvertTo-HostSet 'M247,DataPacket'; Assert-Rejected { Get-Ranking $false }
+    $HostSet=ConvertTo-HostSet 'DataPaket'; Assert-Rejected { Get-Ranking $false }; Assert-Rejected { Connect-ExitById 'nl-b' }
+    $HostSet=ConvertTo-HostSet 'Creanova'; if ((Get-Names) -ne 'nl-a,nl-b') { throw 'A company without exits here must be fine' }
+    $HostSet=ConvertTo-HostSet ''; $Filter=@{Provider='m247,datacamp'}; if ((Get-Names) -ne 'nl-a,nl-b') { throw 'Only these companies' }
+    foreach ($bad in "a'b",'-x','a;$(x)',('a'*41),"M247`nx") { Assert-Rejected { ConvertTo-HostSet $bad } }
+    function Get-ItemProperty { @{Apart='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false,"hosts":"DataPacket,xtom"}';Plain='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false}'} }
+    . Select-RouteProfile 'Apart'; if ($HostSet.Count -ne 2 -or !$HostSet.Contains('datapacket')) { throw 'The profile lost its hosting companies' }
+    . Select-RouteProfile 'Plain'; if ($HostSet.Count) { throw 'Another profile kept them' }
+}
+# Which company runs an entry server. Unknown stays unknown.
+foreach ($case in @('138.199.24.0','DataPacket'),@('138.199.25.255','DataPacket'),@('138.199.26.0',''),@('138.199.23.255',''),@('89.187.187.255','DataPacket'),@('212.50.235.1','IT7 Networks'),@('8.8.8.8',''),@('nonsense',''),@('','')) {
+    if ((Get-EntryHost $case[0]) -cne $case[1]) { throw "Company of $($case[0]): $(Get-EntryHost $case[0])" }
+}
+$CatalogDir=Join-Path ([IO.Path]::GetTempPath()) "hopscura-test-$PID"; $null=[IO.Directory]::CreateDirectory($CatalogDir)
+try {
+    [IO.File]::WriteAllText("$CatalogDir\relays.json",'[{"id":"AMS-001","ip_v4":"138.199.24.7"},{"id":"AMS-002","ip_v4":"8.8.8.8"}]')
+    [IO.File]::WriteAllText("$CatalogDir\mullvad.json",'{"wireguard":{"relays":[{"hostname":"nl-a","location":"x"},{"hostname":"nl-ab","active":true,"provider":"DataPacket"}]}}')
+    $h=Get-HopHosts 'AMS-001' 'nl-ab'; if ($h.entry -ne 'DataPacket' -or $h.exit -ne 'DataPacket') { throw 'Both companies' }
+    $h=Get-HopHosts 'AMS-002' 'nl-a'; if ($h.entry -or $h.exit) { throw "A company was guessed: $($h.entry) $($h.exit)" }
+} finally { [IO.Directory]::Delete($CatalogDir,$true) }
+# The app and the key settings offer the same companies.
+$root=Split-Path $PSScriptRoot
+foreach ($pair in @('gui\Hosts.cs','HostNames=\{(.*?)\}'),@('com.nimloft.obscura.sdPlugin\ui\pi.html','HOSTS = \[(.*?)\]')) {
+    $list=[regex]::Match([IO.File]::ReadAllText("$root\$($pair[0])"),$pair[1]).Groups[1].Value -replace '["'' ]',''
+    if ($list -cne ($HostNames -join ',')) { throw "$($pair[0]) lists other hosting companies" }
+}
+'Hosting company checks passed'

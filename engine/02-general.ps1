@@ -31,6 +31,13 @@ function Write-Status([string]$Stage,[hashtable]$Data = @{}) {
     try { Write-WholeFile $StatusFile (ConvertTo-Json $Data -Compress) } catch {}
 }
 
+# Says whether the VPN is up, so that nobody is told a connection was kept when there was none.
+function Write-Cancelled {
+    $up = try { (Test-Elevated) -and (Get-ObscuraState).State -eq 'connected' } catch { $false }
+    Write-Status 'cancelled' @{connected=$up}
+    Write-Host 'Cancelled.'
+}
+
 # -CancelFile: the Stream Deck key creates it to stop a run. Checked between steps.
 function Test-Cancel {
     if ($CancelFile -and (Test-Path -LiteralPath $CancelFile)) { throw [OperationCanceledException]::new('Cancelled.') }
@@ -49,6 +56,25 @@ function ConvertTo-CountrySet([string]$List,[string]$Name) {
 }
 $IncludeSet = ConvertTo-CountrySet $ExitCountries '-ExitCountries'
 $ExcludeSet = ConvertTo-CountrySet $ExcludeCountries '-ExcludeCountries'
+
+# 'datacamp, m247' -> set of hosting companies as Mullvad names them. Obscura's entry servers and Mullvad's exits do not use
+# the same name for one of them.
+$HostNames = 'DataPacket','Tzulo','M247','31173','xtom','Eisenia','hostuniversal','HostRoyale','Zenlayer','Blix','techfutures','iRegister','Creanova','Veloxserv','PrivateLayer'
+function ConvertTo-HostSet([string]$List) {
+    $set = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($part in ($List -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        if ($part -notmatch '\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}\z') { throw "Not a hosting company: '$part'. Use Mullvad's name for it, e.g. DataPacket." }
+        $null = $set.Add($(if ($part -in 'Datacamp','Datacamp Limited','CDN77') { 'DataPacket' } else { $part }))
+    }
+    return ,$set
+}
+$HostSet = ConvertTo-HostSet $ExcludeProvider
+
+# A misspelt name would exclude nothing, so it is refused. One that has left Mullvad's list is fine: it has no exits.
+function Assert-KnownHost($Names,$Servers) {
+    $known = @($Servers | ForEach-Object { [string]$_.provider } | Where-Object { $_ }) + $HostNames | Sort-Object -Unique
+    foreach ($name in $Names) { if ($name -notin $known) { throw "Mullvad has no hosting company '$name'. Choose from: $($known -join ', ')." } }
+}
 
 # Saved profiles are data only. The elevated task never accepts program paths or IPs.
 $RuleName = 'Nimloft.Hopscura.RelayBlock'

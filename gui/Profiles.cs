@@ -82,6 +82,7 @@ partial class Desktop {
   Hint(options,"Works while this app or Stream Deck is running. After disconnecting, your traffic can leave outside the VPN.");
   var privacy=Check(options,"Privacy Mode: choose an exit without pinging servers directly",(name=="" && seed==null) || Yes(p,"privacy"));
   var test=Check(options,"Test the best five exits before connecting (takes a few minutes)",Yes(p,"test"));
+  var hosts=HostField(options,S(p,"hosts"));
   var dnsField=DnsPicker(options,Val(p,"dns") as Map);
   var actions=Find<StackPanel>("PageActions");
   string stored="";Func<string> fields=null;
@@ -103,12 +104,13 @@ partial class Desktop {
    var data=new Map{{"where",Modes[i]},{"countries",include},{"exclude",skip},{"relay",new Map{{"only",allow},{"exclude",block}}},
     {"privacy",privacy.IsChecked==true},{"test",test.IsChecked==true},{"strict",strict.IsChecked==true},{"separate",split.IsChecked==true}};
    if(first!="")((Map)data["relay"])["id"]=first;
+   if(hosts()!="")data["hosts"]=hosts();
    var profileDns=dnsField.Read();if(profileDns!=null)data["dns"]=profileDns;
    if(mine){SaveMine(data);stored=fields();return Mine;}
    Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,n,Json.Serialize(data));
    Note("Saved "+n);EditProfile(n);return n;
   };
-  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,entry.Id(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,dnsField.Raw});
+  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,entry.Id(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts(),dnsField.Raw});
   stored=fields();
   editor=new Editor{Auto=mine,Look=fields,Name=name,Changed=()=>fields()!=stored,Save=save};
   if(mine){

@@ -4,6 +4,8 @@ rem ===== Hopscura: one self-contained file. Double-click to run, from any folde
 rem The batch lines below start PowerShell and hand it the rest of this same file.
 setlocal
 set "HOPSCURA_CMD=%~f0"
+rem Never a powershell.exe that happens to be in the current folder.
+set "NoDefaultCurrentDirectoryInExePath=1"
 powershell.exe -NoProfile -Command "& ([ScriptBlock]::Create([IO.File]::ReadAllText($env:HOPSCURA_CMD))) %*"
 if "%errorlevel%"=="99" exit /b 0
 if not defined HOPSCURA_NOPAUSE (echo. & pause)
@@ -24,7 +26,9 @@ param(
     [ValidateRange(0,200)][int]$SpeedMB = 25,    # Test: download size per exit, 0 = no speed test
     [string]$CountryCode,
     [string]$Action,                             # With -Where: 1-5 connects to that rank, T tests all
-    [switch]$OwnedOnly, [switch]$RamOnly, [switch]$Daita, [string]$Provider = '',
+    [switch]$OwnedOnly, [switch]$RamOnly, [switch]$Daita,
+    [string]$Provider = '',                      # Only exits at these hosting companies, as Mullvad names them, e.g. 'M247,xtom'
+    [string]$ExcludeProvider = '',               # Never exits at these hosting companies, e.g. 'DataPacket'
     [ValidateSet('','Abroad','Exclude')][string]$BothHops, [string]$AvoidCountries = '',
     [switch]$SeparateCountries, [switch]$StrictCountries, [switch]$CompareRoutes,
     [switch]$CompareSpeed,                       # With -CompareRoutes: also measure download and upload, and keep the fastest
@@ -95,9 +99,9 @@ if (!$History -and !$Admin -and !$RankOnly -and (Get-Service -Name 'Obscura VPN 
     Write-Host 'Asking Windows for Administrator rights (needed to control Obscura)...'
     try {
         if ($env:HOPSCURA_CMD) {
-            Start-Process -FilePath $env:ComSpec -Verb RunAs -ArgumentList "/c `"`"$env:HOPSCURA_CMD`" $argLine`""
+            Start-Process -FilePath ([Environment]::SystemDirectory + "\cmd.exe") -Verb RunAs -ArgumentList "/c `"`"$env:HOPSCURA_CMD`" $argLine`""
         } else {
-            Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList "-NoProfile -NoExit -File `"$PSCommandPath`" $argLine"
+            Start-Process -FilePath ([Environment]::SystemDirectory + "\WindowsPowerShell\v1.0\powershell.exe") -Verb RunAs -ArgumentList "-NoProfile -NoExit -File `"$PSCommandPath`" $argLine"
         }
         exit 99
     } catch {
@@ -139,6 +143,13 @@ function Write-Status([string]$Stage,[hashtable]$Data = @{}) {
     try { Write-WholeFile $StatusFile (ConvertTo-Json $Data -Compress) } catch {}
 }
 
+# Says whether the VPN is up, so that nobody is told a connection was kept when there was none.
+function Write-Cancelled {
+    $up = try { (Test-Elevated) -and (Get-ObscuraState).State -eq 'connected' } catch { $false }
+    Write-Status 'cancelled' @{connected=$up}
+    Write-Host 'Cancelled.'
+}
+
 # -CancelFile: the Stream Deck key creates it to stop a run. Checked between steps.
 function Test-Cancel {
     if ($CancelFile -and (Test-Path -LiteralPath $CancelFile)) { throw [OperationCanceledException]::new('Cancelled.') }
@@ -157,6 +168,25 @@ function ConvertTo-CountrySet([string]$List,[string]$Name) {
 }
 $IncludeSet = ConvertTo-CountrySet $ExitCountries '-ExitCountries'
 $ExcludeSet = ConvertTo-CountrySet $ExcludeCountries '-ExcludeCountries'
+
+# 'datacamp, m247' -> set of hosting companies as Mullvad names them. Obscura's entry servers and Mullvad's exits do not use
+# the same name for one of them.
+$HostNames = 'DataPacket','Tzulo','M247','31173','xtom','Eisenia','hostuniversal','HostRoyale','Zenlayer','Blix','techfutures','iRegister','Creanova','Veloxserv','PrivateLayer'
+function ConvertTo-HostSet([string]$List) {
+    $set = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($part in ($List -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        if ($part -notmatch '\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}\z') { throw "Not a hosting company: '$part'. Use Mullvad's name for it, e.g. DataPacket." }
+        $null = $set.Add($(if ($part -in 'Datacamp','Datacamp Limited','CDN77') { 'DataPacket' } else { $part }))
+    }
+    return ,$set
+}
+$HostSet = ConvertTo-HostSet $ExcludeProvider
+
+# A misspelt name would exclude nothing, so it is refused. One that has left Mullvad's list is fine: it has no exits.
+function Assert-KnownHost($Names,$Servers) {
+    $known = @($Servers | ForEach-Object { [string]$_.provider } | Where-Object { $_ }) + $HostNames | Sort-Object -Unique
+    foreach ($name in $Names) { if ($name -notin $known) { throw "Mullvad has no hosting company '$name'. Choose from: $($known -join ', ')." } }
+}
 
 # Saved profiles are data only. The elevated task never accepts program paths or IPs.
 $RuleName = 'Nimloft.Hopscura.RelayBlock'
@@ -728,8 +758,10 @@ function Invoke-KillSwitch([string]$Mode,[bool]$Lan = $true) {
     switch ($Mode) {
         'off' {
             # The setting first, so the monitor cannot put the filters back.
-            Save-KillSwitch $false (Get-KillSwitch).lan
-            Clear-KillSwitchFilters
+            for ($try=1; ; $try++) {
+                try { Save-KillSwitch $false (Get-KillSwitch).lan; Clear-KillSwitchFilters; break }
+                catch { if ($try -ge 2) { throw "The kill switch could not be turned off and may still block the internet. Try again, or restart Windows. $($_.Exception.Message)" } }
+            }
             $text = 'Kill switch is off. Traffic is no longer blocked.'
         }
         'on' {
@@ -797,11 +829,13 @@ function Save-RouteProfile {
     }
     $entry = Read-Choice 'Entry server, e.g. BRU-001 (blank lets Obscura pick the fastest)'
     if ($entry) { $relay.id = [string](New-RelayPolicy '' '' $entry).relay }
+    $avoidHosts = @(ConvertTo-HostSet (Read-Choice 'Never exit at these hosting companies, e.g. DataPacket (optional)')) -join ','
     $privateRank = (Read-Choice 'Privacy Mode: skip direct ranking probes? [Y/N]') -eq 'Y'
     $test = (Read-Choice 'Test shortlisted exits through the tunnel before choosing? [Y/N]') -eq 'Y'
     $split = (Read-Choice 'Require different countries on each hop? [Y/N]') -eq 'Y'
     $strict = (Read-Choice 'Disconnect on country changes while monitoring? [Y/N]') -eq 'Y'
     $profile = @{separate=$split;strict=$strict;where=$mode; countries=$only; exclude=$exclude; relay=$relay; privacy=$privateRank; test=$test}
+    if ($avoidHosts) { $profile.hosts = $avoidHosts }
     if ((Read-Choice "Use the DNS now in use ($((Get-DnsInfo).name)) with this profile? [Y/N, N keeps whatever is set]") -eq 'Y') {
         $dnsNow = Get-DnsInfo
         if ($dnsNow.provider -eq 'network') { throw 'A profile cannot use DNS outside the VPN.' }
@@ -836,6 +870,7 @@ function Select-RouteProfile([string]$Name) {
     $script:RelayReady = $false
     $IncludeSet = $allow
     $ExcludeSet = $deny
+    $HostSet = ConvertTo-HostSet $p.hosts
     $SeparateCountries = $p.separate -eq $true
     $StrictCountries = $p.strict -eq $true
     $PrivacyMode = $p.privacy
@@ -879,6 +914,46 @@ function Read-Catalog([string]$Url,[string]$Name) {
         Write-Warning 'The server lists cannot be read now. Using the last saved copy.'
     }
     return ([IO.File]::ReadAllText($file) | ConvertFrom-Json)
+}
+
+# Who hosts an entry server. Obscura does not say, so this goes by the network that announces its address. Every one of these
+# belonged to Datacamp Limited, which Mullvad calls DataPacket, when they were looked up in RIPEstat on 23 December 2026.
+# Any other address is unknown, never "different".
+$EntryHosts = [ordered]@{DataPacket=@('121.127.40.0/24','121.127.44.0/24','138.199.24.0/23','138.199.40.0/23','138.199.51.0/24','152.233.22.0/23'
+    '152.233.58.0/24','152.233.78.0/24','156.146.53.0/24','169.150.246.0/24','185.156.47.0/24','185.229.190.0/23','195.181.166.0/24','195.181.170.0/24'
+    '212.102.40.0/23','212.102.48.0/24','212.102.54.0/23','212.102.58.0/23','46.151.196.0/24','79.127.130.0/24','79.127.137.0/24','79.127.207.0/24'
+    '79.127.209.0/24','79.127.216.0/24','79.127.221.0/24','79.127.223.0/24','79.127.224.0/24','79.127.229.0/24','79.127.246.0/24','79.127.249.0/24'
+    '79.127.255.0/24','84.17.54.0/23','87.249.128.0/24','89.187.166.0/23','89.187.170.0/23','89.187.184.0/22','89.222.109.0/24','89.222.113.0/24'
+    '95.173.193.0/24','95.173.207.0/24'); 'IT7 Networks'=@('212.50.232.0/22')}
+function Get-EntryHost([string]$Address) {
+    if (!(Test-PublicAddress $Address)) { return '' }
+    $number = { param($Text) $b = [Net.IPAddress]::Parse($Text).GetAddressBytes(); [Array]::Reverse($b); [BitConverter]::ToUInt32($b,0) }
+    $ip = & $number $Address
+    foreach ($name in $EntryHosts.Keys) {
+        foreach ($range in $EntryHosts[$name]) {
+            $start,$bits = $range.Split('/')
+            $from = & $number $start
+            if ($ip -ge $from -and $ip -lt $from + [math]::Pow(2,32-[int]$bits)) { return $name }
+        }
+    }
+    return ''
+}
+
+# The companies behind both hops, from the lists saved last. Nothing is looked up. Empty is unknown.
+function Get-HopHosts([string]$Relay,[string]$Server) {
+    $hosts = @{entry=''; exit=''}
+    if (!$CatalogDir -or $Relay -notmatch '\A[A-Za-z0-9-]{2,32}\z' -or $Server -notmatch '\A[a-z0-9-]{3,64}\z') { return $hosts }
+    try {
+        $row = [IO.File]::ReadAllText([IO.Path]::Combine($CatalogDir,'relays.json')) | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.id -eq $Relay } | Select-Object -First 1
+        $hosts.entry = Get-EntryHost ([string]$row.ip_v4)
+    } catch {}
+    # The list is long, so only this server's line is read.
+    try {
+        $all = [IO.File]::ReadAllText([IO.Path]::Combine($CatalogDir,'mullvad.json'))
+        $found = [regex]::Match($all,"`"hostname`":`"$Server`"[^{}]*?`"provider`":`"([^`"\\]{1,40})`"")
+        if ($found.Success) { $hosts.exit = $found.Groups[1].Value }
+    } catch {}
+    return $hosts
 }
 
 # Only send ICMP to literal public IPv4 addresses. Ignore private and special ranges.
@@ -1212,6 +1287,7 @@ function Invoke-NewEntry {
         if (!$dropped) { throw }
         try {
             $CancelFile = ''
+            Write-Status 'connecting' @{back=$true}
             $Policy = $rules
             Set-RelayPolicy $rules $list
             $script:RelayReady = $true
@@ -1264,6 +1340,7 @@ function Undo-Connection($Saved) {
         catch { Write-Warning "Your earlier relay rules could not be put back: $($_.Exception.Message)" }
     }
     $script:RelayReady = $true
+    if ($Saved.Active) { Write-Status 'connecting' @{back=$true} } else { Write-Status 'disconnecting' }
     Restore-ObscuraTunnel $Saved
 }
 
@@ -1297,10 +1374,18 @@ function Invoke-ObscuraReconnect {
     Initialize-RelayFilter
     Test-Cancel
     $CancelFile = ''                             # From here, going back and going on are the same thing.
-    Set-ObscuraTunnel $null $false
-    Wait-ObscuraDisconnected
-    Set-ObscuraTunnel $selector $true -RankedExit:([bool]$currentRules.strict)
-    $s = Wait-ObscuraConnected $null
+    $s = $null
+    for ($try=1; !$s; $try++) {
+        try {
+            Set-ObscuraTunnel $null $false
+            Wait-ObscuraDisconnected
+            Set-ObscuraTunnel $selector $true -RankedExit:([bool]$currentRules.strict)
+            $s = Wait-ObscuraConnected $null
+        } catch {
+            if ($try -ge 2) { throw "Obscura could not reconnect. Connect again. $($_.Exception.Message)" }
+            Write-Warning "$($_.Exception.Message) Trying once more..."
+        }
+    }
     Close-OutsideConnection
     Write-Host "Reconnected: $(Format-ObscuraState $s)" -ForegroundColor Green
     return $s
@@ -1504,6 +1589,8 @@ function Get-Ranking([bool]$WantLocal) {
     $mullvad = Read-Catalog $MullvadApi 'mullvad'
     $hosts = @{}
     foreach ($m in $mullvad.wireguard.relays) { $hosts[[string]$m.hostname] = $m }
+    $onlyHosts = ConvertTo-HostSet $Filter.Provider
+    Assert-KnownHost (@($onlyHosts) + @($HostSet) | Where-Object { $_ }) $mullvad.wireguard.relays
     $place = {
         param($Country,$City)
         $loc = $mullvad.locations."$(([string]$Country).ToLowerInvariant())-$(([string]$City).ToLowerInvariant())"
@@ -1539,7 +1626,9 @@ function Get-Ranking([bool]$WantLocal) {
         $ip = if ($m) { [string]$m.ipv4_addr_in }
         if (!$m -or !$m.active -or !(Test-PublicAddress $ip)) { $skipped++; continue }
         if (($Filter.Owned -and !$m.owned) -or ($Filter.RamOnly -and !$m.stboot) -or ($Filter.Daita -and !$m.daita) -or
-            ($Filter.Provider -and [string]$m.provider -ne $Filter.Provider)) { $filtered++; continue }
+            ($onlyHosts.Count -and !$onlyHosts.Contains([string]$m.provider)) -or
+            # An exit without a known company may be at the one to avoid.
+            ($HostSet.Count -and (!$m.provider -or $HostSet.Contains([string]$m.provider)))) { $filtered++; continue }
         if (!$targets.ContainsKey($ip)) { $targets[$ip] = [Collections.Generic.List[int]]::new() }
         [pscustomobject]@{ID=[string]$x.id; Server=[string]$x.provider_id; City=[string]$x.city_name; Code=$code
             Country=(Get-CountryName $code); Place=(& $place $x.country_code $x.city_code); IP=$ip
@@ -1552,11 +1641,11 @@ function Get-Ranking([bool]$WantLocal) {
     if ($BothHops) { $side = 'in'; $placeName = 'any country' }
     if ($IncludeSet.Count) { $side = 'in'; $placeName = (@($IncludeSet | Sort-Object | ForEach-Object { Get-CountryName $_ }) -join ', ') }
     if ($ExcludeSet.Count) { $placeName += " (not $((@($ExcludeSet | Sort-Object) -join ', ')))" }
-    if ($SameCity -and !$exits.Count) { throw "No other server in $($here.city_name) fits your choices. Use Find a new exit to change city." }
+    if ($SameCity -and !$exits.Count) { throw "No other server in $($here.city_name) fits your choices$(if ($HostSet.Count) { ', which avoid ' + (@($HostSet) -join ', ') }). Use Find a new exit to change city." }
     if (!$exits.Count) {
         if ($IncludeSet.Count) { throw "Obscura has no Mullvad exits in $placeName that match." }
         if ($WantLocal -and !$filtered) { throw "Obscura has no Mullvad exits in $($Origin.EnglishName). Choose 'Fastest exits outside $($Origin.EnglishName)' instead." }
-        throw "No exits $side $placeName match. $filtered removed by filters."
+        throw "No exits $side $placeName match. $filtered removed by filters$(if ($HostSet.Count) { ', including hosting companies you avoid: ' + (@($HostSet) -join ', ') })."
     }
     if ($NewExit -or $SameCity) { $exits = @(Select-NewExit $exits) }
     if ($PrivacyMode) {
@@ -2100,10 +2189,7 @@ function Remove-MachineState {
 function Remove-CustomDns([switch]$KeepRule) {
     $config = Get-DnsTaskConfig
     $task = Get-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue
-    if ($task) {
-        Stop-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue
-        Unregister-ScheduledTask -TaskName $DnsTaskName -Confirm:$false
-    }
+    if ($task) { Stop-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue }
     # Away from the old servers before their encryption goes. Otherwise Windows would ask them in plain text for a moment.
     if (Test-Path -LiteralPath $NrptKey) {
         $default = @(if (!$KeepRule) { Get-ObscuraAdapterDns })
@@ -2123,9 +2209,17 @@ function Remove-CustomDns([switch]$KeepRule) {
         Get-DnsClientDohServerAddress -ErrorAction SilentlyContinue | Where-Object { $_.DohTemplate -eq $config.template } |
             ForEach-Object { Remove-DnsClientDohServerAddress -ServerAddress $_.ServerAddress -ErrorAction SilentlyContinue }
     }
+    # The task last: it holds what has to be undone, so after a failure this can run again.
+    if ($task) { Unregister-ScheduledTask -TaskName $DnsTaskName -Confirm:$false }
     if (Test-Path -LiteralPath $StateKey) {
         Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsServers,NextDnsUpdated,DnsServers,DnsHealth,DnsCheckedAt,DnsPausedUntil,DnsError -ErrorAction SilentlyContinue
     }
+}
+
+# Obscura's own DNS, with a second try. Says what went wrong when neither worked.
+function Reset-Dns {
+    foreach ($try in 1,2) { try { Remove-CustomDns; return '' } catch { $why = $_.Exception.Message } }
+    return $why
 }
 
 function Register-DnsKeeper([string]$Script,$Description) {
@@ -2284,17 +2378,22 @@ function New-DnsKeeperConfig($Choice) {
 
 # -NoWait: do not wait for NextDNS's nearest servers. Anycast is used until they are chosen.
 function Set-Dns($Choice,[switch]$NoWait) {
-    if ($Choice.provider -eq 'obscura') { Remove-CustomDns; Write-Host 'Back to Obscura default DNS.' -ForegroundColor Green; return }
+    if ($Choice.provider -eq 'obscura') {
+        $problem = Reset-Dns
+        if ($problem) { throw "Obscura's own DNS could not be put back. Try again. $problem" }
+        Write-Host 'Back to Obscura default DNS.' -ForegroundColor Green
+        return
+    }
     if ($Choice.template -and !(Get-Command Add-DnsClientDohServerAddress -ErrorAction SilentlyContinue)) {
         throw 'Encrypted DNS needs Windows 11 or Windows Server 2022. This version of Windows cannot do DNS over HTTPS.'
     }
     if ($Choice.relay -and !(Test-Path -LiteralPath $DnsRelayFile)) { throw 'This needs the background helper. Open the Hopscura app and choose Set up helper first.' }
     Assert-DnsAllowed $Choice.provider $Choice.servers
-    Remove-CustomDns -KeepRule
     $want = @($Choice.servers) -join ';'
     $description = @{ver=2; label=$Choice.name; name=$Choice.name; provider=$Choice.provider; id=$Choice.id; device=$Choice.device
         servers=@($Choice.servers); template=$Choice.template; nextdns=($Choice.provider -eq 'nextdns'); relay=[string]$Choice.relay; over=@($Choice.over); doh=@()}
     try {
+        Remove-CustomDns -KeepRule
         if ($Choice.template) {
             foreach ($ip in $Choice.servers) {
                 $old = Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue
@@ -2321,11 +2420,12 @@ function Set-Dns($Choice,[switch]$NoWait) {
     } catch {
         # Half-applied DNS would leave plain lookups going to an encrypted provider. Put Obscura's own back.
         $why = $_.Exception.Message
-        Remove-CustomDns
+        $problem = Reset-Dns
         foreach ($d in $description.doh) {
             if ($d.prev) { Set-DnsClientDohServerAddress -ServerAddress $d.ip -DohTemplate $d.prev.template -AutoUpgrade $d.prev.auto -AllowFallbackToUdp $d.prev.fallback -ErrorAction SilentlyContinue | Out-Null }
             else { Remove-DnsClientDohServerAddress -ServerAddress $d.ip -ErrorAction SilentlyContinue }
         }
+        if ($problem) { throw "Could not change DNS, or put Obscura's own back. Choose Obscura DNS to try again. $why" }
         throw "Could not change DNS, so Obscura's own is back in use. $why"
     }
     Write-Host "DNS set: $($Choice.name)" -ForegroundColor Green
@@ -2606,7 +2706,8 @@ function Invoke-DnsAction([string]$Name,[string]$Spec) {
         }
         default { throw 'Unknown DNS action.' }
     }
-    Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+    # Only makes the monitor look sooner. The change itself is done.
+    try { Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) } catch {}
     Write-Status 'dns' @{text=$text; ok=$ok; mode=$Name}
 }
 
@@ -2876,7 +2977,7 @@ function Invoke-ObscuraSetting([string]$Name,[bool]$On) {
         if ([bool]$now.featureFlags.($flags[$Name]) -ne $On) { throw 'Obscura did not keep the change.' }
         $text = "$label is $(if ($On) { 'on' } else { 'off' })$(if (!$now.vpnStatus.PSObject.Properties['disconnected']) { '. Reconnect to use the change' } else { ' for the next connection' })."
     }
-    Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())     # The monitor reads Obscura again at once.
+    try { Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) } catch {}     # The monitor reads Obscura again at once.
     Write-Host $text
     Write-Status 'obscura' @{text=$text; ok=$true; mode=$Name}
 }
@@ -2943,6 +3044,12 @@ function Connect-ExitById([string]$Id) {
     if ($code -notmatch '^[A-Z]{2}$' -or ($IncludeSet.Count -and !$IncludeSet.Contains($code)) -or $ExcludeSet.Contains($code) -or
         (($ProfileName -or $Where) -and !$BothHops -and !$IncludeSet.Count -and (($code -eq $OriginCode) -ne ($Where -eq 'Local')))) {
         throw 'Selected exit does not match the route. Refresh the picker.'
+    }
+    if ($HostSet.Count) {
+        $servers = (Read-Catalog $MullvadApi 'mullvad').wireguard.relays
+        Assert-KnownHost $HostSet $servers
+        $hosted = [string]($servers | Where-Object { $_.hostname -eq $x.provider_id } | Select-Object -First 1).provider
+        if (!$hosted -or $HostSet.Contains($hosted)) { throw "That exit is at $(if ($hosted) { $hosted } else { 'an unknown hosting company' }), and your settings avoid $(@($HostSet) -join ', ')." }
     }
     Invoke-ConnectExit ([pscustomobject]@{Total=$null; Exit=[pscustomobject]@{ID=[string]$x.id; Server=[string]$x.provider_id
         City=[string]$x.city_name; Code=([string]$x.country_code).ToUpperInvariant()}})
@@ -3356,6 +3463,7 @@ function Invoke-Monitor {
     $lastSample = [datetime]::MinValue; $lastSwitch = [datetime]::MinValue
     $auto = New-Automation; $ledger = New-Ledger; $kill = 'off'; $killError = ''; $moved = $null; $noted = @{}
     $port = $null; $portTries = 0; $portSince = [datetime]::MinValue; $inJob = $false; $lanSeen = $true; $wasUp = $null
+    $hops = $null; $hopsFor = ''; $hopTries = 0
     if (!$StatusFile) { Write-Host "Watching Obscura. Latency through the tunnel every $interval s. Ctrl+C to stop." -ForegroundColor Cyan }
     while ($true) {
         if ($HeartbeatFile) {
@@ -3477,6 +3585,10 @@ function Invoke-Monitor {
             $data.relayCity = [string]$s.Relay.city_name
             $data.relayCountry = ([string]$s.Relay.country_code).ToUpperInvariant()
             $data.transport = [string]$s.Transport
+            # A few times while something is unknown: the lists may not have been saved yet.
+            if ($hopsFor -cne "$($data.relay)>$($data.server)") { $hopsFor = "$($data.relay)>$($data.server)"; $hops = $null; $hopTries = 0 }
+            if (!$hops -or ($polled -and $hopTries -lt 6 -and (!$hops.entry -or !$hops.exit))) { $hopTries++; $hops = Get-HopHosts $data.relay $data.server }
+            $data.relayHost = $hops.entry; $data.exitHost = $hops.exit
             try { $data.route = Get-LiveRoute $s } catch { $data.route = 'Incomplete' }
             $data.sampleAt = ([DateTimeOffset]$lastSample).ToUnixTimeMilliseconds()
             $data.ping = $pingOK
@@ -3697,7 +3809,8 @@ if ($DnsAction) {
 $Policy = Read-RoutePolicy
 if ($ObscuraSetting) {
     if (!$Admin) { throw 'Changing Obscura settings needs administrator rights.' }
-    Invoke-ObscuraSetting $ObscuraSetting ([bool]$TurnOn)
+    try { Invoke-ObscuraSetting $ObscuraSetting ([bool]$TurnOn) }
+    catch { if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }; throw }
     return
 }
 if ($FirewallAction) {
@@ -3718,7 +3831,7 @@ if ($NewEntry) {
         if (!(Test-Elevated)) { throw '-NewEntry needs Administrator rights.' }
         Write-Status 'start'; Invoke-NewEntry
     } catch {
-        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled'; Write-Host 'Cancelled.'; exit 2 }
+        if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
     }
     return
@@ -3752,7 +3865,7 @@ if ($ExitId) {
     if (!(Test-Elevated)) { throw "-ExitId needs Administrator rights." }
     try { Write-Status 'start'; Test-Cancel; Connect-ExitById $ExitId }
     catch {
-        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled'; Write-Host 'Cancelled.'; exit 2 }
+        if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
     }
     return
@@ -3767,7 +3880,7 @@ if ($SpeedTest) {
     if (!(Test-Elevated)) { throw '-SpeedTest needs Administrator rights.' }
     try { Invoke-SpeedTest }
     catch {
-        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled'; Write-Host 'Cancelled.'; exit 2 }
+        if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
     }
     return
@@ -3856,7 +3969,7 @@ if ($Where) {
     if ($Where -notin 'Local','International') { throw '-Where must be Local or International.' }
     try { Invoke-RankAndAct ($Where -eq 'Local') $Action }
     catch {
-        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled'; Write-Host 'Cancelled.'; exit 2 }
+        if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
     }
     return
@@ -3871,11 +3984,15 @@ while ($true) {
     if ($Filter.RamOnly) { $filters += 'RAM-only' }
     if ($Filter.Daita) { $filters += 'DAITA' }
     if ($Filter.Provider) { $filters += "host $($Filter.Provider)" }
+    if ($HostSet.Count) { $filters += "not at $(@($HostSet) -join ', ')" }
     $filters += "max $(if ($Filter.MaxPerCity) { $Filter.MaxPerCity } else { 'unlimited' }) per city"
     Write-Host "`n==================== HOPSCURA ====================" -ForegroundColor Cyan
     Write-Host $line
     if ($Control) {
-        if ($current.State -eq 'connected') { Write-Host "Route: $(Get-LiveRoute $current) | $($current.Relay.country_code) -> $($current.Exit.country_code)" }
+        if ($current.State -eq 'connected') { Write-Host "Route: $(Get-LiveRoute $current) | $($current.Relay.country_code) -> $($current.Exit.country_code)"
+            $hops = Get-HopHosts ([string]$current.Relay.id) ([string]$current.Exit.provider_id)
+            if ($hops.entry -and $hops.entry -eq $hops.exit) { Write-Host "$($hops.entry) hosts both servers, so one company could see both ends. Avoid it with [3]." -ForegroundColor Yellow }
+        }
         $activePolicy = Read-RoutePolicy
         Write-Host "Persistent relay filter | allow: $($activePolicy.only) | exclude: $($activePolicy.exclude)$(if ($activePolicy.relay) { " | entry server: $($activePolicy.relay)" })$(if ($activePolicy.skip) { " | skipped for now: $($activePolicy.skip)" })"
         Write-Host '[R] Apply relay filter   [C] Clear firewall filter   [S] Save profile   [P] Connect profile'
@@ -3956,6 +4073,7 @@ while ($true) {
                         $Policy = Read-NextPolicy
                         $IncludeSet = ConvertTo-CountrySet $ExitCountries 'Exits'
                         $ExcludeSet = ConvertTo-CountrySet $ExcludeCountries 'Excluded exits'
+                        $HostSet = ConvertTo-HostSet $ExcludeProvider
                     }
                 }
             } }
@@ -3968,9 +4086,15 @@ while ($true) {
                     '1' { $Filter.Owned = !$Filter.Owned }
                     '2' { $Filter.RamOnly = !$Filter.RamOnly }
                     '3' { $Filter.Daita = !$Filter.Daita }
-                    '4' { $Filter.Provider = Read-Choice 'Hosting company exactly as Mullvad lists it, e.g. M247, xtom, DataPacket (Enter for any)' }
+                    '4' {
+                        Write-Host "Mullvad's hosting companies: $($HostNames -join ', ')"
+                        $keep = Read-Choice 'Only these, e.g. M247,xtom (Enter for any)'
+                        $never = Read-Choice 'Never these, e.g. DataPacket (Enter for none)'
+                        $null = ConvertTo-HostSet $keep; $HostSet = ConvertTo-HostSet $never
+                        $Filter.Provider = $keep; $ExcludeProvider = $never
+                    }
                     '5' { $v = Read-Choice 'Max exits per city (0 = no limit)'; if ($v -match '^[0-9]+$') { $Filter.MaxPerCity = [int]$v } }
-                    '6' { $Filter.Owned = $false; $Filter.RamOnly = $false; $Filter.Daita = $false; $Filter.Provider = ''; $Filter.MaxPerCity = 2 }
+                    '6' { $Filter.Owned = $false; $Filter.RamOnly = $false; $Filter.Daita = $false; $Filter.Provider = ''; $Filter.MaxPerCity = 2; $ExcludeProvider = ''; $HostSet = ConvertTo-HostSet '' }
                 }
             }
             '4' { if ($Control) { Show-DnsMenu } }

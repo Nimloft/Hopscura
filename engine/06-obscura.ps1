@@ -204,6 +204,7 @@ function Invoke-NewEntry {
         if (!$dropped) { throw }
         try {
             $CancelFile = ''
+            Write-Status 'connecting' @{back=$true}
             $Policy = $rules
             Set-RelayPolicy $rules $list
             $script:RelayReady = $true
@@ -256,6 +257,7 @@ function Undo-Connection($Saved) {
         catch { Write-Warning "Your earlier relay rules could not be put back: $($_.Exception.Message)" }
     }
     $script:RelayReady = $true
+    if ($Saved.Active) { Write-Status 'connecting' @{back=$true} } else { Write-Status 'disconnecting' }
     Restore-ObscuraTunnel $Saved
 }
 
@@ -289,10 +291,18 @@ function Invoke-ObscuraReconnect {
     Initialize-RelayFilter
     Test-Cancel
     $CancelFile = ''                             # From here, going back and going on are the same thing.
-    Set-ObscuraTunnel $null $false
-    Wait-ObscuraDisconnected
-    Set-ObscuraTunnel $selector $true -RankedExit:([bool]$currentRules.strict)
-    $s = Wait-ObscuraConnected $null
+    $s = $null
+    for ($try=1; !$s; $try++) {
+        try {
+            Set-ObscuraTunnel $null $false
+            Wait-ObscuraDisconnected
+            Set-ObscuraTunnel $selector $true -RankedExit:([bool]$currentRules.strict)
+            $s = Wait-ObscuraConnected $null
+        } catch {
+            if ($try -ge 2) { throw "Obscura could not reconnect. Connect again. $($_.Exception.Message)" }
+            Write-Warning "$($_.Exception.Message) Trying once more..."
+        }
+    }
     Close-OutsideConnection
     Write-Host "Reconnected: $(Format-ObscuraState $s)" -ForegroundColor Green
     return $s

@@ -73,7 +73,8 @@ if ($DnsAction) {
 $Policy = Read-RoutePolicy
 if ($ObscuraSetting) {
     if (!$Admin) { throw 'Changing Obscura settings needs administrator rights.' }
-    Invoke-ObscuraSetting $ObscuraSetting ([bool]$TurnOn)
+    try { Invoke-ObscuraSetting $ObscuraSetting ([bool]$TurnOn) }
+    catch { if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }; throw }
     return
 }
 if ($FirewallAction) {
@@ -94,7 +95,7 @@ if ($NewEntry) {
         if (!(Test-Elevated)) { throw '-NewEntry needs Administrator rights.' }
         Write-Status 'start'; Invoke-NewEntry
     } catch {
-        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled'; Write-Host 'Cancelled.'; exit 2 }
+        if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
     }
     return
@@ -128,7 +129,7 @@ if ($ExitId) {
     if (!(Test-Elevated)) { throw "-ExitId needs Administrator rights." }
     try { Write-Status 'start'; Test-Cancel; Connect-ExitById $ExitId }
     catch {
-        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled'; Write-Host 'Cancelled.'; exit 2 }
+        if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
     }
     return
@@ -143,7 +144,7 @@ if ($SpeedTest) {
     if (!(Test-Elevated)) { throw '-SpeedTest needs Administrator rights.' }
     try { Invoke-SpeedTest }
     catch {
-        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled'; Write-Host 'Cancelled.'; exit 2 }
+        if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
     }
     return
@@ -232,7 +233,7 @@ if ($Where) {
     if ($Where -notin 'Local','International') { throw '-Where must be Local or International.' }
     try { Invoke-RankAndAct ($Where -eq 'Local') $Action }
     catch {
-        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled'; Write-Host 'Cancelled.'; exit 2 }
+        if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
     }
     return
@@ -247,11 +248,15 @@ while ($true) {
     if ($Filter.RamOnly) { $filters += 'RAM-only' }
     if ($Filter.Daita) { $filters += 'DAITA' }
     if ($Filter.Provider) { $filters += "host $($Filter.Provider)" }
+    if ($HostSet.Count) { $filters += "not at $(@($HostSet) -join ', ')" }
     $filters += "max $(if ($Filter.MaxPerCity) { $Filter.MaxPerCity } else { 'unlimited' }) per city"
     Write-Host "`n==================== HOPSCURA ====================" -ForegroundColor Cyan
     Write-Host $line
     if ($Control) {
-        if ($current.State -eq 'connected') { Write-Host "Route: $(Get-LiveRoute $current) | $($current.Relay.country_code) -> $($current.Exit.country_code)" }
+        if ($current.State -eq 'connected') { Write-Host "Route: $(Get-LiveRoute $current) | $($current.Relay.country_code) -> $($current.Exit.country_code)"
+            $hops = Get-HopHosts ([string]$current.Relay.id) ([string]$current.Exit.provider_id)
+            if ($hops.entry -and $hops.entry -eq $hops.exit) { Write-Host "$($hops.entry) hosts both servers, so one company could see both ends. Avoid it with [3]." -ForegroundColor Yellow }
+        }
         $activePolicy = Read-RoutePolicy
         Write-Host "Persistent relay filter | allow: $($activePolicy.only) | exclude: $($activePolicy.exclude)$(if ($activePolicy.relay) { " | entry server: $($activePolicy.relay)" })$(if ($activePolicy.skip) { " | skipped for now: $($activePolicy.skip)" })"
         Write-Host '[R] Apply relay filter   [C] Clear firewall filter   [S] Save profile   [P] Connect profile'
@@ -332,6 +337,7 @@ while ($true) {
                         $Policy = Read-NextPolicy
                         $IncludeSet = ConvertTo-CountrySet $ExitCountries 'Exits'
                         $ExcludeSet = ConvertTo-CountrySet $ExcludeCountries 'Excluded exits'
+                        $HostSet = ConvertTo-HostSet $ExcludeProvider
                     }
                 }
             } }
@@ -344,9 +350,15 @@ while ($true) {
                     '1' { $Filter.Owned = !$Filter.Owned }
                     '2' { $Filter.RamOnly = !$Filter.RamOnly }
                     '3' { $Filter.Daita = !$Filter.Daita }
-                    '4' { $Filter.Provider = Read-Choice 'Hosting company exactly as Mullvad lists it, e.g. M247, xtom, DataPacket (Enter for any)' }
+                    '4' {
+                        Write-Host "Mullvad's hosting companies: $($HostNames -join ', ')"
+                        $keep = Read-Choice 'Only these, e.g. M247,xtom (Enter for any)'
+                        $never = Read-Choice 'Never these, e.g. DataPacket (Enter for none)'
+                        $null = ConvertTo-HostSet $keep; $HostSet = ConvertTo-HostSet $never
+                        $Filter.Provider = $keep; $ExcludeProvider = $never
+                    }
                     '5' { $v = Read-Choice 'Max exits per city (0 = no limit)'; if ($v -match '^[0-9]+$') { $Filter.MaxPerCity = [int]$v } }
-                    '6' { $Filter.Owned = $false; $Filter.RamOnly = $false; $Filter.Daita = $false; $Filter.Provider = ''; $Filter.MaxPerCity = 2 }
+                    '6' { $Filter.Owned = $false; $Filter.RamOnly = $false; $Filter.Daita = $false; $Filter.Provider = ''; $Filter.MaxPerCity = 2; $ExcludeProvider = ''; $HostSet = ConvertTo-HostSet '' }
                 }
             }
             '4' { if ($Control) { Show-DnsMenu } }

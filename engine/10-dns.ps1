@@ -243,10 +243,7 @@ function Remove-MachineState {
 function Remove-CustomDns([switch]$KeepRule) {
     $config = Get-DnsTaskConfig
     $task = Get-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue
-    if ($task) {
-        Stop-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue
-        Unregister-ScheduledTask -TaskName $DnsTaskName -Confirm:$false
-    }
+    if ($task) { Stop-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue }
     # Away from the old servers before their encryption goes. Otherwise Windows would ask them in plain text for a moment.
     if (Test-Path -LiteralPath $NrptKey) {
         $default = @(if (!$KeepRule) { Get-ObscuraAdapterDns })
@@ -266,9 +263,17 @@ function Remove-CustomDns([switch]$KeepRule) {
         Get-DnsClientDohServerAddress -ErrorAction SilentlyContinue | Where-Object { $_.DohTemplate -eq $config.template } |
             ForEach-Object { Remove-DnsClientDohServerAddress -ServerAddress $_.ServerAddress -ErrorAction SilentlyContinue }
     }
+    # The task last: it holds what has to be undone, so after a failure this can run again.
+    if ($task) { Unregister-ScheduledTask -TaskName $DnsTaskName -Confirm:$false }
     if (Test-Path -LiteralPath $StateKey) {
         Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsServers,NextDnsUpdated,DnsServers,DnsHealth,DnsCheckedAt,DnsPausedUntil,DnsError -ErrorAction SilentlyContinue
     }
+}
+
+# Obscura's own DNS, with a second try. Says what went wrong when neither worked.
+function Reset-Dns {
+    foreach ($try in 1,2) { try { Remove-CustomDns; return '' } catch { $why = $_.Exception.Message } }
+    return $why
 }
 
 function Register-DnsKeeper([string]$Script,$Description) {
@@ -427,17 +432,22 @@ function New-DnsKeeperConfig($Choice) {
 
 # -NoWait: do not wait for NextDNS's nearest servers. Anycast is used until they are chosen.
 function Set-Dns($Choice,[switch]$NoWait) {
-    if ($Choice.provider -eq 'obscura') { Remove-CustomDns; Write-Host 'Back to Obscura default DNS.' -ForegroundColor Green; return }
+    if ($Choice.provider -eq 'obscura') {
+        $problem = Reset-Dns
+        if ($problem) { throw "Obscura's own DNS could not be put back. Try again. $problem" }
+        Write-Host 'Back to Obscura default DNS.' -ForegroundColor Green
+        return
+    }
     if ($Choice.template -and !(Get-Command Add-DnsClientDohServerAddress -ErrorAction SilentlyContinue)) {
         throw 'Encrypted DNS needs Windows 11 or Windows Server 2022. This version of Windows cannot do DNS over HTTPS.'
     }
     if ($Choice.relay -and !(Test-Path -LiteralPath $DnsRelayFile)) { throw 'This needs the background helper. Open the Hopscura app and choose Set up helper first.' }
     Assert-DnsAllowed $Choice.provider $Choice.servers
-    Remove-CustomDns -KeepRule
     $want = @($Choice.servers) -join ';'
     $description = @{ver=2; label=$Choice.name; name=$Choice.name; provider=$Choice.provider; id=$Choice.id; device=$Choice.device
         servers=@($Choice.servers); template=$Choice.template; nextdns=($Choice.provider -eq 'nextdns'); relay=[string]$Choice.relay; over=@($Choice.over); doh=@()}
     try {
+        Remove-CustomDns -KeepRule
         if ($Choice.template) {
             foreach ($ip in $Choice.servers) {
                 $old = Get-DnsClientDohServerAddress -ServerAddress $ip -ErrorAction SilentlyContinue
@@ -464,11 +474,12 @@ function Set-Dns($Choice,[switch]$NoWait) {
     } catch {
         # Half-applied DNS would leave plain lookups going to an encrypted provider. Put Obscura's own back.
         $why = $_.Exception.Message
-        Remove-CustomDns
+        $problem = Reset-Dns
         foreach ($d in $description.doh) {
             if ($d.prev) { Set-DnsClientDohServerAddress -ServerAddress $d.ip -DohTemplate $d.prev.template -AutoUpgrade $d.prev.auto -AllowFallbackToUdp $d.prev.fallback -ErrorAction SilentlyContinue | Out-Null }
             else { Remove-DnsClientDohServerAddress -ServerAddress $d.ip -ErrorAction SilentlyContinue }
         }
+        if ($problem) { throw "Could not change DNS, or put Obscura's own back. Choose Obscura DNS to try again. $why" }
         throw "Could not change DNS, so Obscura's own is back in use. $why"
     }
     Write-Host "DNS set: $($Choice.name)" -ForegroundColor Green
@@ -749,7 +760,8 @@ function Invoke-DnsAction([string]$Name,[string]$Spec) {
         }
         default { throw 'Unknown DNS action.' }
     }
-    Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+    # Only makes the monitor look sooner. The change itself is done.
+    try { Set-DnsState DnsChanged ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) } catch {}
     Write-Status 'dns' @{text=$text; ok=$ok; mode=$Name}
 }
 

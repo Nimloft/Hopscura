@@ -126,3 +126,10 @@ test('the timer page confirms saves too: before opening, dropped once, never sto
   assert.match(page.note.textContent,/did not save/);assert.equal(page.fields[0].value,'disconnect');
   page.close();assert.equal(page.fields[0].disabled,true);
 });
+
+test('hosting companies to avoid are saved with the key',()=>{
+  const page=open(saved);
+  page.choose('excludeHosts','DataPacket');page.answer();
+  assert.equal(page.deck.settings.excludeHosts,'DataPacket');
+  assert.equal(open(page.deck.settings).$('excludeHosts').value,'DataPacket');
+});

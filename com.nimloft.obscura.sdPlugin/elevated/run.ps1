@@ -44,6 +44,8 @@ try {
     $request = Get-Content -LiteralPath $requestFile -Raw | ConvertFrom-Json
     Remove-Item -LiteralPath $requestFile -Force
     $action = [string]$request.action
+    # The app may not have started this one, and shows what it does.
+    if ($action -match '\A[A-Za-z]{1,16}\z') { $runInfo.action = $action; Write-WholeFile $runFile (ConvertTo-Json $runInfo -Compress) }
     if ($request.origin -eq 'desktop') { $env:HOPSCURA_DESKTOP='1' }
     $common = @{StatusFile=$status; CancelFile=$cancelFile}
     if ($action -in 'connect','connectExit') {
@@ -77,6 +79,11 @@ try {
             if ($entry) {
                 if ($entry -notmatch '\A[A-Za-z0-9][A-Za-z0-9-]{1,31}\z') { throw 'Invalid entry server.' }
                 $common.EntryServer = $entry
+            }
+            $companies = [string]$request.excludeHosts
+            if ($companies) {
+                if ($companies -notmatch '\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}(,[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}){0,29}\z') { throw 'Invalid hosting companies.' }
+                $common.ExcludeProvider = $companies
             }
             foreach ($flag in 'SeparateCountries','StrictCountries') {
                 if ($request.$flag -is [bool] -and $request.$flag) { $common[$flag]=$true }

@@ -226,3 +226,14 @@ test('the hare runs, hops onto two servers and lands',()=>{
   // Without a beat the still key is unchanged.
   assert.doesNotMatch(renderKey(busy),/#1a1219/);
 });
+
+test('buildRequest: hosting companies to avoid', () => {
+  assert.equal(L.buildRequest('connect', { excludeHosts: ' datacamp; m247, DataPacket ' }).excludeHosts, 'DataPacket,m247');
+  assert.equal('excludeHosts' in L.buildRequest('connect', { excludeHosts: '' }), false);
+  assert.equal(L.buildRequest('connectExit', { excludeHosts: 'xtom' }, { exit: 'mullvad-nl-ams-wg-005', reason: 'x' }).excludeHosts, 'xtom');
+  assert.throws(() => L.buildRequest('connect', { excludeHosts: "x';calc" }), /Avoid hosts/);
+});
+test('stageView: going back to the earlier connection', () => {
+  const v = L.stageView({ kind: 'connect', phase: 'run', status: { stage: 'connecting', back: true } }, 5000);
+  assert.equal(v.label, 'GOING BACK');
+});

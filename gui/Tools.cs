@@ -43,10 +43,12 @@ partial class Desktop {
  static Map CleanProfile(Map p){
   var r=Val(p,"relay") as Map;string where=S(p,"where"),countries=S(p,"countries"),exclude=S(p,"exclude"),only=S(r,"only"),deny=S(r,"exclude"),entry=S(r,"id");
   if(!Modes.Contains(where) || r==null || !Codes(countries,where=="Countries") || !Codes(exclude,where=="Exclude") || !Codes(only) || !Codes(deny) || (entry!="" && !Regex.IsMatch(entry,EntryPattern)))return null;
+  if(!ValidHosts(S(p,"hosts")))return null;
   if(!(Val(p,"privacy") is bool) || !(Val(p,"test") is bool))return null;
   var clean=new Map{{"where",where},{"countries",countries},{"exclude",exclude},{"relay",new Map{{"only",only},{"exclude",deny}}},
    {"privacy",Yes(p,"privacy")},{"test",Yes(p,"test")},{"strict",Yes(p,"strict")},{"separate",Yes(p,"separate")}};
   if(entry!="")((Map)clean["relay"])["id"]=entry;
+  if(S(p,"hosts")!="")clean["hosts"]=string.Join(",",HostList(S(p,"hosts")));
   var dns=Val(p,"dns") as Map;
   if(dns!=null){
    if(!ValidDns(dns))return null;

@@ -119,6 +119,7 @@ function Invoke-Monitor {
     $lastSample = [datetime]::MinValue; $lastSwitch = [datetime]::MinValue
     $auto = New-Automation; $ledger = New-Ledger; $kill = 'off'; $killError = ''; $moved = $null; $noted = @{}
     $port = $null; $portTries = 0; $portSince = [datetime]::MinValue; $inJob = $false; $lanSeen = $true; $wasUp = $null
+    $hops = $null; $hopsFor = ''; $hopTries = 0
     if (!$StatusFile) { Write-Host "Watching Obscura. Latency through the tunnel every $interval s. Ctrl+C to stop." -ForegroundColor Cyan }
     while ($true) {
         if ($HeartbeatFile) {
@@ -240,6 +241,10 @@ function Invoke-Monitor {
             $data.relayCity = [string]$s.Relay.city_name
             $data.relayCountry = ([string]$s.Relay.country_code).ToUpperInvariant()
             $data.transport = [string]$s.Transport
+            # A few times while something is unknown: the lists may not have been saved yet.
+            if ($hopsFor -cne "$($data.relay)>$($data.server)") { $hopsFor = "$($data.relay)>$($data.server)"; $hops = $null; $hopTries = 0 }
+            if (!$hops -or ($polled -and $hopTries -lt 6 -and (!$hops.entry -or !$hops.exit))) { $hopTries++; $hops = Get-HopHosts $data.relay $data.server }
+            $data.relayHost = $hops.entry; $data.exitHost = $hops.exit
             try { $data.route = Get-LiveRoute $s } catch { $data.route = 'Incomplete' }
             $data.sampleAt = ([DateTimeOffset]$lastSample).ToUnixTimeMilliseconds()
             $data.ping = $pingOK
