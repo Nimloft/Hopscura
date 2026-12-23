@@ -10,7 +10,6 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // The welcome guide: helper, route, DNS and kill switch, then one button that sets them up and tests them.
 partial class Desktop {
  const int WelcomePage=11;
- const string FirstProfile="Everyday";
  int step;string wantRoute="simple",wantDns="";bool wantKill;
  sealed class Task1 {public string Name,State="",Text="";public Action Go;}
  List<Task1> tasks;
@@ -23,7 +22,7 @@ partial class Desktop {
 #endif
  }
  // Only for someone who has never used Hopscura on this PC.
- bool FirstRun(){return !preview && Value("Welcomed")=="" && !ready && Names().Length==0 && Value("LastProfile")=="" && Favourites().Count==0;}
+ bool FirstRun(){return !preview && Value("Welcomed")=="" && !ready && All().Length==0 && Value("LastProfile")=="" && Favourites().Count==0;}
  void Leave(){Save("Welcomed",1);tasks=null;Open(0);}
  void Option(Panel p,string title,string about,bool chosen,Action pick){
   var line=new DockPanel();
@@ -60,7 +59,7 @@ partial class Desktop {
   }else{
    Hint(box,"This connects the VPN, which interrupts your internet for a few seconds.");
    if(tasks==null)ShowAll(box,new[]{
-     Found("info",wantRoute=="simple"?AnyExit:wantRoute=="both"?"Both hops outside my country":"Two different countries, both abroad",wantRoute=="simple"?"Nothing is saved for this route.":"Saved as the profile "+FirstProfile+"."),
+     Found("info",wantRoute=="simple"?AnyExit:wantRoute=="both"?"Both hops outside my country":"Two different countries, both abroad","Saved in My settings on Overview. Change it there any time."),
      Found("info",wantDns==""?"Obscura DNS":NameOf(wantDns),"Inside the VPN."),
      Found("info",wantKill?"Kill switch on":"Kill switch off","Change it any time under Firewall.")});
    else{
@@ -75,21 +74,17 @@ partial class Desktop {
   var next=step<Steps.Length-1?Btn(right,"Continue",()=>{step++;tasks=null;again();},true):done?Btn(right,"Open Hopscura",Leave,true):Btn(right,tasks==null?"Connect and test":working?"Working…":"Try again",Begin,true);
   next.Margin=new Thickness(0);next.IsEnabled=go && !working;
  }
- // What the choices turn into. "simple" needs no profile.
+ // What the choices turn into.
  static Map WelcomeProfile(string route){
+  if(route=="simple")return Fresh();
   return new Map{{"where","Abroad"},{"countries",""},{"exclude",""},{"relay",new Map{{"only",""},{"exclude",""}}},{"privacy",true},{"test",false},{"strict",false},{"separate",route=="apart"}};
  }
  void Begin(){
   if(preview)return;
   if(!ready)throw new Exception("Set up the background helper first.");
-  string profile=wantRoute=="simple"?"":FirstProfile;
-  if(profile!=""){
-   var old=Names().FirstOrDefault(n=>n.Equals(profile,StringComparison.OrdinalIgnoreCase));
-   string text=Json.Serialize(WelcomeProfile(wantRoute));
-   if(old!=null && Json.Serialize(Profile(old))!=text && !Ask("Replace the profile "+old+"?","Replace"))return;
-   Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,old??profile,text);
-  }
-  Remember(profile);
+  var chosen=WelcomeProfile(wantRoute);
+  if(Own()!="" && Json.Serialize(MineNow())!=Json.Serialize(chosen) && !Ask("Replace the route in My settings?","Replace"))return;
+  SaveMine(chosen);Remember(Mine);string profile=Mine;
   tasks=new List<Task1>{new Task1{Name="Connect",Go=()=>Connect(profile,false,false)}};
   if(S(Dns,"provider","obscura")!=(wantDns==""?"obscura":wantDns))tasks.Add(new Task1{Name="Set DNS",Go=()=>Send(new Map{{"action","dns"},{"mode","set"},{"provider",wantDns==""?"obscura":wantDns}})});
   if(wantKill!=Yes(SavedKill(),"on"))tasks.Add(new Task1{Name=wantKill?"Turn on the kill switch":"Turn off the kill switch",Go=()=>Send(new Map{{"action","killswitch"},{"mode",wantKill?"on":"off"},{"lan",true}})});

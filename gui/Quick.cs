@@ -21,7 +21,7 @@ partial class Desktop {
  List<Hit> Everything(){
   var all=new List<Hit>();Action<string,string,string,Action> add=(t,a,w,g)=>all.Add(new Hit{Title=t,About=a,Words=w,Go=g});
   bool on=S(state,"state")=="connected";
-  if(on || VpnActive)add("Disconnect","Action","stop off",ToggleVpn);else add("Connect","With "+(LastProfile()==""?AnyExit:LastProfile()),"start on",ToggleVpn);
+  if(on || VpnActive)add("Disconnect","Action","stop off",ToggleVpn);else add("Connect","With "+Shown(LastProfile()),"start on",ToggleVpn);
   if(on){
    add("Find a new exit","Action","switch change server",NewExit);
    add("Find a new entry","Action","switch change server relay first hop",NewEntry);
@@ -33,6 +33,7 @@ partial class Desktop {
   add("Mini window","Action","small compact float",()=>ShowMini(true));
   add("Welcome guide","Action","start help setup",()=>{step=0;tasks=null;Open(WelcomePage);});
   foreach(int i in NavOrder){int n=i;add(Pages[i],"Page","",()=>Open(n));}
+  add("Connect with My settings","Route","",()=>{Remember(Own());Connect(Own(),false,false);});add("Edit My settings","Route","change route entry server",()=>{Open(1);if(page==1)EditProfile(Mine);});
   foreach(var name in Names()){var n=name;add("Connect with "+n,"Profile","",()=>{Remember(n);Connect(n,false,false);});add("Edit "+n,"Profile","change",()=>{Open(1);if(page==1)EditProfile(n);});}
   foreach(var item in Favourites()){var f=item;add("Connect to "+S(f,"city")+", "+S(f,"server"),"Favourite",CountryName(S(f,"country")),()=>ConnectExit(f));}
   foreach(var code in Served("exits").OrderBy(CountryName)){var c=code;add("Connect to "+CountryName(c),"Fastest exit there",c+" country",()=>Send(new Map{{"action","connect"},{"where","International"},{"countries",c},{"privacyMode",true}}));}
@@ -134,7 +135,7 @@ partial class Desktop {
   if(miniName==null)return;
   bool on=S(state,"state")=="connected",slow=S(state,"health")=="slow",working=busy && !Quiet;
   miniName.Text=!ready && !preview?"Setup needed":working?StageText():Held?"Internet blocked":on?S(state,"city"):S(state,"state")=="disconnected"?"Disconnected":S(state,"state")=="connecting"?"Connecting…":"Checking…";
-  miniInfo.Text=!ready && !preview?"Approve the background helper":working?"Working":Held?"Kill switch is on":!on?(LastProfile()==""?AnyExit:LastProfile()):(slow?(S(state,"reason")=="loss"?"LOSS  ·  ":"SLOW  ·  "):"")+(Val(state,"ms")==null?"":Ms(state,"ms")+"  ·  ")+"via "+S(state,"relayCity",S(state,"relay"));
+  miniInfo.Text=!ready && !preview?"Approve the background helper":working?"Working":Held?"Kill switch is on":!on?Shown(LastProfile()):(slow?(S(state,"reason")=="loss"?"LOSS  ·  ":"SLOW  ·  "):"")+(Val(state,"ms")==null?"":Ms(state,"ms")+"  ·  ")+"via "+S(state,"relayCity",S(state,"relay"));
   miniName.ToolTip=miniName.Text;miniInfo.Foreground=B(slow || Held?Amber:Muted);
   miniDot.Fill=B(!ready && !preview?"#7C787A":Held || slow?Amber:on?Good:"#7C787A");
   miniGo.Content=!ready && !preview?"Set up":busy?"Cancel":VpnActive?"Disconnect":"Connect";

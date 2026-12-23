@@ -6,11 +6,12 @@ A new entry server at the press of a button, and an Overview with everything in 
 
 - **New entry** keeps your exit and moves to the fastest other entry server your rules allow. It is under the relay on **Overview**, in the tray menu and in search, and can have a keyboard shortcut. The VPN disconnects for a few seconds, so Hopscura asks first while the kill switch is off.
 - **Buttons where they belong.** **New entry** is under the relay. **New exit** and **Same city** are under the exit.
-- **Profile and favourites higher up**, side by side above the map.
-- **Latency at a glance.** Overview draws the last ten minutes beside the current figure.
+- **My settings.** Choose a route and entry server on **Overview** and they are saved at once, without making a profile. **Apply now** uses them straight away if you are connected. **More options** has the rest, and **Save as profile** keeps a copy under a name.
+- **A calmer Overview.** Your connection and favourites sit side by side above the map. Server names and the port show when you point at them, and the route check appears only when something is wrong. **Mini window** is now beside **Minimize to tray**.
+- **Latency at a glance.** Overview draws up to ten minutes beside the current figure.
 - **Clearer progress.** Connecting shows its steps by name, with a bar that moves smoothly.
 - **Entry servers show their latency**, as Obscura last measured it, with the fastest first.
-- **A light map** in the light theme.
+- **Daylight in the light theme.** The banner and the map now have light versions.
 - **Faster to react.** The app shows a change as soon as it happens, instead of at the next second.
 - **Lighter in the background.** The monitor looks less often while the connection is steady, and still notices a drop at once.
 - **Smoother.** Route history updates in place, and only the bunny is redrawn while it runs.

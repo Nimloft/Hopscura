@@ -17,6 +17,7 @@
   </Style>
   <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="#FAF8F6"/></Style>
   <Style x:Key="Ring"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="-3" RadiusX="11" RadiusY="11" Stroke="#FFB49A" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
+  <Style x:Key="InnerRing"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="1" RadiusX="7" RadiusY="7" Stroke="#FFB49A" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
   <Style TargetType="ToolTip">
    <Setter Property="Foreground" Value="#F2EFED"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13"/><Setter Property="MaxWidth" Value="340"/><Setter Property="HasDropShadow" Value="False"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToolTip">
@@ -41,7 +42,7 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="NavItem" TargetType="Button">
-   <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#B6B3B1"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+   <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#B6B3B1"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource InnerRing}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
     <Border x:Name="box" CornerRadius="8" Background="Transparent">
      <Grid><Border x:Name="mark" Width="3" Height="18" CornerRadius="1.5" Background="#FF7745" HorizontalAlignment="Left" Visibility="Hidden"/>
@@ -181,7 +182,10 @@
       <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE721;" VerticalAlignment="Center" Margin="0,1,10,0" Foreground="#B6B3B1"/>
       <TextBlock Text="Search" FontWeight="Normal" VerticalAlignment="Center" Foreground="#B6B3B1"/></DockPanel></Button>
     <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-     <Button x:Name="Tray" Content="Minimize to tray" Margin="0,0,0,12" Background="#252528"/>
+     <DockPanel Margin="-6,0,-6,12">
+      <Button x:Name="Mini" DockPanel.Dock="Right" Width="42" Padding="0" Margin="6,0,0,0" Background="#252528" ToolTip="Mini window" AutomationProperties.Name="Mini window"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE73F;" Foreground="#B6B3B1"/></Button>
+      <Button x:Name="Tray" Content="Minimize to tray" Padding="6,8" Background="#252528"/>
+     </DockPanel>
      <Button x:Name="Update" Visibility="Collapsed" Padding="10,7" Margin="0,0,0,8" Background="#FF6025" Foreground="#180E0B"/>
      <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="#A7A4A1"><Hyperlink x:Name="Website" ToolTip="Open nimloft.com">
       <Hyperlink.Style><Style TargetType="Hyperlink">

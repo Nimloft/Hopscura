@@ -1,16 +1,14 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 
 // A fixed pixel grid keeps the skyline crisp as the window changes size.
 sealed class Skyline : FrameworkElement {
- static SolidColorBrush Paint(string hex) {
-  var brush=(SolidColorBrush)new BrushConverter().ConvertFromString(hex);
-  brush.Freeze(); return brush;
- }
- static readonly Brush Ink=Paint("#191719"), Near=Paint("#332023"), Far=Paint("#753528"), Glow=Paint("#FF702D"), Gold=Paint("#FFD49D");
- static readonly Brush[] Lights={Paint("#9A4431"),Paint("#FF9062"),Paint("#F95F27"),Paint("#FFC38B")};
- static readonly Brush[] Sky={Paint("#311E20"),Paint("#532622"),Paint("#833325"),Paint("#BD4527"),Paint("#F35B25")};
+ // Sunset in the dark theme, daylight in the light one. Look.cs has both colours of each.
+ static readonly Brush Ink=Desktop.B("#191719"),Near=Desktop.B("#332023"),Far=Desktop.B("#753528"),Glow=Desktop.B("#FF702D"),Star=Desktop.B("#FFD49E"),Sun=Desktop.B("#FFD49D"),Low=Desktop.B("#FFC38C"),Cloud=Desktop.B("#FF9063"),Haze=Desktop.B("#753529");
+ static readonly Brush[] Lights="#9A4431 #FF9062 #F95F27 #FFC38B".Split(' ').Select(Desktop.B).ToArray();
+ static readonly Brush[] Sky="#311E20 #532622 #833325 #BD4527 #F35B25".Split(' ').Select(Desktop.B).ToArray();
  static void Fill(DrawingContext dc,Brush b,int x,int y,int w,int h) {
   dc.DrawRectangle(b,null,new Rect(x,y,w,h));
  }
@@ -24,7 +22,7 @@ sealed class Skyline : FrameworkElement {
   }
   Fill(dc,Ink,x-4,middle,9,2);
   Fill(dc,Ink,x-2,tip+6,5,2);
-  Fill(dc,Ink,x,tip-6,1,7); Fill(dc,Gold,x,tip-7,1,1);
+  Fill(dc,Ink,x,tip-6,1,7); Fill(dc,Star,x,tip-7,1,1);
  }
  static void Buildings(DrawingContext dc,Random rand,Brush wall,int baseline,int min,int max,int start){
   for(int x=start;x<240;){
@@ -48,17 +46,17 @@ sealed class Skyline : FrameworkElement {
   for(int i=0;i<5;i++)Fill(dc,Sky[i],0,i*9,240,64-i*9);
   for(int i=0;i<36;i++){
    int x=rand.Next(56,239),y=rand.Next(1,24);
-   Fill(dc,i%3==0?Gold:Glow,x,y,1,1);
-   if(i%11==0){Fill(dc,Gold,x-1,y,3,1);Fill(dc,Gold,x,y-1,1,3);}
+   Fill(dc,i%3==0?Star:Glow,x,y,1,1);
+   if(i%11==0){Fill(dc,Star,x-1,y,3,1);Fill(dc,Star,x,y-1,1,3);}
   }
   for(int j=-22;j<=22;j++){
    int extent=(int)Math.Round(Math.Sqrt(22*22-j*j));
    if(j==9 || j==14 || j==18)continue;
-   Fill(dc,j<2?Gold:Lights[3],167-extent,32+j,2*extent+1,1);
+   Fill(dc,j<2?Sun:Low,167-extent,32+j,2*extent+1,1);
   }
   for(int i=0;i<13;i++){
    int x=rand.Next(50,232),y=rand.Next(15,35);
-   Fill(dc,i%2==0?Lights[1]:Far,x,y,rand.Next(6,23),1);
+   Fill(dc,i%2==0?Cloud:Haze,x,y,rand.Next(6,23),1);
   }
   Buildings(dc,rand,Far,54,9,23,30);
   Fill(dc,Near,0,51,240,13);
@@ -71,10 +69,10 @@ sealed class Skyline : FrameworkElement {
   for(int x=207;x<=221;x+=3)Fill(dc,Lights[1],x,46,2,1);
   var fade=new LinearGradientBrush();
   fade.StartPoint=new Point(0,0); fade.EndPoint=new Point(1,0);
-  fade.GradientStops.Add(new GradientStop(Color.FromRgb(32,31,33),0));
-  fade.GradientStops.Add(new GradientStop(Color.FromArgb(245,32,31,33),.34));
-  fade.GradientStops.Add(new GradientStop(Color.FromArgb(0,32,31,33),1));
-  Fill(dc,fade,0,0,146,64);
+  fade.GradientStops.Add(new GradientStop(Color.FromArgb(255,0,0,0),0));
+  fade.GradientStops.Add(new GradientStop(Color.FromArgb(245,0,0,0),.34));
+  fade.GradientStops.Add(new GradientStop(Color.FromArgb(0,0,0,0),1));
+  dc.PushOpacityMask(fade);Fill(dc,Desktop.B("#201F21"),0,0,146,64);dc.Pop();
   dc.Pop();
  }
 }

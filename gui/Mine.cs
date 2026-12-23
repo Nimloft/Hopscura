@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+
+// "My settings": the route used when no profile is chosen. It saves as it is changed, like a Stream Deck key. It is kept
+// as a profile with a reserved name, so the helper and the keys can use it like any other. Until something is changed
+// there is none, and Hopscura connects to the fastest exit outside the home country.
+partial class Desktop {
+ const string Mine="My-settings",MineTitle="My settings";
+ static readonly string[] RouteNames={"Both hops outside my country","Avoid countries on both hops","Exit outside my country","Exit in my country","Choose exit countries"};
+ static bool IsMine(string name){return name.Equals(Mine,StringComparison.OrdinalIgnoreCase);}
+#if PREVIEW
+ static string Own(){return "";}
+#else
+ static string Own(){return Registry.GetValue(@"HKEY_CURRENT_USER\"+Profiles,Mine,null) is string?Mine:"";}
+#endif
+ // Everything a connection can be made with. Names() has only the ones the person named.
+ static string[] All(){return Own()==""?Names():Names().Concat(new[]{Mine}).ToArray();}
+ static string Shown(string name){return name==""?AnyExit:IsMine(name)?MineTitle:name;}
+ static Map Fresh(){return new Map{{"where","International"},{"countries",""},{"exclude",""},{"relay",new Map{{"only",""},{"exclude",""}}},{"privacy",true},{"test",false},{"strict",false},{"separate",false}};}
+ static Map MineNow(){return Own()==""?Fresh():Profile(Mine);}
+ static void SaveMine(Map data){
+  bool chosen=LastProfile()=="" || IsMine(LastProfile());
+  Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,Mine,Json.Serialize(data));
+  if(chosen){Remember(Mine);picked=true;}
+ }
+ // True when the route cannot be used until a country is chosen.
+ static bool NeedsCountries(Map p,int route){return (Modes[route]=="Countries" && S(p,"countries")=="") || (Modes[route]=="Exclude" && S(p,"exclude")=="");}
+ static Map WithRoute(Map p,int route){
+  var made=Parse(Json.Serialize(p));var r=Val(made,"relay") as Map;
+  bool both=route<2,wasBoth=Array.IndexOf(Modes,S(p,"where"))<2;
+  // With a rule for both hops, the first hop avoids the same countries. That ends with the rule.
+  if(both){r["only"]="";r["exclude"]=S(made,"exclude");}else if(wasBoth)r["exclude"]="";
+  if(Modes[route]!="Countries")made["countries"]="";
+  made["where"]=Modes[route];return made;
+ }
+ static Map WithEntry(Map p,string id){
+  var made=Parse(Json.Serialize(p));var r=Val(made,"relay") as Map;
+  if(id=="")r.Remove("id");else r["id"]=id;
+  return made;
+ }
+ static void CheckEntry(string id,string country,Map p){
+  var r=Val(p,"relay") as Map;
+  if(id!="" && !EntryAllowed(country,S(r,"only"),S(r,"exclude")))throw new Exception("Entry server "+id+" is in a country these settings do not allow for the first hop.");
+ }
+ // What else is set, in a few words. The route and entry server are left out when they are on screen already.
+ static string Also(Map p,bool whole){
+  var r=Val(p,"relay") as Map;var parts=new List<string>();
+  Func<string,string> places=codes=>string.Join(", ",codes.Split(',').Take(3).Select(c=>CountryName(c.ToLowerInvariant())))+(codes.Split(',').Length>3?" and "+(codes.Split(',').Length-3)+" more":"");
+  int route=Math.Max(0,Array.IndexOf(Modes,S(p,"where")));
+  if(whole)parts.Add(RouteNames[route]);
+  if(S(p,"countries")!="")parts.Add("Exits in "+places(S(p,"countries")));
+  if(S(p,"exclude")!="")parts.Add("Avoids "+places(S(p,"exclude")));
+  if(route>1 && S(r,"only")!="")parts.Add("Enters in "+places(S(r,"only")));
+  if(route>1 && S(r,"exclude")!="")parts.Add("Never enters in "+places(S(r,"exclude")));
+  if(whole && S(r,"id")!="")parts.Add("Enters at "+S(r,"id"));
+  if(Yes(p,"separate"))parts.Add("Different countries");
+  if(Yes(p,"strict"))parts.Add("Strict mode");
+  if(Yes(p,"test"))parts.Add("Tests exits first");
+  var dns=Val(p,"dns") as Map;if(dns!=null)parts.Add("DNS: "+NameOf(S(dns,"provider")));
+  return string.Join("  ·  ",parts);
+ }
+
+ // ---- The card on Overview
+ StackPanel routeFields;Button applyNow;
+ void ConnectionCard(Panel pair){
+  var card=Box(pair);
+  Text(Add(card,new DockPanel{MinHeight=34}),"Connection",17,White,true).VerticalAlignment=VerticalAlignment.Center;Gap(card,6);
+  selected=ProfileChoice(card);
+  // Nothing to choose between until a profile is saved.
+  selected.Visibility=Names().Length==0?Visibility.Collapsed:Visibility.Visible;
+  routeFields=Add(card,new StackPanel());
+  selected.SelectionChanged+=(o,e)=>Safe(()=>{FillRoute();UpdateOverview();});
+  filterNote=Text(card,"",13,Muted);filterNote.Margin=new Thickness(0,9,0,0);
+  networkStatus=Text(card,"",13,Muted);networkStatus.Margin=new Thickness(0,9,0,0);
+  FillRoute();
+ }
+ void FillRoute(){
+  routeFields.Children.Clear();
+  string name=LastProfile();bool mine=name=="" || IsMine(name);var now=mine?MineNow():Profile(name);
+  if(mine){
+   Label(routeFields,"Route");
+   int was=Math.Max(0,Array.IndexOf(Modes,S(now,"where")));
+   var route=Named(Choice(routeFields,RouteNames,was),"Route");
+   var entry=EntryField(routeFields,S(Val(now,"relay") as Map,"id"),true);
+   Action<Func<Map>> keep=make=>{
+    try{var made=make();CheckEntry(entry.Id(),entry.Country(),made);SaveMine(made);}
+    catch(Exception e){Note(e.Message,true);}
+    // After the list has closed. Also puts back a choice that could not be saved.
+    window.Dispatcher.BeginInvoke(new Action(()=>{if(page==0){FillRoute();UpdateOverview();}}));
+   };
+   route.SelectionChanged+=(o,e)=>{
+    int to=route.SelectedIndex;if(to<0)return;
+    if(NeedsCountries(now,to)){window.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>{Open(1);if(page==1)EditProfile(Mine,to);})));return;}
+    keep(()=>WithRoute(now,to));
+   };
+   entry.Box.SelectionChanged+=(o,e)=>{if(entry.Box.SelectedIndex>=0)keep(()=>WithEntry(now,entry.Id()));};
+  }
+  string also=Also(now,!mine);
+  if(also!="")Text(routeFields,also,13,Muted).Margin=new Thickness(0,10,0,0);
+  var row=Add(routeFields,new WrapPanel{Margin=new Thickness(-9,8,0,-4)});
+  applyNow=HopButton(Btn(row,"Apply now",()=>Connect(LastProfile(),false,false),true),"Apply now");applyNow.Margin=new Thickness(9,0,6,0);
+  applyNow.ToolTip="Reconnects with these settings. The connection drops for a few seconds.";
+  Soft(Btn(row,mine?"More options":"Edit profile",()=>{Open(1);if(page==1)EditProfile(mine?Mine:name);}),mine?"More connection options":"Edit profile "+name);
+  if(mine)Soft(Btn(row,"Save as profile",()=>{Open(1);if(page==1)EditProfile("",-1,MineNow());}),"Save as profile");
+ }
+
+ // ---- My settings in the editor saves by itself, once a change has stood for a moment
+ void AutoSave(){
+  if(editor==null || !editor.Auto || !editor.Changed())return;
+  string now=editor.Look();
+  if(now!=editor.Seen){editor.Seen=now;editor.Tried=false;return;}
+  if(editor.Tried)return;
+  editor.Tried=true;
+  try{editor.Save();Note("Saved. Used the next time you connect.");}catch(Exception e){Note(e.Message+" Not saved yet.",true);}
+ }
+}

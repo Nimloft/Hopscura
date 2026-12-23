@@ -36,11 +36,16 @@ partial class Desktop {
   "#3F2922 #FFE3D8","#4A2C22 #FFE3D8","#503025 #FFE3D8","#3F2B24 #FFE3D8","#373031 #F3E7E1","#302320 #FFEDE5","#3A2A17 #FFF1DC","#A45B40 #D98B6C","#4A3A35 #E8D5CC","#4B484C #B9B2AC",
   "#464548 #B9B2AC","#787578 #8A837D","#464649 #A8A19B","#E1DDDA #FFFFFF","#7C787A #8A837D","#FFFFFE #000000",
   // The map
-  "#3D393C #D8D1CB","#FFF4D9 #8A5A34","#D9202022 #D9FFFFFF","#FF612B #D9480F","#55E3BE #0B8A6E"
+  "#3D393C #D8D1CB","#FFF4D9 #8A5A34","#D9202022 #D9FFFFFF","#FF612B #D9480F","#55E3BE #0B8A6E",
+  // The banner: text and buttons on it, then the sky, the sun, clouds, buildings and their windows
+  "#201F21 #FFF4EC","#D6CDCA #5C5652","#CC191719 #CCFFFFFF","#3A3638 #F2DACB","#6B4B40 #B87A5C",
+  "#311E20 #FDEDE2","#532622 #FEE3D0","#833325 #FFD8BD","#BD4527 #FFCCA8","#F35B25 #FFBF95","#FF702D #FFFFFF","#FFD49E #FFFFFF",
+  "#FFD49D #FFF8E6","#FFC38C #FFEDC8","#FF9063 #FFFFFF","#753529 #FFEEE2","#753528 #F3CDB5","#332023 #E5B598","#191719 #D09A7C",
+  "#9A4431 #FFE2CD","#FF9062 #FFF3E8","#F95F27 #FFD3AC","#FFC38B #FFF9F0"
  }.ToDictionary(x=>x.Split(' ')[0],x=>x.Split(' ')[1]);
  static Color Shade(string c){
   string other=c;
-  if(c[0]=='!')other=c.Substring(1);                    // The banner is a picture. It looks the same in both.
+  if(c[0]=='!')other=c.Substring(1);                    // The same in both themes.
   else if(light && !Light.TryGetValue(c,out other)){
 #if PREVIEW
    throw new Exception("No light colour for "+c);

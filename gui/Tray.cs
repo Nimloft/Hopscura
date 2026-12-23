@@ -69,8 +69,8 @@ partial class Desktop {
    menu.Add("Find a new exit",null,(o,e)=>FromTray(NewExit)).Enabled=on;
    menu.Add("Find a new entry",null,(o,e)=>FromTray(NewEntry)).Enabled=on && !busy && S(policy,"relay")=="";
    menu.Add("Another server in "+S(state,"city","the same city").Replace("&","&&"),null,(o,e)=>FromTray(SwitchCity)).Enabled=on;
-  }else menu.Add("Connect ("+(LastProfile()==""?AnyExit:LastProfile())+")",null,(o,e)=>FromTray(()=>Connect(LastProfile(),false,false))).Enabled=idle && S(state,"state")=="disconnected";
-  Submenu(menu,"Profiles",idle,new[]{""}.Concat(Names()).Select(n=>new KeyValuePair<string,Action>(n==""?AnyExit:n,()=>{Remember(n);Connect(n,false,false);})),LastProfile()==""?AnyExit:LastProfile());
+  }else menu.Add("Connect ("+Shown(LastProfile())+")",null,(o,e)=>FromTray(()=>Connect(LastProfile(),false,false))).Enabled=idle && S(state,"state")=="disconnected";
+  Submenu(menu,"Profiles",idle,new[]{Own()}.Concat(Names()).Select(n=>new KeyValuePair<string,Action>(n=="" || IsMine(n)?MineTitle:n,()=>{Remember(n);Connect(n,false,false);})),LastProfile()=="" || IsMine(LastProfile())?MineTitle:LastProfile());
   Submenu(menu,"Favourites",idle,Favourites().Select(f=>new KeyValuePair<string,Action>(S(f,"city")+"  ·  "+S(f,"server"),()=>ConnectExit(f))),null);
   string dnsNow=S(Dns,"health");
   if(on && dnsNow!="" && (S(Dns,"provider")!="obscura" || dnsNow=="paused"))menu.Add(dnsNow=="paused"?"Resume DNS filter":"Pause DNS filter for 5 minutes",null,(o,e)=>FromTray(()=>Send(new Map{{"action","dns"},{"mode",dnsNow=="paused"?"resume":"pause"},{"minutes",5}}))).Enabled=idle;

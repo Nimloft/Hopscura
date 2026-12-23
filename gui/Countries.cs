@@ -58,8 +58,8 @@ partial class Desktop {
  static bool EntryAllowed(string country,string only,string exclude){
   return country=="" || ((only=="" || only.Split(',').Contains(country)) && !exclude.Split(',').Contains(country));
  }
- sealed class EntryPick {public Func<string> Id,Country;}
- EntryPick EntryField(Panel p,string saved){
+ sealed class EntryPick {public Func<string> Id,Country;public ComboBox Box;}
+ EntryPick EntryField(Panel p,string saved,bool brief=false){
   string raw="";
 #if PREVIEW
   raw="[{\"id\":\"BRU-001\",\"city_name\":\"Brussels\",\"country_code\":\"be\"},{\"id\":\"PAR-002\",\"city_name\":\"Paris\",\"country_code\":\"fr\"}]";
@@ -72,9 +72,9 @@ partial class Desktop {
   Label(p,"Entry server");
   var pick=Choice(p,new[]{"Fastest, chosen by Obscura"}.Concat(list.Select(x=>x.Text)),1+list.FindIndex(x=>x.Id.Equals(saved,StringComparison.OrdinalIgnoreCase)));
   Named(pick,"Entry server");
-  Hint(p,list.Count==0?"The list appears here after your first connection.":"With one server chosen, Hopscura blocks the others. If it goes down, you cannot connect until you choose another."+(list.Any(x=>x.Text.EndsWith(" ms"))?" Times are what Obscura measured when it last connected.":""));
+  string about=list.Count==0?"The list appears here after your first connection.":"With one server chosen, Hopscura blocks the others. If it goes down, you cannot connect until you choose another."+(list.Any(x=>x.Text.EndsWith(" ms"))?" Times are what Obscura measured when it last connected.":"");if(brief)pick.ToolTip=about;else Hint(p,about);
   Func<EntryServer> now=()=>pick.SelectedIndex<1?null:list[pick.SelectedIndex-1];
-  return new EntryPick{Id=()=>now()==null?"":now().Id,Country=()=>now()==null?"":now().Code};
+  return new EntryPick{Box=pick,Id=()=>now()==null?"":now().Id,Country=()=>now()==null?"":now().Code};
  }
 
  sealed class CountryField {

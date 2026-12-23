@@ -90,7 +90,7 @@ partial class Desktop {
  void Export(){
   var dialog=new SaveFileDialog{FileName="Hopscura-backup.json",Filter="Hopscura backup|*.json",AddExtension=true};
   if(dialog.ShowDialog(window)!=true)return;
-  File.WriteAllText(dialog.FileName,BackupText(Names().Select(n=>new KeyValuePair<string,Map>(n,Profile(n))),Favourites(),Value));
+  File.WriteAllText(dialog.FileName,BackupText(All().Select(n=>new KeyValuePair<string,Map>(n,Profile(n))),Favourites(),Value));
   Note("Backup saved.");
  }
  void Import(){
@@ -98,7 +98,7 @@ partial class Desktop {
   if(dialog.ShowDialog(window)!=true)return;
   if(new FileInfo(dialog.FileName).Length>1000000)throw new Exception("This file is too large to be a Hopscura backup.");
   var b=ReadBackup(File.ReadAllText(dialog.FileName));
-  var replaced=Names().Where(n=>b.Profiles.Keys.Contains(n,StringComparer.OrdinalIgnoreCase)).ToArray();
+  var replaced=All().Where(n=>b.Profiles.Keys.Contains(n,StringComparer.OrdinalIgnoreCase)).Select(Shown).ToArray();
   if(!Ask("Import "+b.Profiles.Count+" profiles, "+b.Favourites.Count+" favourites and your settings? Imported rules, schedules and shortcuts replace the ones you have."
    +(replaced.Length>0?"\n\nThis replaces: "+string.Join(", ",replaced):"")+(b.Skipped>0?"\n\n"+b.Skipped+" entries are not valid and will be skipped.":""),"Import"))return;
   foreach(var p in b.Profiles)Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,p.Key,Json.Serialize(p.Value));

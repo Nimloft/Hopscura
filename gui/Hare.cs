@@ -17,7 +17,7 @@ static class Hare {
  static readonly int[] Levels={0,5,9,0};
  static Brush Paint(string hex){var b=(SolidColorBrush)new BrushConverter().ConvertFromString(hex);b.Freeze();return b;}
  public static readonly Brush Relay=Paint("#FF612B"),Exit=Paint("#55E3BE");
- static readonly Brush Fur=Paint("#FFF4D9"),Dark=Paint("#221936"),Shade=Paint("#FFB071"),Ground=Paint("#6B4B40");
+ static readonly Brush Fur=Desktop.B("#FFF4D9"),Dark=Paint("#221936"),Shade=Paint("#FFB071"),Ground=Desktop.B("#6B4B40");
 
  public static void Draw(DrawingContext dc,string[] grid,double x,double y,double cell,Brush fur=null){
   for(int r=0;r<grid.Length;r++){

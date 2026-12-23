@@ -101,7 +101,7 @@ partial class Desktop {
 #if PREVIEW
  static string[] Names(){return new[]{"Gaming","Travel","Work"};}
 #else
- static string[] Names(){using(var key=Registry.CurrentUser.OpenSubKey(Profiles)){return key==null?new string[0]:key.GetValueNames().Where(n=>Regex.IsMatch(n,@"^[a-zA-Z0-9_-]{1,32}$")).OrderBy(n=>n).ToArray();}}
+ static string[] Names(){using(var key=Registry.CurrentUser.OpenSubKey(Profiles)){return key==null?new string[0]:key.GetValueNames().Where(n=>Regex.IsMatch(n,@"^[a-zA-Z0-9_-]{1,32}$") && !IsMine(n)).OrderBy(n=>n).ToArray();}}
 #endif
 #if PREVIEW
  static Map Profile(string n){return Parse("{\"where\":\"Abroad\",\"exclude\":\"FR,US\",\"privacy\":true}");}
@@ -284,12 +284,12 @@ partial class Desktop {
   return Add(p,new Border{Background=B("#4A3A35"),CornerRadius=new CornerRadius(2),Height=4,Width=width,HorizontalAlignment=HorizontalAlignment.Left,Child=fill,Visibility=Visibility.Hidden});
  }
 
- // The profile chosen last, by name. "" is any exit outside the home country.
- static string LastProfile(){var name=Value("LastProfile").Trim('"');return Names().Contains(name)?name:"";}
+ // The profile chosen last, by name. Otherwise My settings, which is "" until something in it is changed.
+ static string LastProfile(){var name=Value("LastProfile").Trim('"');return Names().Contains(name)?name:Own();}
  static void Remember(string name){Save("LastProfile",name);}
  // "Find a new exit" keeps the rules this connection was made with, unless another profile was chosen since.
  static bool picked;
- string UsedProfile(){return UsedProfile(Parse(Value("ActiveProfile")),S(state,"exit"),picked,LastProfile(),Names());}
+ string UsedProfile(){return UsedProfile(Parse(Value("ActiveProfile")),S(state,"exit"),picked,LastProfile(),All());}
  static string UsedProfile(Map made,string exit,bool picked,string last,string[] names){
   string name=S(made,"profile");return !picked && exit!="" && S(made,"exit")==exit && names.Contains(name)?name:last;
  }
@@ -298,8 +298,8 @@ partial class Desktop {
   Connect(UsedProfile(),false,true);
  }
  static ComboBox ProfileChoice(Panel p){
-  var names=Names();var box=Named(Choice(p,new[]{AnyExit}.Concat(names),Array.IndexOf(names,LastProfile())+1),"Connection profile");
-  box.SelectionChanged+=(o,e)=>{if(box.SelectedIndex>=0)picked=true;if(box.SelectedIndex>=0)Remember(box.SelectedIndex==0?"":box.SelectedItem.ToString());};
+  var names=Names();var box=Named(Choice(p,new[]{MineTitle}.Concat(names),Array.IndexOf(names,LastProfile())+1),"Connection profile");
+  box.SelectionChanged+=(o,e)=>{if(box.SelectedIndex>=0)picked=true;if(box.SelectedIndex>=0)Remember(box.SelectedIndex==0?Own():box.SelectedItem.ToString());};
   return box;
  }
  // ---- Connect when Hopscura starts: once, as soon as there is a network and Obscura says it is disconnected.
@@ -331,7 +331,7 @@ partial class Desktop {
  void SwitchCity(){
   if(S(state,"state")!="connected")throw new Exception("Connect first.");
   var made=Parse(Value("ActiveProfile"));string name=S(made,"exit")==S(state,"exit")?S(made,"profile"):"";
-  Connect(Names().Contains(name)?name:"",false,false,false,"",true);
+  Connect(All().Contains(name)?name:"",false,false,false,"",true);
  }
  static List<Map> Favourites(){return Rows(Value("Favourites")).Where(f=>Regex.IsMatch(S(f,"id"),"^[a-z0-9][a-z0-9-]{2,63}$")).ToList();}
  void ConnectExit(Map f){Send(new Map{{"action","connectExit"},{"exit",S(f,"id")}});}
@@ -402,6 +402,7 @@ partial class Desktop {
  bool Seen {get{return window.IsVisible && window.WindowState!=WindowState.Minimized;}}
  void UpdatePage(){
   if(page==0)UpdateOverview();
+  if(page==1)AutoSave();
   if(page==3 && benchmarkStep!=null){
    bool running=busy && (!Quiet || lastAction=="speed") && !disconnecting;
    benchmarkStep.Text=running?StageText():"";benchmarkBar.Visibility=benchmarkStep.Visibility=running?Visibility.Visible:Visibility.Collapsed;
@@ -433,7 +434,8 @@ partial class Desktop {
   switch(index){case 0:Overview();break;case 1:EditProfile("");break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case WelcomePage:WelcomeView();break;}
  }
  TextBlock link,relay,exit,relayId,exitId,transport,latency,verdict,networkLabel,connectionDetail,relayCode,exitCode;
- TextBlock splitStatus,strictStatus,networkStatus,latencyNote,portNote,healthReason,limitExample;
+ StackPanel routeStats;Cells metrics;
+ TextBlock networkStatus,latencyNote,portNote,healthReason,limitExample;
  StackPanel chips;Button dnsChip;DockPanel advice;
  TextBox slowPercent,slowExtra;
  StackPanel latencyColumn;
@@ -486,17 +488,17 @@ partial class Desktop {
  }
  static double HeroHeight(double room){return room<730?162:186;}
  // On the banner, which looks the same in both themes. Orange is for the button that needs pressing.
- static void OnBanner(Button b,bool primary){b.Background=B(primary?"#FF6025":"!#3A3638");b.Foreground=B(primary?"#180E0B":"!"+White);}
+ static void OnBanner(Button b,bool primary){b.Background=B(primary?"#FF6025":"#3A3638");b.Foreground=B(primary?"#180E0B":White);}
  TextBlock Chip(Panel p,string glyph,string name,int target,out Button chip){
   var line=new StackPanel{Orientation=Orientation.Horizontal};
-  Icon(line,glyph,"!#D6CDCA",13).Margin=new Thickness(0,1,7,0);
-  if(name!="")Text(line,name,13,"!#D6CDCA").Margin=new Thickness(0,0,5,0);
-  var value=Text(line,"",13,"!"+White,true);value.TextWrapping=TextWrapping.NoWrap;value.TextTrimming=TextTrimming.CharacterEllipsis;value.MaxWidth=150;
-  chip=Btn(p,"",()=>Open(target));chip.Content=line;chip.Background=B("!#CC191719");chip.MinHeight=28;chip.Padding=new Thickness(10,4,11,5);chip.Margin=new Thickness(0,0,8,0);
+  Icon(line,glyph,"#D6CDCA",13).Margin=new Thickness(0,1,7,0);
+  if(name!="")Text(line,name,13,"#D6CDCA").Margin=new Thickness(0,0,5,0);
+  var value=Text(line,"",13,White,true);value.TextWrapping=TextWrapping.NoWrap;value.TextTrimming=TextTrimming.CharacterEllipsis;value.MaxWidth=150;
+  chip=Btn(p,"",()=>Open(target));chip.Content=line;chip.Background=B("#CC191719");chip.MinHeight=28;chip.Padding=new Thickness(10,4,11,5);chip.Margin=new Thickness(0,0,8,0);
   return value;
  }
  void Overview(){
-  var hero=Add(content,new Grid{Height=186,Background=B("!#201F21"),Margin=new Thickness(0,0,0,16)});
+  var hero=Add(content,new Grid{Height=186,Background=B("#201F21"),Margin=new Thickness(0,0,0,16)});
   hero.SizeChanged+=(o,e)=>{hero.Clip=new RectangleGeometry(new Rect(0,0,hero.ActualWidth,hero.ActualHeight),14,14);};
   hero.Loaded+=(o,e)=>hero.Height=HeroHeight(window.ActualHeight);
   currentHero=hero;
@@ -505,8 +507,8 @@ partial class Desktop {
   hareRun=Add(hero,new HareRun{IsHitTestVisible=false,Margin=new Thickness(350,0,0,0)});
   RenderOptions.SetEdgeMode(hareRun,EdgeMode.Aliased);
   var summary=Add(hero,new StackPanel{Margin=new Thickness(24,0,0,0),VerticalAlignment=VerticalAlignment.Center,Width=400,HorizontalAlignment=HorizontalAlignment.Left});
-  link=Text(summary,"",29,"!"+White,true);
-  connectionDetail=Text(summary,"",14,"!#D6CDCA");connectionDetail.Margin=new Thickness(0,2,0,0);
+  link=Text(summary,"",29,White,true);
+  connectionDetail=Text(summary,"",14,"#D6CDCA");connectionDetail.Margin=new Thickness(0,2,0,0);
   connectionDetail.TextWrapping=TextWrapping.NoWrap;connectionDetail.TextTrimming=TextTrimming.CharacterEllipsis;
   progress=Bar(summary,285,out progressFill);progress.HorizontalAlignment=HorizontalAlignment.Left;progress.Margin=new Thickness(0,12,0,9);
   stepLine=Line(summary);stepLine.Margin=new Thickness(0,0,0,12);stepLook=null;
@@ -539,10 +541,10 @@ partial class Desktop {
   var tip=Box(content);killTip=(Border)tip.Parent;
   var tipRow=Add(tip,new DockPanel());
   var tipButtons=Line(tipRow);DockPanel.SetDock(tipButtons,Dock.Right);
-  Btn(tipButtons,"Turn on",()=>KillOn(true)).Margin=new Thickness(12,0,8,0);Btn(tipButtons,"Not now",()=>{Save("KillTip","0");UpdateOverview();}).Margin=new Thickness(0);
-  var tipText=Add(tipRow,new StackPanel());
-  Text(tipText,"Turn on the kill switch?",16,White,true);
-  Text(tipText,"It is off, so programs use your normal connection if the VPN drops. Turning it on also stops connections Hopscura cannot move into the VPN, such as a call that was already open.",13,Muted).Margin=new Thickness(0,3,0,0);
+  killTip.Padding=new Thickness(24,7,12,8);
+  Soft(Btn(tipButtons,"Turn on",()=>KillOn(true)),"Turn on the kill switch").ToolTip="Blocks the internet until the VPN is back. It also stops connections Hopscura cannot move into the VPN, such as a call that was already open.";
+  var hide=Soft(Btn(tipButtons,"",()=>{Save("KillTip","0");UpdateOverview();}),"Hide the kill switch tip");hide.Content=Glyph("\uE711");hide.ToolTip="Hide";hide.Margin=new Thickness(0);
+  Text(tipRow,"The kill switch is off, so programs use your normal connection if the VPN drops.",13,Muted).VerticalAlignment=VerticalAlignment.Center;
   var first=Box(content);
   setupCard=(Border)first.Parent;
   SetupStep(first,"01","Prepare your profiles","You can create and edit them before setting up the helper.");
@@ -560,34 +562,26 @@ partial class Desktop {
   relay=Endpoint(a,"01","Obscura relay",out relayCode,out relayId);
   exit=Endpoint(b,"02","Mullvad exit",out exitCode,out exitId);
   // Each hop's buttons sit under it.
-  var forEntry=Line(a);var forExit=Line(b);forEntry.Margin=forExit.Margin=new Thickness(0,13,0,0);
-  newEntry=HopButton(Btn(forEntry,"New entry",NewEntry),"Find a new entry");
-  switchRoute=HopButton(Btn(forExit,"New exit",NewExit),"Find a new exit");
-  switchCity=HopButton(Btn(forExit,"Same city",SwitchCity),"Another server in the same city");
-  Gap(top,16);Add(top,new Border{Height=1,Background=B("#383739")});Gap(top,14);
-  var metrics=Columns(top,3);transport=Metric(metrics,"\uE72E","Transport");latency=Metric(metrics,"\uE9D9","Latency");verdict=Metric(metrics,"\uE73E","Route check");
+  var forEntry=Line(a);var forExit=Line(b);forEntry.Margin=forExit.Margin=new Thickness(-9,5,0,0);
+  newEntry=Soft(Btn(forEntry,"New entry",NewEntry),"Find a new entry");
+  switchRoute=Soft(Btn(forExit,"New exit",NewExit),"Find a new exit");
+  switchCity=Soft(Btn(forExit,"Same city",SwitchCity),"Another server in the same city");
+  relayId.Visibility=exitId.Visibility=Visibility.Collapsed;        // Shown when pointing at the name.
+  routeStats=Add(top,new StackPanel());
+  Gap(routeStats,12);Add(routeStats,new Border{Height=1,Background=B("#383739")});Gap(routeStats,14);
+  metrics=Columns(routeStats,2);transport=Metric(metrics,"\uE72E","Transport");latency=Metric(metrics,"\uE9D9","Latency");verdict=Metric(metrics,"\uE73E","Route check");
   portNote=Text((Panel)transport.Parent,"",13,Muted);portNote.Margin=new Thickness(0,1,0,0);
   latencyColumn=(StackPanel)latency.Parent;latencyColumn.Children.Remove(latency);
   var latencyRow=Add(latencyColumn,new DockPanel());
   spark=Add(latencyRow,new Spark{Width=84,Height=26,Margin=new Thickness(8,0,16,0),Visibility=Visibility.Collapsed});DockPanel.SetDock(spark,Dock.Right);sparkRoute=null;Named(spark,"Recent latency");
   latency.TextWrapping=TextWrapping.NoWrap;latencyRow.Children.Add(latency);
   latencyNote=Text(latencyColumn,"",13,Muted);latencyNote.Margin=new Thickness(0,1,0,0);
-  advice=Add(top,new DockPanel{Margin=new Thickness(0,12,0,0)});
+  advice=Add(routeStats,new DockPanel{Margin=new Thickness(0,12,0,0)});
   healthReason=Text(advice,"",13,Muted);
   // Side by side, so both are in view without scrolling.
   var pair=Columns(content,2);pair.Gap=14;
-  var connect=Box(pair);var saved=Box(pair);
-  var connectHead=Add(connect,new DockPanel());
-  var edit=Btn(Line(connectHead),"Edit",()=>{Open(1);if(LastProfile()!="")EditProfile(LastProfile());});edit.Margin=new Thickness(0);Named(edit,"Edit profiles");DockPanel.SetDock((UIElement)edit.Parent,Dock.Right);
-  Text(connectHead,"Connection profile",17,White,true);Gap(connect,10);
-  selected=ProfileChoice(connect);
-  filterNote=Text(connect,"",13,Muted);filterNote.Margin=new Thickness(0,9,0,0);
-  Gap(connect,13);
-  strictStatus=Flag(connect,"\uEA18","Strict mode");
-  splitStatus=Flag(connect,"\uE8AB","Different countries");
-  networkStatus=Flag(connect,"\uE701","Network");
-  foreach(var flag in new[]{strictStatus,splitStatus,networkStatus})((FrameworkElement)flag.Parent).Margin=new Thickness(0,3,0,3);
-  var heading=Add(saved,new DockPanel());
+  ConnectionCard(pair);var saved=Box(pair);
+  var heading=Add(saved,new DockPanel{MinHeight=34});
   addFavourite=Btn(Line(heading),"Add this exit",()=>{
    var rows=Favourites();
    if(rows.Count>=12)throw new Exception("You can keep 12 favourites. Remove one first.");
@@ -595,16 +589,15 @@ partial class Desktop {
    rows.Add(new Map{{"id",S(state,"exit")},{"server",S(state,"server")},{"city",S(state,"city")},{"country",S(state,"country")}});
    Save("Favourites",rows);UpdateFavourites();
   });
-  addFavourite.Margin=new Thickness(0);DockPanel.SetDock((UIElement)addFavourite.Parent,Dock.Right);
-  Text(heading,"Favourites",17,White,true);
+  Soft(addFavourite,"Add this exit to favourites").Margin=new Thickness(0,0,-9,0);DockPanel.SetDock((UIElement)addFavourite.Parent,Dock.Right);
+  Text(heading,"Favourites",17,White,true).VerticalAlignment=VerticalAlignment.Center;
   favouriteList=Add(saved,new StackPanel{Margin=new Thickness(0,2,0,0)});favouriteLook=null;
   if(Value("RouteMap")!="0"){
    mapCard=Add(content,new Border{Background=B("#202022"),CornerRadius=new CornerRadius(12),BorderBrush=B("#333335"),BorderThickness=new Thickness(1),Padding=new Thickness(1),Margin=new Thickness(0,0,0,14)});
    map=new RouteMap{Height=172,IsHitTestVisible=false};mapCard.Child=map;RenderOptions.SetEdgeMode(map,EdgeMode.Unspecified);Named(map,"Map of your route");
   }
   var actions=Find<StackPanel>("PageActions");
-  dns=Btn(actions,"Check privacy",RunPrivacy);
-  Btn(actions,"Mini window",()=>ShowMini(true)).Margin=new Thickness(0);
+  dns=Btn(actions,"Check privacy",RunPrivacy);dns.Margin=new Thickness(0);
   UpdateOverview();
  }
  void UpdateFavourites(){
@@ -698,7 +691,7 @@ partial class Desktop {
   bool learning=known && !Yes(state,"ready"),blind=known && !learning && Val(state,"baseline")==null;
   latencyNote.Text=!known?"":warned?(loss?"Losing checks":"Slower than normal"):learning?"Learning what is normal":blind?"Nothing to compare with":"Normal for this route";
   latencyNote.Foreground=B(warned?Amber:learning || blind?Muted:Good);
-  advice.Visibility=warned || learning || blind?Visibility.Visible:Visibility.Collapsed;
+  advice.Visibility=warned?Visibility.Visible:Visibility.Collapsed;
   string last=S(state,"probeWindow");
   healthReason.Text=!known?"Connect to measure your normal latency."
    :warned && loss?S(state,"failedProbes")+" of the last "+last+" checks failed. The ones that worked can still look fast."
@@ -708,8 +701,8 @@ partial class Desktop {
    :"The last "+last+" checks were typically "+Ms(state,"recent")+". "+(Num(state,"failedProbes")==0?"None":S(state,"failedProbes"))+" failed.";
   healthReason.Foreground=B(warned?Amber:Muted);
   // The figures behind the verdict, for anyone who wants them.
-  latencyColumn.ToolTip=!known || blind || learning?null:"Normally "+Ms(state,"baseline")+". Warns above "+Ms(state,"limit")+". "+healthReason.Text;
-  OnCard(switchRoute,warned);
+  latencyColumn.ToolTip=!known?null:blind || learning?healthReason.Text:"Normally "+Ms(state,"baseline")+". Warns above "+Ms(state,"limit")+". "+healthReason.Text;
+  OnCard(switchRoute,warned);switchRoute.Margin=new Thickness(warned?9:0,0,4,0);
  }
  // Hidden for this network and relay only. It is asked again somewhere else.
  string portHidden="";
@@ -728,34 +721,41 @@ partial class Desktop {
   portCard.Visibility=Port53(state,portHidden) && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   // One question at a time, and not where it cannot be used: with your network's own DNS.
   killTip.Visibility=TipKill(state,Value("KillTip")) && !busy && !installingNow && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
-  killStatus.Text=KillText();killStatus.Foreground=B("!"+(Held || S(state,"killError")!=""?Amber:killStatus.Text=="On"?Good:White));
+  killStatus.Text=KillText();killStatus.Foreground=B(Held || S(state,"killError")!=""?Amber:killStatus.Text=="On"?Good:White);
   link.Text=installingNow?"Set up Hopscura":on?"Connected":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":phase=="disconnected"?"Disconnected":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
-  connectionDetail.Text=installingNow?"Enable live status and silent VPN controls.":on?"Via "+S(state,"relayCity",S(state,"relay"))+" to "+S(state,"city"):phase=="disconnected"?"Ready: "+(LastProfile()==""?AnyExit:LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):"Waiting for the background monitor…";
+  // The cities are right below while connected.
+  connectionDetail.Text=installingNow?"Enable live status and silent VPN controls.":on?"":phase=="disconnected"?"Ready: "+Shown(LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):"Waiting for the background monitor…";
   bool working=busy && !installingNow && !Quiet;
   if(working){
    link.Text=cancelling?"Cancelling…":disconnecting?"Disconnecting…":Yes(Stage(),"entry") || (lastAction=="entry" && Stage().Count<3)?"Changing entry…":S(Stage(),"stage")=="test"?"Testing exits…":S(Stage(),"stage")=="connecting"?"Connecting…":"Finding an exit…";
    connectionDetail.Text=StageText();
    Glide(progressFill,progress.Width*StageDone(),S(Stage(),"stage")=="connecting");
   }else ResetBar(progressFill);
+  connectionDetail.Visibility=connectionDetail.Text==""?Visibility.Collapsed:Visibility.Visible;
   progress.Visibility=working?Visibility.Visible:Visibility.Collapsed;ShowSteps(working);
   ((FrameworkElement)toggle.Parent).Margin=new Thickness(0,installingNow?14:0,0,0);
   chips.Visibility=working || installingNow?Visibility.Collapsed:Visibility.Visible;
   relay.Text=on?S(state,"relayCity",S(state,"relay")):phase=="disconnected"?"No relay":"Unavailable";
   exit.Text=on?S(state,"city"):phase=="disconnected"?"No exit":"Unavailable";
-  relay.ToolTip=relay.Text;exit.ToolTip=exit.Text;
+  relay.ToolTip=on?relay.Text+"\n"+S(state,"relay"):null;exit.ToolTip=on?exit.Text+"\n"+S(state,"server"):null;
   relayCode.Text=on?S(state,"relayCountry","—"):"—";exitCode.Text=on?S(state,"country","—"):"—";
   relayId.Text=S(state,"relay","First hop");exitId.Text=S(state,"server","Second hop");
   transport.Text=S(state,"transport","—").ToUpperInvariant();
-  portNote.Text=on && Num(state,"port")>0?"Port "+Num(state,"port"):"";portNote.Foreground=B(Num(state,"port")==53?Amber:Muted);
+  // Only a port that may cause trouble is worth a line. Any other shows when pointing at the transport.
+  string port=on && Num(state,"port")>0?"Port "+Num(state,"port"):"";portNote.Text=Num(state,"port")==53?port:"";portNote.Foreground=B(Amber);
+  portNote.Visibility=portNote.Text==""?Visibility.Collapsed:Visibility.Visible;transport.ToolTip=port==""?null:port;
   latency.Text=Val(state,"ms")==null?"—":S(state,"ms")+" ms";
-  verdict.Text=S(state,"route","—");verdict.Foreground=B(verdict.Text=="Match"?Good:verdict.Text=="—"?Muted:Amber);
+  verdict.Text=S(state,"route","—");verdict.Foreground=B(Amber);
+  // The route is checked all the time, but only a problem needs a place here.
+  bool wrong=on && verdict.Text!="Match" && verdict.Text!="—";
+  ((FrameworkElement)verdict.Parent).Visibility=wrong?Visibility.Visible:Visibility.Collapsed;metrics.Across=wrong?3:2;metrics.Gap=wrong?12:104;metrics.InvalidateMeasure();
+  routeStats.Visibility=on?Visibility.Visible:Visibility.Collapsed;
   UpdateHealth(on);UpdateSpark(on);
-  strictStatus.Text=Yes(policy,"strict")?"On":"Off";
-  splitStatus.Text=Yes(policy,"split")?"On":"Off";
-  networkStatus.Text=S(state,"networkProfile")==""?"Manual":S(state,"networkProfile");
-  networkStatus.MaxWidth=170;networkStatus.TextWrapping=TextWrapping.NoWrap;networkStatus.TextTrimming=TextTrimming.CharacterEllipsis;networkStatus.ToolTip=networkStatus.Text;
+  networkStatus.Text=S(state,"networkProfile")==""?"":"This network uses the profile "+S(state,"networkProfile")+".";
+  networkStatus.Visibility=networkStatus.Text==""?Visibility.Collapsed:Visibility.Visible;
+  applyNow.Visibility=on && picked && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   string dnsLook=S(Dns,"health")=="paused"?"Filter paused":DnsProblem!=""?"Not answering":S(Dns,"name").Split(',')[0];
-  dnsStatus.Text=dnsLook;dnsStatus.ToolTip=S(Dns,"name");dnsStatus.Foreground=B("!"+(DnsProblem!="" || dnsLook=="Filter paused"?Amber:White));
+  dnsStatus.Text=dnsLook;dnsStatus.ToolTip=S(Dns,"name");dnsStatus.Foreground=B(DnsProblem!="" || dnsLook=="Filter paused"?Amber:White);
   dnsChip.Visibility=on && dnsLook!=""?Visibility.Visible:Visibility.Collapsed;
   toggle.Content=installingNow?(installing?"Setting up…":"Set up helper"):working?"Cancel":VpnActive?"Disconnect":"Connect";
   toggle.IsEnabled=working?!cancelling && !disconnecting:!busy && !installing && (installingNow || phase=="disconnected" || VpnActive);
@@ -769,31 +769,38 @@ partial class Desktop {
   UpdateMap();UpdateHare();
  }
  // The open profile page: whether it differs from what is stored, and how to store it.
- sealed class Editor {public string Name;public Func<bool> Changed;public Func<string> Save;}
+ sealed class Editor {public bool Auto,Tried;public string Seen;public Func<string> Look;public string Name;public Func<bool> Changed;public Func<string> Save;}
  bool MayLeave(){
   if(editor==null || !editor.Changed())return true;
+  if(editor.Auto){
+   string why;try{editor.Save();return true;}catch(Exception e){why=e.Message;}
+   return Choose("Leave without saving your last change? "+why,false,"Leave")==0;
+  }
   int answer=Choose("Save your changes to "+(editor.Name==""?"the new profile":editor.Name)+"?",false,"Save","Don't save");
   return answer==1 || (answer==0 && editor.Save()!=null);
  }
- void EditProfile(string name){
+ // "route" opens it on a route that still needs a country. "seed" fills in a new profile.
+ void EditProfile(string name,int route=-1,Map seed=null){
   content.Children.Clear();Find<StackPanel>("PageActions").Children.Clear();
-  var p=Profile(name);var r=Val(p,"relay") as Map;
+  bool mine=IsMine(name);var p=mine?MineNow():seed??Profile(name);var r=Val(p,"relay") as Map;
   var row=Add(content,new DockPanel());var right=Line(row);DockPanel.SetDock(right,Dock.Right);
   Btn(right,"New profile",()=>{if(MayLeave())EditProfile("");}).Margin=new Thickness(0);
-  var names=Named(Choice(row,new[]{"Create a profile"}.Concat(Names()),0),"Profile to edit");
-  if(name!="")names.SelectedItem=name;
+  var names=Named(Choice(row,new[]{"Create a profile",MineTitle}.Concat(Names()),0),"Profile to edit");
+  int here=name==""?0:mine?1:names.Items.IndexOf(name);names.SelectedIndex=here;
   bool reverting=false;
   // After the list has closed, so the question is not shown over it.
   names.SelectionChanged+=(o,e)=>{if(!reverting && names.SelectedIndex>=0)window.Dispatcher.BeginInvoke(new Action(()=>{
-   string next=names.SelectedIndex==0?"":names.SelectedItem.ToString();bool leave=false;
+   string next=names.SelectedIndex==0?"":names.SelectedIndex==1?Mine:names.SelectedItem.ToString();bool leave=false;
    Safe(()=>leave=MayLeave());
-   if(leave)EditProfile(next);else{reverting=true;names.SelectedIndex=name==""?0:names.Items.IndexOf(name);reverting=false;}
+   if(leave)EditProfile(next);else{reverting=true;names.SelectedIndex=here;reverting=false;}
   }));};
   Gap(content);var box=Box(content);
   var pair=Columns(box,2);var a=Add(pair,new StackPanel());var b=Add(pair,new StackPanel());
   var title=Input(a,"Profile name",name);
+  if(mine){a.Children.Clear();Text(a,MineTitle,17,White,true).Margin=new Thickness(0,9,0,0);Hint(a,"Used when no profile is chosen. Saves as you change it.");}
+  else if(seed!=null)title.Loaded+=(o,e)=>title.Focus();
   Label(b,"Route");
-  var mode=Choice(b,new[]{"Both hops outside my country","Avoid countries on both hops","Exit outside my country","Exit in my country","Choose exit countries"},Math.Max(0,Array.IndexOf(Modes,S(p,"where"))));Named(mode,"Route");
+  var mode=Choice(b,RouteNames,route>=0?route:Math.Max(0,Array.IndexOf(Modes,S(p,"where"))));Named(mode,"Route");
   var shared=Add(box,new StackPanel());
   var avoid=Countries(shared,"Never use on either hop",S(p,"exclude"),"exits","relays");
   var guidance=Text(shared,"",13,Muted);guidance.Margin=new Thickness(0,6,0,5);
@@ -819,13 +826,15 @@ partial class Desktop {
   var split=Check(options,"Use a different country for each hop",Yes(p,"separate"));
   var strict=Check(options,"Disconnect if a hop ends up in the wrong country",Yes(p,"strict"));
   Hint(options,"Works while this app or Stream Deck is running. After disconnecting, your traffic can leave outside the VPN.");
-  var privacy=Check(options,"Privacy Mode: choose an exit without pinging servers directly",name=="" || Yes(p,"privacy"));
+  var privacy=Check(options,"Privacy Mode: choose an exit without pinging servers directly",(name=="" && seed==null) || Yes(p,"privacy"));
   var test=Check(options,"Test the best five exits before connecting (takes a few minutes)",Yes(p,"test"));
   var dnsField=DnsPicker(options,Val(p,"dns") as Map);
   var actions=Find<StackPanel>("PageActions");
+  string stored="";Func<string> fields=null;
   Func<string> save=()=>{
-   string n=title.Text.Trim();
+   string n=mine?Mine:title.Text.Trim();
    if(!Regex.IsMatch(n,@"^[a-zA-Z0-9_-]{1,32}$"))throw new Exception("Use 1–32 letters, digits, hyphens or underscores for the profile name.");
+   if(!mine && IsMine(n))throw new Exception("That name is taken by My settings. Choose another.");
    int i=mode.SelectedIndex;
    var include=i==4?countries.Codes():"";
    var skip=i<2?avoid.Codes():excluded.Codes();
@@ -835,23 +844,30 @@ partial class Desktop {
    string first=entry.Id();
    if(first!="" && !EntryAllowed(entry.Country(),allow,block))throw new Exception("Entry server "+first+" is in a country this profile does not allow for the first hop.");
    if(allow.Split(',').Intersect(block.Split(',')).Any(x=>x!=""))throw new Exception("The first hop cannot be both only in and never in the same country.");
-   if(!n.Equals(name,StringComparison.OrdinalIgnoreCase) && Names().Contains(n,StringComparer.OrdinalIgnoreCase) && !Ask("Replace profile "+n+"?","Replace"))return null;
+   if(!mine && !n.Equals(name,StringComparison.OrdinalIgnoreCase) && Names().Contains(n,StringComparer.OrdinalIgnoreCase) && !Ask("Replace profile "+n+"?","Replace"))return null;
    var data=new Map{{"where",Modes[i]},{"countries",include},{"exclude",skip},{"relay",new Map{{"only",allow},{"exclude",block}}},
     {"privacy",privacy.IsChecked==true},{"test",test.IsChecked==true},{"strict",strict.IsChecked==true},{"separate",split.IsChecked==true}};
    if(first!="")((Map)data["relay"])["id"]=first;
    var profileDns=dnsField.Read();if(profileDns!=null)data["dns"]=profileDns;
+   if(mine){SaveMine(data);stored=fields();return Mine;}
    Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,n,Json.Serialize(data));
    Note("Saved "+n);EditProfile(n);return n;
   };
-  Func<string> fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,entry.Id(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,dnsField.Raw});
-  string stored=fields();
-  editor=new Editor{Name=name,Changed=()=>fields()!=stored,Save=save};
+  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,entry.Id(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,dnsField.Raw});
+  stored=fields();
+  editor=new Editor{Auto=mine,Look=fields,Name=name,Changed=()=>fields()!=stored,Save=save};
+  if(mine){
+   Btn(actions,"Save as profile",()=>{if(MayLeave())EditProfile("",-1,MineNow());});
+   Btn(actions,"Connect",()=>{save();Remember(Mine);Connect(Mine,false,false);},true).Margin=new Thickness(0);
+   return;
+  }
   Btn(actions,"Save profile",()=>save(),true);
   Btn(actions,"Save & connect",()=>{var n=save();if(n!=null){Remember(n);Connect(n,false,false);}});
   if(name!="")Btn(actions,"Delete",()=>{
    if(!Ask("Delete "+name+"? Networks linked to it are unlinked too.","Delete",true))return;
    var bindings=Rows(Value("Networks"));bindings.RemoveAll(x=>S(x,"profile").Equals(name,StringComparison.OrdinalIgnoreCase));Save("Networks",bindings);
    using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true)){key.DeleteValue(name);}
+   if(Value("LastProfile").Trim('"')==name)Remember(Own());
    editor=null;EditProfile("");Note("Deleted "+name);
   });
   ((Button)actions.Children[actions.Children.Count-1]).Margin=new Thickness(0);
@@ -1075,7 +1091,7 @@ partial class Desktop {
   Safe(()=>{var taken=ApplyShortcuts();if(taken.Count>0)Note(string.Join(" and ",taken)+(taken.Count>1?" are":" is")+" used by another program. Change it on the Automation page.",true);});
   // The folder may have moved since this was turned on.
   if(StartsWithWindows())StartWithWindows(true);
-  Find<Button>("Tray").Click+=(o,e)=>window.Hide();
+  Find<Button>("Tray").Click+=(o,e)=>window.Hide();Find<Button>("Mini").Click+=(o,e)=>Safe(()=>ShowMini(true));
   var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
   timer.Tick+=(o,e)=>{if(!Resting())Safe(Tick);};WatchFiles();
   window.IsVisibleChanged+=(o,e)=>{if(Seen)Safe(UpdatePage);};window.StateChanged+=(o,e)=>{if(Seen)Safe(UpdatePage);};
@@ -1160,6 +1176,15 @@ partial class Desktop {
   var line=Recent(lately,"A","x");Must(line.Length==3 && line[0]==20 && double.IsNaN(line[1]) && line[2]==30 && Recent(lately,"C","x").Length==0,"recent latency");
   int stepAt;Must(JobSteps(new Map{{"stage","connecting"},{"entry",true}},false,out stepAt).Length==2 && stepAt==1 && JobSteps(new Map{{"stage","test"}},false,out stepAt).Length==3 && stepAt==1 && JobSteps(new Map{{"stage","ping"}},false,out stepAt).Length==2 && stepAt==0,"job steps");
   Must(Tell(Parse("{\"k\":\"entry\",\"t\":1,\"city\":\"Paris\",\"server\":\"PAR-002\",\"why\":\"app\"}"))[1]=="New entry server in Paris","new entry in the timeline");
+  // My settings
+  var fresh=Fresh();Must(CleanProfile(fresh)!=null && Also(fresh,false)=="" && Shown("")==AnyExit && Shown("my-settings")==MineTitle && Shown("Work")=="Work","untouched settings");
+  var abroad=Parse("{\"where\":\"Exclude\",\"countries\":\"\",\"exclude\":\"FR,US\",\"relay\":{\"only\":\"\",\"exclude\":\"FR,US\",\"id\":\"BRU-001\"},\"privacy\":true,\"test\":false,\"strict\":true}");
+  var single=WithRoute(abroad,2);Must(S(single,"where")=="International" && S((Map)single["relay"],"exclude")=="" && S((Map)single["relay"],"id")=="BRU-001" && S(single,"exclude")=="FR,US" && Yes(single,"strict") && S(abroad,"where")=="Exclude","leaving a rule for both hops");
+  var both=WithRoute(single,0);Must(S((Map)both["relay"],"exclude")=="FR,US" && CleanProfile(both)!=null,"a rule for both hops covers the first hop");
+  Must(NeedsCountries(fresh,1) && NeedsCountries(fresh,4) && !NeedsCountries(fresh,0) && !NeedsCountries(abroad,1),"routes that need a country");
+  Must(!((Map)WithEntry(abroad,"")["relay"]).ContainsKey("id") && S((Map)WithEntry(fresh,"PAR-002")["relay"],"id")=="PAR-002","entry server in my settings");
+  bool refused=false;try{CheckEntry("PAR-002","FR",abroad);}catch(Exception){refused=true;}Must(refused,"entry server in an avoided country");CheckEntry("BRU-001","BE",abroad);
+  Must(Also(abroad,true).Contains("Strict mode") && Also(abroad,true).Contains("BRU-001") && !Also(abroad,false).Contains("BRU-001"),"what a profile does");
   Must(CleanTime("8:05")=="08:05","time");Refused(()=>CleanTime("24:00"),"time 24:00");
   Must(AppRules("[{\"app\":\"a.exe\",\"profile\":\"P\"},{\"app\":\"..\\\\a.exe\",\"profile\":\"P\"},{\"app\":\"b.exe\",\"profile\":\"bad name\"}]").Count==1,"program rules");
   Must(SchedulesIn(Value("Schedules")).Count==2 && SchedulesIn(Value("Schedules").Replace("controld-family","network").Replace("08:30","8:30")).Count==0,"schedules");
@@ -1288,6 +1313,11 @@ partial class Desktop {
   }
   // Not connected, and a wide map.
   preview=true;state=Parse("{\"state\":\"disconnected\",\"killSwitch\":\"off\",\"network\":\"Home\"}");shoot("off",0,1070,772);
+  // Changed while connected, a named profile's options, and My settings in full.
+  state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"port\":50000,\"route\":\"Match\",\"ms\":34,\"ready\":false,\"samples\":2,\"baseline\":30,\"killSwitch\":\"off\",\"dns\":{\"provider\":\"cloudflare\",\"name\":\"Cloudflare\",\"health\":\"ok\"}}");
+  picked=true;shoot("apply",0,1070,900);shoot("apply-small",0,900,680);Recolour(true);shoot("apply-light",0,1070,900);ShowBeat(19);shoot("hare-light",-1,1070,900);Recolour(false);picked=false;
+  state["route"]="Relay mismatch";shoot("mismatch",0,1070,772);
+  Open(1);EditProfile(Mine);shoot("mine",-1,1070,0);editor=null;
   // A job under way: testing exits, a new entry server, and the smallest window.
   foreach(var job in new[]{"test:{\"stage\":\"test\",\"round\":2,\"of\":3,\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}","entry:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}","entry-small:{\"stage\":\"connecting\",\"entry\":true,\"city\":\"Amsterdam\"}"}){
    int cut=job.IndexOf(':');string name=job.Substring(0,cut);

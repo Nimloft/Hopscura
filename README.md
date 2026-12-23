@@ -6,7 +6,7 @@ Choose a Mullvad exit, control which countries Obscura can use for the first hop
 
 **[Download the latest release](https://github.com/Nimloft/Hopscura/releases/latest)** · [Release notes](CHANGELOG.md)
 
-![Desktop overview showing Brussels as the Obscura relay, Amsterdam as the Mullvad exit, QUIC transport and a matching route](docs/images/desktop-overview.png)
+![Desktop overview showing Brussels as the Obscura relay, Amsterdam as the Mullvad exit, QUIC transport and normal latency](docs/images/desktop-overview.png)
 
 *Example connection with sample data. Obscura chooses the relay from eligible servers. Hopscura ranks exits and can measure the actual routes through the VPN.*
 
@@ -43,7 +43,7 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 ### Find your way around
 
 - Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there.
-- **Mini window**, on Overview and in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
+- **Mini window**, beside **Minimize to tray** and in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
 - **Settings → Appearance** has a light theme and text sizes up to 150%. Both follow Windows unless you choose.
 
 ![Overview in the light theme](docs/images/desktop-light.png)
@@ -51,6 +51,8 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 **Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, find a new exit, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
 
 **Overview** has a map with your country, the relay and the exit. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
+
+**My settings**, under **Connection** on Overview, is the route used when no profile is chosen. Change **Route** or **Entry server** there and it is saved at once, for the next time you connect. If you are connected, **Apply now** reconnects with it. **More options** has countries, strict mode, separation and DNS, and saves by itself too. Use **Save as profile** to keep a copy under a name, for a network, a program or a Stream Deck key. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
 
 ## A one-press route outside your country
 
@@ -224,7 +226,7 @@ You still need the official app to install or update Obscura, sign in and manage
 
 **Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **Restore defaults** in **Firewall** to let Obscura pick again.
 
-Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. The port is also shown under **Transport**.
+Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. Point at **Transport** on Overview to see the port in use.
 
 In **Firewall**, use **Check blocked servers**, **Update server list** or **Restore defaults**. On Stream Deck, assign **Relay firewall** to the reset action and hold for two seconds. This clears the active policy and keeps saved profiles.
 
