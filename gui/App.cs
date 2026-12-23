@@ -375,6 +375,16 @@ partial class Desktop {
    Find<System.Windows.Shapes.Ellipse>("FooterDot").Fill=B(Held || DnsProblem!="" || S(state,"blocked")!="" || S(state,"health")=="slow"?Amber:S(state,"state")=="connected"?Good:"#7C787A");
   }
   Safe(ConnectOnStart);
+  if(Seen)UpdatePage();
+  if(page==WelcomePage && step==0 && ready!=welcomeReady){welcomeReady=ready;Open(WelcomePage);}
+  RunTasks();UpdateMini();
+  Alert();ShowOffer();
+  UpdateTray();
+  UpdateHare();
+ }
+ // Nobody is looking while the window is in the tray or minimised. It is brought up to date as it returns.
+ bool Seen {get{return window.IsVisible && window.WindowState!=WindowState.Minimized;}}
+ void UpdatePage(){
   if(page==0)UpdateOverview();
   if(page==3 && benchmarkStep!=null){
    bool running=busy && (!Quiet || lastAction=="speed") && !disconnecting;
@@ -388,11 +398,6 @@ partial class Desktop {
   if(page==CheckPage)UpdateChecks();
   if(page==ActivityPage)UpdateActivity();
   if(page==AutoPage)UpdateRotation();
-  if(page==WelcomePage && step==0 && ready!=welcomeReady){welcomeReady=ready;Open(WelcomePage);}
-  RunTasks();UpdateMini();
-  Alert();ShowOffer();
-  UpdateTray();
-  UpdateHare();
   if(page==2)UpdateGuard();
   if(page==2 && networkLabel!=null)networkLabel.Text=S(state,"network")==""?"Waiting for a network…":S(state,"network");
   if(page==4 && Num(state,"sampleAt")!=historyTime && Find<ScrollViewer>("Scroll").VerticalOffset==0)Open(4);
@@ -1025,7 +1030,9 @@ partial class Desktop {
   cancel.Click+=(o,e)=>Safe(CancelJob);
  }
  void Run(bool hidden){
-  var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};MoveOldData();Directory.CreateDirectory(dir);Build();
+  var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};MoveOldData();Directory.CreateDirectory(dir);
+  // Windows notes which code a start needs, and gets it ready in the background next time. Pages then open sooner.
+  System.Runtime.ProfileOptimization.SetProfileRoot(dir);System.Runtime.ProfileOptimization.StartProfile("startup.profile");Build();
   app.Resources.Add(typeof(ToolTip),window.Resources[typeof(ToolTip)]);
   ApplyLook();WatchLook(app);PlaceWindow();
   ready=Current();
@@ -1036,6 +1043,7 @@ partial class Desktop {
   Find<Button>("Tray").Click+=(o,e)=>window.Hide();
   var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
   timer.Tick+=(o,e)=>Safe(Tick);
+  window.IsVisibleChanged+=(o,e)=>{if(Seen)Safe(UpdatePage);};window.StateChanged+=(o,e)=>{if(Seen)Safe(UpdatePage);};
   app.SessionEnding+=(o,e)=>exiting=true;                // Never hold up a shutdown.
   window.Closing+=(o,e)=>{
    Safe(KeepPlace);
@@ -1062,10 +1070,15 @@ partial class Desktop {
  static void Checks(){
   Must(CleanId("nextdns"," https://dns.nextdns.io/ABCDEF/pc ")=="abcdef" && CleanId("controld","https://dns.controld.com/abcd1234")=="abcd1234","IDs from a pasted address");
   Refused(()=>CleanId("nextdns","12345"),"short ID");Refused(()=>CleanId("controld","ab cd;"),"ID with symbols");
-  Must(Presets.All(c=>TileText(c)[0]!="" && TileText(c)[1]!="") && Kinds.All(k=>Suggested(k.Split(':')[0]).Count>=2),"the providers to spread over");
-  Must(CheckSpread(new[]{"dnssb","ffmuc"})=="dnssb,ffmuc" && SpreadIds().Length==4 && Presets.All(c=>Kinds.Any(k=>k.StartsWith(KindOf(c)+":"))),"spread providers");
+  Must(Kinds.All(k=>Suggested(k.Split(':')[0]).Count>=2) && Presets.Concat(Retired).All(c=>KindName(c.Kind)!="") && Presets.All(c=>HomeOf(c.Id)!="" && Brands.Any(h=>h.Id==BrandOf(c.Id))),"the providers and their filters");
+  Must(CheckSpread(new[]{"dnssb","quad9"})=="dnssb,quad9" && SpreadIds().Length==4 && SpreadIds().All(x=>Variant(x).Kind=="none"),"spread providers");
   Refused(()=>CheckSpread(new[]{"dnssb"}),"one provider to spread over");
-  Must(KindOf(Presets.First(c=>c.Id=="controld-hagezi-tif"))=="malware" && KindOf(Presets.First(c=>c.Id=="quad9"))=="malware" && KindOf(Presets.First(c=>c.Id=="dns4eu-noads"))=="ads" && KindOf(Presets.First(c=>c.Id=="controld-p2"))=="ads" && KindOf(Presets.First(c=>c.Id=="dns4eu-child-noads"))=="family","kinds of filter");
+  Must(Known("controld-hagezi-pro") && Known("nextdns") && !Known("dnsforge") && !Known("") && NameOf("controld")=="Control D Premium","known DNS choices");
+  // One entry per provider. Free or Premium and what to block follow, and a provider from 1.1.0 is only there where it is in use.
+  Func<string,DnsPick> pickOf=id=>{var p=new StackPanel();return new DnsPick(p,p,id,"DNS",true);};
+  foreach(var c in Presets.Concat(Retired).Concat(Brands))Must(pickOf(c.Id).Id==c.Id && pickOf(c.Id).List.SelectedIndex>=0,"choosing "+c.Id);
+  var plan=pickOf("controld-hagezi-pro");Must(plan.List.Items.Count==Brands.Length && pickOf("dns4eu").List.Items.Count==Brands.Length+1 && pickOf("gone").Id=="obscura","the DNS list");
+  plan.Show("controld");Must(plan.Id=="controld","Premium");plan.Show("cloudflare-family");Must(plan.Id=="cloudflare-family" && plan.About.Contains("adult"),"another provider's filter");
   var devices=Endpoints("controld",SampleDevices);
   Must(devices.Count==1 && S(devices[0],"id")=="2bmen1byrpr" && S(devices[0],"profile")=="Everyday","Control D endpoints");
   var profiles=Endpoints("nextdns","{\"data\":[{\"id\":\"c2ke6a\",\"role\":\"owner\",\"name\":null}]}");
@@ -1164,7 +1177,8 @@ partial class Desktop {
    var tallPng=new PngBitmapEncoder();tallPng.Frames.Add(BitmapFrame.Create(full));
    using(var stream=File.Create(Path.Combine("backup","preview-tall-"+tall+".png")))tallPng.Save(stream);
   }
-  Open(DnsPage);dnsChoice.SelectedIndex=1;Must(Chosen=="spread" && dnsChoice.Items.Count==Choices.Length && Enumerable.Range(0,Choices.Length).All(i=>dnsChoice.Items[i]==Choices[i]),"the DNS list and its choices are in a different order");dnsChoice.ApplyTemplate();var popup=(System.Windows.Controls.Primitives.Popup)dnsChoice.Template.FindName("PART_Popup",dnsChoice);var openList=(FrameworkElement)popup.Child;popup.Child=null;
+  Open(DnsPage);dnsPick.Show("spread");Must(Chosen=="spread" && spreadFields.Visibility==Visibility.Visible,"choosing Spread");
+  var list=dnsPick.List;list.ApplyTemplate();var popup=(System.Windows.Controls.Primitives.Popup)list.Template.FindName("PART_Popup",list);var openList=(FrameworkElement)popup.Child;popup.Child=null;
   var listBoard=new Grid{Background=B("#111112")};listBoard.Resources.MergedDictionaries.Add(window.Resources);listBoard.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty,window.FontFamily);listBoard.Children.Add(openList);
   listBoard.Measure(new Size(660,400));listBoard.Arrange(new Rect(0,0,660,400));listBoard.UpdateLayout();var listPic=new RenderTargetBitmap(660,400,96,96,PixelFormats.Pbgra32);listPic.Render(listBoard);
   var listPng=new PngBitmapEncoder();listPng.Frames.Add(BitmapFrame.Create(listPic));using(var stream=File.Create(Path.Combine("backup","preview-list.png")))listPng.Save(stream);
@@ -1194,7 +1208,7 @@ partial class Desktop {
    if(fit){h=Math.Max(690,(int)(h-Find<ScrollViewer>("Scroll").ViewportHeight+content.DesiredSize.Height+14));r.Measure(new Size(w,h));r.Arrange(new Rect(0,0,w,h));r.UpdateLayout();}
    snap(r,w,h,name);
   };
-  state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"killSwitch\":\"on\",\"network\":\"Home\",\"rotateAt\":"+new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(14.5)).ToUnixTimeMilliseconds()+",\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld-hagezi-normal\",\"name\":\"Control D Free\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
+  state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"killSwitch\":\"on\",\"network\":\"Home\",\"rotateAt\":"+new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(14.5)).ToUnixTimeMilliseconds()+",\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld-p2\",\"name\":\"Control D Free\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
   for(step=0;step<Steps.Length;step++)shoot("welcome-"+(step+1),WelcomePage,1070,720);
   step=Steps.Length-1;tasks=new[]{"Connect","Set DNS","Turn on the kill switch","Check privacy"}.Select(n=>new Task1{Name=n,State="ok"}).ToList();shoot("welcome-done",WelcomePage,1070,900);tasks=null;step=0;
   Action quick=()=>{
@@ -1209,8 +1223,8 @@ partial class Desktop {
   Open(CheckPage);ShowAll(siteRows,new[]{Judge("ads.example.com",new SiteFacts{Other=true,OtherAsked=true})});siteName.Text="ads.example.com";shoot("doc-site",-1,1070,0);
   // Spreading: what is in use, another kind of filter, and as small as the window gets.
   Action<string> spreading=n=>{
-   var before=state["dns"];state["dns"]=new Map{{"provider","spread"},{"name","Spread over 4 providers"},{"relay","spread"},{"over","DNS.SB, le_dns, FFMUC, Aquilenet"},{"encrypted",true},{"health","ok"},{"servers","127.0.0.54"}};
-   Open(DnsPage);shoot(n,-1,1070,0);Under(content).OfType<RadioButton>().First().IsChecked=true;shoot(n+"-ads",-1,920,0);state["dns"]=before;
+   var before=state["dns"];state["dns"]=new Map{{"provider","spread"},{"name","Spread over 4 providers"},{"relay","spread"},{"over","DNS.SB, Cloudflare, Control D Free, AdGuard DNS"},{"encrypted",true},{"health","ok"},{"servers","127.0.0.54"}};
+   Open(DnsPage);shoot(n,-1,1070,0);Under(spreadFields).OfType<RadioButton>().First(r=>(string)r.Content=="Ads and trackers").IsChecked=true;shoot(n+"-ads",-1,920,0);state["dns"]=before;
   };
   spreading("doc-spread");
   step=1;shoot("doc-welcome",WelcomePage,1070,0);step=0;

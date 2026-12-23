@@ -11,10 +11,11 @@ More control over the servers and keys behind your connection.
 - **Port 53 warning.** Overview tells you when Obscura is using the port meant for DNS, which some networks slow down or inspect, and offers to reconnect.
 - **Kill switch tip.** Overview suggests the kill switch while it is off, and **Firewall** explains what it covers.
 - **Port** is shown on Overview, under **Transport**.
-- **Spread DNS lookups.** Each website sticks to one of the 2 to 8 DNS providers you choose, so none of them sees everything. If one is down, the next takes over.
+- **Spread DNS lookups.** Each website sticks to one of the DNS providers you choose, so none of them sees everything. If one is down, the next takes over.
 - **Hide my IP address from DNS.** With Oblivious DNS, a relay passes on sealed lookups. The DNS provider does not see your exit's IP address, and the relay cannot read the lookup.
-- **25 more DNS choices,** mostly small European providers. They include DNS.SB, dnsforge, FFMUC, Digitalcourage, CZ.NIC, FDN and UncensoredDNS.
-- **Easier to find your way.** DNS providers are listed by what they block, and the speed test marks the one you use. **WireGuard key** and **Local networks** have their own cards in **Settings**.
+- **A shorter DNS list.** Each provider is listed once: Cloudflare, Control D, NextDNS, DNS.SB, AdGuard DNS and Quad9. Then choose what to block, and **Free** or **Premium** for Control D and NextDNS. DNS4EU and the Hagezi, OISD and social media filters are no longer listed, but keep working where you already use them.
+- **Faster.** The DNS list and pages open sooner, and Hopscura does less while its window is in the tray.
+- **Easier to find your way.** The DNS speed test marks the provider you use. **WireGuard key** and **Local networks** have their own cards in **Settings**.
 
 ### Fixed
 

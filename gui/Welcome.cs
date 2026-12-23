@@ -51,7 +51,7 @@ partial class Desktop {
   }else if(step==2){
    Hint(box,"DNS looks up the address of every site. It stays inside the VPN with all of these. You can change it later, or use your own Control D or NextDNS.");
    Option(box,"Obscura DNS","Mullvad's own servers, inside the VPN. No filtering unless you turn it on.",wantDns=="",()=>{wantDns="";again();});
-   Option(box,"Block ads and trackers","Control D Free with the Hagezi Normal list. No account needed.",wantDns=="controld-hagezi-normal",()=>{wantDns="controld-hagezi-normal";again();});
+   Option(box,"Block ads and trackers","Control D Free. Also blocks malware. No account needed.",wantDns=="controld-p2",()=>{wantDns="controld-p2";again();});
    Option(box,"Block dangerous sites","Quad9. Blocks malware and phishing, and nothing else.",wantDns=="quad9",()=>{wantDns="quad9";again();});
   }else if(step==3){
    Hint(box,"VPN connections can drop for a moment, for example when you change Wi-Fi.");
@@ -61,7 +61,7 @@ partial class Desktop {
    Hint(box,"This connects the VPN, which interrupts your internet for a few seconds.");
    if(tasks==null)ShowAll(box,new[]{
      Found("info",wantRoute=="simple"?AnyExit:wantRoute=="both"?"Both hops outside my country":"Two different countries, both abroad",wantRoute=="simple"?"Nothing is saved for this route.":"Saved as the profile "+FirstProfile+"."),
-     Found("info",wantDns==""?"Obscura DNS":Choices.First(c=>c.Id==wantDns).Name,"Inside the VPN."),
+     Found("info",wantDns==""?"Obscura DNS":NameOf(wantDns),"Inside the VPN."),
      Found("info",wantKill?"Kill switch on":"Kill switch off","Change it any time under Firewall.")});
    else{
     foreach(var t in tasks)Show(box,Found(t.State=="ok"?"ok":t.State=="bad"?"look":"info",t.Name,t.State=="ok"?"Done":t.State=="bad"?t.Text:t.State=="run"?"Working…":"Waiting"),(row,title,act)=>Btn(row,title,act));

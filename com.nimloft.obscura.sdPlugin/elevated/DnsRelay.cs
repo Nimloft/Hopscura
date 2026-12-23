@@ -20,7 +20,7 @@ using System.Threading.Tasks;
 namespace Hopscura {
 
 public sealed class DnsUpstream {
-    public string Key = "", Tls = "", Url = "", Target = "";   // Exactly one of: DNS over TLS name, DNS over HTTPS address, oblivious target.
+    public string Key = "", Tls = "", Target = "";   // Exactly one of: DNS over TLS name, oblivious target.
     public string[] Addresses = new string[0];                 // Of the server itself, so no lookup is needed to reach it.
     internal int Fails; internal DateTime RestUntil; internal long Answered;
     internal byte[] KeyId, PublicKey; internal DateTime KeyRead;
@@ -133,7 +133,7 @@ public static class DnsRelay {
     }
     static byte[] Try(DnsUpstream u, byte[] query) {
         try {
-            var reply = u.Target != "" ? Oblivious(u, query) : u.Tls != "" ? OverTls(u, query) : OverHttps(u, query);
+            var reply = u.Target != "" ? Oblivious(u, query) : OverTls(u, query);
             if (reply.Length < 12 || (reply[2] & 0x80) == 0 || (reply[3] & 15) == 5) throw new IOException("Refused.");
             u.Fails = 0;
             // This provider works but could not look the name up. Another one may.
@@ -278,11 +278,6 @@ public static class DnsRelay {
             if (reply.Length < 12 || reply[0] != query[0] || reply[1] != query[1]) throw new IOException("Unexpected reply.");
             return reply;
         });
-    }
-    static byte[] OverHttps(DnsUpstream u, byte[] query) {
-        var m = (byte[])query.Clone(); m[0] = m[1] = 0;
-        int code; var body = Http(u.Addresses, new Uri(u.Url), "application/dns-message", m, out code);
-        if (code != 200) throw new IOException("HTTP " + code); return body;
     }
     static byte[] Http(string[] addresses, Uri url, string type, byte[] body, out int code) {
         int status = 0;

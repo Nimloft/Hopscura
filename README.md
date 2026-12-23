@@ -24,6 +24,8 @@ Install and sign in to the official Obscura VPN app on 64-bit Windows first. Hop
 
 You can skip the guide and open it again from **Settings**.
 
+The app has no installer and runs from whichever folder you extract it to. It adds nothing to the Start menu and doesn't copy itself anywhere. Only the background helper is set up in Windows: three script files in `C:\ProgramData\Hopscura` and two scheduled tasks. Your history and logs are kept in `%LOCALAPPDATA%\Hopscura`, and your settings in the registry.
+
 ### If Windows shows a warning
 
 Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
@@ -182,19 +184,20 @@ Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another prov
 
 | Option | What you need |
 | --- | --- |
-| **Control D Free, Quad9, AdGuard, Cloudflare, DNS4EU** | Nothing. Pick a filter and choose **Apply**. |
-| **DNS.SB, dnsforge, le_dns, DNSBunker, Applied Privacy, FFMUC, Digitalcourage, UncensoredDNS, CZ.NIC, Restena, DNS4ALL, FDN, Aquilenet, La Contre-Voie, dismail.de, NKSC, CERT.LV** | Nothing. These are smaller European providers, and some block ads or malware. |
-| **Spread across providers** | A kind of filter and 2 to 8 providers. |
+| **Cloudflare, AdGuard DNS, Quad9, DNS.SB** | Nothing. Pick what to block, where there is a choice, and select **Apply**. |
+| **Control D, Free** | Nothing. Blocks nothing, malware, ads and trackers, or adult sites as well. |
+| **Control D, Premium** | The resolver ID of an endpoint in your Control D dashboard. |
+| **NextDNS, Free** | Nothing. It does not block anything. |
+| **NextDNS, Premium** | The profile ID from my.nextdns.io under **Setup**. A free NextDNS account has one too. Hopscura uses servers near your exit. |
+| **Spread across providers** | What to block, and at least two providers. |
 | **Hide my IP address (Oblivious DNS)** | Nothing. |
-| **My Control D** | The resolver ID of an endpoint in your Control D dashboard. |
-| **My NextDNS** | The profile ID from my.nextdns.io under **Setup**. Hopscura uses servers near your exit. |
 | **Custom servers** | IP addresses, and a DNS over HTTPS address for encryption. Windows asks for administrator approval. |
 | **My network's DNS** | Nothing, but lookups leave **outside the VPN**. |
 
 - Encrypted providers use DNS over HTTPS, which needs Windows 11. If a provider stops answering, sites may not load until you choose another. Hopscura never falls back to unencrypted DNS by itself.
 - **Spread across providers** sends every lookup for a website to the same provider, so each one sees only part of what you visit. If it does not answer within 1.5 seconds, the next one is asked too.
 - **Hide my IP address** sends each lookup sealed through a relay to dnscry.pt in Amsterdam, Frankfurt or Düsseldorf. The provider reads the lookup but sees the relay's address. The relay sees your exit's address but cannot read the lookup. To fetch its encryption key, Hopscura contacts the provider directly a few times a day, without a lookup. The VPN already hides your home address from every provider, so this adds a second layer. It is slower, and depends on two relays run by volunteers.
-- For these two, and for Digitalcourage and CERT.LV, a small DNS service runs on this PC in Hopscura's background task. It answers only this PC, connects only through the VPN, and always encrypts.
+- For these two, a small DNS service runs on this PC in Hopscura's background task. It answers only this PC, connects only through the VPN, and always encrypts.
 - **Pause for 5 minutes** turns filtering off and uses Mullvad DNS inside the VPN. The **DNS** key on Stream Deck does the same, or switches provider.
 - **Run speed test** compares providers from your current exit.
 - Choose a provider under **DNS** in a profile to apply it whenever that profile connects.
@@ -304,4 +307,4 @@ streamdeck validate com.nimloft.obscura.sdPlugin
 
 `./tools/package.ps1` builds the app, checks that every file has the same version, and creates the ZIP and the `.streamDeckPlugin` file. It prints their SHA-256 fingerprints.
 
-[MIT license](LICENSE). The smaller European DNS providers and the ideas of spreading and hiding lookups come from [tarzanDNS](https://github.com/doelio/tarzan-dns), also under the MIT license.
+[MIT license](LICENSE). The ideas of spreading and hiding DNS lookups come from [tarzanDNS](https://github.com/doelio/tarzan-dns), also under the MIT license.

@@ -1660,58 +1660,39 @@ $TunnelDns = '10.64.0.1'                      # Mullvad's own DNS inside the tun
 # Control D serves every free filter from the same two addresses. Its per-filter addresses do not all answer over HTTPS.
 function Get-DnsCatalog {
     $list = [ordered]@{}
-    $free = [ordered]@{'p0'='unfiltered'; 'p1'='blocks malware'; 'p2'='blocks ads and trackers'; 'p3'='blocks ads and social media'; 'family'='family friendly'
-        'x-oisd-basic'='OISD Basic'; 'x-oisd'='OISD Full'; 'x-hagezi-light'='Hagezi Light'; 'x-hagezi-normal'='Hagezi Normal'
-        'x-hagezi-pro'='Hagezi Pro'; 'x-hagezi-proplus'='Hagezi Pro Plus'; 'x-hagezi-ultimate'='Hagezi Ultimate'; 'x-hagezi-tif'='Hagezi Threat Intelligence'}
-    foreach ($k in $free.Keys) {
-        $list["controld-$($k -replace '^x-','')"] = @{name="Control D Free, $($free[$k])"; servers=@('76.76.2.11','76.76.10.11')
-            template="https://freedns.controld.com/$k"; tls="$k.freedns.controld.com"}
+    $rows = @(
+        @('cloudflare','Cloudflare, unfiltered','1.1.1.1 1.0.0.1','cloudflare-dns.com'),
+        @('cloudflare-security','Cloudflare, blocks malware','1.1.1.2 1.0.0.2','security.cloudflare-dns.com'),
+        @('cloudflare-family','Cloudflare, family filter','1.1.1.3 1.0.0.3','family.cloudflare-dns.com'),
+        @('controld-p0','unfiltered'), @('controld-p1','blocks malware'), @('controld-p2','blocks ads and trackers'), @('controld-family','family filter'),
+        @('nextdns-free','NextDNS Free, unfiltered','45.90.28.0 45.90.30.0','dns.nextdns.io'),
+        @('dnssb','DNS.SB, unfiltered','185.222.222.222 45.11.45.11','dot.sb','https://doh.dns.sb/dns-query'),
+        @('adguard-unfiltered','AdGuard DNS, unfiltered','94.140.14.140 94.140.14.141','unfiltered.adguard-dns.com'),
+        @('adguard','AdGuard DNS, blocks ads and trackers','94.140.14.14 94.140.15.15','dns.adguard-dns.com'),
+        @('adguard-family','AdGuard DNS, family filter','94.140.14.15 94.140.15.16','family.adguard-dns.com'),
+        @('quad9','Quad9, blocks malware','9.9.9.9 149.112.112.112','dns.quad9.net'),
+        # Offered by 1.1.0. No longer listed, but profiles, schedules and keys that use them keep working.
+        @('controld-p3','blocks ads and social media','old'), @('controld-oisd-basic','OISD Basic','old'), @('controld-oisd','OISD Full','old'),
+        @('controld-hagezi-light','Hagezi Light','old'), @('controld-hagezi-normal','Hagezi Normal','old'), @('controld-hagezi-pro','Hagezi Pro','old'),
+        @('controld-hagezi-proplus','Hagezi Pro Plus','old'), @('controld-hagezi-ultimate','Hagezi Ultimate','old'), @('controld-hagezi-tif','Hagezi Threat Intelligence','old'),
+        @('dns4eu','DNS4EU, blocks malware','86.54.11.1 86.54.11.201','protective.joindns4.eu','old'),
+        @('dns4eu-noads','DNS4EU, blocks malware and ads','86.54.11.13 86.54.11.213','noads.joindns4.eu','old'),
+        @('dns4eu-child','DNS4EU, child protection filter','86.54.11.12 86.54.11.212','child.joindns4.eu','old'),
+        @('dns4eu-unfiltered','DNS4EU, unfiltered','86.54.11.100 86.54.11.200','unfiltered.joindns4.eu','old')
+    )
+    foreach ($m in $rows) {
+        $old = $m[-1] -eq 'old'
+        if ($m[0] -like 'controld-*') {
+            $k = $m[0] -replace '^controld-(?=oisd|hagezi)','x-' -replace '^controld-',''
+            $list[$m[0]] = @{name="Control D Free, $($m[1])"; servers=@('76.76.2.11','76.76.10.11'); template="https://freedns.controld.com/$k"; tls="$k.freedns.controld.com"; old=$old}
+        } else {
+            $list[$m[0]] = @{name=$m[1]; servers=@($m[2].Split(' ')); tls=$m[3]; old=$old
+                template=$(if ($m.Count -gt 4 -and !$old) { $m[4] } else { "https://$($m[3])/dns-query" })}
+        }
     }
-    $more = @(
-        @('quad9','Quad9, blocks malware','9.9.9.9','149.112.112.112','dns.quad9.net'),
-        @('adguard','AdGuard, blocks ads and trackers','94.140.14.14','94.140.15.15','dns.adguard-dns.com'),
-        @('adguard-unfiltered','AdGuard, unfiltered','94.140.14.140','94.140.14.141','unfiltered.adguard-dns.com'),
-        @('adguard-family','AdGuard, family filter','94.140.14.15','94.140.15.16','family.adguard-dns.com'),
-        @('cloudflare','Cloudflare, unfiltered','1.1.1.1','1.0.0.1','cloudflare-dns.com'),
-        @('cloudflare-security','Cloudflare, blocks malware','1.1.1.2','1.0.0.2','security.cloudflare-dns.com'),
-        @('cloudflare-family','Cloudflare, family filter','1.1.1.3','1.0.0.3','family.cloudflare-dns.com'),
-        @('dns4eu','DNS4EU, blocks malware','86.54.11.1','86.54.11.201','protective.joindns4.eu'),
-        @('dns4eu-noads','DNS4EU, blocks malware and ads','86.54.11.13','86.54.11.213','noads.joindns4.eu'),
-        @('dns4eu-child','DNS4EU, child protection filter','86.54.11.12','86.54.11.212','child.joindns4.eu'),
-        @('dns4eu-child-noads','DNS4EU, child protection filter and no ads','86.54.11.11','86.54.11.211','child-noads.joindns4.eu'),
-        @('dns4eu-unfiltered','DNS4EU, unfiltered','86.54.11.100','86.54.11.200','unfiltered.joindns4.eu')
-    )
-    foreach ($m in $more) { $list[$m[0]] = @{name=$m[1]; servers=@($m[2],$m[3]); template="https://$($m[4])/dns-query"; tls=$m[4]} }
-    # Smaller European providers, from the list in tarzanDNS (MIT license). Without a template, Windows cannot use the provider
-    # itself, and Hopscura's DNS service reaches it over TLS. Without a TLS name there is only DNS over HTTPS.
-    $europe = @(
-        @('dnssb','DNS.SB, unfiltered','185.222.222.222 45.11.45.11','https://doh.dns.sb/dns-query','dot.sb'),
-        @('dnsforge','dnsforge, blocks ads and trackers','49.12.67.122 91.99.154.175','https://dnsforge.de/dns-query','dnsforge.de'),
-        @('dnsforge-clean','dnsforge, family filter','49.12.223.2 49.12.43.208','https://clean.dnsforge.de/dns-query','clean.dnsforge.de'),
-        @('dnsforge-hard','dnsforge, strict filter','49.12.222.213 88.198.122.154','https://hard.dnsforge.de/dns-query','hard.dnsforge.de'),
-        @('dnsforge-blank','dnsforge, unfiltered','138.199.149.249 78.47.71.194','https://blank.dnsforge.de/dns-query','blank.dnsforge.de'),
-        @('ledns','le_dns, unfiltered','51.75.96.82 51.89.95.33','https://ledns.eu/dns-query','ledns.eu'),
-        @('dnsbunker','DNSBunker, blocks ads and trackers','185.250.250.61','https://dnsbunker.org/dns-query','dnsbunker.org'),
-        @('appliedprivacy','Applied Privacy, unfiltered','146.255.56.98','https://doh.applied-privacy.net/query','dot1.applied-privacy.net'),
-        @('ffmuc','FFMUC, unfiltered','5.1.66.255 185.150.99.255','https://doh.ffmuc.net/dns-query','dot.ffmuc.net'),
-        @('digitalcourage','Digitalcourage, unfiltered','5.9.164.112','','dns3.digitalcourage.de'),
-        @('nksc','NKSC Lithuania, blocks malware','91.207.154.1 91.207.155.1','https://doh.domreg.lt/dns-query','doh.domreg.lt'),
-        @('certlv','CERT.LV Latvia, blocks malware','91.198.156.20','','doh.lv'),
-        @('uncensoreddns','UncensoredDNS Denmark, unfiltered','89.233.43.71','https://unicast.uncensoreddns.org/dns-query','unicast.uncensoreddns.org'),
-        @('uncensoreddns-anycast','UncensoredDNS anycast, unfiltered','91.239.100.100','https://anycast.uncensoreddns.org/dns-query','anycast.uncensoreddns.org'),
-        @('cznic','CZ.NIC, unfiltered','193.17.47.1 185.43.135.1','https://odvr.nic.cz/dns-query','odvr.nic.cz'),
-        @('restena','Restena, unfiltered','158.64.1.29','https://dnspub.restena.lu/dns-query','dnspub.restena.lu'),
-        @('dns4all','DNS4ALL, unfiltered','194.0.5.3','https://doh.dns4all.eu/dns-query','dot.dns4all.eu'),
-        @('fdn','FDN ns0, unfiltered','80.67.169.12','https://ns0.fdn.fr/dns-query','ns0.fdn.fr'),
-        @('fdn-ns1','FDN ns1, unfiltered','80.67.169.40','https://ns1.fdn.fr/dns-query','ns1.fdn.fr'),
-        @('aquilenet','Aquilenet, unfiltered','45.67.81.23','https://dns.aquilenet.fr/dns-query','dns.aquilenet.fr'),
-        @('lacontrevoie','La Contre-Voie, unfiltered','178.105.16.6','https://doh.lacontrevoie.fr/dns-query',''),
-        @('dismail','dismail.de fdns1, blocks ads and trackers','116.203.32.217','https://fdns1.dismail.de/dns-query','fdns1.dismail.de'),
-        @('dismail-2','dismail.de fdns2, blocks ads and trackers','159.69.114.157','https://fdns2.dismail.de/dns-query','fdns2.dismail.de')
-    )
-    foreach ($m in $europe) { $list[$m[0]] = @{name=$m[1]; servers=@($m[2].Split(' ')); template=$m[3]; tls=$m[4]} }
     return $list
 }
+function Get-ListedDns { $all = Get-DnsCatalog; @($all.Keys | Where-Object { !$all[$_].old }) }
 
 # Oblivious DNS: a relay passes on a sealed lookup, so the resolver never learns who asked. Different people run the two.
 function Get-ObliviousDns {
@@ -1722,13 +1703,16 @@ function Get-ObliviousDns {
 
 # The providers to spread over: from the request, else the ones saved for this Windows user, else a few independent ones.
 function Get-SpreadIds($Spec) {
+    $listed = Get-ListedDns
     $text = [string]$Spec.providers
-    if (!$text) { $text = [string](Get-ItemProperty -LiteralPath $SettingsKey -ErrorAction SilentlyContinue).DnsSpread }
-    if (!$text) { $text = 'dnssb,ledns,ffmuc,aquilenet' }
+    if (!$text) {
+        # A saved list can name a provider that is no longer offered.
+        $text = @(([string](Get-ItemProperty -LiteralPath $SettingsKey -ErrorAction SilentlyContinue).DnsSpread).Split(',') | Where-Object { $_ -in $listed }) -join ','
+        if ($text -notlike '*,*') { $text = 'dnssb,cloudflare,controld-p0,adguard-unfiltered' }
+    }
     $ids = @($text.Split(',') | Select-Object -Unique)
     if ($ids.Count -lt 2 -or $ids.Count -gt 8) { throw 'Choose 2 to 8 DNS providers to spread lookups over.' }
-    $catalog = Get-DnsCatalog
-    foreach ($id in $ids) { if (!$id -or !$catalog.Contains($id)) { throw 'Unknown DNS provider.' } }
+    foreach ($id in $ids) { if ($id -notin $listed) { throw 'Unknown DNS provider.' } }
     return $ids
 }
 
@@ -1812,7 +1796,6 @@ function Resolve-DnsChoice($Spec) {
             $preset = if ($provider) { (Get-DnsCatalog)[$provider] }
             if (!$preset) { throw 'Unknown DNS provider.' }
             $choice.name = $preset.name; $choice.servers = @($preset.servers); $choice.template = $preset.template; $choice.tls = $preset.tls
-            if (!$preset.template) { $choice.relay = 'single'; $choice.over = @($provider); $choice.servers = @($DnsRelayAddress) }
         }
     }
     return $choice
@@ -2002,7 +1985,7 @@ if ($c.relay) {
         Add-Type -Path $c.relay.file -ReferencedAssemblies System,System.Core
         $up = @(foreach ($x in $c.relay.up) {
             $u = New-Object Hopscura.DnsUpstream
-            $u.Key = [string]$x.k; $u.Addresses = [string[]]@($x.a); $u.Tls = [string]$x.t; $u.Url = [string]$x.u; $u.Target = [string]$x.o
+            $u.Key = [string]$x.k; $u.Addresses = [string[]]@($x.a); $u.Tls = [string]$x.t; $u.Target = [string]$x.o
             $u
         })
         [Hopscura.DnsRelay]::Start($base[0],53,$up,[string[]]@($c.relay.relays),($c.relay.mode -eq 'spread'),[Convert]::FromBase64String($c.relay.key))
@@ -2068,7 +2051,7 @@ function New-DnsRelayConfig($Choice) {
     if ($Choice.relay -eq 'oblivious') { $data = Get-ObliviousDns; $relays = $data.relays; $up = $data.targets }
     else {
         $catalog = Get-DnsCatalog
-        $up = @(foreach ($id in $Choice.over) { $p = $catalog[$id]; @{k=$id; a=$p.servers; t=$p.tls; u=$(if ($p.tls) { '' } else { $p.template })} })
+        $up = @(foreach ($id in $Choice.over) { @{k=$id; a=$catalog[$id].servers; t=$catalog[$id].tls} })
     }
     if ($Choice.relay -eq 'spread') {
         # Decides which provider gets which site. Kept, so that a site stays with its provider.
@@ -2167,7 +2150,10 @@ function Use-ProfileDns {
 # The task holds the DNS service it started with. After an update, start it again with the new one.
 function Restart-DnsRelay {
     $config = Get-DnsTaskConfig
-    if ($config -and $config.relay) { Set-Dns (Resolve-DnsChoice @{provider=[string]$config.provider; providers=(@($config.over) -join ',')}) -NoWait }
+    if (!$config -or !$config.relay) { return }
+    # Left-out providers fall back to the saved list, then to the usual ones.
+    $listed = Get-ListedDns; $over = @($config.over | Where-Object { $_ -in $listed })
+    Set-Dns (Resolve-DnsChoice @{provider=[string]$config.provider; providers=$(if ($over.Count -ge 2) { $over -join ',' })}) -NoWait
 }
 
 # Tasks registered by 1.0.0 do not report health and cannot pause. Register them again with the same servers.
@@ -2292,13 +2278,9 @@ function Invoke-DnsSpeedTest {
     $next = '45.90.28.0'
     if ($config.nextdns) { $live = [string](Get-NrptServers); if ($live -match '^\d+(\.\d+){3}(;|$)' -and $live -notmatch '^1(0|00)\.64\.') { $next = $live.Split(';')[0] } }
     $targets = @(
-        @('obscura','Obscura DNS',$TunnelDns,''), @('controld','Control D','76.76.2.11','p0.freedns.controld.com'), @('nextdns','NextDNS',$next,'dns.nextdns.io'),
-        @('quad9','Quad9','9.9.9.9','dns.quad9.net'), @('adguard','AdGuard','94.140.14.14','dns.adguard-dns.com'),
-        @('cloudflare','Cloudflare','1.1.1.1','cloudflare-dns.com'), @('dns4eu','DNS4EU','86.54.11.1','protective.joindns4.eu'))
-    $catalog = Get-DnsCatalog
-    foreach ($id in 'dnssb','dnsforge','ledns','dnsbunker','appliedprivacy','ffmuc','digitalcourage','nksc','certlv','uncensoreddns','cznic','restena','dns4all','fdn','aquilenet','dismail') {
-        $targets += ,@($id,($catalog[$id].name -replace '(,| fdns1| ns0| Denmark).*$',''),$catalog[$id].servers[0],$catalog[$id].tls)
-    }
+        @('obscura','Obscura DNS',$TunnelDns,''), @('cloudflare','Cloudflare','1.1.1.1','cloudflare-dns.com'), @('controld','Control D','76.76.2.11','p0.freedns.controld.com'),
+        @('nextdns','NextDNS',$next,'dns.nextdns.io'), @('dnssb','DNS.SB','185.222.222.222','dot.sb'), @('adguard','AdGuard DNS','94.140.14.14','dns.adguard-dns.com'),
+        @('quad9','Quad9','9.9.9.9','dns.quad9.net'))
     $names = @('example.com') * 6
     $n = 0
     $rows = @(foreach ($t in $targets) {
@@ -2416,7 +2398,7 @@ function Invoke-DnsAction([string]$Name,[string]$Spec) {
 
 function Read-DnsPreset {
     $catalog = Get-DnsCatalog
-    $keys = @($catalog.Keys)
+    $keys = Get-ListedDns
     for ($i=0; $i -lt $keys.Count; $i++) { Write-Host ("  [{0,2}] {1}" -f ($i+1),$catalog[$keys[$i]].name) }
     $n = Read-Choice 'Provider number (Enter to go back)'
     if ($n -match '^[0-9]{1,2}$' -and [int]$n -ge 1 -and [int]$n -le $keys.Count) { return $keys[[int]$n-1] }
@@ -2427,12 +2409,12 @@ function Show-DnsMenu {
         $physical = Get-PhysicalAdapter
         $lan = if ($physical) { @((Get-DnsClientServerAddress -InterfaceIndex $physical.Index -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses) } else { @() }
         Write-Host "`nDNS  |  now: $(Format-DnsState)" -ForegroundColor Cyan
-        Write-Host '[1] NextDNS, encrypted, through the VPN     - needs your profile ID'
+        Write-Host '[1] NextDNS Premium, your own profile       - needs your profile ID'
         Write-Host "[2] My network's DNS ($(if ($lan.Count) { $lan -join ', ' } else { 'none found' }), from DHCP)  - outside the VPN"
         Write-Host '[3] Custom servers, optional DNS over HTTPS'
         Write-Host '[4] Obscura default (Mullvad DNS)  - removes custom DNS'
-        Write-Host '[5] Control D, encrypted, through the VPN   - needs your resolver ID'
-        Write-Host '[6] Free encrypted DNS: Control D, Quad9, AdGuard, Cloudflare, DNS4EU and smaller European ones'
+        Write-Host '[5] Control D Premium, your own profile     - needs your resolver ID'
+        Write-Host '[6] No account needed: Cloudflare, Control D Free, NextDNS Free, DNS.SB, AdGuard DNS and Quad9'
         Write-Host '[7] Spread: each website sticks to one of several providers, so none of them sees everything'
         Write-Host '[8] Hide my IP address: Oblivious DNS through a relay, slower'
         Write-Host '[P] Pause or resume the DNS filter   [S] Speed test   [T] Test the DNS now in use'
@@ -2476,7 +2458,7 @@ function Show-DnsMenu {
                 '4' { Remove-CustomDns; Write-Host 'Back to Obscura default DNS.' -ForegroundColor Green; Test-CurrentDns }
                 '6' { $key = Read-DnsPreset; if ($key) { Set-Dns (Resolve-DnsChoice @{provider=$key}); Test-CurrentDns } }
                 '7' {
-                    $keys = @((Get-DnsCatalog).Keys)
+                    $keys = Get-ListedDns
                     for ($i=0; $i -lt $keys.Count; $i++) { Write-Host ("  [{0,2}] {1}" -f ($i+1),(Get-DnsCatalog)[$keys[$i]].name) }
                     Write-Host 'Pick providers with the same kind of filter. Otherwise a blocked site depends on which one it lands on.'
                     $n = @((Read-Choice "Numbers of 2 to 8 providers, comma separated (Enter for $(@(Get-SpreadIds @{}) -join ', '))") -split '[,; ]+' | Where-Object { $_ })

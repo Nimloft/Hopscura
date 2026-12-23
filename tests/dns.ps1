@@ -45,21 +45,20 @@ function Write-Host {}
 $StatusFile=''; $CancelFile=''
 
 # Every preset is well formed, and the app and the settings page offer exactly the same ones.
-$catalog=Get-DnsCatalog
+$catalog=Get-DnsCatalog; $listed=Get-ListedDns
 $DnsRelayAddress='127.0.0.54'; $DnsRelayFile='relayfile'
 foreach ($k in $catalog.Keys) {
     $c=Resolve-DnsChoice @{provider=$k}; $raw=$catalog[$k]
-    Assert-True ($raw.servers.Count -in 1,2 -and ($raw.tls -or $raw.template)) "Bad preset $k"
-    # Windows gets the provider's own address, or Hopscura's DNS service when it cannot use the provider.
-    if ($raw.template) { Assert-True ($c.template -like 'https://*/*' -and !$c.relay -and $c.servers[0] -eq $raw.servers[0]) "Bad preset $k" }
-    else { Assert-True ($c.relay -eq 'single' -and $c.over[0] -eq $k -and $c.servers[0] -eq $DnsRelayAddress) "Bad preset $k" }
+    Assert-True ($raw.servers.Count -eq 2 -and $raw.tls -match '\A[a-z0-9.-]+\.[a-z0-9]+\z' -and $c.template -like 'https://*/*' -and !$c.relay -and $c.servers[0] -eq $raw.servers[0]) "Bad preset $k"
     $null=Test-CustomDns $raw.servers $raw.template
 }
 $root=Split-Path $PSScriptRoot
-$app=[regex]::Matches([IO.File]::ReadAllText("$root\gui\Dns.cs"),'new Preset\("([a-z0-9-]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notin 'obscura','controld','nextdns','custom','network','spread','oblivious' }
+$code=[IO.File]::ReadAllText("$root\gui\Dns.cs")
+$app,$retired=@(foreach ($part in 'Presets','Retired') { ,@([regex]::Matches([regex]::Match($code,"(?s)Preset\[\] $part=\{.*?\r?\n \};").Value,'new Preset\("([a-z0-9-]+)"') | ForEach-Object { $_.Groups[1].Value }) })
 $page=[regex]::Matches([IO.File]::ReadAllText("$root\com.nimloft.obscura.sdPlugin\ui\utility.html"),'<option value="([a-z0-9-]+)" data-dns') | ForEach-Object { $_.Groups[1].Value }
-Assert-True (($app -join ' ') -ceq (@($catalog.Keys) -join ' ')) 'The app lists other DNS providers than the engine'
-Assert-True (($page -join ' ') -ceq (@($catalog.Keys) -join ' ')) 'The key settings list other DNS providers than the engine'
+Assert-True ($listed.Count -eq 13 -and ($app -join ' ') -ceq ($listed -join ' ')) 'The app lists other DNS providers than the engine'
+Assert-True (((@($app)+@($retired)) -join ' ') -ceq (@($catalog.Keys) -join ' ')) 'The app and the engine keep different providers from 1.1.0'
+Assert-True (($page -join ' ') -ceq ($listed -join ' ')) 'The key settings list other DNS providers than the engine'
 
 # Requests come from an unelevated program.
 foreach ($bad in @{provider='nope'},@{provider=''},@{provider='nextdns';id='12345'},@{provider='nextdns';id="abcdef`n"+'x'},@{provider='controld';id="ab/../c"},@{provider='controld';id="abc';x"},@{provider='custom'},@{provider='nextdns'},@{provider='spread';providers='dnssb'},@{provider='spread';providers='dnssb,nope'},@{provider='spread';providers='dnssb,'},@{provider='spread';providers='dnssb,dnssb'},@{provider='spread';providers='dnssb,ffmuc,ledns,fdn,cznic,restena,quad9,adguard,dnsforge'}) {
@@ -96,7 +95,7 @@ Assert-True ((Use-ProfileDns) -eq '' -and $reg.nrpt.GenericDNSServers -like '94.
 $ProfileDns=@{provider='nextdns'}
 Assert-True ((Use-ProfileDns 3>$null) -match 'NextDNS profile') 'Profile DNS error lost'
 $script:failAdd=$true
-Assert-Rejected { Set-Dns (Resolve-DnsChoice @{provider='dns4eu'}) } 'a failed DNS change'
+Assert-Rejected { Set-Dns (Resolve-DnsChoice @{provider='dnssb'}) } 'a failed DNS change'
 Assert-True ($reg.nrpt.GenericDNSServers -eq '100.64.0.1' -and !$task) 'Failed change left DNS half applied'
 $script:failAdd=$false
 
@@ -148,21 +147,29 @@ Assert-True ($reg.nrpt.GenericDNSServers -eq '100.64.0.1') 'Refusal changed DNS'
 $reg.relayfile=@{}
 $plainKeeper=${function:Register-DnsKeeper}
 function Register-DnsKeeper($Script,$Description) { $script:during=$reg.nrpt.GenericDNSServers; & $plainKeeper $Script $Description; $script:keeper=$Script; $script:task=[pscustomobject]@{State='Running';Description=(ConvertTo-Json $Description -Compress -Depth 5)}; if($script:broken){$reg.state.DnsError='port in use'}else{$reg.nrpt.GenericDNSServers=$DnsRelayAddress} }
-$choice=Resolve-DnsChoice @{provider='spread';providers='dnssb,lacontrevoie,controld-p0'}
+$choice=Resolve-DnsChoice @{provider='spread';providers='dnssb,quad9,controld-p0'}
 Set-Dns $choice; Save-DnsId $choice
-Assert-True ($during -eq $TunnelDns -and $reg.user.DnsSpread -eq 'dnssb,lacontrevoie,controld-p0') 'Spread not applied'
+Assert-True ($during -eq $TunnelDns -and $reg.user.DnsSpread -eq 'dnssb,quad9,controld-p0') 'Spread not applied'
 $i=Get-DnsInfo
-Assert-True ($i.relay -eq 'spread' -and $i.encrypted -and $i.over -eq 'DNS.SB, La Contre-Voie, Control D Free') "Spread shown as $($i | ConvertTo-Json -Compress)"
-Assert-True ((Test-SameDns (Resolve-DnsChoice @{provider='spread'})) -and !(Test-SameDns (Resolve-DnsChoice @{provider='spread';providers='dnssb,ffmuc'}))) 'Same spread check'
+Assert-True ($i.relay -eq 'spread' -and $i.encrypted -and $i.over -eq 'DNS.SB, Quad9, Control D Free') "Spread shown as $($i | ConvertTo-Json -Compress)"
+Assert-True ((Test-SameDns (Resolve-DnsChoice @{provider='spread'})) -and !(Test-SameDns (Resolve-DnsChoice @{provider='spread';providers='dnssb,cloudflare'}))) 'Same spread check'
 $up=(New-DnsRelayConfig $choice).up; $key=$reg.state.DnsSpreadKey
-Assert-True ($up[0].t -eq 'dot.sb' -and !$up[0].u -and $up[1].u -like 'https://doh.lacontrevoie.fr/*' -and !$up[1].t) 'Wrong way to reach a provider'
+Assert-True ($up[0].t -eq 'dot.sb' -and $up[1].t -eq 'dns.quad9.net' -and $up[2].t -eq 'p0.freedns.controld.com') 'Wrong way to reach a provider'
 $null=New-DnsRelayConfig $choice; Assert-True ($key -and $key -eq $reg.state.DnsSpreadKey) 'Sites would move to other providers'
-$eight=Resolve-DnsChoice @{provider='spread';providers='controld-hagezi-ultimate,uncensoreddns-anycast,dnsforge-clean,dnsforge-hard,dnsforge-blank,dnsforge,dns4eu-child-noads,adguard-unfiltered'}
+$eight=Resolve-DnsChoice @{provider='spread';providers=($listed[0..7] -join ',')}
 Assert-True (([Text.Encoding]::Unicode.GetByteCount((New-DnsKeeperScript (New-DnsKeeperConfig $eight)))*4/3) -lt 31000) 'The task script is too long with eight providers'
+# Providers that were removed: a saved list or a running task falls back to the ones that are left, or to the usual four.
+$usual='dnssb,cloudflare,controld-p0,adguard-unfiltered'
+foreach ($x in @('dnssb,ledns,ffmuc,aquilenet',$usual),@('dnssb,ledns,quad9','dnssb,quad9'),@('controld-hagezi-pro,dns4eu',$usual)) {
+    $reg.user.DnsSpread=$x[0]; Assert-True (((Resolve-DnsChoice @{provider='spread'}).over -join ',') -eq $x[1]) "Saved list $($x[0])"
+    $d=$script:task.Description | ConvertFrom-Json; $d.over=@($x[0].Split(',')); $script:task.Description=$d | ConvertTo-Json -Compress -Depth 5
+    Restart-DnsRelay; Assert-True ((@((Get-DnsTaskConfig).over) -join ',') -eq $x[1]) "Running list $($x[0])"
+}
+foreach ($bad in 'dnssb,ledns','dnssb,dns4eu') { Assert-Rejected { Resolve-DnsChoice @{provider='spread';providers=$bad} } "spreading over $bad" }
 Set-Dns (Resolve-DnsChoice @{provider='oblivious'})
 Assert-True ((Get-DnsInfo).relay -eq 'oblivious' -and (New-DnsRelayConfig (Resolve-DnsChoice @{provider='oblivious'})).relays.Count -eq 2) 'Oblivious DNS not applied'
 $script:broken=$true
-Assert-Rejected { Set-Dns (Resolve-DnsChoice @{provider='digitalcourage'}) } 'a DNS service that did not start'
+Assert-Rejected { Set-Dns (Resolve-DnsChoice @{provider='oblivious'}) } 'a DNS service that did not start'
 Assert-True ($reg.nrpt.GenericDNSServers -eq '100.64.0.1' -and !$task) 'DNS left pointing at a service that did not start'
 Set-Item Function:\Register-DnsKeeper $plainKeeper; $reg.Remove('relayfile')
 
@@ -201,7 +208,6 @@ if ($Live) {
     Remove-Item Function:\Get-Command,Function:\Write-Host
     foreach ($k in $catalog.Keys) {
         $c=$catalog[$k]
-        if (!$c.tls) { continue }
         foreach ($ip in $c.servers) {
             $ms=@(Measure-TlsLookup $ip $c.tls @('example.com','example.com') '')
             "{0,-22} {1,-16} {2,6:N1} ms" -f $k,$ip,$ms[1]

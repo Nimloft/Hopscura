@@ -145,9 +145,9 @@ try {
         foreach ($mode in 'inspect','refresh') { $r=Send @{action='firewall';mode=$mode}; Check "firewall $mode" ($r.stage -eq 'firewall') (Say $r) }
     }
     Part 'Dns' {
-        foreach ($id in 'quad9','adguard','controld','dns4eu','cloudflare-security') { $r=Send @{action='dns';mode='set';provider=$id}; Clear-DnsClientCache; Check "DNS $id" ($r.stage -eq 'dns' -and (Resolve-DnsName example.com -ErrorAction SilentlyContinue) -and (Get-Live 'connected' { $s.dns.provider -eq $id }).dns.provider -eq $id) (Say $r) }
-        # Hopscura's own DNS service: a provider Windows cannot use itself, one without DNS over TLS, spreading, and Oblivious DNS.
-        foreach ($set in @{provider='digitalcourage'},@{provider='lacontrevoie'},@{provider='spread';providers='dnssb,ledns,ffmuc,aquilenet'},@{provider='oblivious'}) {
+        foreach ($id in 'quad9','adguard','controld','nextdns-free','controld-p2','dnssb','cloudflare-security') { $r=Send @{action='dns';mode='set';provider=$id}; Clear-DnsClientCache; Check "DNS $id" ($r.stage -eq 'dns' -and (Resolve-DnsName example.com -ErrorAction SilentlyContinue) -and (Get-Live 'connected' { $s.dns.provider -eq $id }).dns.provider -eq $id) (Say $r) }
+        # Hopscura's own DNS service: spreading, and Oblivious DNS.
+        foreach ($set in @{provider='spread';providers='dnssb,cloudflare,controld-p0,nextdns-free,adguard-unfiltered'},@{provider='oblivious'}) {
             $id=$set.provider; $r=Send (@{action='dns';mode='set'}+$set); Clear-DnsClientCache; $s=Get-Live 'connected' { $s.dns.provider -eq $id }
             $clock=[Diagnostics.Stopwatch]::StartNew(); $found=@('example.com','wikipedia.org','github.com','debian.org' | Where-Object { Resolve-DnsName $_ -Type A -DnsOnly -ErrorAction SilentlyContinue }).Count; $ms=[int]($clock.ElapsedMilliseconds/4)
             Check "DNS $id" ($r.stage -eq 'dns' -and $r.ok -and $found -eq 4 -and $s.dns.provider -eq $id -and $s.dns.encrypted) "$(Say $r) $found of 4 found, $ms ms each"

@@ -157,7 +157,6 @@
      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="all" Property="Opacity" Value=".48"/></Trigger>
     </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
-  <DataTemplate x:Key="GroupHead"><TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#A8A4A1" Margin="10,10,10,4"/></DataTemplate>
   <Style TargetType="ComboBoxItem">
    <Setter Property="Foreground" Value="#F2EFED"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">

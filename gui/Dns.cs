@@ -15,92 +15,109 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // The DNS page: which provider answers lookups, the user's own Control D or NextDNS setup, and a speed test.
 partial class Desktop {
  const int DnsPage=7;
- sealed class Preset {public readonly string Id,Name,About,Kind;public Preset(string id,string name,string about,string kind=""){Id=id;Name=name;About=about;Kind=kind;}public string Group {get{return GroupOf(this);}}public override string ToString(){return Name;}}
+ sealed class Preset {public readonly string Id,Name,Kind,About;public Preset(string id,string name,string kind,string about){Id=id;Name=name;Kind=kind;About=about;}public override string ToString(){return Name;}}
  // The engine holds the addresses (Get-DnsCatalog in Hopscura.cmd). tests/dns.ps1 checks that both list the same ids.
  static readonly Preset[] Presets={
-  new Preset("controld-p0","Control D Free: unfiltered","No filtering and no logs."),
-  new Preset("controld-p1","Control D Free: blocks malware","Blocks malware."),
-  new Preset("controld-p2","Control D Free: blocks ads and trackers","Blocks malware, ads and trackers."),
-  new Preset("controld-p3","Control D Free: blocks ads and social media","Blocks malware, ads, trackers and social media."),
-  new Preset("controld-family","Control D Free: family friendly","Blocks malware, ads, trackers and adult sites."),
-  new Preset("controld-oisd-basic","Control D Free: OISD Basic","The smaller OISD list. Blocks mostly ads."),
-  new Preset("controld-oisd","Control D Free: OISD Full","The full OISD list. Blocks ads, trackers and malware."),
-  new Preset("controld-hagezi-light","Control D Free: Hagezi Light","A light list that rarely breaks sites."),
-  new Preset("controld-hagezi-normal","Control D Free: Hagezi Normal","A balanced list against ads, trackers and malware."),
-  new Preset("controld-hagezi-pro","Control D Free: Hagezi Pro","A stricter list. A few sites may need a pause."),
-  new Preset("controld-hagezi-proplus","Control D Free: Hagezi Pro Plus","An aggressive list. Some sites and apps may break."),
-  new Preset("controld-hagezi-ultimate","Control D Free: Hagezi Ultimate","The strictest Hagezi list. Expect some sites and apps to break."),
-  new Preset("controld-hagezi-tif","Control D Free: Hagezi Threat Intelligence","Blocks malware, phishing and scams, not ads."),
-  new Preset("quad9","Quad9: blocks malware","A Swiss non-profit. Blocks malware and phishing."),
-  new Preset("adguard","AdGuard: blocks ads and trackers","Blocks ads and trackers."),
-  new Preset("adguard-unfiltered","AdGuard: unfiltered","No filtering."),
-  new Preset("adguard-family","AdGuard: family filter","Blocks ads, trackers and adult sites, and turns on safe search."),
-  new Preset("cloudflare","Cloudflare: unfiltered","No filtering."),
-  new Preset("cloudflare-security","Cloudflare: blocks malware","Blocks malware."),
-  new Preset("cloudflare-family","Cloudflare: family filter","Blocks malware and adult sites."),
-  new Preset("dns4eu","DNS4EU: blocks malware","An EU-funded service. Blocks malware and phishing."),
-  new Preset("dns4eu-noads","DNS4EU: blocks malware and ads","Blocks malware, phishing and ads."),
-  new Preset("dns4eu-child","DNS4EU: child protection filter","Blocks malware, phishing and sites unsuitable for children."),
-  new Preset("dns4eu-child-noads","DNS4EU: child protection filter and no ads","Blocks malware, phishing, ads and sites unsuitable for children."),
-  new Preset("dns4eu-unfiltered","DNS4EU: unfiltered","No filtering, except blocks ordered by a court."),
-  new Preset("dnssb","DNS.SB: unfiltered","German. States that it keeps no logs.","none"),
-  new Preset("dnsforge","dnsforge: blocks ads and trackers","German. Blocks ads, trackers and malware. States that it keeps no logs.","ads"),
-  new Preset("dnsforge-clean","dnsforge: family filter","German. Blocks ads, trackers, malware and adult sites.","family"),
-  new Preset("dnsforge-hard","dnsforge: strict filter","German. A stricter list against ads, trackers and malware. Some sites may break.","ads"),
-  new Preset("dnsforge-blank","dnsforge: unfiltered","German. States that it keeps no logs.","none"),
-  new Preset("ledns","le_dns: unfiltered","French. Keeps some data to fix problems and prevent abuse.","none"),
-  new Preset("dnsbunker","DNSBunker: blocks ads and trackers","German. Blocks ads, trackers and malware. States that it keeps no logs of lookups.","ads"),
-  new Preset("appliedprivacy","Applied Privacy: unfiltered","An Austrian non-profit.","none"),
-  new Preset("ffmuc","FFMUC: unfiltered","Run by Freifunk Munich, a German community network. States that it does not log lookups.","none"),
-  new Preset("digitalcourage","Digitalcourage: unfiltered","A German digital rights group. Logs errors only, without your address.","none"),
-  new Preset("nksc","NKSC Lithuania: blocks malware","Run by Lithuania’s cyber security centre, for people in Lithuania. Also applies court-ordered blocks.","malware"),
-  new Preset("certlv","CERT.LV Latvia: blocks malware","Run by Latvia’s cyber security centre, which receives the address behind lookups of malicious sites. Also applies regulator blocks.","malware"),
-  new Preset("uncensoreddns","UncensoredDNS Denmark: unfiltered","Danish. States that it keeps no logs.","none"),
-  new Preset("uncensoreddns-anycast","UncensoredDNS anycast: unfiltered","The same service from several places, one of them in the US.","none"),
-  new Preset("cznic","CZ.NIC: unfiltered","Run by the Czech domain registry. Keeps addresses for a few minutes at most.","none"),
-  new Preset("restena","Restena: unfiltered","Run by Luxembourg’s research network.","none"),
-  new Preset("dns4all","DNS4ALL: unfiltered","Dutch. Blocks only organisations under EU sanctions. States that it keeps no addresses or lookups.","none"),
-  new Preset("fdn","FDN ns0: unfiltered","A French non-profit internet provider. States that it does not log lookups.","none"),
-  new Preset("fdn-ns1","FDN ns1: unfiltered","The second FDN server.","none"),
-  new Preset("aquilenet","Aquilenet: unfiltered","A French non-profit internet provider. States that it keeps no logs.","none"),
-  new Preset("lacontrevoie","La Contre-Voie: unfiltered","A French non-profit. Does not store lookups, and deletes connection logs after 14 days.","none"),
-  new Preset("dismail","dismail.de fdns1: blocks ads and trackers","German. Blocks ads, trackers and malware. Keeps errors and abuse for three days.","ads"),
-  new Preset("dismail-2","dismail.de fdns2: blocks ads and trackers","The second dismail.de server.","ads")
+  new Preset("cloudflare","Cloudflare: unfiltered","none","No filtering."),
+  new Preset("cloudflare-security","Cloudflare: blocks malware","malware","Blocks malware."),
+  new Preset("cloudflare-family","Cloudflare: family filter","family","Blocks malware and adult sites."),
+  new Preset("controld-p0","Control D Free: unfiltered","none","No account needed. No filtering and no logs."),
+  new Preset("controld-p1","Control D Free: blocks malware","malware","No account needed. Blocks malware."),
+  new Preset("controld-p2","Control D Free: blocks ads and trackers","ads","No account needed. Blocks malware, ads and trackers."),
+  new Preset("controld-family","Control D Free: family filter","family","No account needed. Blocks malware, ads, trackers and adult sites."),
+  new Preset("nextdns-free","NextDNS Free: unfiltered","none","No account needed, and no filtering. To block ads or malware, choose Premium."),
+  new Preset("dnssb","DNS.SB: unfiltered","none","No filtering. States that it keeps no logs."),
+  new Preset("adguard-unfiltered","AdGuard DNS: unfiltered","none","No filtering."),
+  new Preset("adguard","AdGuard DNS: blocks ads and trackers","ads","Blocks ads and trackers."),
+  new Preset("adguard-family","AdGuard DNS: family filter","family","Blocks ads, trackers and adult sites, and turns on safe search."),
+  new Preset("quad9","Quad9: blocks malware","malware","A Swiss non-profit. Blocks malware and phishing.")
  };
- // The kind of filter. Spreading keeps to one, because mixing them would block a site or not depending on where it lands.
- static readonly string[] Kinds={"ads:Blocks ads and trackers","malware:Blocks malware","family:Family filters","none:Unfiltered"};
- static string KindOf(Preset p){
-  if(p.Kind!="")return p.Kind;string n=p.Name;
-  return n.Contains("unfiltered")?"none":n.Contains("family") || n.Contains("child")?"family":n.Contains("Threat") || n.EndsWith("blocks malware")?"malware":"ads";
+ // Offered by 1.1.0. They keep working, and are only shown where one is already in use.
+ static readonly Preset[] Retired={
+  new Preset("controld-p3","Control D Free: blocks ads and social media","ads","Blocks malware, ads, trackers and social media."),
+  new Preset("controld-oisd-basic","Control D Free: OISD Basic","ads","The smaller OISD list."),
+  new Preset("controld-oisd","Control D Free: OISD Full","ads","The full OISD list."),
+  new Preset("controld-hagezi-light","Control D Free: Hagezi Light","ads","The light Hagezi list."),
+  new Preset("controld-hagezi-normal","Control D Free: Hagezi Normal","ads","The balanced Hagezi list."),
+  new Preset("controld-hagezi-pro","Control D Free: Hagezi Pro","ads","The stricter Hagezi list."),
+  new Preset("controld-hagezi-proplus","Control D Free: Hagezi Pro Plus","ads","The aggressive Hagezi list."),
+  new Preset("controld-hagezi-ultimate","Control D Free: Hagezi Ultimate","ads","The strictest Hagezi list."),
+  new Preset("controld-hagezi-tif","Control D Free: Hagezi Threat Intelligence","malware","Blocks malware, phishing and scams, not ads."),
+  new Preset("dns4eu","DNS4EU: blocks malware","malware","Blocks malware and phishing."),
+  new Preset("dns4eu-noads","DNS4EU: blocks malware and ads","ads","Blocks malware, phishing and ads."),
+  new Preset("dns4eu-child","DNS4EU: child protection filter","family","Blocks malware, phishing and sites unsuitable for children."),
+  new Preset("dns4eu-unfiltered","DNS4EU: unfiltered","none","No filtering, except blocks ordered by a court.")
+ };
+ // Spreading keeps to one kind, because mixing them would block a site or not depending on where it lands.
+ static readonly string[] Kinds={"none:Nothing","malware:Malware","ads:Ads and trackers","family:Family filter"};
+ // The list: each provider once. What it blocks, and Free or Premium, are chosen under it.
+ static readonly Preset[] Brands={
+  new Preset("obscura","Obscura DNS (default)","","Mullvad's DNS inside the VPN, with the content blocking you choose below."),
+  new Preset("cloudflare","Cloudflare","",""),
+  new Preset("controld","Control D","","Your own Control D profile. Find the resolver ID on the endpoint in your Control D dashboard."),
+  new Preset("nextdns","NextDNS","","Your own NextDNS profile, through servers near your exit. A free NextDNS account has one too. Find the ID at my.nextdns.io under Setup."),
+  new Preset("dnssb","DNS.SB","",""),
+  new Preset("adguard","AdGuard DNS","",""),
+  new Preset("quad9","Quad9","",""),
+  new Preset("spread","Spread across providers","","Each website sticks to one of the providers you choose, so none of them sees everything. If one is down, the next takes over."),
+  new Preset("oblivious","Hide my IP address (Oblivious DNS)","","A relay passes on each lookup, sealed. The relay cannot read it, and the DNS provider sees the relay's IP address instead of your VPN exit's. Slower, and run by volunteers."),
+  new Preset("custom","Custom servers","","Any DNS servers. Windows asks for administrator approval when you change them."),
+  new Preset("network","My network's DNS (outside the VPN)","","Your router answers lookups outside the VPN. The DNS provider sees your home IP address.")
+ };
+ static string BrandOf(string id){return id.Split('-')[0];}
+ static Preset Variant(string id){return Presets.Concat(Retired).FirstOrDefault(c=>c.Id==id);}
+ // Everything the helper accepts: a provider's own filter, or a choice without one.
+ static bool Known(string id){return Variant(id)!=null || Brands.Any(b=>b.Id==id);}
+ static string NameOf(string id){return Variant(id)!=null?Variant(id).Name:Brands.First(b=>b.Id==id).Name+(Personal(id)?" Premium":"");}
+
+ // A provider, then Free or Premium, then what to block. The DNS page, profiles and schedules all use it.
+ sealed class DnsPick {
+  public readonly ComboBox List;public string Id="";public Action Changed=()=>{};
+  readonly StackPanel more;readonly string kept;readonly Preset[] brands;
+  public DnsPick(Panel row,Panel below,string id,string name,bool network,params Preset[] first){
+   var known=first.Concat(Brands.Where(b=>network || b.Id!="network")).ToArray();
+   if(!Known(id))id=known[0].Id;
+   kept=id;Id=id;
+   brands=(known.Any(b=>b.Id==BrandOf(id))?known:known.Concat(Retired.Where(c=>c.Id==id)).ToArray());
+   List=Named(Choice(row,brands.Select(b=>b.Name),Math.Max(0,Array.FindIndex(brands,b=>b.Id==id || b.Id==BrandOf(id)))),name);
+   List.MaxDropDownHeight=460;more=Add(below,new StackPanel());
+   List.SelectionChanged+=(o,e)=>{if(List.SelectedIndex<0)return;Id=Start(brands[List.SelectedIndex].Id);Fill();Changed();};
+   Fill();
+  }
+  public string About {get{var v=Variant(Id);return v!=null?v.About:Id==""?"":Brands.First(b=>b.Id==Id).About;}}
+  public void Show(string id){Id=id;List.SelectedIndex=Array.FindIndex(brands,b=>b.Id==BrandOf(id));Id=id;Fill();Changed();}
+  Preset[] Filters(string brand){return Presets.Concat(Retired.Where(c=>c.Id==kept)).Where(c=>BrandOf(c.Id)==brand).ToArray();}
+  // Back to what was set, else the profile saved on this PC, else no filter.
+  string Start(string brand){
+   if(brand==kept || BrandOf(kept)==brand)return kept;
+   return Personal(brand) && SavedId(brand)!="" || Filters(brand).Length==0?brand:Filters(brand)[0].Id;
+  }
+  void Fill(){
+   more.Children.Clear();string brand=BrandOf(Id);var filters=Filters(brand);
+   if(Personal(brand)){
+    Label(more,"Plan");var plan=Add(more,new WrapPanel());var blocks=new StackPanel();more.Children.Add(blocks);
+    Pill(plan,"Free",Id!=brand,()=>{Id=kept!=brand && BrandOf(kept)==brand?kept:filters[0].Id;FillFilters(blocks,filters);Changed();});
+    Pill(plan,"Premium",Id==brand,()=>{Id=brand;FillFilters(blocks,filters);Changed();});
+    FillFilters(blocks,filters);
+   }else FillFilters(more,filters);
+  }
+  void FillFilters(Panel p,Preset[] filters){
+   p.Children.Clear();if(filters.Length<2 || Personal(Id))return;
+   Label(p,"What to block");var line=Add(p,new WrapPanel());
+   foreach(var f in filters){string id=f.Id;Pill(line,Retired.Contains(f)?f.Name.Split(new[]{": "},StringSplitOptions.None)[1]:KindName(f.Kind),Id==id,()=>{Id=id;Changed();});}
+  }
  }
- // The heading a choice is listed under. Choices keeps each group together, so an index means the same in the list and here.
- static string GroupOf(Preset p){
-  return p.Id=="" || p.Id=="obscura" || p.Id=="spread" || p.Id=="oblivious"?"General":Personal(p.Id) || p.Id=="custom" || p.Id=="network"?"Your own":Kinds.First(k=>k.StartsWith(KindOf(p)+":")).Split(':')[1];
+ static string KindName(string kind){return Kinds.First(k=>k.StartsWith(kind+":")).Split(':')[1];}
+ static void Pill(Panel p,string text,bool on,Action pick){
+  Add(p,new RadioButton{Content=text,Style=(Style)shared.FindResource("Pill"),Margin=new Thickness(0,0,8,8),IsChecked=on}).Checked+=(o,e)=>pick();
  }
- static readonly Preset[] Choices=new[]{
-  new Preset("obscura","Obscura DNS (default)","Mullvad's DNS inside the VPN, with the content blocking you choose below."),
-  new Preset("spread","Spread across providers","Each website sticks to one of the providers you choose, so none of them sees everything. If one is down, the next takes over."),
-  new Preset("oblivious","Hide my IP address (Oblivious DNS)","A relay passes on each lookup, sealed. The relay cannot read it, and the DNS provider sees the relay's IP address instead of your VPN exit's. Slower, and run by volunteers."),
-  new Preset("controld","My Control D","Your own Control D profile. Find the resolver ID on the endpoint in your Control D dashboard."),
-  new Preset("nextdns","My NextDNS","Your own NextDNS profile, through servers near your exit. Find the ID at my.nextdns.io under Setup."),
-  new Preset("custom","Custom servers","Any DNS servers. Windows asks for administrator approval when you change them."),
-  new Preset("network","My network's DNS (outside the VPN)","Your router answers lookups outside the VPN. The DNS provider sees your home IP address.")
- }.Concat(Kinds.SelectMany(k=>Presets.Where(c=>k.StartsWith(KindOf(c)+":")))).ToArray();
- // A long list under headings.
- static ComboBox Grouped(Panel p,Preset[] options,int i,string name){
-  var c=Named(Choice(p,new string[0]),name);
-  var view=new System.Windows.Data.ListCollectionView(options);view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription("Group"));
-  c.IsSynchronizedWithCurrentItem=false;c.MaxDropDownHeight=380;
-  c.GroupStyle.Add(new GroupStyle{HeaderTemplate=(DataTemplate)shared.FindResource("GroupHead")});
-  c.ItemsSource=view;c.SelectedIndex=i;return c;
- }
- const string SpreadDefault="dnssb,ledns,ffmuc,aquilenet";
+ const string SpreadDefault="dnssb,cloudflare,controld-p0,adguard-unfiltered";
  static string[] SpreadIds(){
   var ids=Value("DnsSpread").Split(',').Where(x=>Presets.Any(c=>c.Id==x)).Distinct().ToArray();
-  return ids.Length>=2 && ids.Length<=8?ids:SpreadDefault.Split(',');
+  return ids.Length>=2?ids:SpreadDefault.Split(',');
  }
  static string CheckSpread(IEnumerable<string> ids){
-  var list=ids.ToArray();if(list.Length<2 || list.Length>8)throw new Exception("Choose 2 to 8 providers.");
+  var list=ids.ToArray();if(list.Length<2)throw new Exception("Choose at least 2 providers.");
   return string.Join(",",list);
  }
  static bool Personal(string id){return id=="nextdns" || id=="controld";}
@@ -128,11 +145,11 @@ partial class Desktop {
  StackPanel spreadFields,personalFields,customFields,accountCard,accountList,speedRows;
  TextBox dnsId,dnsDevice,dnsIps,dnsTemplate;
  PasswordBox accountKey;
- ComboBox dnsChoice;Cells spreadList;TextBlock spreadCount;string spreadKind;
+ DnsPick dnsPick;Cells spreadList;TextBlock spreadCount;string spreadKind;
  readonly Dictionary<string,CheckBox> spreadPicks=new Dictionary<string,CheckBox>();
  readonly Dictionary<string,CheckBox> blocks=new Dictionary<string,CheckBox>();
  bool blocksShown;
- string Chosen {get{return Choices[Math.Max(0,dnsChoice.SelectedIndex)].Id;}}
+ string Chosen {get{return dnsPick.Id;}}
 
  void DnsView(){
   var now=Box(content);
@@ -153,21 +170,19 @@ partial class Desktop {
   var row=Add(pick,new DockPanel());
   dnsApply=Btn(Line(row),"Apply",ApplyDns,true);dnsApply.Margin=new Thickness(0);DockPanel.SetDock((UIElement)dnsApply.Parent,Dock.Right);
   string current=S(Dns,"provider","obscura");
-  dnsChoice=Grouped(row,Choices,Math.Max(0,Array.FindIndex(Choices,c=>c.Id==current)),"DNS provider");
+  dnsPick=new DnsPick(row,pick,current,"DNS provider",true);
   choiceAbout=Text(pick,"",13,Muted);choiceAbout.Margin=new Thickness(0,9,0,0);
   personalFields=Add(pick,new StackPanel());
   var pair=Columns(personalFields,2);
   dnsId=Input(Add(pair,new StackPanel()),"Profile or resolver ID");
   dnsDevice=Input(Add(pair,new StackPanel()),"Device name for its logs (optional)");dnsDevice.MaxLength=40;
   spreadFields=Add(pick,new StackPanel());
-  Gap(spreadFields,14);
-  spreadKind=KindOf(Presets.First(c=>c.Id==SpreadIds()[0]));
+  Label(spreadFields,"What to block");
+  spreadKind=Variant(SpreadIds()[0]).Kind;
   spreadChosen.Clear();spreadChosen[spreadKind]=SpreadIds().ToList();
   var kinds=Add(spreadFields,new WrapPanel());Named(kinds,"Kind of filter");
   foreach(var k in Kinds){
-   string id=k.Split(':')[0];
-   var pill=Add(kinds,new RadioButton{Content=k.Split(':')[1],GroupName="spreadKind",Style=(Style)window.FindResource("Pill"),Margin=new Thickness(0,0,8,8),IsChecked=id==spreadKind});
-   pill.Checked+=(o,e)=>{spreadKind=id;FillSpread();};
+   string id=k.Split(':')[0];Pill(kinds,k.Split(':')[1],id==spreadKind,()=>{spreadKind=id;FillSpread();});
   }
   spreadCount=Text(spreadFields,"",13,Muted);spreadCount.Margin=new Thickness(0,6,0,10);
   spreadList=Columns(spreadFields,3);spreadList.Gap=8;
@@ -178,7 +193,7 @@ partial class Desktop {
   dnsTemplate=Input(Add(both,new StackPanel()),"DNS over HTTPS address (blank for unencrypted)");
   accountCard=Box(content);
   Account();
-  dnsChoice.SelectionChanged+=(o,e)=>ShowChoice();
+  dnsPick.Changed=ShowChoice;
   ShowChoice();
 
   var speed=Box(content);
@@ -207,27 +222,17 @@ partial class Desktop {
  }
  // What is chosen for each kind, so looking at another kind loses nothing.
  readonly Dictionary<string,List<string>> spreadChosen=new Dictionary<string,List<string>>();
- static readonly string[] Homes={"controld:Canada","quad9:Switzerland","adguard:Cyprus","cloudflare:United States","dns4eu:EU","dnssb:Germany","dnsforge:Germany","ledns:France","dnsbunker:Germany","appliedprivacy:Austria","ffmuc:Germany","digitalcourage:Germany","nksc:Lithuania","certlv:Latvia","uncensoreddns:Denmark","cznic:Czechia","restena:Luxembourg","dns4all:Netherlands","fdn:France","aquilenet:France","lacontrevoie:France","dismail:Germany"};
- static string HomeOf(string id){return Homes.First(h=>id==h.Split(':')[0] || id.StartsWith(h.Split(':')[0]+"-")).Split(':')[1];}
- // A tile's two lines, and who runs it. One of several filters goes by the filter's name, unless the kind already says it.
- static string[] TileText(Preset c){
-  var part=c.Name.Split(new[]{": "},2,StringSplitOptions.None);string home=HomeOf(c.Id),name=part[0],what=part.Length>1?part[1]:"";
-  if(name.EndsWith(" "+home))name=name.Substring(0,name.Length-home.Length-1);
-  if(what=="unfiltered" || what=="blocks malware" || what=="blocks malware and ads" || what=="blocks ads and trackers" || what=="family filter" || what=="family friendly")what="";
-  what=Regex.Replace(what,"^blocks ","");
-  return what==""?new[]{name,home,name}:new[]{char.ToUpperInvariant(what[0])+what.Substring(1),name+" · "+home,name};
- }
- // To start with: up to four, each from someone else.
- static List<string> Suggested(string kind){return Presets.Where(c=>KindOf(c)==kind).GroupBy(c=>TileText(c)[2]).Select(g=>g.First().Id).Take(4).ToList();}
+ static readonly string[] Homes={"cloudflare:United States","controld:Canada","nextdns:United States","dnssb:Germany","adguard:Cyprus","quad9:Switzerland"};
+ static string HomeOf(string id){return Homes.First(h=>h.StartsWith(BrandOf(id)+":")).Split(':')[1];}
+ static List<string> Suggested(string kind){return kind=="none"?SpreadDefault.Split(',').ToList():Presets.Where(c=>c.Kind==kind).Select(c=>c.Id).ToList();}
  void FillSpread(){
   string kind=spreadKind;if(!spreadChosen.ContainsKey(kind))spreadChosen[kind]=Suggested(kind);
   var chosen=spreadChosen[kind];
   spreadList.Children.Clear();spreadPicks.Clear();
-  foreach(var c in Presets.Where(c=>KindOf(c)==kind)){
-   string id=c.Id;var words=TileText(c);var lines=new StackPanel();
-   foreach(var t in new[]{Text(lines,words[0],14,White,true),Text(lines,words[1],12,Muted)}){t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;}
+  foreach(var c in Presets.Where(c=>c.Kind==kind)){
+   string id=c.Id;var lines=new StackPanel();
+   Text(lines,c.Name.Split(':')[0],14,White,true);Text(lines,HomeOf(id),12,Muted);
    var box=Named(Add(spreadList,new CheckBox{Content=lines,IsChecked=chosen.Contains(id),Style=(Style)window.FindResource("Tile"),Margin=new Thickness(0,0,0,8),ToolTip=c.Name+"\n"+c.About}),c.Name+", "+HomeOf(id));
-   ToolTipService.SetShowOnDisabled(box,true);
    box.Checked+=(o,e)=>{if(!chosen.Contains(id))chosen.Add(id);CountSpread();};box.Unchecked+=(o,e)=>{chosen.Remove(id);CountSpread();};
    spreadPicks[id]=box;
   }
@@ -235,14 +240,13 @@ partial class Desktop {
  }
  void CountSpread(){
   int n=spreadPicks.Values.Count(b=>b.IsChecked==true);
-  spreadCount.Text=n<2?"Choose at least 2 providers.":n>=8?"8 chosen, the most you can use.":n+" chosen. You can use 2 to 8.";
+  spreadCount.Text=n<2?"Choose at least 2 providers.":n+" chosen.";
   spreadCount.Foreground=B(n<2?Amber:Muted);
-  foreach(var b in spreadPicks.Values)b.IsEnabled=n<8 || b.IsChecked==true;
   ShowApply();
  }
  // Orange when there is something to apply. It still works otherwise, to set the same provider again.
  void ShowApply(){
-  if(dnsChoice==null || dnsApply==null)return;
+  if(dnsPick==null || dnsApply==null)return;
   string id=Chosen;bool spread=id=="spread";var picks=spreadPicks.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key).ToArray();
   bool same=id==S(Dns,"provider","obscura") && DnsProblem=="" && !(id=="custom" || Personal(id)) && (!spread || new HashSet<string>(picks).SetEquals(SpreadIds()));
   dnsApply.Background=B(same?"#303033":"#FF6025");dnsApply.Foreground=B(same?"#F7F6F5":"#180E0B");
@@ -250,7 +254,7 @@ partial class Desktop {
  }
  void ShowChoice(){
   string id=Chosen;
-  choiceAbout.Text=Choices[Math.Max(0,dnsChoice.SelectedIndex)].About;ShowApply();
+  choiceAbout.Text=dnsPick.About;ShowApply();
   personalFields.Visibility=Personal(id)?Visibility.Visible:Visibility.Collapsed;
   spreadFields.Visibility=id=="spread"?Visibility.Visible:Visibility.Collapsed;
   customFields.Visibility=id=="custom"?Visibility.Visible:Visibility.Collapsed;
@@ -326,21 +330,20 @@ partial class Desktop {
  // The speed test names a provider once, whichever of its filters is in use.
  static bool Tested(string id,Map dns){
   string now=S(dns,"provider");var used=now=="spread"?SpreadIds():new[]{now};
-  return id!="" && used.Any(u=>u==id || u.StartsWith(id+"-"));
+  return id!="" && used.Any(u=>BrandOf(u)==id);
  }
- void FillSpeed(bool all=false){
+ void FillSpeed(){
   speedRows.Children.Clear();
   var last=Parse(Value("DnsBenchmark"));
 #if PREVIEW
-  last=new Map{{"time",Now-3600000},{"city","Amsterdam"},{"rows","cloudflare:Cloudflare,nextdns:NextDNS,dnsforge:dnsforge,controld:Control D,adguard:AdGuard,quad9:Quad9,ffmuc:FFMUC,dnssb:DNS.SB,ledns:le_dns,fdn:FDN,certlv:CERT.LV Latvia".Split(',').Select((x,i)=>new Map{{"provider",x.Split(':')[0]},{"name",x.Split(':')[1]},{"ms",i==10?null:(object)Math.Round(2.1+i*3.4,1)},{"failed",i==10?6:0}}).ToArray()}};
+  last=new Map{{"time",Now-3600000},{"city","Amsterdam"},{"rows","cloudflare:Cloudflare,nextdns:NextDNS,controld:Control D,adguard:AdGuard DNS,quad9:Quad9,dnssb:DNS.SB,obscura:Obscura DNS".Split(',').Select((x,i)=>new Map{{"provider",x.Split(':')[0]},{"name",x.Split(':')[1]},{"ms",Math.Round(2.1+i*3.4,1)},{"failed",0}}).ToArray()}};
 #endif
-  var rows=Rows(Json.Serialize(Val(last,"rows")));
+  // An earlier version tested more providers.
+  var rows=Rows(Json.Serialize(Val(last,"rows"))).Where(x=>Brands.Any(b=>b.Id==S(x,"provider"))).ToList();
   if(rows.Count==0)return;
   Hint(speedRows,"From "+S(last,"city")+", "+Stamp(last,"time")+".");
   Header(speedRows,new[]{"Provider","","Lookup","Failed"});
-  // The fastest eight, and the one in use wherever it came.
-  foreach(var x in rows.Where((x,i)=>all || i<8 || Tested(S(x,"provider"),Dns)))Header(speedRows,new[]{S(x,"name"),Tested(S(x,"provider"),Dns)?"In use":"",Ms(x,"ms"),S(x,"failed")+"/6"},false);
-  if(!all && rows.Count>8){var more=Btn(Line(speedRows),"Show all "+rows.Count,()=>FillSpeed(true));((FrameworkElement)more.Parent).Margin=new Thickness(0,12,0,0);}
+  foreach(var x in rows)Header(speedRows,new[]{S(x,"name"),Tested(S(x,"provider"),Dns)?"In use":"",Ms(x,"ms"),S(x,"failed")+"/6"},false);
  }
 
  // ---- The user's own Control D or NextDNS account. Read-only: it lists what the key can see and never changes it.
@@ -429,10 +432,10 @@ partial class Desktop {
 
  // ---- DNS in a profile. An absent value leaves whatever DNS is set.
  sealed class DnsField {
-  public ComboBox Pick;public TextBox Id,Device;public string[] Ids;
-  public string Raw {get{return Pick.SelectedIndex+"|"+Id.Text.Trim()+"|"+Device.Text.Trim();}}
+  public DnsPick Pick;public TextBox Id,Device;
+  public string Raw {get{return Pick.Id+"|"+Id.Text.Trim()+"|"+Device.Text.Trim();}}
   public Map Read(){
-   string provider=Ids[Math.Max(0,Pick.SelectedIndex)];if(provider=="")return null;
+   string provider=Pick.Id;if(provider=="")return null;
    var m=new Map{{"provider",provider}};
    if(Personal(provider)){m["id"]=CleanId(provider,Id.Text);m["device"]=CleanDevice(Device.Text);}
    return m;
@@ -440,19 +443,17 @@ partial class Desktop {
  }
  static DnsField DnsPicker(Panel p,Map saved){
   Label(p,"DNS");
-  var options=new[]{new Preset("","Keep whatever DNS is set","")}.Concat(Choices.Where(c=>c.Id!="network")).ToArray();
-  var f=new DnsField{Ids=options.Select(o=>o.Id).ToArray()};
-  f.Pick=Grouped(p,options,Math.Max(0,Array.IndexOf(f.Ids,S(saved,"provider"))),"DNS for this profile");
+  var f=new DnsField{Pick=new DnsPick(p,p,S(saved,"provider"),"DNS for this profile",false,new Preset("","Keep whatever DNS is set","",""))};
   var own=Add(p,new StackPanel());var pair=Columns(own,2);
   f.Id=Input(Add(pair,new StackPanel()),"Profile or resolver ID",S(saved,"id"));
   f.Device=Input(Add(pair,new StackPanel()),"Device name for its logs (optional)",S(saved,"device"));f.Device.MaxLength=40;
-  Action show=()=>own.Visibility=Personal(f.Ids[Math.Max(0,f.Pick.SelectedIndex)])?Visibility.Visible:Visibility.Collapsed;
-  f.Pick.SelectionChanged+=(o,e)=>{var id=f.Ids[Math.Max(0,f.Pick.SelectedIndex)];if(Personal(id)){f.Id.Text=SavedId(id);f.Device.Text=SavedDevice(id);}show();};
+  Action show=()=>own.Visibility=Personal(f.Pick.Id)?Visibility.Visible:Visibility.Collapsed;
+  f.Pick.Changed=()=>{var id=f.Pick.Id;if(Personal(id)){f.Id.Text=SavedId(id);f.Device.Text=SavedDevice(id);}show();};
   show();return f;
  }
  static bool ValidDns(Map m){
   string provider=S(m,"provider"),id=S(m,"id");
-  if(provider=="network" || !Choices.Any(c=>c.Id==provider))return false;
+  if(provider=="network" || !Known(provider))return false;
   return Personal(provider)?ValidId(provider,id) && Regex.IsMatch(S(m,"device"),@"\A[A-Za-z0-9 \-]{0,40}\z"):true;
  }
 }

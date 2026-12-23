@@ -18,7 +18,7 @@ partial class Desktop {
  const int AutoPage=8;
  const string AppPattern=@"\A[^\\/:*?""<>|]{1,100}\.exe\z",NamePattern=@"\A[a-zA-Z0-9_-]{1,32}\z",TimePattern=@"\A([01][0-9]|2[0-3]):[0-5][0-9]\z";
  static List<Map> AppRules(string raw){return Rows(raw).Where(r=>Regex.IsMatch(S(r,"app"),AppPattern) && Regex.IsMatch(S(r,"profile"),NamePattern)).Take(20).Select(r=>new Map{{"app",S(r,"app")},{"profile",S(r,"profile")},{"auto",Yes(r,"auto")}}).ToList();}
- static bool ScheduleDns(string id){return id!="network" && Choices.Any(c=>c.Id==id);}
+ static bool ScheduleDns(string id){return id!="network" && Known(id);}
  static List<Map> SchedulesIn(string raw){
   return Rows(raw).Where(r=>Regex.IsMatch(S(r,"id"),@"\A[a-z0-9]{1,16}\z") && Regex.IsMatch(S(r,"time"),TimePattern) && Regex.IsMatch(S(r,"days"),@"\A[01]{7}\z")
    && (S(r,"kind")=="connect"?S(r,"profile")=="" || Regex.IsMatch(S(r,"profile"),NamePattern):S(r,"kind")=="dns" && ScheduleDns(S(r,"provider"))))
@@ -85,7 +85,7 @@ partial class Desktop {
   var list=SchedulesIn(Value("Schedules"));
   Action store=()=>{Save("Schedules",list);Open(AutoPage);};
   foreach(var item in list.OrderBy(x=>S(x,"time")).ToList()){
-   var s=item;string what=S(s,"kind")=="dns"?"DNS: "+Choices.First(c=>c.Id==S(s,"provider")).Name:"Connect: "+(S(s,"profile")==""?AnyExit:S(s,"profile"));
+   var s=item;string what=S(s,"kind")=="dns"?"DNS: "+NameOf(S(s,"provider")):"Connect: "+(S(s,"profile")==""?AnyExit:S(s,"profile"));
    var buttons=Entry(box,S(s,"time")+"   "+what,DaysText(S(s,"days"))+(Yes(s,"on")?"":"  ·  Paused"));
    Named(Btn(buttons,Yes(s,"on")?"Pause":"Resume",()=>{s["on"]=!Yes(s,"on");store();}),(Yes(s,"on")?"Pause ":"Resume ")+S(s,"time"));
    var remove=Btn(buttons,"Remove",()=>{list.Remove(s);store();});remove.Margin=new Thickness(0);Named(remove,"Remove "+S(s,"time"));
@@ -95,9 +95,8 @@ partial class Desktop {
   var time=Input(Add(fields,new StackPanel()),"Time","08:30");time.MaxLength=5;
   var a=Add(fields,new StackPanel());Label(a,"Do this");var kind=Named(Choice(a,new[]{"Connect with a profile","Change DNS"}),"Scheduled action");
   var b=Add(fields,new StackPanel());Label(b,"Use");
-  var dnsList=Choices.Where(c=>ScheduleDns(c.Id)).ToArray();
-  var profile=Named(Choice(b,new[]{AnyExit}.Concat(Names())),"Scheduled profile");var provider=Grouped(b,dnsList,0,"Scheduled DNS provider");
-  Action swap=()=>{profile.Visibility=kind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;provider.Visibility=kind.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;};
+  var profile=Named(Choice(b,new[]{AnyExit}.Concat(Names())),"Scheduled profile");var choose=Add(b,new StackPanel());var provider=new DnsPick(choose,choose,"obscura","Scheduled DNS provider",false);
+  Action swap=()=>{profile.Visibility=kind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;choose.Visibility=kind.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;};
   kind.SelectionChanged+=(o,e)=>swap();swap();
   Label(box,"Days");
   var days=Line(box);var picks=DayNames.Select(d=>{var c=Check(days,d,true);c.Style=(Style)window.FindResource("Pill");return c;}).ToArray();
@@ -107,7 +106,7 @@ partial class Desktop {
    if(list.Count>=20)throw new Exception("You can keep 20 schedules. Remove one first.");
    var s=new Map{{"id",Guid.NewGuid().ToString("N").Substring(0,8)},{"time",CleanTime(time.Text)},{"days",on},{"kind",kind.SelectedIndex==1?"dns":"connect"},{"on",true}};
    if(kind.SelectedIndex==1){
-    string id=dnsList[provider.SelectedIndex].Id;
+    string id=provider.Id;
     if(Personal(id) && SavedId(id)=="")throw new Exception("Set this provider up on the DNS page first.");
     s["provider"]=id;
    }else s["profile"]=profile.SelectedIndex==0?"":profile.SelectedItem.ToString();
