@@ -676,7 +676,7 @@ partial class Desktop {
    :warned && loss?S(state,"failedProbes")+" of the last "+last+" checks failed. The ones that worked can still look fast."
    :warned?"The last "+last+" checks were typically "+Ms(state,"recent")+", above your "+Ms(state,"limit")+" limit."
    :!Yes(state,"ready")?"Warnings start after 8 checks. "+samples+" so far, one every 20 seconds."
-   :Val(state,"baseline")==null?"The first checks failed, so there is no normal latency to compare with. Only LOSS warnings are active."
+   :Val(state,"baseline")==null?"Too few checks have worked, so there is no normal latency to compare with yet. Only LOSS warnings are active."
    :"The last "+last+" checks were typically "+Ms(state,"recent")+". "+(Num(state,"failedProbes")==0?"None":S(state,"failedProbes"))+" failed.";
   healthReason.Foreground=B(warned?Amber:Muted);
   // The figures behind the verdict, for anyone who wants them.

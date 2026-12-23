@@ -6,6 +6,10 @@
 #   "Hopscura"          run.ps1           one run: reads request.json, accepts only the fixed choices below
 #   "Hopscura Monitor"  run.ps1 -Monitor  reports Obscura's state and latency while the plugin is running
 param([switch]$Monitor)
+# Windows' own folders only. This runs with administrator rights, and the user's module folders and settings can be
+# changed by any program. First, because even basic commands load a module.
+$env:SystemRoot = [IO.Path]::GetDirectoryName([Environment]::SystemDirectory); $env:windir = $env:SystemRoot
+$env:PSModulePath = "$PSHOME\Modules;$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\Modules"
 $ErrorActionPreference = 'Stop'
 $data = Join-Path $env:LOCALAPPDATA 'Hopscura'
 $status = Join-Path $data 'status.json'

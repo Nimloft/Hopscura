@@ -114,7 +114,7 @@ In **Benchmarks**, **Test speed** measures the current exit without reconnecting
 
 ### Know why a connection gets a warning
 
-The monitor probes the tunnel about every 20 seconds and takes the first three readings after connecting as the baseline. After eight probes, a key can show one of two warnings.
+The monitor probes the tunnel about every 20 seconds and takes the first three successful readings after connecting as the baseline. After eight probes, a key can show one of two warnings.
 
 | Warning | Meaning | On the key |
 | --- | --- | --- |
@@ -300,6 +300,7 @@ node --test tests/*.test.js
 ./tests/automation.ps1
 ./tests/obscura.ps1
 ./tests/connection.ps1
+./tests/recovery.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
 

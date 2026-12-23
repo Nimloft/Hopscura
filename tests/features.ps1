@@ -74,6 +74,7 @@ Assert-True (!$log.Count -and !$applied) 'Invalid strict exit changed the tunnel
 $null=Connect-ObscuraExit 'exit-nl' 'NL'
 Assert-True ($applied.split -and $applied.strict -and $applied.only -eq 'BE' -and $log[0] -eq $false -and $log[1] -eq $true) 'Failed to re-race'
 $rows=@(foreach($id in 'exit-nl','other','third','fourth'){[pscustomobject]@{Exit=@{ID=$id;Code='NL';Server=$id;City='Test'}}})
+function Get-RelayRuleAddresses {}
 $CompareRoutes=$true
 Invoke-ExitTest $rows *> $null
 Assert-True ($measures.Count -eq 3 -and $reports.connected.exit -eq 'other' -and $measures[0].attempts -eq 5) 'Three-route winner incorrect'

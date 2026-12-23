@@ -3,19 +3,35 @@
 # and SYSTEM can change it, and registers the scheduled task "Hopscura" that runs run.ps1 with
 # Administrator rights for the signed-in user. The plugin runs setup again whenever the bundled files change.
 param([Parameter(Mandatory)][string]$Source)
+# Windows' own folders only. This runs with administrator rights, and the user's module folders and settings can be
+# changed by any program. First, because even basic commands load a module.
+$env:SystemRoot = [IO.Path]::GetDirectoryName([Environment]::SystemDirectory); $env:windir = $env:SystemRoot
+$env:PSModulePath = "$PSHOME\Modules;$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\Modules"
 $ErrorActionPreference = 'Stop'
 $TaskName = 'Hopscura'
 $dir = Join-Path $env:ProgramData 'Hopscura'
 
-$null = New-Item -ItemType Directory -Force -Path $dir
-# Owner Administrators; no inherited rights; Administrators and SYSTEM full control, Users read and run only.
-& icacls.exe $dir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
-& icacls.exe $dir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Could not set permissions on the setup folder.' }
-foreach ($file in 'run.ps1','Hopscura.cmd','DnsRelay.cs') {
-    Copy-Item -LiteralPath (Join-Path $Source $file) -Destination (Join-Path $dir $file) -Force
+$icacls = Join-Path $env:SystemRoot 'System32\icacls.exe'
+
+# Another account may have made the folder first and given itself access. /grant:r alone keeps that, so /reset comes first.
+function Lock-Folder([string]$Path) {
+    & $icacls $Path /reset /Q | Out-Null
+    if ($LASTEXITCODE -eq 0) { & $icacls $Path /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null }
+    if ($LASTEXITCODE -ne 0) { throw 'Could not set permissions on the setup folder.' }
 }
-& icacls.exe "$dir\*" /reset /C /Q | Out-Null
+
+$null = New-Item -ItemType Directory -Force -Path $dir
+if ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint) { throw "$dir is a link to another folder. Remove it, then set up again." }
+# Owner Administrators; no inherited rights; Administrators and SYSTEM full control, Users read and run only.
+& $icacls $dir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+Lock-Folder $dir
+foreach ($file in 'run.ps1','Hopscura.cmd','DnsRelay.cs') {
+    # A new file each time, so nothing of an older file or link stays.
+    $target = Join-Path $dir $file
+    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
+    Copy-Item -LiteralPath (Join-Path $Source $file) -Destination $target
+}
+& $icacls "$dir\*" /reset /C /Q | Out-Null
 
 $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'

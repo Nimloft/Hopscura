@@ -57,6 +57,10 @@ param(
     [switch]$Cleanup,                            # Undo every system change before the helper is removed
     [switch]$Migrate                             # Move settings saved under the old name, then exit (used by setup)
 )
+# Windows' own folders only. This runs with administrator rights, and the user's module folders and settings can be
+# changed by any program. First, because even basic commands load a module.
+$env:SystemRoot = [IO.Path]::GetDirectoryName([Environment]::SystemDirectory); $env:windir = $env:SystemRoot
+$env:PSModulePath = "$PSHOME\Modules;$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\Modules"
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -434,6 +438,19 @@ function Set-RelayRule([string[]]$Addresses) {
         (Compare-Object $Addresses $ips)) { throw 'Could not verify the active relay block.' }
 }
 
+function Get-RelayRuleAddresses {
+    $rule = Get-NetFirewallRule -Name $RuleName -PolicyStore PersistentStore -ErrorAction SilentlyContinue
+    if ($rule) { ($rule | Get-NetFirewallAddressFilter).RemoteAddress }
+}
+
+# Puts back rules that were in force earlier, from the addresses saved then. Needs no server list, so it works offline.
+function Restore-RelayPolicy($Policy,[string[]]$Addresses) {
+    if (!$Addresses.Count -and ($Policy.only -or $Policy.exclude -or $Policy.relay)) { Set-RelayPolicy $Policy; return }
+    Set-RelayRule $Addresses
+    if (!(Test-Path $StateKey)) { $null = New-Item -Path $StateKey -Force }
+    Set-ItemProperty -LiteralPath $StateKey -Name RelayPolicy -Value (ConvertTo-Json $Policy -Compress)
+}
+
 function Set-RelayPolicy($Policy) {
     $blocks = @()
     if ($Policy.only -or $Policy.exclude -or $Policy.relay) {
@@ -634,7 +651,17 @@ function Test-LocalDns {
     $config = Get-DnsTaskConfig
     if (!$config -or $config.temp) { return $false }
     if ($config.provider -eq 'network') { return $true }
-    return [bool]@($config.servers | Where-Object { [string]$_ -match '^(10\.(?!64\.0\.1$)|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|f[cd]|fe80:)' }).Count
+    return Test-LocalServer $config.servers
+}
+
+function Test-LocalServer($Servers) {
+    [bool]@($Servers | Where-Object { [string]$_ -match '^(10\.(?!64\.0\.1$)|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|f[cd]|fe80:)' }).Count
+}
+
+function Assert-DnsAllowed([string]$Provider,$Servers) {
+    if (($Provider -eq 'network' -or (Test-LocalServer $Servers)) -and (Get-KillSwitch).on) {
+        throw 'The kill switch blocks DNS on your own network. Turn it off first, or choose another DNS provider.'
+    }
 }
 
 # Called once connected. Returns what went wrong, or nothing: a failed kill switch must not undo a working connection.
@@ -1096,13 +1123,15 @@ function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
 function Save-ObscuraTunnel {
     $s = Get-ObscuraState
     $selector = if ($s.TunnelArgs) { $s.TunnelArgs.exit } else { $s.LastExit }
-    [pscustomobject]@{Active=($s.State -ne 'disconnected'); Selector=$selector; ExitId=$(if ($s.State -eq 'connected') { $s.Exit.id })}
+    [pscustomobject]@{Active=($s.State -ne 'disconnected'); Checked=$false; Selector=$selector; ExitId=$(if ($s.State -eq 'connected') { $s.Exit.id })}
 }
 
 function Restore-ObscuraTunnel($Saved) {
     try {
         if ($Saved.Active) {
-            Set-ObscuraTunnel $Saved.Selector $true
+            # Strict mode looks the exit up first. That was done before the test, while the lists could still be read.
+            $selector = if ($Saved.Checked) { @{exit=@{id=[string]$Saved.Selector.exit.id}} } else { $Saved.Selector }
+            Set-ObscuraTunnel $selector $true -RankedExit:$Saved.Checked
             $s = Wait-ObscuraConnected $null
             Close-OutsideConnection
             Write-Host "Restored: $(Format-ObscuraState $s)" -ForegroundColor Green
@@ -1517,6 +1546,10 @@ function Invoke-ExitTest($Rows) {
     Write-Host "Obscura reconnects for every visit, so your connection drops briefly each time. Ctrl+C restores your previous connection."
     $saved = Save-ObscuraTunnel
     $savedPolicy = Read-RoutePolicy
+    $savedBlocks = @(Get-RelayRuleAddresses)
+    if ($savedPolicy.strict -and $saved.Active) {
+        try { Assert-StrictExit $saved.Selector.exit.id $savedPolicy.exitCountry; $saved.Checked = $true } catch { Write-Verbose $_.Exception.Message }
+    }
     $completed = $false
     $stats = @{}
     foreach ($row in $Rows) {
@@ -1622,7 +1655,9 @@ function Invoke-ExitTest($Rows) {
             Write-Warning 'Test stopped before finishing. Restoring your previous Obscura connection...'
             $CancelFile = ''
             $Policy = $savedPolicy
-            Set-RelayPolicy $Policy
+            # A problem with the firewall must not keep the VPN off. The first hop is still checked after connecting.
+            try { Restore-RelayPolicy $Policy $savedBlocks }
+            catch { Write-Warning "Could not restore your first-hop rules: $($_.Exception.Message)" }
             $script:RelayReady = $true
             Restore-ObscuraTunnel $saved
         }
@@ -1949,13 +1984,13 @@ function Save($n,$v) {
 function Point($servers) { Set-ItemProperty -LiteralPath $k -Name GenericDNSServers -Value $servers; Clear-DnsClientCache }
 function Measure-Edge($ip) {
     $t = @(foreach ($i in 1..3) {
-        $o = & $curl -s -o NUL -m 4 -w '%{time_connect}' --resolve "dns.nextdns.io:443:$ip" 'https://dns.nextdns.io/' 2>$null
+        $o = & $curl -q -s -o NUL -m 4 -w '%{time_connect}' --resolve "dns.nextdns.io:443:$ip" 'https://dns.nextdns.io/' 2>$null
         if ($LASTEXITCODE -eq 0 -and $o) { [double]::Parse($o,[Globalization.CultureInfo]::InvariantCulture)*1000 }
     })
     if ($t.Count -ge 2) { return (@($t | Sort-Object))[1] }
 }
 function Select-Edges {
-    try { $list = @((& $curl -s -m 8 'https://dns.nextdns.io/servers') -join '' | ConvertFrom-Json) } catch { return }
+    try { $list = @((& $curl -q -s -m 8 'https://dns.nextdns.io/servers') -join '' | ConvertFrom-Json) } catch { return }
     $res = @(foreach ($s in ($list | Select-Object -First 10)) {
         $ip = @($s.ips | Where-Object { $_ -match '^\d+(\.\d+){3}$' })[0]
         if (!$ip) { continue }
@@ -2139,6 +2174,7 @@ function Use-ProfileDns {
     if (!$ProfileDns) { return '' }
     try {
         $choice = Resolve-DnsChoice $ProfileDns
+        Assert-DnsAllowed $choice.provider $choice.servers
         if (!(Test-SameDns $choice)) { $null = Set-Dns $choice -NoWait }
         return ''
     } catch {
@@ -2324,7 +2360,7 @@ function Test-CurrentDns {
     if (Test-DnsWorks) { Write-Host 'Lookups work (example.com resolved).' -ForegroundColor Green } else { Write-Warning 'Lookups failed.' }
     $config = Get-DnsTaskConfig
     if (!$config.nextdns) { return }
-    $json = (& "$env:SystemRoot\System32\curl.exe" -s -L -m 10 https://test.nextdns.io) -join ''
+    $json = (& "$env:SystemRoot\System32\curl.exe" -q -s -L -m 10 https://test.nextdns.io) -join ''
     try {
         $o = $json | ConvertFrom-Json
         if ($o.status -eq 'ok') {
@@ -2360,9 +2396,10 @@ function Invoke-DnsAction([string]$Name,[string]$Spec) {
     $ok = $true
     switch ($Name) {
         { $_ -in 'set','custom' } {
-            if ($data.provider -eq 'network' -and (Get-KillSwitch).on) { throw 'The kill switch blocks DNS outside the VPN. Turn it off first.' }
+            Assert-DnsAllowed $data.provider $(if ($Name -eq 'custom') { $data.servers })
             if ($Name -eq 'custom') { Save-CustomDns @($data.servers) ([string]$data.template); $data = @{provider='custom'} }
             $choice = Resolve-DnsChoice $data
+            Assert-DnsAllowed $choice.provider $choice.servers
             Set-Dns $choice
             Save-DnsId $choice
             $text = if ($choice.provider -eq 'obscura') { 'DNS is back to Obscura''s own.' } else { "DNS set to $($choice.name)." }
@@ -2442,6 +2479,7 @@ function Show-DnsMenu {
                     Test-CurrentDns
                 }
                 '2' {
+                    Assert-DnsAllowed 'network'
                     $choice = Resolve-DnsChoice @{provider='network'}
                     Write-Host 'Lookups will go to your router outside the VPN. Your router''s DNS settings (e.g. NextDNS) apply,'
                     Write-Host 'and the DNS provider sees your home IP address, not the VPN exit.' -ForegroundColor Yellow
@@ -2451,6 +2489,7 @@ function Show-DnsMenu {
                 }
                 '3' {
                     $list = @((Read-Choice 'DNS server IP addresses, comma separated') -split '[,; ]+' | Where-Object { $_ })
+                    Assert-DnsAllowed 'custom' $list
                     Save-CustomDns $list (Read-Choice 'DNS over HTTPS address, e.g. https://dns.quad9.net/dns-query (Enter for plain DNS)')
                     Set-Dns (Resolve-DnsChoice @{provider='custom'})
                     Test-CurrentDns
@@ -3033,7 +3072,7 @@ function Read-SlowLimits {
 
 # After at least 8 samples a connection gets a warning for one of two reasons. $null = failed sample.
 #   loss     3 of the last 5 samples failed
-#   latency  the median of the last 5 is above the limit, counted from the median of the first 3
+#   latency  the median of the last 5 is above the limit, counted from the median of the first 3 that worked
 # health stays 'slow' for both, so switching and temporary exclusions treat them alike.
 function Get-HealthReport($Samples,[int]$Percent = 50,[int]$Extra = 20) {
     # Plain loops: Where-Object skips $null items, and $null is how a failed sample is recorded.
@@ -3048,7 +3087,8 @@ function Get-HealthReport($Samples,[int]$Percent = 50,[int]$Extra = 20) {
     if ($ok.Count) { $report.recent = [int][math]::Round((Get-Median $ok)) }
     $limit = $null
     if ($all.Count -ge 3) {
-        $base = @(foreach ($v in $all[0..2]) { if ($null -ne $v) { $v } })
+        $base = @(foreach ($v in $all) { if ($null -ne $v) { $v } })
+        if ($base.Count -gt 3) { $base = $base[0..2] }
         if ($base.Count -ge 2) {
             $median = Get-Median $base
             $limit = $median*(1 + $Percent/100.0) + $Extra
@@ -3060,6 +3100,14 @@ function Get-HealthReport($Samples,[int]$Percent = 50,[int]$Extra = 20) {
     if ($failed -ge 3) { $report.health = 'slow'; $report.reason = 'loss' }
     elseif ($null -ne $limit -and $ok.Count -ge 3 -and (Get-Median $ok) -gt $limit) { $report.health = 'slow'; $report.reason = 'latency' }
     return $report
+}
+
+# Keeps the list at 40 without losing the first 3 that worked, the baseline. Failures among them go first.
+function Limit-Samples($Samples) {
+    if ($Samples.Count -le 40) { return }
+    $drop = 3
+    foreach ($i in 0..2) { if ($null -eq $Samples[$i]) { $drop = $i; break } }
+    $Samples.RemoveAt($drop)
 }
 
 function Get-Health($Samples) { (Get-HealthReport $Samples).health }
@@ -3151,7 +3199,7 @@ function Invoke-Monitor {
                     } catch {}
                 }
                 $samples.Add($ms)
-                if ($samples.Count -gt 40) { $samples.RemoveAt(3) }     # keep the first 3 as the baseline
+                Limit-Samples $samples
                 $lastMs = $ms
             }
         } else { $exitId = $null; $samples.Clear(); $lastMs = $null; $health = 'ok' }
@@ -3309,7 +3357,7 @@ function Invoke-LeakCheck {
     # when its own test says you are using it.
     $chosen = @(Get-DnsClientNrptPolicy -ErrorAction SilentlyContinue | ForEach-Object { $_.NameServers } | Where-Object { $_ })
     $next = $null
-    try { $next = ((& "$env:SystemRoot\System32\curl.exe" -s -L -m 10 https://test.nextdns.io) -join '') | ConvertFrom-Json } catch {}
+    try { $next = ((& "$env:SystemRoot\System32\curl.exe" -q -s -L -m 10 https://test.nextdns.io) -join '') | ConvertFrom-Json } catch {}
     if ($next -and $next.status -eq 'ok') { $chosen += [string]$next.destIP }
     # Big providers answer from one address and look names up from others. Ask the chosen provider directly and compare.
     $provider = @(Get-DnsProviderServers)

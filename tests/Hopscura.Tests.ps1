@@ -25,7 +25,7 @@ function Assert-Throws([scriptblock]$Body,[string]$What) {
 # --- load functions ----------------------------------------------------------------------------
 $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseInput($text,[ref]$null,[ref]$errors)
-$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet','Read-Catalog'
+$wanted = 'Test-PublicAddress','Get-CountryRegion','Get-CountryName','Get-Median','Get-DistanceKm','Get-Health','Get-HealthReport','Limit-Samples','Format-Health','Read-SlowLimits','Copy-RegistryTree','Move-RegistryTree','ConvertTo-CountrySet','Read-Catalog'
 foreach ($f in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
     if ($f.Name -in $wanted) { . ([ScriptBlock]::Create($f.Extent.Text)) }
 }
@@ -94,11 +94,18 @@ Test 'Get-HealthReport: the limit is exclusive and configurable' {
     Assert-Equal 'ok' (Get-HealthReport @(30,30,30,66,66,66,66,66) 100 40).health 'relaxed'
     Assert-Equal 'slow' (Get-HealthReport @(30,30,30,40,40,40,40,40) 10 5).health 'sensitive'
 }
-Test 'Get-HealthReport: baseline shows before warnings start, and may be missing' {
+Test 'Get-HealthReport: baseline shows before warnings start, and skips failed probes' {
     $r = Get-HealthReport @(30,31,32)
     Assert-Equal '31 False ok' "$($r.baseline) $($r.ready) $($r.health)"
     $r = Get-HealthReport @($null,$null,30,30,30,900,900,900,900,900)
-    Assert-Equal ' ok' "$($r.baseline) $($r.health)"
+    Assert-Equal '30 slow latency' "$($r.baseline) $($r.health) $($r.reason)"
+    $r = Get-HealthReport @($null,$null,$null,$null,$null,$null,$null,30)
+    Assert-Equal ' slow loss' "$($r.baseline) $($r.health) $($r.reason)" 'one good reading is not a baseline'
+}
+Test 'Limit-Samples: a long connection keeps the first three that worked' {
+    $list = [Collections.Generic.List[object]]::new()
+    foreach ($v in @($null,30,$null,31,32) + @(900)*60) { $list.Add($v); Limit-Samples $list }
+    Assert-Equal '40 30 31 32' "$($list.Count) $($list[0..2] -join ' ')"
 }
 
 Test 'Read-Catalog: saves live lists, uses a recent copy when offline, and never an old one' {

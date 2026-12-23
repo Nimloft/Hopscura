@@ -63,6 +63,17 @@ Save-KillSwitch $true $true
 Assert-True ((Use-KillSwitch) -eq 'refused') 'A refused kill switch must be reported without breaking the connection'
 Save-KillSwitch $false $true; $broken=$false
 $null=Assert-Rejected { Save-KillSwitch $true $true; Invoke-DnsAction 'set' '{"provider":"network"}' } 'DNS outside the VPN with the kill switch on'
+function Set-Dns { $script:applied=$true }; function Save-CustomDns { $script:applied=$true }
+$applied=$false
+$why=Assert-Rejected { Invoke-DnsAction 'custom' '{"servers":["9.9.9.9","192.168.1.1"],"template":""}' } 'custom DNS on the local network with the kill switch on'
+Assert-True ($why -match 'kill switch' -and !$applied) 'Refused local DNS was saved or applied'
+function Resolve-DnsChoice { @{provider='custom'; name='LAN'; servers=@('192.168.1.1')} }
+$why=Assert-Rejected { Invoke-DnsAction 'set' '{"provider":"custom"}' } 'a saved local server with the kill switch on'
+$ProfileDns=@{provider='custom'}
+Assert-True ($why -match 'kill switch' -and (Use-ProfileDns) -match 'kill switch' -and !$applied) 'Applied a saved local server'
+Assert-DnsAllowed 'custom' @('10.64.0.1','9.9.9.9')
+Save-KillSwitch $false $true; Assert-DnsAllowed 'custom' @('192.168.1.1')
+Remove-Item Function:Set-Dns,Function:Save-CustomDns,Function:Resolve-DnsChoice
 Save-KillSwitch $false $true
 'Kill switch checks passed'
 
