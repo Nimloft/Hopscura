@@ -290,6 +290,8 @@ AI tools write most of Nimloft's code. We decide what each app should do and tes
 
 On x64 Windows with .NET Framework 4.8, run `./gui/build.ps1` in PowerShell. The optional `-Preview` build produces `backup/Preview.exe`, which renders the desktop pages using a sample connection. The plugin requires Node.js 20 or later for tests and, if you want to validate it, Elgato’s CLI.
 
+`Hopscura.cmd` is joined from the files in `engine`, because it has to be a single file. Change those files, not `Hopscura.cmd` itself, then run `./tools/engine.ps1`.
+
 ```powershell
 node --test tests/*.test.js
 ./tests/Hopscura.Tests.ps1

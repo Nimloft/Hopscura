@@ -10,6 +10,7 @@ if not defined HOPSCURA_NOPAUSE (echo. & pause)
 exit /b
 #>
 # Hopscura: fastest relay, Top 5 Mullvad exits, exit testing, custom DNS and settings.
+# Joined by tools/engine.ps1 from the files in engine/. Change those, then run it.
 # Windows PowerShell 5.1 or PowerShell 7. Talks to Obscura's own Windows service the way the Obscura app does
 # (named pipe \\.\pipe\obscuravpn), using commands from the open-source obscuravpn-client.
 param(

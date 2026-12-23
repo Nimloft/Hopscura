@@ -36,6 +36,7 @@ Test 'keeps Windows line endings and the batch header' {
     Assert-True ($text.StartsWith("<# :`r`n")) 'starts with the batch/PowerShell header'
     Assert-True (!($text -match "[^`r]`n")) 'every line ends with CRLF'
 }
+Test 'is what the files in engine make' { $null = & (Join-Path $root 'tools/engine.ps1') -Check }
 Test 'loads every function under test' { foreach ($w in $wanted) { Assert-True (Get-Command $w -ErrorAction SilentlyContinue) $w } }
 
 Test 'Test-PublicAddress accepts public IPv4' { Assert-True (Test-PublicAddress '193.32.126.240') 'public'; Assert-True (Test-PublicAddress '8.8.8.8') '8.8.8.8' }
