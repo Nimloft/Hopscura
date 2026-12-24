@@ -2,14 +2,17 @@
 
 ## Hopscura 1.5.0
 
-Exit only at servers that Mullvad owns, and see what kind of server you are on.
+Exit only at servers that Mullvad owns, see what kind of server you are on, and find your way around shorter pages.
 
-- **Only servers Mullvad owns.** Tick **Only exit at servers Mullvad owns** in a profile or **My settings**, or **Owned servers** in a Fastest exit key's settings. Mullvad rents most of its servers, so there are fewer countries to choose from. If you choose one without any, the app says so in the profile, on **Overview** and in search.
+- **Only servers Mullvad owns.** Turn on **Only exit at servers Mullvad owns** in a profile, or on **Overview** for **My settings**, or **Owned servers** in a Fastest exit key's settings. Mullvad rents most of its servers, so there are fewer countries to choose from. If you choose one without any, the app says so in the profile, on **Overview** and in search.
 - **What your exit server is.** **Overview** shows under the exit whether Mullvad owns or rents it, and whether it runs from RAM only. The company behind each server is there too, without pointing at it.
 - **Connect to a server Mullvad owns** from search (**Ctrl+K**), without changing your settings.
-- **Only servers that run from RAM.** Tick **Only exit at servers that run from RAM**, or **RAM servers** on a key. All of Mullvad's servers do today, so this changes nothing until one does not.
+- **Only servers that run from RAM.** Turn on **Only exit at servers that run from RAM** in a profile, or **RAM servers** on a key. All of Mullvad's servers do today, so this changes nothing until one does not.
 - **See diagnostics before you copy them.** **Show diagnostics** puts the whole report on the page, and **Copy** copies exactly that.
 - **Timeline by kind.** Show only connections, drops, DNS changes, the kill switch or Obscura settings. **Show more** goes further back than before.
+- **A shorter Overview.** A named profile shows its route in one line and its options as short tags. Point at a tag, or choose **+2 more**, for the full wording. **Use as My settings** copies a profile's options to My settings.
+- **Overview while disconnected** says what **Connect** will do, and shows your last route with its latency. The bar at the bottom shows your network and the next schedule.
+- **Profiles is a list now,** with what each profile does and **Connect** and **Edit** beside it. In the form, the entry server, exit servers and advanced options are closed groups that say what is set. Search for hosting companies to avoid instead of going through 15 switches.
 
 Install the 1.5.0 helper when Hopscura asks. The choice of servers, the leak check and the changes to the logs need it.
 
@@ -21,6 +24,13 @@ Install the 1.5.0 helper when Hopscura asks. The choice of servers, the leak che
 
 ### Changed
 
+- Explanations are one line, with the rest behind an **i**. Anything about leaks or losing your connection stays in plain sight.
+- **Automation** shows your rules, and the forms open with **Add program** and **Add to schedule**. **Keyboard shortcuts** moved to **Settings → App**.
+- The kill switch is a switch. **Update server list** and **Restore defaults** are under **More** on **Firewall**.
+- **DNS** hides Obscura's own filters while you use another provider, and shows the speed results after a test or when you ask for them.
+- **Benchmarks** is called **Speed**, and shows five results until you choose **Show more**. The two tables on **Route history** fold.
+- **Settings → App** is in groups. **Keep a timeline** moved there, and the slow connection limit saves as you type.
+- Two favourites in the same city show their server's number.
 - The leak check tries the IPv6 test up to three times before it says that IPv6 could not be checked. You can cancel it meanwhile.
 - The timeline opens about three times as fast when it is long.
 - **Hosting companies to avoid** is now called **Hosting companies to avoid for your exit**, and says that your entry server can still be at one of them. What it does has not changed.

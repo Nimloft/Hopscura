@@ -44,7 +44,8 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 - Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers.
 - **Mini window**, beside **Minimize to tray** and in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
-- **Settings → App** has a light theme and text sizes up to 150%. Both follow Windows unless you choose.
+- **Settings → App → Look** has a light theme and text sizes up to 150%. Both follow Windows unless you choose.
+- Point at an **i**, or press it, for more about a setting. Groups with an arrow say what is set and open when you press them.
 
 ![Overview in the light theme](docs/images/desktop-light.png)
 
@@ -52,9 +53,9 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 **Overview** has a map with your country, the entry server and the exit. It zooms in on short routes. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
 
-The sidebar has five places. **Profiles** also holds **Networks** and **Automation**. **Protection** holds **DNS**, **Firewall** and **Checks**. **Activity** holds **Route history**, **Timeline** and **Benchmarks**. Each is a tab at the top.
+The sidebar has five places. **Profiles** also holds **Networks** and **Automation**. **Protection** holds **DNS**, **Firewall** and **Checks**. **Activity** holds **Route history**, **Timeline** and **Speed**. Each is a tab at the top.
 
-**My settings**, under **Connection** on Overview, is the route used when no profile is chosen. Change **Route**, **Entry server** or **Different countries for each hop** there and it is saved at once, for the next time you connect. If you are connected, **Apply now** reconnects with it. **More options** has countries, strict mode and DNS, and saves by itself too. Use **Save as profile** to keep a copy under a name, for a network, a program or a Stream Deck key. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
+**My settings**, under **Connection** on Overview, is the route used when no profile is chosen. Change **Route**, **Entry server**, **Different countries for each hop** or **Only exit at servers Mullvad owns** there and it is saved at once, for the next time you connect. If you are connected, **Apply now** reconnects with it. **More options** has countries, strict mode and DNS, and saves by itself too. Use **Save as profile** to keep a copy under a name, for a network, a program or a Stream Deck key. With a named profile chosen, **Use as My settings** copies its options the other way. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
 
 ## A one-press route outside your country
 
@@ -93,9 +94,9 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 
 ### Apply a travel profile automatically
 
-![Desktop Profiles editor with route, countries chosen by name, separation, strict mode and privacy preferences](docs/images/desktop-profiles.png)
+![The form of a profile with its route, countries chosen by name and separation, and closed groups for the entry server, exit servers and advanced options](docs/images/desktop-profiles.png)
 
-In **Profiles**, create `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network. A network name alone cannot establish trust. Use **Forget** to unlink it.
+**Profiles** lists what you have, with **Connect** and **Edit** for each. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network. A network name alone cannot establish trust. Use **Forget** to unlink it.
 
 Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A saved profile overrides the key’s route settings. Applying a profile without entry server rules clears the existing ones.
 
@@ -104,7 +105,7 @@ Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A s
 Obscura runs your entry server and Mullvad your exit, but both rent most of their servers from hosting companies. When Hopscura was last updated, about nine in ten of Obscura's entry servers were at DataPacket, which also hosts many of Mullvad's exits. A company with both ends could compare when traffic goes in and comes out.
 
 - **Overview** says so when one company hosts both. Choose **Avoid it** to leave that company's exits out from the next connection on. Who hosts each server is under its name.
-- To choose yourself, tick **Hosting companies to avoid for your exit** in a profile or **My settings**, or fill in **Avoid hosts** in a Fastest exit key's settings.
+- To choose yourself, search under **Exit servers → Hosting companies to avoid for your exit** in a profile or **My settings**, or fill in **Avoid hosts** in a Fastest exit key's settings.
 - Some countries only have exits at one company. When this was written, 13 had them only at DataPacket, such as Türkiye, Mexico and South Africa. If you choose a country that your choice leaves without exits, the app warns you.
 - This changes only your exit. Your entry server can still be at a company you avoid, because nearly all of them are at DataPacket. A favourite connects to its server whichever company hosts it.
 - Mullvad publishes who hosts its servers. Obscura does not, so Hopscura goes by who the entry server's address belonged to when this version was made. If it does not know, it says so.
@@ -114,7 +115,7 @@ Obscura runs your entry server and Mullvad your exit, but both rent most of thei
 Mullvad owns some of its servers and rents the rest. A rented server belongs to a hosting company.
 
 - **Overview** says under the exit whether Mullvad owns the server or rents it, and whether it runs from RAM only, which leaves nothing on a disk. When this was written, every exit Obscura uses was RAM-only.
-- To use only its own servers, tick **Only exit at servers Mullvad owns** in a profile or **My settings**, or **Owned servers** in a Fastest exit key's settings. **Same city** and **New entry** keep to it.
+- To use only its own servers, turn on **Only exit at servers Mullvad owns** on **Overview** for **My settings**, or under **Exit servers** in a profile, or **Owned servers** in a Fastest exit key's settings. **Same city** and **New entry** keep to it.
 - When this was written, 118 of 516 exits were its own, in 13 countries. If you choose a country without any, the app warns you.
 - **Only exit at servers that run from RAM**, or **RAM servers** on a key, leaves out any server with a disk. It changes nothing while they all run from RAM, and keeps you to those if that ever changes.
 - An owned server can still stand in a hosting company's building and use its network. You can combine this with companies to avoid.
@@ -130,13 +131,13 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 - On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for benchmarks. Press on a history page to browse entries.
 - The **Latency graph** key shows the last ten minutes. Press it for jitter and lost pings.
 - **Route history** shows your last seven days and how each exit does at different times of day. Ranking uses the time of day unless you turn that off there.
-- In the desktop app, compare **Route history** with **Benchmarks**. Look at jitter and failures alongside latency.
+- In the desktop app, compare **Route history** with **Speed**. Look at jitter and failures alongside latency.
 
 ### Measure download and upload speed
 
-![Benchmarks page with download, upload and latency for the current exit and a table of recent measurements](docs/images/desktop-benchmarks.png)
+![Speed page with download, upload and latency for the current exit and a table of recent measurements](docs/images/desktop-benchmarks.png)
 
-In **Benchmarks**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. To compare exits, turn on **Also test download and upload** before **Run benchmark**. That uses about 105 MB for three exits and stays on the one with the fastest download.
+In **Speed**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. To compare exits, turn on **Also test download and upload** before **Run benchmark**. That uses about 105 MB for three exits and stays on the one with the fastest download.
 
 ### Know why a connection gets a warning
 
@@ -172,7 +173,7 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 
 ![Timeline with connections, a drop, a DNS change and what caused each one](docs/images/desktop-timeline.png)
 
-**Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It never names the network, program or profile. Choose a kind at the top to see only connections, drops, DNS changes or the kill switch. It records while the app or Stream Deck is open, stays on this PC, and can be cleared or turned off at the bottom of the page.
+**Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It never names the network, program or profile. Choose a kind at the top to see only connections, drops, DNS changes or the kill switch. It records while the app or Stream Deck is open, stays on this PC, and can be cleared at the bottom of the page. Turn it off under **Settings → App**.
 
 ## Block traffic if the VPN drops
 
@@ -200,13 +201,13 @@ These work while the app, including in the tray, or Stream Deck is open.
 - **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected.
 - **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped.
 - **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
-- **Keyboard shortcuts.** Set your own for connecting, finding a new exit or entry, moving within the city and pausing the DNS filter. These need the app open or in the tray.
+- **Keyboard shortcuts.** In **Settings → App**, set your own for connecting, finding a new exit or entry, moving within the city and pausing the DNS filter. These need the app open or in the tray.
 
 ## Choose your DNS
 
 Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another provider instead. Lookups still travel through the VPN, and the provider sees your exit's IP address rather than yours.
 
-![DNS page with Control D Free in use over HTTPS, the provider list and a speed comparison](docs/images/desktop-dns.png)
+![DNS page with Control D Free in use over HTTPS, the provider list and the filters to choose from](docs/images/desktop-dns.png)
 
 | Option | What you need |
 | --- | --- |
@@ -253,7 +254,7 @@ Strict mode and Privacy Mode are separate settings. Strict mode disconnects you 
 
 Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. Point at the transport, such as **QUIC**, on Overview to see the port in use.
 
-Under **Protection → Firewall**, use **Check blocked servers**, **Update server list** or **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
+Under **Protection → Firewall**, use **Check blocked servers**, or **More** for **Update server list** and **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
 
 Keep Stream Deck or the desktop app running for background strict checks, history and network switching. Closing both stops the helper after its heartbeat expires. The firewall rule persists. The desktop app defaults to private ranking for unprofiled connections. Saving a profile does not connect until you apply it or bind it to a network.
 
