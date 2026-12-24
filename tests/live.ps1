@@ -4,7 +4,7 @@
 # Stay for the first two minutes: Windows asks for permission to stop Obscura's service, for the Service part.
 # It connects and disconnects many times. Close Hopscura first for the App part. Your exit, entry server rules, DNS, key setting, kill switch and
 # Obscura settings are put back at the end, also after Ctrl+C. The timeline, route history and benchmarks keep the test's entries.
-param([ValidateSet('Service','Hosts','City','Entry','Keys','Lan','Port','Open','Routes','Dns','Settings','Kill','Rules','App')][string[]]$Only)
+param([ValidateSet('Service','Hosts','Kinds','City','Entry','Keys','Lan','Port','Open','Routes','Dns','Settings','Kill','Rules','App')][string[]]$Only)
 $ErrorActionPreference='Stop'
 [Net.ServicePointManager]::SecurityProtocol='Tls12'
 $data=Join-Path $env:LOCALAPPDATA 'Hopscura'; $user='HKCU:\Software\Hopscura'; $machine='HKLM:\SOFTWARE\Hopscura'
@@ -146,6 +146,32 @@ try {
             }
         }
         Reset-Rules $any
+    }
+    Part 'Kinds' {
+        # Only servers Mullvad owns, and only those that run from RAM: chosen, kept within the city and with a new entry server, and refused when there is none.
+        $is=@{}; foreach ($m in (Read-Data 'catalog\mullvad.json').wireguard.relays) { if ($m.active) { $is[[string]$m.hostname]=$m } }
+        $away=@($exits | Where-Object { $_.country_code -ne $home1 -and $is[[string]$_.provider_id] })
+        $own=@{ownedOnly=$true}
+        $r=Send ($any+$own); $s=Get-Live 'connected' { $null -ne $s.exitOwned }
+        Check 'only owned servers' ($r.stage -eq 'connected' -and $is[[string]$s.server].owned -eq $true) (Say $r)
+        Check 'says who owns the exit, and that it runs from RAM' ($s.exitOwned -eq [bool]$is[[string]$s.server].owned -and $s.exitRam -eq [bool]$is[[string]$s.server].stboot) "owned $($s.exitOwned), RAM $($s.exitRam)"
+        # A city with owned and rented servers, so that keeping to the owned ones makes a difference.
+        $mixed=$away | Group-Object { "$($_.country_code) $($_.city_code)" } | Where-Object { @($_.Group | Where-Object { $is[[string]$_.provider_id].owned }).Count -ge 3 -and @($_.Group | Where-Object { !$is[[string]$_.provider_id].owned }).Count } | Select-Object -First 1
+        Check 'found a city with both' ([bool]$mixed) $mixed.Name
+        if ($mixed) {
+            $null=Send (@{action='connectExit';exit=@($mixed.Group | Where-Object { $is[[string]$_.provider_id].owned })[0].id}+$own); $null=Get-Live
+            foreach ($n in 1..2) { $r=Send ($any+@{sameCity=$true}); $s=Get-Live; Check 'still owned within the city' ($r.stage -eq 'connected' -and $is[[string]$s.server].owned -eq $true) (Say $r) }
+            $was=$s.server; $r=Send @{action='entry'}; $null=Get-Live; $r=Send ($any+@{sameCity=$true}); $s=Get-Live
+            Check 'and after a new entry server' ($r.stage -eq 'connected' -and $s.server -ne $was -and $is[[string]$s.server].owned -eq $true) (Say $r)
+            $was=$s.server; $rented=@($mixed.Group | Where-Object { !$is[[string]$_.provider_id].owned })[0].id
+            $r=Send (@{action='connectExit';exit=$rented}+$own); Check 'a rented exit is refused' ($r.stage -eq 'error' -and $r.text -match 'does not own' -and (Get-Live).server -eq $was) (Say $r)
+        }
+        $none=$away | Group-Object country_code | Where-Object { !@($_.Group | Where-Object { $is[[string]$_.provider_id].owned }).Count } | Select-Object -First 1
+        if ($none) { $was=(Get-Live).server; $r=Send ($any+$own+@{countries=$none.Name.ToUpper()}); Check "$($none.Name) has no owned servers, still connected" ($r.stage -eq 'error' -and $r.text -match 'only servers Mullvad owns' -and (Get-Live).server -eq $was) (Say $r) }
+        $r=Send ($any+@{ramOnly=$true}); $s=Get-Live; Check 'only servers that run from RAM' ($r.stage -eq 'connected' -and $is[[string]$s.server].stboot -eq $true) (Say $r)
+        $disk=$away | Where-Object { !$is[[string]$_.provider_id].stboot } | Select-Object -First 1
+        if ($disk) { $was=$s.server; $r=Send @{action='connectExit';exit=$disk.id;ramOnly=$true}; Check 'an exit with a disk is refused' ($r.stage -eq 'error' -and $r.text -match 'RAM' -and (Get-Live).server -eq $was) (Say $r) }
+        else { Write-Host 'Every exit runs from RAM, so refusing one could not be tried.' }
     }
     $null=Send ($any+@{countries=$land}); $null=Get-Live
     Part 'City' {

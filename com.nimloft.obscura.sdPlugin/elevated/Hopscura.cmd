@@ -220,6 +220,7 @@ $HostSet = ConvertTo-HostSet $ExcludeProvider
 function Format-ExitLimits {
     $limits = @()
     if ($Filter.Owned) { $limits += 'You allow only servers Mullvad owns.' }
+    if ($Filter.RamOnly) { $limits += 'You allow only servers that run from RAM.' }
     if ($HostSet.Count) { $limits += "You avoid these hosting companies: $(@($HostSet) -join ', ')." }
     return $limits -join ' '
 }
@@ -899,6 +900,7 @@ function Save-RouteProfile {
     $hostList = ConvertTo-HostSet (Read-Choice 'Never exit at these hosting companies, e.g. DataPacket (optional)')
     $avoidHosts = @($hostList) -join ','
     $ownedOnly = (Read-Choice 'Exit only at servers Mullvad owns, not rented ones? [Y/N]') -eq 'Y'
+    $ramOnly = (Read-Choice 'Exit only at servers that run from RAM, without a disk? [Y/N]') -eq 'Y'
     $privateRank = (Read-Choice 'Privacy Mode: choose an exit without pinging servers directly? [Y/N]') -eq 'Y'
     $test = (Read-Choice 'Test shortlisted exits through the tunnel before choosing? [Y/N]') -eq 'Y'
     $split = (Read-Choice 'Require different countries on each hop? [Y/N]') -eq 'Y'
@@ -906,6 +908,7 @@ function Save-RouteProfile {
     $profile = @{separate=$split;strict=$strict;where=$mode; countries=$only; exclude=$exclude; relay=$relay; privacy=$privateRank; test=$test}
     if ($avoidHosts) { $profile.hosts = $avoidHosts }
     if ($ownedOnly) { $profile.owned = $true }
+    if ($ramOnly) { $profile.ram = $true }
     if ((Read-Choice "Use the DNS now in use ($((Get-DnsInfo).name)) with this profile? [Y/N, N keeps whatever is set]") -eq 'Y') {
         $dnsNow = Get-DnsInfo
         if ($dnsNow.provider -eq 'network') { throw 'A profile cannot use DNS outside the VPN.' }
@@ -943,6 +946,7 @@ function Select-RouteProfile([string]$Name) {
     $HostSet = ConvertTo-HostSet $p.hosts
     # In a copy, so it ends with the profile.
     if ($p.owned -eq $true) { $Filter = $Filter.Clone(); $Filter.Owned = $true }
+    if ($p.ram -eq $true) { $Filter = $Filter.Clone(); $Filter.RamOnly = $true }
     $SeparateCountries = $p.separate -eq $true
     $StrictCountries = $p.strict -eq $true
     $PrivacyMode = $p.privacy
@@ -1389,7 +1393,8 @@ function Invoke-NewEntry {
     $made = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
     $ProfileName = if ($made -and $made.exit -ceq $id) { [string]$made.profile } else { '' }
     $HostSet = ConvertTo-HostSet $(if ($made -and $made.exit -ceq $id) { $made.hosts })     # Kept for the next move.
-    $Filter = @{Owned=($made -and $made.exit -ceq $id -and $made.owned -eq $true)}
+    $same = $made -and $made.exit -ceq $id
+    $Filter = @{Owned=($same -and $made.owned -eq $true); RamOnly=($same -and $made.ram -eq $true)}
     Test-Cancel
     Write-Status 'connecting' @{entry=$true; server=[string]$before.Exit.provider_id; city=[string]$before.Exit.city_name}
     Write-Host "Leaving entry server $($before.Relay.id) ($($before.Relay.city_name)). The exit stays $($before.Exit.provider_id)."
@@ -3171,11 +3176,12 @@ function Connect-ExitById([string]$Id) {
         (($ProfileName -or $Where) -and !$BothHops -and !$IncludeSet.Count -and (($code -eq $OriginCode) -ne ($Where -eq 'Local')))) {
         throw 'Selected exit does not match the route. Refresh the picker.'
     }
-    if ($HostSet.Count -or $Filter.Owned) {
+    if ($HostSet.Count -or $Filter.Owned -or $Filter.RamOnly) {
         $servers = (Read-Catalog $MullvadApi 'mullvad').wireguard.relays
         Assert-KnownHost $HostSet $servers
         $server = $servers | Where-Object { $_.hostname -eq $x.provider_id } | Select-Object -First 1
         if ($Filter.Owned -and !$server.owned) { throw 'Mullvad does not own the server of that exit, and your settings allow only servers it owns.' }
+        if ($Filter.RamOnly -and !$server.stboot) { throw 'The server of that exit does not run from RAM, and your settings allow only servers that do.' }
         $hosted = [string]$server.provider
         if ($HostSet.Count -and (!$hosted -or $HostSet.Contains($hosted))) { throw "That exit is at $(if ($hosted) { $hosted } else { 'an unknown hosting company' }), and your settings avoid $(@($HostSet) -join ', ')." }
     }
@@ -3246,7 +3252,7 @@ function Complete-Connection([string]$Id) {
     $script:KeyFresh = $false
     try { Sync-LanRoutes $true } catch { Write-Warning "Local network access: $($_.Exception.Message)" }
     Close-OutsideConnection
-    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName; hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned} -Compress) } catch {}
+    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName; hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned; ram=[bool]$Filter.RamOnly} -Compress) } catch {}
     return Use-KillSwitch
 }
 
@@ -3803,14 +3809,18 @@ function Invoke-Monitor {
 # ============================================================================================
 # none: nothing answers over IPv6. vpn: it leaves through Mullvad. leak: it leaves some other way.
 function Get-Ipv6Path {
-    $curl = "$env:SystemRoot\System32\curl.exe"
-    $null = & $curl -q -6 --silent --fail --noproxy '*' --max-time 5 'https://[2606:4700:4700::1111]/cdn-cgi/trace'
-    if ($LASTEXITCODE -ne 0) { return 'none' }
-    $me = try { ((& $curl -q -6 --silent --fail --noproxy '*' --max-time 8 'https://ipv6.am.i.mullvad.net/json') -join '') | ConvertFrom-Json } catch {}
-    if (!$me -or !$me.ip) { return 'unknown' }
-    if ($me.mullvad_exit_ip) { return 'vpn' }
-    return 'leak'
+    if (!(Test-Ipv6Route)) { return 'none' }
+    # IPv6 works, so the test site must answer before anything can be said. It sometimes does not at first.
+    foreach ($try in 1..3) {
+        if ($try -gt 1) { Write-Host 'The IPv6 test did not answer. Trying again...'; Start-Sleep -Seconds 2 }
+        Test-Cancel
+        $me = Read-Ipv6Address
+        if ($me -and $me.ip) { return $(if ($me.mullvad_exit_ip) { 'vpn' } else { 'leak' }) }
+    }
+    return 'unknown'
 }
+function Read-Ipv6Address { try { ((& "$env:SystemRoot\System32\curl.exe" -q -6 --silent --fail --noproxy '*' --max-time 8 'https://ipv6.am.i.mullvad.net/json') -join '') | ConvertFrom-Json } catch {} }
+function Test-Ipv6Route { $null = & "$env:SystemRoot\System32\curl.exe" -q -6 --silent --fail --noproxy '*' --max-time 5 'https://[2606:4700:4700::1111]/cdn-cgi/trace'; return $LASTEXITCODE -eq 0 }
 
 function Invoke-LeakCheck {
     Write-Host 'Checking where your traffic and DNS lookups come out (am.i.mullvad.net)...'
@@ -4020,7 +4030,7 @@ if ($LeakCheck -and $env:HOPSCURA_DECK_CHECK -eq '1') {
     $Admin = Test-Elevated
     $ObscuraInstalled = $true
     if ((Get-ObscuraState).State -ne 'connected') { throw 'Connect first' }
-    Invoke-LeakCheck
+    try { Invoke-LeakCheck } catch { if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }; throw }
     return
 }
 if ($CountryCode) {
@@ -4054,12 +4064,13 @@ function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
         $before = Get-ObscuraState
         if ($before.State -ne 'connected') { throw 'Connect first. Then Hopscura can move to another server in the same city.' }
         $CityNow = $before.Exit
-        # Without a profile, the companies this connection had to avoid still count, and so does allowing only Mullvad's servers.
+        # Without a profile, the companies this connection had to avoid still count, and so does allowing only Mullvad's own servers or only those that run from RAM.
         if (!$ProfileName) {
             $made = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
             if ($made -and $made.exit -ceq [string]$before.Exit.id) {
                 if (!$HostSet.Count) { $HostSet = ConvertTo-HostSet $made.hosts }
                 if ($made.owned -eq $true) { $Filter = $Filter.Clone(); $Filter.Owned = $true }
+                if ($made.ram -eq $true) { $Filter = $Filter.Clone(); $Filter.RamOnly = $true }
             }
         }
         # Servers in one city are equally far away, so pings would only cost time.
@@ -4096,7 +4107,7 @@ function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
 }
 
 if ($LeakCheck) {
-    try { Invoke-LeakCheck } catch { Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
+    try { Invoke-LeakCheck } catch { if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }; Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
     return
 }
 if ($Monitor) {

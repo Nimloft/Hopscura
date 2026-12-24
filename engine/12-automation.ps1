@@ -13,11 +13,12 @@ function Connect-ExitById([string]$Id) {
         (($ProfileName -or $Where) -and !$BothHops -and !$IncludeSet.Count -and (($code -eq $OriginCode) -ne ($Where -eq 'Local')))) {
         throw 'Selected exit does not match the route. Refresh the picker.'
     }
-    if ($HostSet.Count -or $Filter.Owned) {
+    if ($HostSet.Count -or $Filter.Owned -or $Filter.RamOnly) {
         $servers = (Read-Catalog $MullvadApi 'mullvad').wireguard.relays
         Assert-KnownHost $HostSet $servers
         $server = $servers | Where-Object { $_.hostname -eq $x.provider_id } | Select-Object -First 1
         if ($Filter.Owned -and !$server.owned) { throw 'Mullvad does not own the server of that exit, and your settings allow only servers it owns.' }
+        if ($Filter.RamOnly -and !$server.stboot) { throw 'The server of that exit does not run from RAM, and your settings allow only servers that do.' }
         $hosted = [string]$server.provider
         if ($HostSet.Count -and (!$hosted -or $HostSet.Contains($hosted))) { throw "That exit is at $(if ($hosted) { $hosted } else { 'an unknown hosting company' }), and your settings avoid $(@($HostSet) -join ', ')." }
     }
@@ -88,7 +89,7 @@ function Complete-Connection([string]$Id) {
     $script:KeyFresh = $false
     try { Sync-LanRoutes $true } catch { Write-Warning "Local network access: $($_.Exception.Message)" }
     Close-OutsideConnection
-    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName; hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned} -Compress) } catch {}
+    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName; hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned; ram=[bool]$Filter.RamOnly} -Compress) } catch {}
     return Use-KillSwitch
 }
 

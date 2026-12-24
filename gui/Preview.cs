@@ -123,11 +123,19 @@ partial class Desktop {
   Must(gone("NL","DataPacket")=="" && gone("MX","M247")=="" && gone("MX","")=="" && gone("FR","DataPacket")=="" && gone("","DataPacket")=="","no needless warning");
   Must(HostGap(new List<string[]>(),new[]{"MX"},"DataPacket")=="" && JoinHosts("","").Count==0,"no lists yet");
   // 1.5.0: only servers Mullvad owns, and what the exit server is.
-  Func<string,string,string> own=(codes,avoided)=>OwnedGap(JoinHosts("{\"exits\":[{\"provider_id\":\"a\",\"country_code\":\"mx\"},{\"provider_id\":\"b\",\"country_code\":\"nl\"},{\"provider_id\":\"c\",\"country_code\":\"nl\"}]}",
-   "{\"wireguard\":{\"relays\":[{\"hostname\":\"a\",\"active\":true,\"owned\":false,\"provider\":\"DataPacket\"},{\"hostname\":\"b\",\"active\":true,\"owned\":true,\"provider\":\"Blix\"},{\"hostname\":\"c\",\"active\":true,\"owned\":false,\"provider\":\"M247\"}]}}"),codes.Split(','),avoided);
+  Func<string,string,string> own=(codes,avoided)=>KindGap(JoinHosts("{\"exits\":[{\"provider_id\":\"a\",\"country_code\":\"mx\"},{\"provider_id\":\"b\",\"country_code\":\"nl\"},{\"provider_id\":\"c\",\"country_code\":\"nl\"}]}",
+   "{\"wireguard\":{\"relays\":[{\"hostname\":\"a\",\"active\":true,\"owned\":false,\"provider\":\"DataPacket\"},{\"hostname\":\"b\",\"active\":true,\"owned\":true,\"provider\":\"Blix\"},{\"hostname\":\"c\",\"active\":true,\"owned\":false,\"provider\":\"M247\"}]}}"),codes.Split(','),avoided,true,false);
   Must(own("MX","")=="Mexico has no exits that Mullvad owns, so Hopscura cannot connect with these settings.","a country without owned servers");
   Must(own("MX,NL","").EndsWith("It uses your other countries.") && own("NL","")=="" && own("NL","M247")=="" && own("FR","")=="","owned servers elsewhere");
   Must(own("NL","blix")=="Netherlands has no exits that Mullvad owns outside the companies you avoid, so Hopscura cannot connect with these settings.","owned servers at an avoided company");
+  Func<string,string,bool,string> ram=(codes,avoided,mullvads1)=>KindGap(JoinHosts("{\"exits\":[{\"provider_id\":\"a\",\"country_code\":\"mx\"},{\"provider_id\":\"b\",\"country_code\":\"nl\"},{\"provider_id\":\"c\",\"country_code\":\"nl\"}]}",
+   "{\"wireguard\":{\"relays\":[{\"hostname\":\"a\",\"active\":true,\"provider\":\"DataPacket\"},{\"hostname\":\"b\",\"active\":true,\"owned\":true,\"provider\":\"Blix\"},{\"hostname\":\"c\",\"active\":true,\"stboot\":true,\"provider\":\"M247\"}]}}"),codes.Split(','),avoided,mullvads1,true);
+  Must(ram("MX","",false)=="Mexico has no exits that run from RAM, so Hopscura cannot connect with these settings." && ram("NL","",false)=="" && ram("NL","M247",false).Contains("run from RAM outside the companies you avoid"),"countries without servers in RAM");
+  Must(ram("NL","",true)=="Netherlands has no exits that Mullvad owns and that run from RAM, so Hopscura cannot connect with these settings.","owned and in RAM");
+  var inRam=Fresh();inRam["ram"]=true;Must(Yes(CleanProfile(inRam),"ram") && !CleanProfile(Fresh()).ContainsKey("ram") && Also(inRam,false)=="Only servers that run from RAM","a profile with only servers in RAM");
+  Must(ActivityKinds.Length==ActivityEvents.Length,"the kinds of the timeline");
+  Func<string,string> kinds=k=>string.Join("",Enumerable.Range(0,ActivityKinds.Length).Where(i=>OfKind(Parse("{\"k\":\""+k+"\",\"t\":1}"),i)));
+  foreach(var x in new[]{"connected 02","entry 02","disconnected 02","cancelled 02","error 01","dns 04","killswitch 05","obscura 06","drop 0123","back 023","on 02","off 012","moved 02","strict 012","blocking 015","slow 013","loss 013","new "})Must(kinds(x.Split(' ')[0])==x.Split(' ')[1],"the filter of the timeline for "+x+", not "+kinds(x.Split(' ')[0]));
   var mullvads=Fresh();mullvads["owned"]=true;Must(Yes(CleanProfile(mullvads),"owned") && Yes(WithRoute(mullvads,0),"owned") && !CleanProfile(Fresh()).ContainsKey("owned") && Also(mullvads,false)=="Only servers Mullvad owns","a profile with only owned servers");
   Func<string,string> noted=s=>ExitNote(Parse("{\"exitHost\":\"M247\""+s+"}"));
   Must(noted("")=="Hosted by M247" && noted(",\"exitOwned\":false,\"exitRam\":true")=="Rented from M247  ·  RAM-only" && noted(",\"exitOwned\":true,\"exitRam\":false")=="Owned by Mullvad  ·  Not RAM-only" && ExitNote(new Map())=="Hosting company unknown","what the exit server is");
@@ -254,7 +262,7 @@ partial class Desktop {
    if(fit){h=Math.Max(690,(int)(h-Find<ScrollViewer>("Scroll").ViewportHeight+content.DesiredSize.Height+14));r.Measure(new Size(w,h));r.Arrange(new Rect(0,0,w,h));r.UpdateLayout();}
    snap(r,w,h,name);
   };
-  state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"killSwitch\":\"on\",\"network\":\"Home\",\"rotateAt\":"+new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(14.5)).ToUnixTimeMilliseconds()+",\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld-p2\",\"name\":\"Control D Free\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
+  state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"relayHost\":\"DataPacket\",\"exitHost\":\"31173\",\"exitOwned\":true,\"exitRam\":true,\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"killSwitch\":\"on\",\"network\":\"Home\",\"rotateAt\":"+new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(14.5)).ToUnixTimeMilliseconds()+",\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1799000000000,\"renews\":1799000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld-p2\",\"name\":\"Control D Free\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}");
   for(step=0;step<Steps.Length;step++)shoot("welcome-"+(step+1),WelcomePage,1070,720);
   step=Steps.Length-1;tasks=new[]{"Connect","Set DNS","Turn on the kill switch","Check privacy"}.Select(n=>new Task1{Name=n,State="ok"}).ToList();shoot("welcome-done",WelcomePage,1070,900);tasks=null;step=0;
   Action quick=()=>{
@@ -273,6 +281,8 @@ partial class Desktop {
    Open(DnsPage);shoot(n,-1,1070,0);Under(spreadFields).OfType<RadioButton>().First(r=>(string)r.Content=="Ads and trackers").IsChecked=true;shoot(n+"-ads",-1,920,0);state["dns"]=before;
   };
   spreading("doc-spread");
+  Open(BackupPage);Under(content).OfType<Button>().First(b=>b.Content as string=="Show diagnostics").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));shoot("diagnostics",-1,1070,0);
+  activityKind=5;shoot("timeline-kind",ActivityPage,1070,0);activityKind=4;shoot("timeline-dns",ActivityPage,1070,0);activityKind=0;
   step=1;shoot("doc-welcome",WelcomePage,1070,0);step=0;
   Recolour(true);
   foreach(var p in NavOrder.Concat(new[]{WelcomePage}))shoot("light-"+p,p,1070,0);

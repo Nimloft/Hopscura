@@ -26,9 +26,15 @@ partial class Desktop {
   Btn(line,"Open the guide",()=>{step=0;tasks=null;Open(WelcomePage);});
   var help=Box(content);
   Text(help,"Diagnostics",17,White,true);
-  Hint(help,"Copies versions, status, which options are on, and the steps and error codes of the last task, for a bug report. It has no names, addresses, servers, countries or messages.");
+  Hint(help,"For a bug report: versions, status, which options are on, and the steps and error codes of the last task. It has no names, addresses, servers, countries or messages. You see all of it before you copy it.");
   line=Line(help);line.Margin=new Thickness(0,8,0,0);
-  Btn(line,"Copy diagnostics",()=>{Clipboard.SetText(Diagnostics());Note("Copied. Read it before you share it.");});
+  TextBox report=null;Button show=null,copy=null,hide=null;
+  // What is copied is the text on screen, not a report made again.
+  Action<bool> see=on=>{report.Text=on?Diagnostics():"";report.ScrollToHome();report.Visibility=copy.Visibility=hide.Visibility=on?Visibility.Visible:Visibility.Collapsed;show.Visibility=on?Visibility.Collapsed:Visibility.Visible;(on?copy:show).Focus();};
+  show=Btn(line,"Show diagnostics",()=>see(true));
+  copy=Btn(line,"Copy",()=>{Clipboard.SetText(report.Text);Note("Copied.");},true);hide=Btn(line,"Hide",()=>see(false));
+  report=Named(Add(help,new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=300,FontFamily=Fixed,FontSize=13,Margin=new Thickness(0,12,0,0),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed}),"Diagnostics report");
+  copy.Visibility=hide.Visibility=Visibility.Collapsed;
   var remove=Box(content);
   Text(remove,"Remove Hopscura",17,White,true);
   Hint(remove,"Turns the kill switch off, restores Obscura's own DNS, unblocks every entry server and removes the background helper. Obscura itself is not changed.");
@@ -50,6 +56,7 @@ partial class Desktop {
   if(entry!="")((Map)clean["relay"])["id"]=entry;
   if(S(p,"hosts")!="")clean["hosts"]=string.Join(",",HostList(S(p,"hosts")));
   if(Yes(p,"owned"))clean["owned"]=true;
+  if(Yes(p,"ram"))clean["ram"]=true;
   var dns=Val(p,"dns") as Map;
   if(dns!=null){
    if(!ValidDns(dns))return null;

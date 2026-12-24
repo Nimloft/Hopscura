@@ -11,6 +11,12 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 partial class Desktop {
  const int ActivityPage=10;
  DateTime activityFrom;int activityKind;
+ // How many are on the page at first, and with each press of Show more. All of them at once made the page slow to open.
+ const int ActivityStep=40;
+ static readonly string[] ActivityKinds={"Everything","Problems only","Connections","Drops and slow connections","DNS","Kill switch","Obscura settings"};
+ // The events of each kind. The first two go by something else.
+ static readonly string[] ActivityEvents={"","","connected entry disconnected cancelled drop back on off moved strict","drop back slow loss","dns","killswitch blocking","obscura"};
+ static bool OfKind(Map e,int kind){var words=Tell(e);return words!=null && (kind==0 || (kind==1?words[0]=="look":ActivityEvents[kind].Split(' ').Contains(S(e,"k"))));}
  string EventFile {get{return F("events.ndjson");}}
  // Newest first. Lines that cannot be read are skipped.
  static List<Map> ReadEvents(IEnumerable<string> lines){return lines.Reverse().Take(500).Select(Parse).Where(e=>Num(e,"t")>0 && S(e,"k")!="").ToList();}
@@ -76,19 +82,27 @@ partial class Desktop {
  void ActivityView(){
   try{activityFrom=File.GetLastWriteTimeUtc(EventFile);}catch(IOException){}
   bool keep=Value("Timeline")!="0";
-  var kinds=Named(Choice(Find<StackPanel>("PageActions"),new[]{"Everything","Problems only"},activityKind),"Show");kinds.MinWidth=165;
+  var kinds=Named(Choice(Find<StackPanel>("PageActions"),ActivityKinds,activityKind),"Show");kinds.MinWidth=165;
   kinds.SelectionChanged+=(o,e)=>{activityKind=kinds.SelectedIndex;Open(ActivityPage);};
-  var all=Events().Select(e=>new{When=DateTimeOffset.FromUnixTimeMilliseconds(Num(e,"t")).LocalDateTime,Words=Tell(e)}).Where(e=>e.Words!=null && (activityKind==0 || e.Words[0]=="look")).Take(150).ToList();
-  if(all.Count==0)Empty(content,Icons[ActivityPage],activityKind==1?"No problems":"Nothing yet",!keep?"The timeline is off. Turn it on below.":activityKind==1?"Drops, warnings and failed connections appear here.":"Connections, drops, DNS changes and what caused them appear here.");
-  foreach(var day in all.GroupBy(e=>e.When.Date)){
-   var box=Box(content);Text(box,DayName(day.Key),17,White,true);Gap(box,6);
-   foreach(var e in day){
+  var all=Events().Where(e=>OfKind(e,activityKind)).ToList();
+  if(all.Count==0)Empty(content,Icons[ActivityPage],activityKind==1?"No problems":activityKind>1?"Nothing of this kind":"Nothing yet",!keep?"The timeline is off. Turn it on below.":activityKind==1?"Drops, warnings and failed connections appear here.":activityKind>1?"Choose Everything to see the rest.":"Connections, drops, DNS changes and what caused them appear here.");
+  var list=Add(content,new StackPanel());StackPanel box=null;DateTime day=DateTime.MinValue;int shown=0;
+  Action some=()=>{
+   foreach(var item in all.Skip(shown).Take(ActivityStep)){
+    var e=new{When=DateTimeOffset.FromUnixTimeMilliseconds(Num(item,"t")).LocalDateTime,Words=Tell(item)};
+    if(e.When.Date!=day){day=e.When.Date;box=Box(list);Text(box,DayName(day),17,White,true);Gap(box,6);}
     var row=Add(box,new DockPanel{Margin=new Thickness(0,7,0,7)});
     var time=Mono(row,e.When.ToString("HH:mm"));time.Width=52;time.VerticalAlignment=VerticalAlignment.Top;time.Margin=new Thickness(0,2,0,0);
     Add(row,new System.Windows.Shapes.Ellipse{Width=9,Height=9,Fill=B(e.Words[0]=="ok"?Good:e.Words[0]=="look"?Amber:"#7C787A"),Margin=new Thickness(2,6,14,0),VerticalAlignment=VerticalAlignment.Top});
     var words=Add(row,new StackPanel());Text(words,e.Words[1],14,White,true);
     if(e.Words[2]!="")Text(words,e.Words[2],13,Muted).Margin=new Thickness(0,2,0,0);
    }
+   shown+=ActivityStep;
+  };
+  some();
+  if(all.Count>shown){
+   var line=Line(content);line.HorizontalAlignment=HorizontalAlignment.Center;line.Margin=new Thickness(0,0,0,14);Button more=null;
+   more=Btn(line,"Show more",()=>{some();if(shown>=all.Count)line.Visibility=Visibility.Collapsed;});more.Margin=new Thickness(0);
   }
   var end=Box(content);
   Setting(end,"Keep a timeline","Only on this PC, up to a few hundred events. It has no network, program or profile names.",keep,on=>Save("Timeline",on?1:0));

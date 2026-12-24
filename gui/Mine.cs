@@ -71,6 +71,7 @@ partial class Desktop {
   if(whole && Yes(p,"separate"))parts.Add("Different countries");
   if(S(p,"hosts")!="")parts.Add("No exits at "+string.Join(", ",HostList(S(p,"hosts"))));
   if(Yes(p,"owned"))parts.Add("Only servers Mullvad owns");
+  if(Yes(p,"ram"))parts.Add("Only servers that run from RAM");
   if(Yes(p,"strict"))parts.Add("Strict mode");
   if(Yes(p,"test"))parts.Add("Tests exits first");
   var dns=Val(p,"dns") as Map;if(dns!=null)parts.Add("DNS: "+NameOf(S(dns,"provider")));

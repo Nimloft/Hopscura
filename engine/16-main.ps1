@@ -150,7 +150,7 @@ if ($LeakCheck -and $env:HOPSCURA_DECK_CHECK -eq '1') {
     $Admin = Test-Elevated
     $ObscuraInstalled = $true
     if ((Get-ObscuraState).State -ne 'connected') { throw 'Connect first' }
-    Invoke-LeakCheck
+    try { Invoke-LeakCheck } catch { if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }; throw }
     return
 }
 if ($CountryCode) {
@@ -184,12 +184,13 @@ function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
         $before = Get-ObscuraState
         if ($before.State -ne 'connected') { throw 'Connect first. Then Hopscura can move to another server in the same city.' }
         $CityNow = $before.Exit
-        # Without a profile, the companies this connection had to avoid still count, and so does allowing only Mullvad's servers.
+        # Without a profile, the companies this connection had to avoid still count, and so does allowing only Mullvad's own servers or only those that run from RAM.
         if (!$ProfileName) {
             $made = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
             if ($made -and $made.exit -ceq [string]$before.Exit.id) {
                 if (!$HostSet.Count) { $HostSet = ConvertTo-HostSet $made.hosts }
                 if ($made.owned -eq $true) { $Filter = $Filter.Clone(); $Filter.Owned = $true }
+                if ($made.ram -eq $true) { $Filter = $Filter.Clone(); $Filter.RamOnly = $true }
             }
         }
         # Servers in one city are equally far away, so pings would only cost time.
@@ -226,7 +227,7 @@ function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
 }
 
 if ($LeakCheck) {
-    try { Invoke-LeakCheck } catch { Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
+    try { Invoke-LeakCheck } catch { if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }; Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
     return
 }
 if ($Monitor) {

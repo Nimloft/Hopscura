@@ -42,7 +42,7 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 ### Find your way around
 
-- Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there.
+- Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers.
 - **Mini window**, beside **Minimize to tray** and in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
 - **Settings → App** has a light theme and text sizes up to 150%. Both follow Windows unless you choose.
 
@@ -73,7 +73,7 @@ For example, if your Windows region is the UK, a route through **Brussels → Am
 <details>
 <summary>See the Fastest exit settings for this example</summary>
 
-![Fastest exit settings with Both outside my country, Separation, Strict mode, DataPacket under Avoid hosts, Benchmark 3 routes and connect, and Switch server in the same city selected](docs/images/fastest-exit.png)
+![Fastest exit settings with Both outside my country, Different countries for each hop, Strict mode, DataPacket under Avoid hosts, the choices for owned and RAM servers, Benchmark 3 routes and connect, and Switch server in the same city selected](docs/images/fastest-exit.png)
 
 </details>
 
@@ -116,6 +116,7 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 - **Overview** says under the exit whether Mullvad owns the server or rents it, and whether it runs from RAM only, which leaves nothing on a disk. When this was written, every exit Obscura uses was RAM-only.
 - To use only its own servers, tick **Only exit at servers Mullvad owns** in a profile or **My settings**, or **Owned servers** in a Fastest exit key's settings. **Same city** and **New entry** keep to it.
 - When this was written, 118 of 516 exits were its own, in 13 countries. If you choose a country without any, the app warns you.
+- **Only exit at servers that run from RAM**, or **RAM servers** on a key, leaves out any server with a disk. It changes nothing while they all run from RAM, and keeps you to those if that ever changes.
 - An owned server can still stand in a hosting company's building and use its network. You can combine this with companies to avoid.
 - A favourite connects to its server whoever owns it.
 
@@ -162,7 +163,7 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 | --- | --- |
 | Exit | Sites see a Mullvad address. |
 | DNS | Only the provider you chose answers your lookups. |
-| IPv6 | It goes through the VPN, or this connection has none. |
+| IPv6 | It goes through the VPN, or this connection has none. If Mullvad's test does not answer, Hopscura tries twice more. |
 | Kill switch | It is on. Leaving it off is shown as a note, not a failure. |
 
 **Why won't a site load?** looks up a site, opens it once through the VPN and tells you whether the DNS filter, the exit or the site itself is the likely cause. Hopscura does not save the site.
@@ -171,7 +172,7 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 
 ![Timeline with connections, a drop, a DNS change and what caused each one](docs/images/desktop-timeline.png)
 
-**Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It never names the network, program or profile. It records while the app or Stream Deck is open, stays on this PC, and can be cleared or turned off at the bottom of the page.
+**Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It never names the network, program or profile. Choose a kind at the top to see only connections, drops, DNS changes or the kill switch. It records while the app or Stream Deck is open, stays on this PC, and can be cleared or turned off at the bottom of the page.
 
 ## Block traffic if the VPN drops
 
@@ -295,7 +296,7 @@ Filtered tool and plugin connections refresh the address list. Changes to entry 
 
 ## Troubleshooting and removal
 
-- If a key says **FAILED**, hold on to the message: it is also in `%LOCALAPPDATA%\Hopscura\status.json` until the next task. To report a problem, use **Settings → Backup and help → Copy diagnostics**. It copies only versions, states, options that are on or off, and the steps and error codes in `last-run.log` in the same folder. That log never has names, addresses, servers or countries in it, and neither does the copy. The message can, so read it before you share it.
+- If a key says **FAILED**, hold on to the message: it is also in `%LOCALAPPDATA%\Hopscura\status.json` until the next task. To report a problem, use **Settings → Backup and help → Show diagnostics**. You see the whole report before you copy it. It has only versions, states, options that are on or off, and the steps and error codes in `last-run.log` in the same folder. That log never has names, addresses, servers or countries in it, and neither does the copy. The message can, so read it before you share it.
 - If no entry server qualifies, review both the shared exclusions and separation. To allow exits in a specific country while excluding others, choose separate hop settings and specify the exit list. Use **Exclude countries on both** to block only the countries you list.
 - To uninstall, choose **Settings → Backup and help → Remove from this PC** in the app. It turns off the kill switch, restores Obscura's DNS, clears the entry server firewall rule and removes the background helper and its tasks. You can also delete your saved data. Then remove the plugin from Stream Deck and delete the extracted files.
 - Without the app, run `com.nimloft.obscura.sdPlugin\elevated\uninstall.ps1` in administrator PowerShell.

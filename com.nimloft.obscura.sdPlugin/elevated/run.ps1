@@ -92,7 +92,7 @@ try {
                 if ($companies -notmatch '\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}(,[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}){0,29}\z') { throw 'Invalid hosting companies.' }
                 $common.ExcludeProvider = $companies
             }
-            foreach ($flag in 'SeparateCountries','StrictCountries','OwnedOnly') {
+            foreach ($flag in 'SeparateCountries','StrictCountries','OwnedOnly','RamOnly') {
                 if ($request.$flag -is [bool] -and $request.$flag) { $common[$flag]=$true }
             }
             if ($request.privacyMode -is [bool] -and $request.privacyMode) { $common.PrivacyMode = $true }

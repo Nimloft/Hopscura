@@ -51,7 +51,8 @@ static class Fake {
  }
  public static Process[] None(string name){return new Process[0];}
  public static bool? File(object dialog){Did("file dialog "+dialog.GetType().Name);return false;}
- public static void Clip(string text){Did("clipboard "+text.Length+" characters");}
+ public static string Clipped="";
+ public static void Clip(string text){Clipped=text;Did("clipboard "+text.Length+" characters");}
  public static WebRequest Web(string url){throw new WebException("Offline");}
  public static WebClient Client(){throw new WebException("Offline");}
  public static IPAddress[] Lookup(string name){throw new WebException("Offline");}
@@ -70,7 +71,7 @@ partial class Desktop {
   put("Schedules","[{\"id\":\"a1\",\"time\":\"08:30\",\"days\":\"1111100\",\"kind\":\"connect\",\"profile\":\"Work\"}]");
   put("TrustedNetworks","[\"Home\"]");put("NetworkGuard","1");put("Welcomed","1");
   if(scene=="hosts")put("KillTip","\"0\"");
-  put("ActiveProfile","{\"exit\":\"mullvad-nl-ams-wg-006\",\"profile\":\"Travel\",\"hosts\":\"\",\"owned\":false}");
+  put("ActiveProfile","{\"exit\":\"mullvad-nl-ams-wg-006\",\"profile\":\"Travel\",\"hosts\":\"\",\"owned\":false,\"ram\":false}");
   // The person chose to block the local network too, and has the kill switch off.
   Fake.SetValue(lm,"KillSwitch",scene=="blocked"?"{\"on\":true,\"lan\":false}":"{\"on\":false,\"lan\":false}");
   Fake.SetValue(@"HKEY_CURRENT_USER\Control Panel\International\Geo","Name","GB");
@@ -80,7 +81,7 @@ partial class Desktop {
   Fake.Log.Clear();Seed();Directory.CreateDirectory(dir);File.Delete(F("request.json"));File.Delete(F("cancel"));File.Delete(F("status.json"));
   File.WriteAllText(EventFile,"{\"k\":\"connected\",\"t\":"+Now+",\"why\":\"app\",\"city\":\"Oslo\"}\n");
   requested=0;busy=scene=="busy";installing=waiting=expecting=cancelling=siteBusy=false;tasks=null;editor=null;step=at;ready=scene!="setup";lastAction="connect";
-  portHidden="";answered="";setup.IsEnabled=true;picked=false;
+  portHidden="";answered="";setup.IsEnabled=true;picked=false;activityKind=0;
   state=Parse(scene=="disconnected"?"{\"state\":\"disconnected\",\"killSwitch\":\"off\",\"network\":\"Home\"}":scene=="setup"?"{}":Connected);
   if(scene=="tips" || scene=="hosts")state.Remove("port");      // Its warning takes the place of the tips.
   if(scene=="blocked"){state["killSwitch"]="blocking";state["state"]="connecting";state["offer"]=new Map{{"id","1"},{"app","game.exe"},{"profile","Travel"},{"opened",true}};}
@@ -157,6 +158,22 @@ partial class Desktop {
   // The guide's own steps.
   if(scene=="tips"){Fresh(WelcomePage,0);wantKill=true;Fake.Answer=0;Begin();var names=tasks.Select(t=>t.Name).ToList();for(int i=0;i<names.Count;i++){int n=i;Report1("Guide",names[n],()=>{Fresh(WelcomePage,0);wantKill=true;Begin();var all=tasks;Around(()=>Safe(all[n].Go));},false);}}
   if(brief){Finish(pressed);return;}
+  // What a second press reaches: the report is copied exactly as it is shown, and the whole timeline can be opened.
+  Action<bool,string> want=(ok,what)=>{if(!ok)to.WriteLine("BUG\t"+scene+"\t"+what);};
+  Func<string,Button> named=n=>Targets().OfType<Button>().FirstOrDefault(b=>b.Content as string==n);
+  Action<string> press=n=>{pressed++;named(n).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));Pump();Lay();};
+  Fresh(BackupPage,0);want(named("Copy")==null && named("Hide")==null,"Copying before the report is shown");press("Show diagnostics");
+  var report=Under(content).OfType<TextBox>().First(Shows);string shown=report.Text;
+  want(shown.StartsWith("Hopscura ") && shown.Contains("Kill switch: ") && report.IsReadOnly,"The report is not shown");
+  state["health"]="slow";press("Copy");want(Fake.Clipped==shown,"What was copied is not what was shown");
+  press("Hide");want(!Under(content).OfType<TextBox>().Any(Shows) && named("Show diagnostics")!=null,"Hiding the report");
+  foreach(var c in new[]{new[]{39,0},new[]{40,0},new[]{41,1},new[]{100,2}}){
+   Fresh(0,0);File.WriteAllLines(EventFile,Enumerable.Range(0,c[0]).Select(n=>"{\"k\":\"dns\",\"t\":"+(Now-n*7200000L)+",\"text\":\"DNS number "+n+"\"}").Reverse());Open(ActivityPage);Lay();
+   int times=0;for(;named("Show more")!=null;times++)press("Show more");
+   var texts=Under(content).OfType<TextBlock>().Where(Shows).Select(t=>t.Text).ToList();var rows=texts.Where(t=>t.StartsWith("DNS number ")).ToList();
+   want(times==c[1] && rows.SequenceEqual(Enumerable.Range(0,c[0]).Select(n=>"DNS number "+n)),c[0]+" events: "+rows.Count+" after "+times+" presses");
+   var days=Enumerable.Range(0,c[0]).Select(n=>DayName(DateTimeOffset.FromUnixTimeMilliseconds(Now-n*7200000L).LocalDateTime)).Distinct().ToList();want(texts.Count(days.Contains)==days.Count,"A day has its heading twice");
+  }
   // Search results, the tray menu, the mini window and shortcuts.
   Fresh(0,0);var hits=Everything().Select(h=>h.Title).ToList();
   foreach(var h in hits){pressed++;string title=h;Report1("Search",title,()=>{Fresh(0,0);var hit=Everything().First(x=>x.Title==title);Around(()=>Safe(hit.Go));},title=="Overview");}

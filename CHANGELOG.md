@@ -6,17 +6,23 @@ Exit only at servers that Mullvad owns, and see what kind of server you are on.
 
 - **Only servers Mullvad owns.** Tick **Only exit at servers Mullvad owns** in a profile or **My settings**, or **Owned servers** in a Fastest exit key's settings. Mullvad rents most of its servers, so there are fewer countries to choose from. If you choose one without any, the app says so in the profile, on **Overview** and in search.
 - **What your exit server is.** **Overview** shows under the exit whether Mullvad owns or rents it, and whether it runs from RAM only. The company behind each server is there too, without pointing at it.
+- **Connect to a server Mullvad owns** from search (**Ctrl+K**), without changing your settings.
+- **Only servers that run from RAM.** Tick **Only exit at servers that run from RAM**, or **RAM servers** on a key. All of Mullvad's servers do today, so this changes nothing until one does not.
+- **See diagnostics before you copy them.** **Show diagnostics** puts the whole report on the page, and **Copy** copies exactly that.
+- **Timeline by kind.** Show only connections, drops, DNS changes, the kill switch or Obscura settings. **Show more** goes further back than before.
 
-Install the 1.5.0 helper when Hopscura asks. Both need it, and so do the changes to the logs.
+Install the 1.5.0 helper when Hopscura asks. The choice of servers, the leak check and the changes to the logs need it.
 
 ### Privacy
 
 - **Logs without personal data.** `last-run.log` was a full transcript, with your Windows name, PC name, country, network adapter and servers. It now has only the steps of the last task, their times, and codes for what went wrong. What the plugin writes to Stream Deck's log is cut down the same way.
 - **The timeline no longer names your networks, programs or profiles.** It says that a program with its own profile opened, not which one. An error is kept only if its text is always the same. Installing the helper takes the names and error texts out of the timeline you have, and deletes the old log.
-- **Copy diagnostics** copies a fixed list: versions, states, which options are on, and the steps and error codes of the last task. Before, it copied the messages and the log, and tried to remove what was personal. The exit server, the DNS provider's name and all messages are gone from it.
+- **Diagnostics** are a fixed list: versions, states, which options are on, and the steps and error codes of the last task. Before, they held the messages and the log, with an attempt to remove what was personal. The exit server, the DNS provider's name and all messages are gone from them.
 
 ### Changed
 
+- The leak check tries the IPv6 test up to three times before it says that IPv6 could not be checked. You can cancel it meanwhile.
+- The timeline opens about three times as fast when it is long.
 - The app, Stream Deck and the terminal all say **entry server**. Some places said relay. The **Relay firewall** key is now called **Entry server firewall**, and keys you already have keep working.
 - The terminal no longer filters on DAITA. It needs Mullvad's own app, so choosing those exits gave no extra protection through Obscura. `-Daita` now says so and changes nothing else.
 

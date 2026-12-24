@@ -28,7 +28,7 @@ partial class Desktop {
  T Find<T>(string n) where T:class{return (T)window.FindName(n);}
  static T Add<T>(Panel p,T t) where T:UIElement{p.Children.Add(t);return t;}
  // Windows 11 has a cut of its font for large text, a smaller one for codes and server names, and rounder icons. Earlier versions use the second name.
- static readonly FontFamily Large=new FontFamily("Segoe UI Variable Display, Segoe UI"),Code=new FontFamily("Segoe UI Variable Small, Segoe UI"),Glyphs=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+ static readonly FontFamily Large=new FontFamily("Segoe UI Variable Display, Segoe UI"),Code=new FontFamily("Segoe UI Variable Small, Segoe UI"),Glyphs=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),Fixed=new FontFamily("Cascadia Mono, Consolas");
  static TextBlock Text(Panel p,string s,double sz=14,string color=White,bool bold=false){
   var t=Add(p,new TextBlock{Text=s,FontSize=sz,Foreground=B(color),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center});
   if(sz>=20)t.FontFamily=Large;return t;

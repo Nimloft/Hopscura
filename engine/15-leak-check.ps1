@@ -3,14 +3,18 @@
 # ============================================================================================
 # none: nothing answers over IPv6. vpn: it leaves through Mullvad. leak: it leaves some other way.
 function Get-Ipv6Path {
-    $curl = "$env:SystemRoot\System32\curl.exe"
-    $null = & $curl -q -6 --silent --fail --noproxy '*' --max-time 5 'https://[2606:4700:4700::1111]/cdn-cgi/trace'
-    if ($LASTEXITCODE -ne 0) { return 'none' }
-    $me = try { ((& $curl -q -6 --silent --fail --noproxy '*' --max-time 8 'https://ipv6.am.i.mullvad.net/json') -join '') | ConvertFrom-Json } catch {}
-    if (!$me -or !$me.ip) { return 'unknown' }
-    if ($me.mullvad_exit_ip) { return 'vpn' }
-    return 'leak'
+    if (!(Test-Ipv6Route)) { return 'none' }
+    # IPv6 works, so the test site must answer before anything can be said. It sometimes does not at first.
+    foreach ($try in 1..3) {
+        if ($try -gt 1) { Write-Host 'The IPv6 test did not answer. Trying again...'; Start-Sleep -Seconds 2 }
+        Test-Cancel
+        $me = Read-Ipv6Address
+        if ($me -and $me.ip) { return $(if ($me.mullvad_exit_ip) { 'vpn' } else { 'leak' }) }
+    }
+    return 'unknown'
 }
+function Read-Ipv6Address { try { ((& "$env:SystemRoot\System32\curl.exe" -q -6 --silent --fail --noproxy '*' --max-time 8 'https://ipv6.am.i.mullvad.net/json') -join '') | ConvertFrom-Json } catch {} }
+function Test-Ipv6Route { $null = & "$env:SystemRoot\System32\curl.exe" -q -6 --silent --fail --noproxy '*' --max-time 5 'https://[2606:4700:4700::1111]/cdn-cgi/trace'; return $LASTEXITCODE -eq 0 }
 
 function Invoke-LeakCheck {
     Write-Host 'Checking where your traffic and DNS lookups come out (am.i.mullvad.net)...'

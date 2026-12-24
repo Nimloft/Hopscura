@@ -26,6 +26,18 @@ function Assert-True($value,$why) { if (!$value) { throw $why } }
         Assert-True ([bool](@($script:said) -match '^No leaks') -eq $case[1]) "IPv6 '$path': $(@($script:said)[-1])"
     }
 }
+# A test site that does not answer at first is asked again, at most twice, and never when there is no IPv6.
+& {
+    function Start-Sleep {}; function Write-Host {}; function Test-Ipv6Route { $route }
+    function Read-Ipv6Address { $script:asked++; if ($script:asked -eq $answers) { [pscustomobject]@{ip='::1';mullvad_exit_ip=$inside} } }
+    foreach ($case in @($true,1,$true,'vpn',1),@($true,3,$true,'vpn',3),@($true,2,$false,'leak',2),@($true,9,$true,'unknown',3),@($false,1,$true,'none',0)) {
+        $route=$case[0]; $answers=$case[1]; $inside=$case[2]; $script:asked=0; $path=Get-Ipv6Path
+        Assert-True ($path -eq $case[3] -and $asked -eq $case[4]) "IPv6 gave $path after $asked tries, expected $($case[3]) after $($case[4])"
+    }
+    $script:asked=0; $answers=9; $route=$true
+    function Test-Cancel { if ($asked) { throw [OperationCanceledException]::new('Cancelled.') } }
+    $why=try { Get-Ipv6Path } catch { $_.Exception.Message }; Assert-True ($why -eq 'Cancelled.' -and $asked -eq 1) "Cancelling while it tries again: $why after $asked"
+}
 'Leak check verdict passed'
 
 # ---- The log of a run: steps, numbers and error codes only

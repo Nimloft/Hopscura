@@ -52,7 +52,7 @@ partial class Desktop {
   list.Add(ipv6=="none"?Found("ok","Nothing can leak over IPv6","This connection has no IPv6 route.")
    :ipv6=="vpn"?Found("ok","IPv6 goes through the VPN","Sites see your exit's IPv6 address.")
    :ipv6=="leak"?Found("look","IPv6 is going around the VPN","Turn on the kill switch, which blocks it, or turn IPv6 off for your network adapter in Windows.","Firewall",firewall)
-   :Found("look","IPv6 could not be checked","IPv6 works here, but Mullvad's test did not answer. Run the check again."));
+   :Found("look","IPv6 could not be checked","IPv6 works here, but Mullvad's test did not answer three times. Run the check again later."));
   list.Add(S(state,"killError")!=""?Found("look","The kill switch is not working",S(state,"killError"),"Firewall",firewall)
    :kill=="On" || kill=="Blocking" || kill=="Ready"?Found("ok","The kill switch is on","If the VPN drops, only Obscura can use the internet.")
    :Found("info","The kill switch is off","If the VPN drops, programs use your normal connection.","Firewall",firewall));
@@ -64,7 +64,7 @@ partial class Desktop {
   var box=Box(content);var head=Add(box,new DockPanel());
   privacyRun=Btn(Line(head),"Run check",RunPrivacy,true);privacyRun.Margin=new Thickness(0);DockPanel.SetDock((UIElement)privacyRun.Parent,Dock.Right);
   Text(head,"Privacy check",17,White,true);
-  Hint(box,"Asks Mullvad's test site which address and DNS servers it sees. Takes about ten seconds and does not interrupt your connection.");
+  Hint(box,"Asks Mullvad's test site which address and DNS servers it sees. Takes about ten seconds, or up to 45 if the IPv6 test has to be tried again. It does not interrupt your connection.");
   privacyRows=Add(box,new StackPanel());FillPrivacy();SiteCard();UpdateChecks();
  }
  // The result arrives while the job is still ending, so the page follows both.
