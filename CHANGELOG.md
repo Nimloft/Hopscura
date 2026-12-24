@@ -23,6 +23,7 @@ Install the 1.5.0 helper when Hopscura asks. The choice of servers, the leak che
 
 - The leak check tries the IPv6 test up to three times before it says that IPv6 could not be checked. You can cancel it meanwhile.
 - The timeline opens about three times as fast when it is long.
+- **Hosting companies to avoid** is now called **Hosting companies to avoid for your exit**, and says that your entry server can still be at one of them. What it does has not changed.
 - The app, Stream Deck and the terminal all say **entry server**. Some places said relay. The **Relay firewall** key is now called **Entry server firewall**, and keys you already have keep working.
 - The terminal no longer filters on DAITA. It needs Mullvad's own app, so choosing those exits gave no extra protection through Obscura. `-Daita` now says so and changes nothing else.
 

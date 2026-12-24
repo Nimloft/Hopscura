@@ -12,7 +12,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 partial class Desktop {
  // As Mullvad names them. The helper and the key settings have the same list (HostNames in engine/02-general.ps1, HOSTS in ui/pi.html).
  static readonly string[] HostNames={"DataPacket","Tzulo","M247","31173","xtom","Eisenia","hostuniversal","HostRoyale","Zenlayer","Blix","techfutures","iRegister","Creanova","Veloxserv","PrivateLayer"};
- const string HostPattern=@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}\z",HostTitle="Hosting companies to avoid",OwnedTitle="Only exit at servers Mullvad owns",RamTitle="Only exit at servers that run from RAM";
+ const string HostPattern=@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}\z",HostTitle="Hosting companies to avoid for your exit",OwnedTitle="Only exit at servers Mullvad owns",RamTitle="Only exit at servers that run from RAM";
  static string[] HostList(string saved){return saved.Split(',').Select(h=>h.Trim()).Where(h=>h!="").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();}
  static bool ValidHosts(string saved){var all=HostList(saved);return all.Length<=30 && all.All(h=>Regex.IsMatch(h,HostPattern));}
  static Map WithHost(Map p,string host){
@@ -25,7 +25,7 @@ partial class Desktop {
   // One that was saved and is not in the list stays, so saving does not quietly drop it.
   var ticks=HostNames.Concat(chosen.Where(h=>!HostNames.Contains(h,StringComparer.OrdinalIgnoreCase)))
    .Select(h=>{var c=Check(wrap,h,chosen.Contains(h,StringComparer.OrdinalIgnoreCase));c.Width=196;c.Margin=new Thickness(0,3,40,3);if(changed!=null)c.Click+=(o,e)=>changed();return c;}).ToList();
-  Hint(p,"Never exit at these companies. DataPacket also runs most of Obscura's entry servers, so avoiding its exits usually keeps one company from hosting both ends.");
+  Hint(p,"Your entry server can still be at one of them. Nearly all of Obscura's are at DataPacket, so avoiding it for your exit usually keeps one company from hosting both ends.");
   return ()=>string.Join(",",ticks.Where(c=>c.IsChecked==true).Select(c=>(string)c.Content));
  }
 

@@ -104,9 +104,9 @@ Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A s
 Obscura runs your entry server and Mullvad your exit, but both rent most of their servers from hosting companies. When Hopscura was last updated, about nine in ten of Obscura's entry servers were at DataPacket, which also hosts many of Mullvad's exits. A company with both ends could compare when traffic goes in and comes out.
 
 - **Overview** says so when one company hosts both. Choose **Avoid it** to leave that company's exits out from the next connection on. Who hosts each server is under its name.
-- To choose yourself, tick **Hosting companies to avoid** in a profile or **My settings**, or fill in **Avoid hosts** in a Fastest exit key's settings.
+- To choose yourself, tick **Hosting companies to avoid for your exit** in a profile or **My settings**, or fill in **Avoid hosts** in a Fastest exit key's settings.
 - Some countries only have exits at one company. When this was written, 13 had them only at DataPacket, such as Türkiye, Mexico and South Africa. If you choose a country that your choice leaves without exits, the app warns you.
-- This changes only your exit. A favourite connects to its server whichever company hosts it.
+- This changes only your exit. Your entry server can still be at a company you avoid, because nearly all of them are at DataPacket. A favourite connects to its server whichever company hosts it.
 - Mullvad publishes who hosts its servers. Obscura does not, so Hopscura goes by who the entry server's address belonged to when this version was made. If it does not know, it says so.
 
 ### Exit only at servers Mullvad owns
