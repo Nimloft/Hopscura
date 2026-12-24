@@ -319,7 +319,7 @@ partial class Desktop {
    :own?"Lookups stay inside the VPN.":"Lookups go through the VPN to this provider.";
   dnsAbout.Foreground=B(DnsProblem!="" || paused || provider=="network"?Amber:Muted);
   bool live=known && health!="waiting";
-  dnsSecure.Text=!live?"—":own || paused?"Inside the VPN":provider=="network"?"Outside the VPN":!Yes(d,"encrypted")?"Not encrypted":S(d,"relay")=="oblivious"?"Sealed, through a relay":S(d,"relay")!=""?"Encrypted":"DNS over HTTPS";
+  dnsSecure.Text=!live?"—":own || paused?"Inside the VPN":provider=="network"?"Outside the VPN":!Yes(d,"encrypted")?"Not encrypted":S(d,"relay")=="oblivious"?"Sealed, through a relay":S(d,"relay")!=""?"Encrypted":S(d,"via")=="quic"?"DNS over QUIC":S(d,"via")=="tls"?"DNS over TLS":S(d,"via")=="windows"?"DNS over HTTPS, by Windows":"DNS over HTTPS";
   dnsSecure.Foreground=B(!live?Muted:Yes(d,"encrypted") || own || paused?Good:Amber);
   dnsHealth.Text=!live?"—":health=="ok"?(own?"Active":"Answering"):health=="checking" || health=="applying"?"Checking":paused?"Paused":health=="failing"?"Not answering":"Stopped";
   dnsHealth.Foreground=B(health=="ok"?Good:health=="failing" || health=="stopped" || paused?Amber:Muted);

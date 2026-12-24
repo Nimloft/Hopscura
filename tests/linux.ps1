@@ -24,6 +24,47 @@ try {
     Assert-Equal 70 (Read-SlowLimits).percent 'all values of a key at once'
     $refused=$false; try { Save-LocalValue '../evil' 'x' } catch { $refused=$true }; Assert-Equal $true $refused 'a name that leaves the folder'
 
+    # All the names in one call, as the DNS menu does.
+    foreach ($id in 'NextDnsProfile','NextDnsDevice','ControlDResolver','ControlDDevice') { Save-LocalValue $id 'abc123' }
+    Remove-ItemProperty -LiteralPath $SettingsKey -Name NextDnsProfile,NextDnsDevice,ControlDResolver,ControlDDevice -ErrorAction SilentlyContinue
+    foreach ($id in 'NextDnsProfile','NextDnsDevice','ControlDResolver','ControlDDevice') { Assert-Equal '' (Read-LocalText $id) "$id after forgetting it" }
+    Assert-Equal 'daily' (Read-LocalText 'KeyChange') 'other values stay'
+    # Without systemd-resolved: nothing is known, and nothing fails.
+    & {
+        $NrptKey=$temp; $DnsRelayAddress='127.0.0.55'
+        function Get-Command { param($Name,$CommandType,$ErrorAction) }
+        function resolvectl { throw 'resolvectl was started' }
+        Assert-Equal '' (Get-NrptServers) 'the servers in use'
+        Assert-Equal 0 @(Get-DnsClientNrptPolicy -ErrorAction SilentlyContinue | ForEach-Object { $_.NameServers } | Where-Object { $_ }).Count 'the leak check goes on'
+    }
+    # The home country, also from an older name of a time zone.
+    $OldZones=[regex]::Match($text,'(?m)^\$OldZones = ''([^'']+)''').Groups[1].Value
+    $same=[regex]::Match([IO.File]::ReadAllText((Join-Path $root 'linux/app/Adapter.cs')),'const string OldZones="([^"]+)"').Groups[1].Value
+    if (!$OldZones -or $OldZones -cne $same) { throw 'The app and the terminal version have different time zone names' }
+    $tab=Join-Path $temp 'zone.tab'; [IO.File]::WriteAllText($tab,"# comment`nIN`t+2232+08822`tAsia/Kolkata`nNL`t+5222+00454`tEurope/Amsterdam`n")
+    foreach ($z in @('Asia/Kolkata','IN'),@('Europe/Amsterdam','NL'),@('Asia/Calcutta','IN'),@('Europe/Kiev','UA'),@('Iceland','IS'),@('US/Eastern','US'),@('GB','GB'),@('UTC',''),@('Etc/UTC',''),@('IN','')) { Assert-Equal $z[1] (Get-ZoneCountry $z[0] $tab) "the country of $($z[0])" }
+    [IO.File]::Delete($tab)
+    # A country guessed from the language must not decide which one to keep both servers out of.
+    & {
+        $BothHops='Abroad'; $OriginCode='US'; $HomeGuessed=$true
+        $why=''; try { . Use-BothHopPolicy 6>$null } catch { $why=$_.Exception.Message }
+        Assert-Equal $true $why.StartsWith('Your time zone') 'both hops outside a guessed country'
+        $HomeGuessed=$false; . Use-BothHopPolicy 6>$null; Assert-Equal 'US' $Policy.exclude 'both hops outside a known country'
+    }
+    # Nor what "Private" leaves out, in the terminal and in the app.
+    & {
+        $OriginCode='PL'; $HomeGuessed=$true
+        function Read-Choice($Text) { if ($Text -like 'Profile name*') { 'Max' } else { 'Private' } }
+        $why=''; try { Save-RouteProfile 6>$null } catch { $why=$_.Exception.Message }
+        Assert-Equal $true $why.StartsWith('Your time zone') 'maximum privacy with a guessed country'
+        Assert-Equal $false ([bool](Get-ItemProperty -LiteralPath $ProfileKey -Name 'Max' -ErrorAction SilentlyContinue)) 'nothing is saved then'
+        $HomeGuessed=$false; Save-RouteProfile 6>$null; $made=(Get-ItemProperty -LiteralPath $ProfileKey -Name 'Max').Max | ConvertFrom-Json
+        Assert-Equal 'CH,EE,FI' $made.countries 'maximum privacy with a known country'
+        Remove-ItemProperty -LiteralPath $ProfileKey -Name 'Max'
+    }
+    & (Join-Path $root 'tools/linux-app.ps1') -Out (Join-Path $temp 'app') | Out-Null
+    Assert-Equal $true ([IO.File]::ReadAllText((Join-Path $temp 'app/gui-Private.cs')).Contains('void NewPrivate(){Microsoft.Win32.Home.Forget();if(HomeCode()=="")throw ')) 'the app checks the time zone first'
+
     function Get-CountryRegion($Name) { [Globalization.RegionInfo]::new($Name) }
     function Resolve-ProfileName($Name) { $Name }
     Set-ItemProperty -LiteralPath $ProfileKey -Name 'Travel' -Value '{"where":"Countries","countries":"DE,NL","exclude":"","relay":{"only":"BE","exclude":"","id":""},"privacy":true,"test":false,"separate":true,"strict":false,"hosts":"DataPacket"}'

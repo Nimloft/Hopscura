@@ -2,7 +2,7 @@
 # Installs Hopscura for Linux from the folder this file is in. Run: sudo ./install.sh   To remove it: sudo ./install.sh remove
 set -eu
 [ "$(id -u)" -eq 0 ] || { echo 'Run this with sudo.' >&2; exit 1; }
-here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 to=/usr/lib/hopscura
 units=/etc/systemd/system
 unit=$units/hopscura-entry-rules.service
@@ -16,6 +16,12 @@ if [ "${1:-}" = remove ]; then
     rmdir "$to" /etc/hopscura 2>/dev/null || true
     rm -rf /run/hopscura /var/cache/private/hopscura-dns /var/cache/hopscura-dns
     systemctl daemon-reload
+    # Starting at sign-in, for whoever runs this. As that user, because the folder is theirs. For others the file does nothing:
+    # its TryExec names a program that is gone.
+    if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+        home=$(getent passwd "$SUDO_USER" | cut -d: -f6) || home=
+        [ -z "$home" ] || runuser -u "$SUDO_USER" -- rm -f "$home/.config/autostart/hopscura.desktop" || true
+    fi
     echo 'Hopscura is removed. Your settings are still in ~/.config/hopscura and ~/.local/state/hopscura.'
     exit 0
 fi
@@ -34,12 +40,14 @@ cp -r "$here/desktop" "$to/desktop.new"
 chown -R root:root "$to/desktop.new"
 chmod -R u=rwX,go=rX "$to/desktop.new"
 chmod 755 "$to/desktop.new/hopscura-desktop" "$to/desktop.new/hopscura-engine"
-if ! said=$("$to/desktop.new/hopscura-engine" -NoProfile -NonInteractive -Command "ConvertTo-Json 'ready'" 2>&1) || [ "$said" != '"ready"' ]; then
+# Only its answer counts. A warning beside it, such as one about the language, is no reason to stop.
+if ! said=$("$to/desktop.new/hopscura-engine" -NoProfile -NonInteractive -Command "ConvertTo-Json 'ready'" 2>"$to/desktop.new/errors.txt") || [ "$said" != '"ready"' ]; then
+    { printf '%s\n' "$said"; cat "$to/desktop.new/errors.txt"; } | head -n 5 >&2
     rm -rf "$to/desktop.new"; rmdir "$to" 2>/dev/null || true
-    printf '%s\n' "$said" | head -n 5 >&2
     echo 'Hopscura does not start on this computer, so nothing was changed. It needs a 64-bit Intel or AMD Linux with ICU (libicu) and OpenSSL.' >&2
     exit 1
 fi
+rm -f "$to/desktop.new/errors.txt"
 rm -rf "$to/desktop"
 mv "$to/desktop.new" "$to/desktop"
 rm -f "$to/dns-relay.cs"

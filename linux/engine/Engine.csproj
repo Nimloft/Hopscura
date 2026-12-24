@@ -8,7 +8,7 @@
   <ImplicitUsings>disable</ImplicitUsings>
   <AssemblyName>hopscura-engine</AssemblyName>
   <RootNamespace>Hopscura</RootNamespace>
-  <Version>1.5.0</Version>
+  <Version>1.6.0</Version>
   <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
  </PropertyGroup>
  <ItemGroup>

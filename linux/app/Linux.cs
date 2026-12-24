@@ -12,7 +12,7 @@ using Microsoft.Win32;
 using Forms=System.Windows.Forms;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-[assembly:AssemblyInformationalVersion("1.5.0")]
+[assembly:AssemblyInformationalVersion("1.6.0")]
 
 public sealed class App:Application {
  public override void Initialize(){Avalonia.Markup.Xaml.AvaloniaXamlLoader.Load(this);}
@@ -173,6 +173,6 @@ partial class Desktop {
  static void StartWithWindows(bool on){
   if(!on){File.Delete(StartFile);return;}
   Directory.CreateDirectory(Path.GetDirectoryName(StartFile));
-  File.WriteAllText(StartFile,"[Desktop Entry]\nType=Application\nName=Hopscura\nExec=hopscura-desktop --tray\nIcon=hopscura\n");
+  File.WriteAllText(StartFile,"[Desktop Entry]\nType=Application\nName=Hopscura\nExec=hopscura-desktop --tray\nTryExec=hopscura-desktop\nIcon=hopscura\n");
  }
 }

@@ -2,7 +2,7 @@
 # Builds the Linux app and packs the download. Run it on Linux with the .NET 10 SDK, after tools/linux.ps1 and tools/linux-app.ps1.
 # Makes Hopscura-<version>-Linux-x64.tar.gz and its .sha256 in the source folder.
 set -eu
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 engine=$root/backup/linux
 app=$root/backup/linux-app
 for need in "$engine/install.sh" "$engine/engine/Engine.csproj" "$app/Hopscura.csproj"; do [ -f "$need" ] || { echo "Missing $need. Run tools/linux.ps1 and tools/linux-app.ps1 first." >&2; exit 1; }; done

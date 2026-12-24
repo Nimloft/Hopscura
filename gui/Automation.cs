@@ -241,7 +241,7 @@ partial class Desktop {
  void GuardCard(){
   var box=Box(content);
   Text(box,"Protection on other networks",17,White,true);
-  Setting(box,"Connect automatically on networks I have not trusted","Once each time you join, with the profile you chose last or linked to the network. Networks are recognised by name, and someone can copy a name you trust.",Value("NetworkGuard")=="1",on=>{
+  Setting(box,"Connect automatically on networks I have not trusted","Once each time you join, with the profile you chose last or linked to the network. If that fails, it tries again for a while. Networks are recognised by name, and someone can copy a name you trust.",Value("NetworkGuard")=="1",on=>{
    if(on && Trusted().Count==0 && !Ask("Turn this on? No network is trusted yet, so Hopscura will also connect on "+S(state,"network","this one")+".","Turn on"))throw new Exception("Trust a network first, then turn this on.");
    Save("NetworkGuard",on?1:0);});
   var trusted=Trusted();

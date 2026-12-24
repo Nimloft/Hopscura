@@ -38,6 +38,12 @@ public static class DnsRelay {
 
     public static void Start(string address, int port, DnsUpstream[] servers, string[] obliviousRelays, bool spreadSites, byte[] key) {
         upstreams = servers; relays = obliviousRelays ?? new string[0]; spread = spreadSites; secret = key ?? new byte[0];
+        through = null; Listen(address, port);
+    }
+    // Answers with the help of another program on this computer, such as dnsproxy, instead of asking providers itself.
+    public static void Listen(string address, int port, Func<byte[], byte[]> ask) { through = ask; Listen(address, port); }
+    static Func<byte[], byte[]> through;
+    static void Listen(string address, int port) {
         ThreadPool.SetMinThreads(64, 64);
         var at = new IPEndPoint(IPAddress.Parse(address), port);
         if (!IPAddress.IsLoopback(at.Address)) throw new ArgumentException("Only a loopback address.");
@@ -99,7 +105,7 @@ public static class DnsRelay {
         Task<byte[]> work;
         lock (waiting) if (!waiting.TryGetValue(same, out work)) {
             work = waiting[same] = Task.Factory.StartNew(() => {
-                try { return Forward(query); } finally { lock (waiting) waiting.Remove(same); }
+                try { return AskAliasAgain(through != null ? through(query) : Forward(query)); } finally { lock (waiting) waiting.Remove(same); }
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
         byte[] reply;
@@ -200,6 +206,24 @@ public static class DnsRelay {
         var m = new byte[bare + pad]; Buffer.BlockCopy(query, 0, m, 0, query.Length);
         int at = query.Length; m[11] = 1;
         new byte[] { 0, 0, 41, 4, 208, 0, 0, 0, 0, (byte)((12 + pad) >> 8), (byte)(12 + pad), 0, 8, 0, 4, 0, 1, 0, 0, 0, 12, (byte)(pad >> 8), (byte)pad }.CopyTo(m, at);
+        return m;
+    }
+    // The key that hides a site's name (ECH) is in its HTTPS record. When that is behind an alias, the cache of Windows 11 later gives browsers
+    // only the alias, and the name goes out readable. Not keeping the alias makes it ask again, so the record is always there.
+    // Other lookups keep their alias, and so does an answer without such a record.
+    public static byte[] AskAliasAgain(byte[] m) {
+        try {
+            const int Alias = 5, Https = 65;
+            int at = Questions(m); if ((m[4] << 8 | m[5]) != 1 || (m[at - 4] << 8 | m[at - 3]) != Https) return m;
+            var aliases = new List<int>(); bool found = false;
+            for (int i = m[6] << 8 | m[7]; i > 0; i--) {
+                at = Skip(m, at); int type = m[at] << 8 | m[at + 1];
+                if (type == Alias) aliases.Add(at + 4); else if (type == Https) found = true;
+                at += 10 + (m[at + 8] << 8 | m[at + 9]);
+            }
+            if (!found || at > m.Length) return m;
+            foreach (int time in aliases) for (int i = 0; i < 4; i++) m[time + i] = 0;
+        } catch (IndexOutOfRangeException) { }
         return m;
     }
     static byte[] WithoutOptions(byte[] m) {                   // Windows did not ask for them.

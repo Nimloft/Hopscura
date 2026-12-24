@@ -1,5 +1,5 @@
 # Hopscura for Stream Deck: runs elevated, started by the scheduled tasks that setup.ps1 registers.
-# Helper version: 1.5.0
+# Helper version: 1.6.0
 # The app and the plugin both install this file, and neither replaces a newer version. So a newer helper
 # must keep accepting the requests older versions send.
 # Installed to C:\ProgramData\Hopscura, which only Administrators can change.

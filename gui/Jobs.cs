@@ -27,7 +27,7 @@ partial class Desktop {
    // The app and the plugin share the helper. Keep one installed by a newer version of either.
    var mine=HelperVersion(bundle);var theirs=HelperVersion(installed);
    if(mine!=null && theirs!=null && theirs>mine)return true;
-   return new[]{"run.ps1","Hopscura.cmd","DnsRelay.cs"}.All(n=>File.ReadAllBytes(Path.Combine(bundle,n)).SequenceEqual(File.ReadAllBytes(Path.Combine(installed,n))));}
+   return new[]{"run.ps1","Hopscura.cmd","DnsRelay.cs","DnsProxy.cs"}.All(n=>File.ReadAllBytes(Path.Combine(bundle,n)).SequenceEqual(File.ReadAllBytes(Path.Combine(installed,n))));}
   catch{return false;}
  }
  static Version HelperVersion(string folder){

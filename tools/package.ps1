@@ -8,6 +8,7 @@ function Read-Match([string]$File,[string]$Pattern) {
     $m.Groups[1].Value
 }
 & (Join-Path $PSScriptRoot 'engine.ps1') -Check
+& (Join-Path $PSScriptRoot 'dnsproxy.ps1')
 & (Join-Path $root 'gui\build.ps1')
 $version=Read-Match "$plugin\manifest.json" '"Version"\s*:\s*"(\d+\.\d+\.\d+)'
 $found=[ordered]@{
@@ -36,3 +37,5 @@ function Pack([string]$Out,[string[]]$Items) {
 }
 Pack 'com.nimloft.obscura.streamDeckPlugin' $plugin
 Pack "Hopscura-$version-Windows-x64.zip" 'Hopscura.exe','Hopscura.bat','README.md','CHANGELOG.md','LICENSE','docs',$plugin
+# Last, so that a warning is seen. It does not stop the release.
+try { & (Join-Path $PSScriptRoot 'entry-hosts.ps1') } catch { Write-Warning "The companies of the entry servers were not checked: $($_.Exception.Message)" }

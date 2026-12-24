@@ -461,4 +461,58 @@ $run=[IO.File]::ReadAllText((Join-Path $folder 'run.ps1'))
 Assert-True ($run.Contains("sameCity -is [bool]") -and $run.Contains("throw 'Invalid entry server.'") -and $run.Contains("'entry' { & `$tool -NewEntry @common }")) 'run.ps1 does not check the new fields'
 Assert-True ($run.Contains("throw 'Invalid hosting companies.'")) 'run.ps1 does not check the hosting companies'
 Assert-True ($run.Contains("'StrictCountries','OwnedOnly') {")) 'run.ps1 does not pass on which servers are allowed'
+# ---- Connecting quickly: lists read ahead, waits that end at once, and fewer pings with the same pick
+& {
+    $ObscuraApi='https://lists.test'; $HaveCatalogCopy=$false; $Admin=$false
+    . ([scriptblock]::Create(($body.Ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Read-Json','Read-RecentJson'},$false) | ForEach-Object { $_.Extent.Text }) -join "`n"))
+    function Start-Sleep {}
+    function Invoke-WebRequest { $script:asked++; @{RawContentStream=[IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes('[{"id":"asked"}]'))} }
+    $url="$ObscuraApi/relays"; $script:LiveLists=$null; $script:asked=0
+    # A script block cannot run on another thread, so make finished and failed downloads by hand.
+    $done=[Threading.Tasks.TaskCompletionSource[byte[]]]::new(); $done.SetResult([Text.Encoding]::UTF8.GetBytes('[{"id":"early"}]')); $script:Downloads=@{$url=$done.Task}
+    Assert-True (@(Read-Json $url)[0].id -eq 'early' -and $asked -eq 0) 'A list that was read ahead is not used'
+    Assert-True (@(Read-RecentJson $url)[0].id -eq 'early' -and $asked -eq 0) 'A list from this run is read again'
+    Assert-True (@(Read-Json $url)[0].id -eq 'asked' -and $asked -eq 1) 'Read-Json no longer reads a new list'
+    $script:LiveLists[$url].clock=@{Elapsed=[timespan]::FromSeconds(121)}
+    $null=Read-RecentJson $url; Assert-True ($asked -eq 2) 'An old list counts as a new one'
+    $bad=[Threading.Tasks.TaskCompletionSource[byte[]]]::new(); $bad.SetException([Exception]::new('down')); $script:Downloads=@{$url=$bad.Task}
+    Assert-True (@(Read-Json $url)[0].id -eq 'asked' -and $asked -eq 3) 'A failed early download is not tried again'
+    function Invoke-WebRequest { throw 'offline' }
+    $script:LiveLists=$null; $null=Assert-Rejected { Read-RecentJson $url } 'a list nobody could read'
+    Assert-True (!$script:LiveLists) 'A list that failed is kept'
+}
+& {
+    . ([scriptblock]::Create(($body.Ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Wait-ObscuraConnected','Wait-ObscuraDisconnected','Wait-ObscuraChange'},$false) | ForEach-Object { $_.Extent.Text }) -join "`n"))
+    function Start-Sleep { param([int]$Milliseconds) $script:slept+=$Milliseconds }
+    function Test-Cancel {}
+    function Open-StatusWatch($Version) { $script:watched+=@($Version); $t=[Threading.Tasks.TaskCompletionSource[int]]::new(); $t.SetResult(4); @{pipe=[IO.MemoryStream]::new(); read=$t.Task} }
+    function Get-ObscuraState { $s=$steps[[math]::Min($script:at,$steps.Count-1)]; $script:at++; @{State=$s[0];Exit=@{id=$s[1]};Version="v$($script:at)"} }
+    function Reset-Wait($List) { $script:steps=$List; $script:at=0; $script:slept=0; $script:watched=@() }
+    $Policy=New-RelayPolicy '' ''; $BothHops=''
+    Reset-Wait @(@('connecting',''),@('connecting',''),@('connected','x1'))
+    Assert-True ((Wait-ObscuraConnected 'x1').Exit.id -eq 'x1' -and ($watched -join ',') -eq 'v1,v2' -and $slept -le 100) "Waits longer than Obscura needs: $slept ms"
+    # The connection from before must not count as the new one.
+    Reset-Wait @(@('connected','old'),@('connecting',''),@('connected','new'))
+    Assert-True ((Wait-ObscuraConnected $null).Exit.id -eq 'new' -and $slept -ge 500) 'Took the old connection for the new one'
+    function Test-TunnelRoute { $script:left-- -gt 0 }
+    $script:left=3; Reset-Wait @(,@('disconnected','')); Wait-ObscuraDisconnected; Assert-True ($slept -eq 550) "Stops waiting while the tunnel still has the route: $slept ms"
+    $script:left=0; Reset-Wait @(,@('disconnected','')); Wait-ObscuraDisconnected; Assert-True ($slept -eq 400) 'No time for the routes of the tunnel to go'
+    # Without that answer it looks every quarter of a second.
+    function Open-StatusWatch { throw 'busy' }
+    Reset-Wait @(@('connected','x1'),@('disconnected','')); Wait-ObscuraDisconnected; Assert-True ($slept -eq 650) "Fallback: $slept ms"
+}
+& {
+    $Top=5; $MaxPerCity=2
+    . ([scriptblock]::Create($body.Ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Select-PingTarget'},$false).Extent.Text))
+    $entry=@(foreach ($i in 1..40) { [pscustomobject]@{ID="r$i";IP="r$i"} }); $all=@(foreach ($i in 1..500) { [pscustomobject]@{ID="x$i";Server="s$i";IP="e$i";Code='AA';City=$(if ($i -le 300) { 'Near' } else { "C$($i%25)" })} })
+    $seen=@{}; foreach ($n in $entry) { $seen[$n.IP]=@(9,9) }; foreach ($i in 1..500) { $seen["e$i"]=@(($i+5),($i+3)) }
+    $seen['e3']=@(); $seen['r7']=@(); $seen['e4']=@(,7)
+    $kept=@(Select-PingTarget $entry $all $seen 1 @('x490','s480'))
+    Assert-True (@($kept -like 'r*').Count -eq 39 -and $kept -notcontains 'e3' -and $kept -contains 'e4') 'Entry servers left out, or one kept that never answered'
+    Assert-True (!(@(1..150 | Where-Object { $_ -ne 3 }) | Where-Object { "e$_" -notin $kept })) 'One of the nearest exits is gone'
+    Assert-True ($kept -contains 'e490' -and $kept -contains 'e480') 'An exit with a history is gone'
+    # One city with 300 servers must not push out all others.
+    Assert-True (@($kept -like 'e3*' | Where-Object { $_ -in 'e301','e302','e310' }).Count -eq 3 -and $kept.Count -lt 300) "Other cities: $($kept.Count)"
+    Assert-True (@(Select-PingTarget $entry $all $seen 2 @()) -notcontains 'e4') 'Kept one that can no longer get enough answers'
+}
 [Console]::WriteLine('Connection checks passed')

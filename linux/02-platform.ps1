@@ -22,8 +22,8 @@ function Set-ItemProperty {
     Write-WholeFile (Get-ValueFile $LiteralPath $Name) ([string]$Value)
 }
 function Remove-ItemProperty {
-    [CmdletBinding()] param([string]$LiteralPath,[string]$Name)
-    [IO.File]::Delete((Get-ValueFile $LiteralPath $Name))
+    [CmdletBinding()] param([string]$LiteralPath,[string[]]$Name)
+    foreach ($one in $Name) { [IO.File]::Delete((Get-ValueFile $LiteralPath $one)) }
 }
 function Write-WholeFile([string]$Path,[string]$Text) {
     $new = "$Path.$PID.tmp"
@@ -102,6 +102,7 @@ function Get-KillSwitchState([string]$VpnState) {
     return 'ready'
 }
 function Close-OutsideConnection {}
+function Initialize-NextStep {}
 
 # ---- Local networks: a setting of Obscura's
 function Get-LanAccess { try { [bool](Get-ObscuraStatus).localNetworkAccess } catch { $true } }
@@ -134,14 +135,16 @@ function Get-DnsServiceState {
     & systemctl is-active -q hopscura-dns.service
     [pscustomobject]@{DnsHealth=$c.health; DnsCheckedAt=([long]$c.checked*1000); DnsServers=$c.note; DnsPausedUntil=(Get-DnsPause); Running=($LASTEXITCODE -eq 0)}
 }
-# The servers in use, or nothing while Obscura is not connected. Behind the relay: the ones it asks.
+# The servers in use, or nothing while Obscura is not connected or without systemd-resolved, which is only needed to choose
+# another provider. Behind the relay: the ones it asks.
+function Test-Resolved { [bool](Get-Command resolvectl -CommandType Application -ErrorAction SilentlyContinue) }
 function Get-NrptServers {
-    if (!(Test-Path -LiteralPath $NrptKey)) { return }
+    if (!(Test-Path -LiteralPath $NrptKey) -or !(Test-Resolved)) { return }
     $now = ([string](& resolvectl dns obscuravpn 2>$null) -replace '^[^:]*:\s*','').Trim() -replace '\s+',';'
     if ($now -eq $DnsRelayAddress) { $config = Get-DnsTaskConfig; if ($config.servers) { return @($config.servers) -join ';' } }
     return $now
 }
-function Get-DnsClientNrptPolicy { [CmdletBinding()] param() [pscustomobject]@{NameServers=([string](Get-NrptServers)).Split(';')} }
+function Get-DnsClientNrptPolicy { [CmdletBinding()] param() [pscustomobject]@{NameServers="$(Get-NrptServers)".Split(';')} }
 # The relay has no unencrypted path.
 function Test-DnsEncrypted([string]$Servers,[string]$Template) { return [bool]($Servers -and $Template) }
 # Here the address only gives the name on the certificate: lookups use DNS over TLS. So a name alone will do.
@@ -251,16 +254,28 @@ function Resolve-DnsName {
 }
 
 # ---- Places and the network
-# The country of the time zone. The language says less: many people use American English.
-function Get-WindowsCountry {
-    $zone = [TimeZoneInfo]::Local.Id
-    foreach ($file in '/usr/share/zoneinfo/zone.tab','/usr/share/zoneinfo/tzdata.zi') {
-        if (![IO.File]::Exists($file) -or $file -notlike '*.tab') { continue }
-        foreach ($line in [IO.File]::ReadAllLines($file)) {
+# Older names of time zones, which zone.tab leaves out. The links in tzdata do not help: Iceland's leads to Ivory Coast.
+# Home in linux/app/Adapter.cs has the same list.
+$OldZones = 'AR America/Buenos_Aires America/Catamarca America/Cordoba America/Jujuy America/Mendoza America/Rosario America/Argentina/ComodRivadavia;AS Pacific/Samoa US/Samoa;AU Australia/*;BD Asia/Dacca;BR America/Porto_Acre Brazil/*;BT Asia/Thimbu;CA America/Coral_Harbour America/Montreal America/Nipigon America/Pangnirtung America/Rainy_River America/Thunder_Bay America/Yellowknife Canada/*;CL Chile/*;CN PRC Asia/Chongqing Asia/Chungking Asia/Harbin Asia/Kashgar;CU Cuba;EG Egypt;ER Africa/Asmera;FM Pacific/Ponape Pacific/Truk Pacific/Yap;FO Atlantic/Faeroe;GB GB GB-Eire Europe/Belfast;GL America/Godthab;HK Hongkong;ID Asia/Ujung_Pandang;IE Eire;IL Israel Asia/Tel_Aviv;IN Asia/Calcutta;IR Iran;IS Iceland;JM Jamaica;JP Japan;KI Pacific/Enderbury;KR ROK;LY Libya;MD Europe/Tiraspol;MH Kwajalein;ML Africa/Timbuktu;MM Asia/Rangoon;MN Asia/Choibalsan Asia/Ulan_Bator;MO Asia/Macao;MX America/Ensenada America/Santa_Isabel Mexico/*;NO Atlantic/Jan_Mayen;NP Asia/Katmandu;NZ NZ NZ-CHAT;PL Poland;PT Portugal;SG Singapore;TM Asia/Ashkhabad;TR Turkey Asia/Istanbul;TW ROC;UA Europe/Kiev Europe/Uzhgorod Europe/Zaporozhye;US Navajo America/Atka America/Fort_Wayne America/Indianapolis America/Knox_IN America/Louisville America/Shiprock US/*;VI America/Virgin;VN Asia/Saigon'
+function Get-ZoneCountry([string]$Zone,[string]$File = '/usr/share/zoneinfo/zone.tab') {
+    if ([IO.File]::Exists($File)) {
+        foreach ($line in [IO.File]::ReadAllLines($File)) {
             $part = $line.Split("`t")
-            if ($part.Count -ge 3 -and $part[2] -eq $zone -and $part[0] -match '\A[A-Z]{2}\z') { return Get-CountryRegion $part[0] }
+            if ($part.Count -ge 3 -and $part[2] -ceq $Zone -and $part[0] -match '\A[A-Z]{2}\z') { return $part[0] }
         }
     }
+    foreach ($row in $OldZones.Split(';')) {
+        $code,$names = $row.Split(' ')
+        if ($Zone -cin $names -or ($Zone.Contains('/') -and "$($Zone.Split('/')[0])/*" -cin $names)) { return $code }
+    }
+}
+# The country of the time zone. The language says less: many people use American English. So it is a guess, for a time zone
+# without a country, such as UTC.
+function Get-WindowsCountry {
+    $script:HomeGuessed = $false
+    $code = Get-ZoneCountry ([TimeZoneInfo]::Local.Id)
+    if ($code) { return Get-CountryRegion $code }
+    $script:HomeGuessed = $true
     $code = try { [Globalization.RegionInfo]::CurrentRegion.TwoLetterISORegionName } catch { '' }
     if ($code -match '\A[A-Z]{2}\z') { return Get-CountryRegion $code }
 }
@@ -334,6 +349,7 @@ function Send-Request([hashtable]$Job) {
     return $true
 }
 # The name and the shape the shared ranking uses.
+function Initialize-Ping {}
 class ObscuraIcmp {
     static [int[]] Ping([string]$Source,[string[]]$Targets,[int]$TimeoutMs,[int]$Parallel) {
         $result = [int[]]::new($Targets.Length)
@@ -377,7 +393,7 @@ function Set-RelayPolicy($Policy,$List,$Known) {
     $blocks = @()
     if ($null -ne $Known) { $blocks = @($Known) }
     elseif ($Policy.only -or $Policy.exclude -or $Policy.relay -or $Policy.skip) {
-        if (!$List) { $List = @(Read-Json "$ObscuraApi/relays") }
+        if (!$List) { $List = @(Read-RecentJson "$ObscuraApi/relays") }
         $blocks = @(Get-RelayBlocks $Policy $List)
         Test-Cancel
     }

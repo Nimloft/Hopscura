@@ -2,9 +2,12 @@
 # Custom DNS
 # Obscura's service forces every lookup to its DNS with a Windows NRPT rule and rewrites it on each
 # (re)connect. Custom DNS replaces the rule's servers, and a SYSTEM task re-applies them after reconnects.
-# Encrypted DNS uses Windows' own DNS over HTTPS with fallback to plain DNS turned off.
+# Encrypted DNS goes through dnsproxy, which can use QUIC and HTTP/3. The task runs it and lets it out through the VPN only.
+# Windows' own DNS over HTTPS takes over whenever dnsproxy cannot do its work, with fallback to plain DNS turned off.
 # ============================================================================================
 $DnsRelayFile = Join-Path $env:ProgramData 'Hopscura\DnsRelay.cs'   # Installed with the helper, where only administrators can change it
+$DnsProxyCode = Join-Path $env:ProgramData 'Hopscura\DnsProxy.cs'
+$DnsProxyProgram = Join-Path $env:ProgramData 'Hopscura\dnsproxy-0.87.1.exe'   # setup.ps1 installs this version and checks it
 $DnsRelayAddress = '127.0.0.54'
 $TunnelDns = '10.64.0.1'                      # Mullvad's own DNS inside the tunnel, without filters
 
@@ -167,6 +170,9 @@ function Get-ObscuraAdapterDns {
     if ($adapter) { @((Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses) }
 }
 
+# True while dnsproxy answers Windows' lookups.
+function Test-DnsProxied($Config,[string]$Servers) { return [bool]($Config.proxy -and $Servers -eq $DnsRelayAddress) }
+
 function Set-DnsState([string]$Name,$Value) {
     if (!(Test-Path -LiteralPath $StateKey)) { $null = New-Item -Path $StateKey -Force }
     Set-ItemProperty -LiteralPath $StateKey -Name $Name -Value ([string]$Value)
@@ -191,7 +197,7 @@ function Get-DnsInfo {
     $time = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $until = 0L
     $null = [long]::TryParse([string]$saved.DnsPausedUntil,[ref]$until)
-    $info = @{provider='obscura'; name='Obscura DNS'; id=''; device=''; encrypted=$false; servers=[string]$now; note=''; pausedUntil=0; health='ok'; relay=''; over=''}
+    $info = @{provider='obscura'; name='Obscura DNS'; id=''; device=''; encrypted=$false; servers=[string]$now; note=''; pausedUntil=0; health='ok'; relay=''; over=''; via=''}
     if ($null -eq $now) { $info.health = 'waiting' }
     if ($config -and !$config.temp) {
         $info.provider = if ($config.provider) { [string]$config.provider } elseif ($config.nextdns) { 'nextdns' } else { 'custom' }
@@ -205,13 +211,19 @@ function Get-DnsInfo {
         }
         $checked = 0L
         $null = [long]::TryParse([string]$saved.DnsCheckedAt,[ref]$checked)
-        $ours = $now -and $now -notmatch '^(10\.64\.0\.1|100\.64\.0\.\d+)$' -and ($config.nextdns -or $now -eq (@($config.servers) -join ';'))
+        $proxied = Test-DnsProxied $config $now
+        $ours = $proxied -or ($now -and $now -notmatch '^(10\.64\.0\.1|100\.64\.0\.\d+)$' -and ($config.nextdns -or $now -eq (@($config.servers) -join ';')))
         $info.health = if ($null -eq $now) { 'waiting' }
             elseif ((Get-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue).State -ne 'Running') { 'stopped' }
             elseif (!$ours) { 'applying' }
             elseif ($saved.DnsHealth -and [math]::Abs($time-$checked) -lt 200000) { [string]$saved.DnsHealth } else { 'checking' }
         # Hopscura's DNS service has no unencrypted path.
-        if ($ours) { $info.encrypted = if ($config.relay) { $info.health -ne 'stopped' } else { Test-DnsEncrypted $now ([string]$config.template) } }
+        if ($config.proxy -and $ours) {
+            # Windows also answers while dnsproxy starts. It is only named once dnsproxy did not work.
+            $info.via = if ($proxied -or $saved.DnsVia -eq 'windows') { [string]$saved.DnsVia } else { '' }
+            if ($proxied) { $info.servers = @($config.servers) -join ';' }
+        }
+        if ($ours) { $info.encrypted = if ($config.relay -or $proxied) { $info.health -ne 'stopped' } else { Test-DnsEncrypted $now ([string]$config.template) } }
     }
     if ($until -gt $time -and $config) { $info.pausedUntil = $until; $info.health = 'paused'; $info.encrypted = $false }
     return $info
@@ -223,7 +235,7 @@ function Format-DnsState {
     if ($i.provider -eq 'obscura') {
         if ($i.health -eq 'waiting') { return 'Windows default (Obscura disconnected)' }
         if ($i.servers -match '^100\.64\.0\.') { $text = 'Obscura with content blocking' }
-    } elseif ($i.encrypted) { $text += ', encrypted' }
+    } elseif ($i.encrypted) { $text += ', encrypted' + $(if ($i.via -eq 'quic') { ' over QUIC' } elseif ($i.via -eq 'tls') { ' over TLS' } elseif ($i.via -eq 'windows') { ' by Windows' }) }
     $state = switch ($i.health) {
         'ok' { 'active' } 'checking' { 'active' } 'waiting' { 'applies on connect' } 'applying' { 're-applying' }
         'paused' { "filter paused until $([DateTimeOffset]::FromUnixTimeMilliseconds($i.pausedUntil).LocalDateTime.ToString('HH:mm'))" }
@@ -266,7 +278,7 @@ function Remove-CustomDns([switch]$KeepRule) {
     # The task last: it holds what has to be undone, so after a failure this can run again.
     if ($task) { Unregister-ScheduledTask -TaskName $DnsTaskName -Confirm:$false }
     if (Test-Path -LiteralPath $StateKey) {
-        Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsServers,NextDnsUpdated,DnsServers,DnsHealth,DnsCheckedAt,DnsPausedUntil,DnsError -ErrorAction SilentlyContinue
+        Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsServers,NextDnsUpdated,DnsServers,DnsHealth,DnsCheckedAt,DnsPausedUntil,DnsError,DnsVia -ErrorAction SilentlyContinue
     }
 }
 
@@ -278,7 +290,7 @@ function Reset-Dns {
 
 function Register-DnsKeeper([string]$Script,$Description) {
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Script))
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded"
+    $action = New-ScheduledTaskAction -Execute "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded"
     $trigger = New-ScheduledTaskTrigger -AtStartup
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
@@ -294,6 +306,8 @@ function Register-DnsKeeper([string]$Script,$Description) {
 # ping.nextdns.io does: fetches the servers near the VPN exit, times a TCP connection to each and uses the two fastest,
 # preferring two hosting companies. Anycast is the fallback.
 # Lookups are checked every minute. A provider that stops answering is reported, never replaced with plain DNS.
+# With dnsproxy: each way to reach the provider is tried in turn, best first, and Windows' own DNS over HTTPS is the last one.
+# Windows answers while dnsproxy starts and at once when it stops. While Windows answers, dnsproxy gets a new chance every minute.
 function New-DnsKeeperScript($Config) {
     $data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Config -Compress -Depth 6)))
     return @'
@@ -340,6 +354,23 @@ function Test-Lookup {
     try { $null = Resolve-DnsName "$([guid]::NewGuid().ToString('N')).$($c.probe)" -Type A -DnsOnly -QuickTimeout -ErrorAction Stop; return $true }
     catch { return ($_.Exception.NativeErrorCode -in 9003,9501) }
 }
+$ways = @(); $way = -1; $retry = [datetime]::MaxValue
+if ($c.proxy) { try { Add-Type -Path $c.proxy.code -ReferencedAssemblies System,System.Core; $ways = @($c.proxy.ways) } catch { Save DnsVia windows } }
+# Slow counts as no answer: then QUIC failed and only its own fallback answered.
+function Test-Proxy { [Hopscura.DnsProxy]::Answers("$([guid]::NewGuid().ToString('N')).$($c.probe)",$c.proxy.at,53,1900) }
+# Starts at way number $from and returns the number of the first that works. -1: none, so Windows keeps answering.
+function Use-Proxy($servers,[int]$from) {
+    for ($i = $from; $i -lt $ways.Count; $i++) {
+        $w = $ways[$i]
+        try {
+            [Hopscura.DnsProxy]::Start($c.proxy.exe,$c.proxy.at,53,[string[]]@($servers),$w.via,[string]$w.name,$w.host,$w.path)
+            foreach ($n in 1..2) { if (Test-Proxy) { Save DnsVia $w.via; return $i } }
+        } catch {}
+    }
+    try { [Hopscura.DnsProxy]::Stop() } catch {}
+    Save DnsVia windows
+    return -1
+}
 if ($c.relay) {
     try {
         Add-Type -Path $c.relay.file -ReferencedAssemblies System,System.Core
@@ -381,17 +412,40 @@ while ($true) {
                     ForEach-Object { Remove-DnsClientDohServerAddress -ServerAddress $_.ServerAddress -ErrorAction SilentlyContinue }
             }
             $current = $ips -join ';'
-            Point $current
+            if ($v -ne $current) { Point $current }
             Save DnsServers $note
+            if ($ways.Count) {
+                $retry = (Get-Date).AddSeconds(60)
+                $way = Use-Proxy $ips 0
+                if ($way -ge 0) { $current = $c.proxy.at; Point $current }
+            }
             $fails = 0
             $lastCheck = (Get-Date).AddSeconds(-57)
+        } elseif ($way -ge 0 -and ![Hopscura.DnsProxy]::Running) {
+            # Started again right away, unless it only just started.
+            $again = (Get-Date) -ge $retry; $way = -1; $retry = (Get-Date).AddSeconds(60); $current = $ips -join ';'
+            Point $current
+            if ($again) {
+                $way = Use-Proxy $ips 0
+                if ($way -ge 0) { $current = $c.proxy.at; Point $current }
+            } else { Save DnsVia windows }
+        } elseif ($ways.Count -and $way -lt 0 -and (Get-Date) -ge $retry) {
+            $retry = (Get-Date).AddSeconds(60)
+            $way = Use-Proxy $ips 0
+            if ($way -ge 0) { $current = $c.proxy.at; Point $current; $fails = 0; $lastCheck = (Get-Date).AddSeconds(-57) }
         } elseif (((Get-Date) - $lastCheck).TotalSeconds -ge 60) {
             $lastCheck = Get-Date
-            if (Test-Lookup) { $fails = 0; Save DnsHealth ok; Save DnsCheckedAt (Now) }
+            if ($(if ($way -ge 0) { Test-Proxy } else { Test-Lookup })) { $fails = 0; Save DnsHealth ok; Save DnsCheckedAt (Now) }
             else {
                 $fails++
-                if ($fails -ge 2 -and $c.nextdns -and $current -ne ($base -join ';')) {
-                    $current = $base -join ';'; $fails = 0
+                if ($fails -ge 2 -and $way -ge 0) {
+                    # Windows answers first, then the next way gets its chance.
+                    $next = $way+1; $way = -1; $fails = 0; $retry = (Get-Date).AddSeconds(60); $current = $ips -join ';'
+                    Point $current
+                    $way = Use-Proxy $ips $next
+                    if ($way -ge 0) { $current = $c.proxy.at; Point $current }
+                } elseif ($fails -ge 2 -and $c.nextdns -and $current -ne ($base -join ';')) {
+                    $ips = $base; $current = $base -join ';'; $fails = 0
                     Point $current
                     Save DnsServers 'anycast fallback (nearest servers stopped answering)'
                 } elseif ($fails -ge 2) { Save DnsHealth failing; Save DnsCheckedAt (Now) }
@@ -425,8 +479,28 @@ function New-DnsRelayConfig($Choice) {
     return @{file=$DnsRelayFile; mode=$Choice.relay; key=$key; relays=@($relays); up=@($up)}
 }
 
+# The ways dnsproxy can reach a provider, best first. None when only Windows can do it, for example at an unusual port.
+function Get-DnsProxyWays($Choice) {
+    if ($Choice.relay -or !$Choice.template -or $Choice.template -notmatch '\Ahttps://([A-Za-z0-9.-]+)(/[A-Za-z0-9._~/%-]*)(\{\?dns\})?\z') { return }
+    $server = $Matches[1]; $path = $Matches[2]
+    if (Test-LocalServers $Choice.servers) { return }                 # Outside the VPN, where dnsproxy may not go
+    $quic = if ($Choice.provider -in 'nextdns','controld') { if (!$Choice.device) { $Choice.tls } }   # A device name is only sent over HTTPS
+        elseif ($Choice.provider -match '\A(controld-|adguard|quad9|nextdns-free)') { $Choice.tls }
+    if ($quic) { @{via='quic'; name=$quic; host=$server; path=$path} }
+    @{via='https'; name=''; host=$server; path=$path}
+    # A custom address says nothing about DNS over TLS.
+    if ($Choice.tls -and !$Choice.device -and $Choice.provider -ne 'custom') { @{via='tls'; name=$Choice.tls; host=''; path=''} }
+}
+
+function New-DnsProxyConfig($Choice) {
+    $ways = @(Get-DnsProxyWays $Choice)
+    if ($ways.Count -and (Test-Path -LiteralPath $DnsProxyCode) -and (Test-Path -LiteralPath $DnsRelayFile) -and (Test-Path -LiteralPath $DnsProxyProgram)) {
+        return @{code=@($DnsProxyCode,$DnsRelayFile); exe=$DnsProxyProgram; at=$DnsRelayAddress; ways=$ways}
+    }
+}
+
 function New-DnsKeeperConfig($Choice) {
-    @{nrpt=$NrptKey; state=$StateKey; task=$DnsTaskName; plain=$TunnelDns; servers=@($Choice.servers); template=[string]$Choice.template
+    @{proxy=(New-DnsProxyConfig $Choice); nrpt=$NrptKey; state=$StateKey; task=$DnsTaskName; plain=$TunnelDns; servers=@($Choice.servers); template=[string]$Choice.template
         nextdns=($Choice.provider -eq 'nextdns'); temp=($Choice.provider -eq 'temp'); relay=(New-DnsRelayConfig $Choice); probe=$(if ($Choice.provider -eq 'nextdns') { 'test.nextdns.io' } else { 'example.com' })}
 }
 
@@ -445,7 +519,7 @@ function Set-Dns($Choice,[switch]$NoWait) {
     Assert-DnsAllowed $Choice.provider $Choice.servers
     $want = @($Choice.servers) -join ';'
     $description = @{ver=2; label=$Choice.name; name=$Choice.name; provider=$Choice.provider; id=$Choice.id; device=$Choice.device
-        servers=@($Choice.servers); template=$Choice.template; nextdns=($Choice.provider -eq 'nextdns'); relay=[string]$Choice.relay; over=@($Choice.over); doh=@()}
+        servers=@($Choice.servers); template=$Choice.template; nextdns=($Choice.provider -eq 'nextdns'); relay=[string]$Choice.relay; over=@($Choice.over); proxy=[bool](New-DnsProxyConfig $Choice); doh=@()}
     try {
         Remove-CustomDns -KeepRule
         if ($Choice.template) {
@@ -515,10 +589,17 @@ function Use-ProfileDns {
     }
 }
 
-# The task holds the DNS service it started with. After an update, start it again with the new one.
+# The task holds the DNS service or dnsproxy it started with. After an update, start it again with the new one.
 function Restart-DnsRelay {
     $config = Get-DnsTaskConfig
-    if (!$config -or !$config.relay) { return }
+    if (!$config -or $config.temp) { return }
+    if (!$config.relay) {
+        if (!$config.template) { return }
+        $choice = Resolve-DnsChoice @{provider=[string]$config.provider; id=[string]$config.id; device=[string]$config.device}
+        # Custom servers may have been approved but not chosen since.
+        if (@(Get-DnsProxyWays $choice).Count -and (Test-SameDns $choice)) { Set-Dns $choice -NoWait }
+        return
+    }
     # Left-out providers fall back to the saved list, then to the usual ones.
     $listed = Get-ListedDns; $over = @($config.over | Where-Object { $_ -in $listed })
     Set-Dns (Resolve-DnsChoice @{provider=[string]$config.provider; providers=$(if ($over.Count -ge 2) { $over -join ',' })}) -NoWait
@@ -674,7 +755,7 @@ function Get-DnsProviderServers {
     try {
         $server = @($config.servers)[0]
         $live = [string](Get-NrptServers)
-        if ($config.nextdns -and $live) { $server = $live.Split(';')[0] }
+        if ($config.nextdns -and $live -and $live -ne $DnsRelayAddress) { $server = $live.Split(';')[0] }
         $tls = if ($config.nextdns) { 'dns.nextdns.io' }
             elseif ($config.relay) { '' }
             elseif ($config.provider -and $config.provider -ne 'custom') { (Resolve-DnsChoice $config).tls }

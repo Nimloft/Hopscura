@@ -40,11 +40,29 @@ function Select-NewExit($Exits) {
     return $others | Sort-Object { $used[[string]$_.Server] } | Select-Object -First $(if ($SameCity) { 1 } else { 3 })
 }
 
+# After two rounds of pings: the addresses that can still win. The other exits are too far away, or missed too many pings to count.
+# Far more stay than are ever shown: the nearest exits, the best ones of each of the nearest cities, and those with a history, which
+# counts in the ranking. All entry servers stay.
+function Select-PingTarget($Relays,$Exits,$Targets,[int]$MinReplies,[string[]]$Known) {
+    $alive = { $Targets[$_.IP].Count -and $Targets[$_.IP].Count -ge $MinReplies }
+    $near = @($Exits | Where-Object $alive | Sort-Object { ($Targets[$_.IP] | Measure-Object -Minimum).Minimum })
+    $cities = @{}
+    $kept = @(for ($i=0; $i -lt $near.Count; $i++) {
+        $city = "$($near[$i].Code)|$($near[$i].City)"
+        if (!$cities.ContainsKey($city)) { $cities[$city] = @{order=$cities.Count; seen=0} }
+        $cities[$city].seen++
+        if ($i -lt [math]::Max(150,30*$Top) -or $near[$i].ID -in $Known -or $near[$i].Server -in $Known -or
+            ($cities[$city].order -lt 10+2*$Top -and $cities[$city].seen -le [math]::Max(4,2*$MaxPerCity))) { $near[$i].IP }
+    })
+    @($Relays | Where-Object $alive | ForEach-Object { $_.IP }) + $kept | Select-Object -Unique
+}
+
 function Get-Ranking([bool]$WantLocal) {
     Write-Host 'Reading the entry server and exit lists...'
     Write-Status 'lists'
     if ($Policy.split) { $Policy = Get-BasePolicy $Policy }
     $script:CatalogOffline = $false
+    Start-ListDownload "$ObscuraApi/relays","$ObscuraApi/exits2",$MullvadApi
     $relayList = @(Read-Catalog "$ObscuraApi/relays" 'relays')
     $exitList = @((Read-Catalog "$ObscuraApi/exits2" 'exits').exits)
     Write-Host 'Reading Mullvad server details and city coordinates...'
@@ -112,6 +130,13 @@ function Get-Ranking([bool]$WantLocal) {
         throw "No exits $side $placeName match. $filtered removed by filters. $(Format-ExitLimits)".Trim()
     }
     if ($NewExit -or $SameCity) { $exits = @(Select-NewExit $exits) }
+    if ($Learned -or $PrivacyMode) {
+        $historyFile = Join-Path $env:LOCALAPPDATA 'Hopscura\sessions.json'
+        $history = if (Test-Path -LiteralPath $historyFile) { try { [IO.File]::ReadAllText($historyFile) | ConvertFrom-Json } catch {} }
+        $servers = if ($history.servers) { $history.servers } else { [pscustomobject]@{} }
+        $hourly = @{}
+        if ((Read-LocalText 'HourRanking') -ne '0') { try { $hourly = Get-HourScores @(Read-LocalList 'ExitHours') (Get-Date) } catch {} }
+    }
     if ($PrivacyMode) {
         Write-Host 'Privacy Mode: no direct pings. Recent tunnel history first, then nearest to your Windows region.'
         $relay = @{ID='automatic'}
@@ -135,10 +160,14 @@ function Get-Ranking([bool]$WantLocal) {
         Write-Host "$($relays.Count) entry servers, $($exits.Count) exits ($skipped inactive, $filtered filtered out). Pinging $($addresses.Count) addresses."
         $sourceIp = if ($source) { $source.IP } else { $null }
         Write-Status 'ping' @{round=0; of=$Samples; count=$addresses.Count}
+        Initialize-Ping
+        $needed = [math]::Ceiling(0.8*$Samples)
+        $pinged = $exits.Count
+        $known = @(if ($Learned) { $servers.PSObject.Properties | ForEach-Object { $_.Name }; $hourly.Keys })
         for ($round=1; $round -le $Samples; $round++) {
             Test-Cancel
             Write-Host "Ping round $round of $Samples"
-            $rtt = [ObscuraIcmp]::Ping($sourceIp,$addresses,$TimeoutMs,32)
+            $rtt = [ObscuraIcmp]::Ping($sourceIp,$addresses,$TimeoutMs,64)
             for ($i=0; $i -lt $addresses.Count; $i++) { if ($rtt[$i] -ge 0) { $targets[$addresses[$i]].Add($rtt[$i]) } }
             if ($StatusFile) {
                 $low = $exits | ForEach-Object { $v = $targets[$_.IP]; if ($v.Count) { [pscustomobject]@{X=$_; Ms=($v | Measure-Object -Minimum).Minimum} } } |
@@ -146,8 +175,12 @@ function Get-Ranking([bool]$WantLocal) {
                 if ($low) { Write-Status 'ping' @{round=$round; of=$Samples; count=$addresses.Count; ms=[int]$low.Ms; server=$low.X.Server; city=$low.X.City} }
                 else { Write-Status 'ping' @{round=$round; of=$Samples; count=$addresses.Count} }
             }
+            if ($round -eq 2 -and $Samples -gt 2) {
+                $addresses = [string[]]@(Select-PingTarget $relays $exits $targets ($needed-$Samples+2) $known)
+                $pinged = @($exits | Where-Object { $_.IP -in $addresses }).Count
+                if (!$addresses.Count) { break }
+            }
         }
-        $needed = [math]::Ceiling(0.8*$Samples)
         foreach ($n in @($relays) + @($exits)) {
             $values = $targets[$n.IP]
             $n.Replies = $values.Count
@@ -190,11 +223,6 @@ function Get-Ranking([bool]$WantLocal) {
         $ordered = @($ranked | Sort-Object Total,@{Expression={$_.Exit.Ping}},@{Expression={$_.Exit.Server}})
     }
     if ($Learned -or $PrivacyMode) {
-        $historyFile = Join-Path $env:LOCALAPPDATA 'Hopscura\sessions.json'
-        $history = if (Test-Path -LiteralPath $historyFile) { try { [IO.File]::ReadAllText($historyFile) | ConvertFrom-Json } catch {} }
-        $servers = if ($history.servers) { $history.servers } else { [pscustomobject]@{} }
-        $hourly = @{}
-        if ((Read-LocalText 'HourRanking') -ne '0') { try { $hourly = Get-HourScores @(Read-LocalList 'ExitHours') (Get-Date) } catch {} }
         $ordered = @(Get-LearnedOrder $ordered $servers ([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) $hourly | Sort-Object Score,Total,Km,{ $_.Exit.Server })
     }
     if ($Filter.MaxPerCity -gt 0) {
@@ -214,7 +242,7 @@ function Get-Ranking([bool]$WantLocal) {
             [pscustomobject]@{Rank=$i; Server=$_.Exit.Server; City=$_.Exit.City; Country=$_.Exit.Country}
         } | Format-Table -AutoSize | Out-Host
     } else {
-        Write-Host "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') | $($ranked.Count) of $($exits.Count) exits answered at least 80% of pings."
+        Write-Host "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') | $($ranked.Count) of $pinged exits answered at least 80% of pings.$(if ($pinged -lt $exits.Count) { " $($exits.Count-$pinged) others were too far away or did not answer." })"
         Write-Host "`nTop $Top exits $side $placeName  |  via entry server $($relay.ID) ($($relay.City), $($relay.Ping) ms)" -ForegroundColor Cyan
         $index = 0
         $best | ForEach-Object {

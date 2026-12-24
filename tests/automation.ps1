@@ -117,7 +117,38 @@ Update-NetworkGuard $auto 'Airport' $on
 Update-NetworkGuard $auto 'Airport' $off
 Assert-True ($sent.Count -eq 3) 'Undid a manual disconnect'
 
+# A task that failed is tried again, a few times. One that somebody ended is not.
 $t=[datetime]'2026-12-21T20:00:00'      # A Monday
+$ended=$null; function Get-LastRun { $ended }
+function End-Run($Stage) { $script:ended=[pscustomobject]@{stage=$Stage; time=[DateTimeOffset]::Now.ToUnixTimeMilliseconds()} }
+$sent=@(); $auto=New-Automation; $clock=$t
+Update-NetworkGuard $auto 'Hotel' $off '' $clock; End-Run 'error'
+Update-NetworkGuard $auto 'Hotel' $off '' $clock.AddSeconds(50)
+Assert-True ($sent.Count -eq 1) 'Tried again too soon'
+foreach ($minutes in 1,2,5,10) { $clock=$clock.AddMinutes($minutes); Update-NetworkGuard $auto 'Hotel' $off '' $clock; End-Run 'error' }
+Assert-True ($sent.Count -eq 5 -and $auto.note -match '^Trying again') "Tries after failing: $($sent.Count)"
+foreach ($i in 1..3) { $clock=$clock.AddMinutes(20); Update-NetworkGuard $auto 'Hotel' $off '' $clock }
+Assert-True ($sent.Count -eq 5 -and $auto.note -match 'not protected') 'Must stop after five, and say so'
+Update-NetworkGuard $auto 'Cafe' $off '' $clock
+Assert-True ($sent.Count -eq 6) 'Another network starts over'
+foreach ($stage in 'cancelled','disconnected','connected') {
+    $sent=@(); $auto=New-Automation
+    Update-NetworkGuard $auto 'Hotel' $off '' $t; End-Run $stage; Update-NetworkGuard $auto 'Hotel' $off '' $t.AddHours(1)
+    Assert-True ($sent.Count -eq 1) "Connected again after: $stage"
+}
+$sent=@(); $auto=New-Automation; Update-NetworkGuard $auto 'Hotel' $off '' $t; End-Run 'error'
+Update-NetworkGuard $auto 'Hotel' ([pscustomobject]@{State='connecting'}) '' $t.AddMinutes(1); Update-NetworkGuard $auto 'Hotel' $off '' $t.AddHours(1)
+Assert-True ($sent.Count -eq 1) 'Connected again after Obscura was stopped while it tried by itself'
+# Obscura's service has stopped: connecting starts it. Silent for another reason: say so.
+$sent=@(); $auto=New-Automation; Update-NetworkGuard $auto 'Hotel' $null 'stopped' $t
+Assert-True ($sent.Count -eq 1) 'Did not connect while the service was stopped'
+$sent=@(); $auto=New-Automation; foreach ($i in 1..2) { Update-NetworkGuard $auto 'Hotel' $null '' $t }
+Assert-True (!$auto.note) 'Warned at once'
+Update-NetworkGuard $auto 'Hotel' $null '' $t
+Assert-True (!$sent.Count -and $auto.note -match 'does not answer') 'Said nothing while Obscura does not answer'
+Update-NetworkGuard $auto 'Hotel' $off '' $t
+Assert-True ($sent.Count -eq 1) 'Did not connect once Obscura answers'
+
 $sent=@(); $auto=New-Automation
 Set-Local 'AppProfiles' @(@{app='..\evil.exe';profile='Game';auto=$true},@{app='game.exe';profile='Game';auto=$true},@{app='work.exe';profile='Work';auto=$false})
 Update-AppProfile $auto $on 0 $t

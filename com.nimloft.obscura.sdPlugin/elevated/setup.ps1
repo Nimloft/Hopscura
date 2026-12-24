@@ -1,5 +1,5 @@
 # Hopscura for Stream Deck: one-time setup, run elevated by the plugin (one Windows prompt).
-# Copies run.ps1, Hopscura and its DNS service to C:\ProgramData\Hopscura, locks that folder so only Administrators
+# Copies run.ps1, Hopscura, its DNS service and dnsproxy to C:\ProgramData\Hopscura, locks that folder so only Administrators
 # and SYSTEM can change it, and registers the scheduled task "Hopscura" that runs run.ps1 with
 # Administrator rights for the signed-in user. The plugin runs setup again whenever the bundled files change.
 param([Parameter(Mandatory)][string]$Source)
@@ -39,12 +39,29 @@ function Protect-HelperFolder([string]$Path,[string]$Owner = 'S-1-5-32-544') {
     if ($aside) { & "$([Environment]::SystemDirectory)\cmd.exe" /d /c "rmdir /s /q `"$aside`"" *> $null }
 }
 Protect-HelperFolder $dir
-foreach ($file in 'run.ps1','Hopscura.cmd','DnsRelay.cs') {
+foreach ($file in 'run.ps1','Hopscura.cmd','DnsRelay.cs','DnsProxy.cs') {
     # A new file each time, so nothing of an older file or link stays.
     $target = Join-Path $dir $file
     if ([IO.File]::Exists($target)) { Remove-Item -LiteralPath $target -Force }
     Copy-Item -LiteralPath (Join-Path $Source $file) -Destination $target
 }
+# The version is part of the name, so one that runs now is never overwritten. Without it, Windows' own encrypted DNS is used.
+$proxy = 'dnsproxy-0.87.1.exe'
+$proxyHash = '87ef5a96e99784a7e05feaf67e4509808aa70a020ee224571596b4f65a0f9f9b'
+function Test-Proxy([string]$Path) {
+    if (![IO.File]::Exists($Path)) { return $false }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($Path))) -replace '-','') -eq $proxyHash } finally { $sha.Dispose() }
+}
+$target = Join-Path $dir $proxy
+try {
+    if (!(Test-Proxy $target)) {
+        if ([IO.File]::Exists($target)) { Remove-Item -LiteralPath $target -Force }
+        Copy-Item -LiteralPath (Join-Path $Source $proxy) -Destination $target
+        # Checked where only administrators can change it.
+        if (!(Test-Proxy $target)) { Remove-Item -LiteralPath $target -Force; throw 'dnsproxy is not the expected version.' }
+    }
+} catch { Write-Warning "dnsproxy was not installed, so Windows' own encrypted DNS is used. $($_.Exception.Message)" }
 & "$env:SystemRoot\System32\icacls.exe" "$dir\*" /reset /C /Q | Out-Null
 
 $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
@@ -84,6 +101,8 @@ $oldTask = 'Obscura Stream Deck'
 $oldDir = Join-Path $env:ProgramData 'ObscuraStreamDeck'
 Stop-OldMonitor "$oldTask Monitor" $oldDir
 & ([ScriptBlock]::Create([IO.File]::ReadAllText((Join-Path $dir 'Hopscura.cmd')))) -Migrate
+# The DNS task runs the new version now.
+Get-ChildItem -LiteralPath $dir -Filter 'dnsproxy-*.exe' | Where-Object { $_.Name -ne $proxy } | Remove-Item -Force -ErrorAction SilentlyContinue
 foreach ($name in "$oldTask Monitor",$oldTask) {
     if (Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $name -TaskPath '\' -Confirm:$false }
 }

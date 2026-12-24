@@ -1,11 +1,41 @@
+# Starts reading lists that are needed soon, all at the same time. Read-Json takes them from here.
+function Start-ListDownload([string[]]$Urls) {
+    $script:Downloads = @{}
+    try {
+        $null = [Reflection.Assembly]::Load('System.Net.Http, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a')
+        $handler = [Net.Http.HttpClientHandler]::new()
+        $handler.AutomaticDecompression = [Net.DecompressionMethods]'GZip,Deflate'
+        $client = [Net.Http.HttpClient]::new($handler)
+        $client.Timeout = [TimeSpan]::FromSeconds(35)
+        foreach ($url in $Urls) { $script:Downloads[$url] = $client.GetByteArrayAsync($url) }
+    } catch {}     # Read-Json then asks for them itself.
+}
+
+# A list this run read from the internet less than two minutes ago, or a new one. Never a saved copy.
+function Read-RecentJson([string]$Url) {
+    $had = if ($script:LiveLists) { $script:LiveLists[$Url] }
+    if ($had -and $had.clock.Elapsed.TotalSeconds -lt 120) { return ($had.text | ConvertFrom-Json) }
+    return Read-Json $Url
+}
+
 function Read-Json($Url) {
     $last = if ($HaveCatalogCopy) { 1 } else { 3 }
     $wait = if ($HaveCatalogCopy) { 12 } else { 35 }
     for ($attempt=1; $attempt -le $last; $attempt++) {
         try {
-            $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec $wait
-            $script:JsonText = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
-            return ($script:JsonText | ConvertFrom-Json)
+            $early = if ($script:Downloads) { $script:Downloads[[string]$Url] }
+            if ($early) {
+                $script:Downloads.Remove([string]$Url)
+                try { if (!$early.Wait($wait*1000)) { throw 'The operation has timed out.' } } catch { throw $_.Exception.GetBaseException() }
+                $bytes = $early.Result
+            } else { $bytes = (Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec $wait).RawContentStream.ToArray() }
+            $script:JsonText = [Text.Encoding]::UTF8.GetString($bytes)
+            $list = $script:JsonText | ConvertFrom-Json
+            if (([string]$Url).StartsWith("$ObscuraApi/")) {
+                if (!$script:LiveLists) { $script:LiveLists = @{} }
+                $script:LiveLists[[string]$Url] = @{text=$script:JsonText; clock=[Diagnostics.Stopwatch]::StartNew()}
+            }
+            return $list
         } catch {
             if ($attempt -eq $last) {
                 $why = if ($Admin -and (Get-KillSwitch).on -and (Get-KillSwitchFilters) -gt 0) { ' The kill switch may be blocking it. Turn it off to connect this way.' }
@@ -153,7 +183,9 @@ function Read-Choice([string]$Prompt) { return ([string](Read-Host $Prompt)).Tri
 
 # ICMP from a chosen source address. Windows sends a packet out of the adapter that owns its source
 # address, so binding to the physical adapter measures your own line even while Obscura is connected.
-if (-not ('ObscuraIcmp' -as [type])) {
+# Made only when something is pinged: compiling it takes a moment.
+function Initialize-Ping {
+    if ('ObscuraIcmp' -as [type]) { return }
     Add-Type -TypeDefinition @'
 using System;
 using System.Net;
@@ -171,6 +203,10 @@ public static class ObscuraIcmp {
         uint from = string.IsNullOrEmpty(source) ? 0u : ToAddress(source);
         ParallelOptions options = new ParallelOptions();
         options.MaxDegreeOfParallelism = parallel;
+        // Each ping keeps a thread waiting, and Windows adds threads only slowly by itself.
+        int threads, io;
+        System.Threading.ThreadPool.GetMinThreads(out threads, out io);
+        if (threads < parallel) { System.Threading.ThreadPool.SetMinThreads(parallel, io); }
         Parallel.For(0, targets.Length, options, () => IcmpCreateFile(), (i, state, handle) => {
             result[i] = -1;
             IntPtr reply = Marshal.AllocHGlobal(512);

@@ -23,4 +23,8 @@ foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -
 foreach ($name in "$TaskName Monitor",$TaskName) {
     if (Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $name -TaskPath '\' -Confirm:$false }
 }
-if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+# Windows can need a moment to let go of dnsproxy, which ended with the DNS task.
+foreach ($try in 1..10) {
+    if (!(Test-Path -LiteralPath $dir)) { break }
+    try { Remove-Item -LiteralPath $dir -Recurse -Force; break } catch { if ($try -eq 10) { throw }; Start-Sleep -Milliseconds 300 }
+}

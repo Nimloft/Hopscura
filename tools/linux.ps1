@@ -22,12 +22,12 @@ $own=@((Read-Ast $platform '02-platform.ps1').FindAll($isFunction,$false) | ForE
 $shared=[ordered]@{
     '02-general.ps1'=@('*','Copy-RegistryTree','Move-RegistryTree','Move-LegacyState','Clear-OldLogs','Show-NetworkProfiles')
     '04-routes.ps1'=@('*'); '05-lists-and-places.ps1'=@('*'); '06-obscura.ps1'=@('*'); '07-measure.ps1'=@('*'); '08-ranking.ps1'=@('*'); '09-exit-test.ps1'=@('*')
-    '10-dns.ps1'=@('*','Get-ObscuraAdapterDns','Remove-MachineState','Register-DnsKeeper','New-DnsKeeperScript','New-DnsKeeperConfig','Restart-DnsRelay','Update-DnsTask')
+    '10-dns.ps1'=@('*','Get-ObscuraAdapterDns','Remove-MachineState','Register-DnsKeeper','New-DnsKeeperScript','New-DnsKeeperConfig','Restart-DnsRelay','Update-DnsTask','Get-DnsProxyWays','New-DnsProxyConfig')
     '11-obscura-settings.ps1'=@('*','Select-OutsideConnection','Get-OpenConnection','Close-Connection','Initialize-Tcp')
     '12-automation.ps1'=@('*'); '13-summaries.ps1'=@('*'); '14-monitor.ps1'=@('*')
     '15-leak-check.ps1'=@('*'); '16-main.ps1'=@('Invoke-RankAndAct')
 }
-$skipVariables='$RuleName','$RuleProgram','$ProfileKey','$DnsRelayFile'
+$skipVariables='$RuleName','$RuleProgram','$ProfileKey','$DnsRelayFile','$DnsProxyCode','$DnsProxyProgram'
 $parts=foreach ($file in $shared.Keys) {
     $rule=$shared[$file]; $all=$rule[0] -eq '*'; $found=@()
     $ast=Read-Ast (Read-Source "engine\$file") $file
@@ -35,7 +35,7 @@ $parts=foreach ($file in $shared.Keys) {
         if ($s -is [Management.Automation.Language.FunctionDefinitionAst]) {
             $found+=$s.Name
             if ($s.Name -in $own -or ($s.Name -in $rule) -eq $all) { continue }
-        } elseif (!$all -or ($s -is [Management.Automation.Language.IfStatementAst] -and $s.Extent.Text.Contains('ObscuraIcmp')) -or
+        } elseif (!$all -or
             ($s -is [Management.Automation.Language.AssignmentStatementAst] -and $s.Left.Extent.Text -in $skipVariables)) { continue }
         $s.Extent.Text+"`n"
     }
@@ -70,6 +70,9 @@ $changes=@(
     @("'Hopscura\run.json'","'run.json'"), @("'Hopscura\events.ndjson'","'events.ndjson'"), @("'Hopscura\sessions.json'","'sessions.json'"),
     @("`$data.service = 'stopped'; `$data.text = `"Its Windows service has stopped. Connect starts it.`"","`$data.text = `"Obscura's service has stopped. Start it with: sudo systemctl start obscura`""),
     @('Obscura app: connect when it opens is','Connect when Obscura starts is'),
+    @("        if (`$OriginCode -notmatch '^[a-z]{2}`$') { throw 'No home country available. Check your Windows region.' }","        if (`$HomeGuessed) { throw 'Your time zone does not say which country you are in. Set it to a city in your country, then try again.' }"),
+    # A country guessed from the language must not decide which servers "Private" leaves out either.
+    @("        `$profile = New-PrivateProfile `$OriginCode","        if (`$HomeGuessed) { throw 'Your time zone does not say which country you are in. Set it to a city in your country and start Hopscura again, or use -CountryCode.' }`n        `$profile = New-PrivateProfile `$OriginCode"),
     @('your Windows region','your time zone'), @('Run as Administrator to connect or test.','Hopscura cannot control Obscura, so it only ranks.'),
     @("restore the defaults under Protection > Firewall",'clear the entry server rules'),
     @('Use Find a new exit to change city.','Choose a ranking to change city.'),
@@ -97,11 +100,27 @@ $mine=@($ast.FindAll($isFunction,$true) | ForEach-Object Name)
 $twice=@($ast.FindAll($isFunction,$false) | Group-Object Name | Where-Object Count -gt 1 | ForEach-Object Name)
 if ($twice.Count) { throw "Defined twice: $($twice -join ', ')" }
 $everywhere='ForEach-Object','Where-Object','Sort-Object','Select-Object','Group-Object','Measure-Object','Format-Table','Out-Host','Write-Host','Write-Warning','Write-Verbose','Read-Host',
-    'ConvertTo-Json','ConvertFrom-Json','Invoke-WebRequest','Start-Sleep','Get-Date','Get-Random','Get-Process','Join-Path','Test-Path','Get-Item','Get-ChildItem','Remove-Item','New-Item','New-Object','Add-Member'
+    'ConvertTo-Json','ConvertFrom-Json','Invoke-WebRequest','Start-Sleep','Get-Date','Get-Random','Get-Process','Join-Path','Test-Path','Get-Item','Get-ChildItem','Get-Command','Remove-Item','New-Item','New-Object','Add-Member'
 $programs='resolvectl','timeout','curl','ip','sudo','ping','nmcli','systemctl','setsid'
 $unknown=@($ast.FindAll({param($n) $n -is [Management.Automation.Language.CommandAst]},$true) | ForEach-Object { $_.GetCommandName() } |
     Where-Object { $_ -and $_ -notin $mine -and $_ -notin $everywhere -and $_ -notin $programs } | Sort-Object -Unique)
 if ($unknown.Count) { throw "Not on Linux: $($unknown -join ', ')" }
+# Every call has to fit the function it goes to. One that replaces a Windows command may take less than that did.
+$common='Verbose','Debug','ErrorAction','WarningAction','ErrorVariable','OutVariable'
+$takes=@{}; foreach ($f in $ast.FindAll($isFunction,$false)) { $takes[$f.Name]=$f }
+foreach ($call in $ast.FindAll({param($n) $n -is [Management.Automation.Language.CommandAst]},$true)) {
+    $f=$takes[[string]$call.GetCommandName()]; if (!$f) { continue }
+    $has=@($(if ($f.Body.ParamBlock) { $f.Body.ParamBlock.Parameters } else { $f.Parameters }) | Where-Object { $_ }); $where="$($call.Extent.Text) (line $($call.Extent.StartLineNumber))"
+    for ($i=1; $i -lt $call.CommandElements.Count; $i++) {
+        $e=$call.CommandElements[$i]; if ($e -isnot [Management.Automation.Language.CommandParameterAst]) { continue }
+        $to=@($has | Where-Object { $_.Name.VariablePath.UserPath -like "$($e.ParameterName)*" })
+        $exact=@($to | Where-Object { $_.Name.VariablePath.UserPath -eq $e.ParameterName }); if ($exact.Count) { $to=$exact }
+        if (!$to.Count -and $e.ParameterName -in $common -and $f.Body.ParamBlock.Attributes.Count) { continue }
+        if ($to.Count -ne 1) { throw "$($f.Name) has no -$($e.ParameterName): $where" }
+        $value=if ($e.Argument) { $e.Argument } elseif ($i+1 -lt $call.CommandElements.Count) { $call.CommandElements[$i+1] }
+        if ($value -is [Management.Automation.Language.ArrayLiteralAst] -and $to[0].StaticType -ne [object] -and !$to[0].StaticType.IsArray) { throw "-$($e.ParameterName) of $($f.Name) takes one value: $where" }
+    }
+}
 foreach ($word in 'HKCU:','HKLM:','System32','.exe"','NamedPipe','DllImport','Administrator') { if ($text.Contains($word)) { throw "Windows only: $word" } }
 
 # The helper, from the Windows one: the same checks of what the app asks for.

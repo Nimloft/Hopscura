@@ -70,7 +70,7 @@ try {
     if (!$Origin) { throw 'Could not work out your country. Run again with -CountryCode, e.g. -CountryCode US.' }
     $OriginCode = $Origin.TwoLetterISORegionName
     $country = $Origin.EnglishName
-    Write-Host "Home country  $country ($OriginCode)  |  $(if ($CountryCode) { 'set with -CountryCode' } else { 'from your time zone. Use -CountryCode to override.' })" -ForegroundColor Cyan
+    Write-Host "Home country  $country ($OriginCode)  |  $(if ($CountryCode) { 'set with -CountryCode' } else { "from your $(if ($HomeGuessed) { 'language, because your time zone has no country' } else { 'time zone' }). Use -CountryCode to override." })" -ForegroundColor Cyan
 
     if ($ExitId) {
         if ($BothHops) { . Use-BothHopPolicy }

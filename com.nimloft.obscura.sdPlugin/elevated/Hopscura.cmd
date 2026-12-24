@@ -613,7 +613,7 @@ function Set-RelayPolicy($Policy,$List,$Known) {
     $blocks = @()
     if ($null -ne $Known) { $blocks = @($Known) }
     elseif ($Policy.only -or $Policy.exclude -or $Policy.relay -or $Policy.skip) {
-        if (!$List) { $List = @(Read-Json "$ObscuraApi/relays") }
+        if (!$List) { $List = @(Read-RecentJson "$ObscuraApi/relays") }
         $blocks = @(Get-RelayBlocks $Policy $List)
         Test-Cancel
     }
@@ -994,14 +994,44 @@ function Select-RouteProfile([string]$Name) {
     $ProfileName = $Name
 }
 
+# Starts reading lists that are needed soon, all at the same time. Read-Json takes them from here.
+function Start-ListDownload([string[]]$Urls) {
+    $script:Downloads = @{}
+    try {
+        $null = [Reflection.Assembly]::Load('System.Net.Http, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a')
+        $handler = [Net.Http.HttpClientHandler]::new()
+        $handler.AutomaticDecompression = [Net.DecompressionMethods]'GZip,Deflate'
+        $client = [Net.Http.HttpClient]::new($handler)
+        $client.Timeout = [TimeSpan]::FromSeconds(35)
+        foreach ($url in $Urls) { $script:Downloads[$url] = $client.GetByteArrayAsync($url) }
+    } catch {}     # Read-Json then asks for them itself.
+}
+
+# A list this run read from the internet less than two minutes ago, or a new one. Never a saved copy.
+function Read-RecentJson([string]$Url) {
+    $had = if ($script:LiveLists) { $script:LiveLists[$Url] }
+    if ($had -and $had.clock.Elapsed.TotalSeconds -lt 120) { return ($had.text | ConvertFrom-Json) }
+    return Read-Json $Url
+}
+
 function Read-Json($Url) {
     $last = if ($HaveCatalogCopy) { 1 } else { 3 }
     $wait = if ($HaveCatalogCopy) { 12 } else { 35 }
     for ($attempt=1; $attempt -le $last; $attempt++) {
         try {
-            $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec $wait
-            $script:JsonText = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
-            return ($script:JsonText | ConvertFrom-Json)
+            $early = if ($script:Downloads) { $script:Downloads[[string]$Url] }
+            if ($early) {
+                $script:Downloads.Remove([string]$Url)
+                try { if (!$early.Wait($wait*1000)) { throw 'The operation has timed out.' } } catch { throw $_.Exception.GetBaseException() }
+                $bytes = $early.Result
+            } else { $bytes = (Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec $wait).RawContentStream.ToArray() }
+            $script:JsonText = [Text.Encoding]::UTF8.GetString($bytes)
+            $list = $script:JsonText | ConvertFrom-Json
+            if (([string]$Url).StartsWith("$ObscuraApi/")) {
+                if (!$script:LiveLists) { $script:LiveLists = @{} }
+                $script:LiveLists[[string]$Url] = @{text=$script:JsonText; clock=[Diagnostics.Stopwatch]::StartNew()}
+            }
+            return $list
         } catch {
             if ($attempt -eq $last) {
                 $why = if ($Admin -and (Get-KillSwitch).on -and (Get-KillSwitchFilters) -gt 0) { ' The kill switch may be blocking it. Turn it off to connect this way.' }
@@ -1149,7 +1179,9 @@ function Read-Choice([string]$Prompt) { return ([string](Read-Host $Prompt)).Tri
 
 # ICMP from a chosen source address. Windows sends a packet out of the adapter that owns its source
 # address, so binding to the physical adapter measures your own line even while Obscura is connected.
-if (-not ('ObscuraIcmp' -as [type])) {
+# Made only when something is pinged: compiling it takes a moment.
+function Initialize-Ping {
+    if ('ObscuraIcmp' -as [type]) { return }
     Add-Type -TypeDefinition @'
 using System;
 using System.Net;
@@ -1167,6 +1199,10 @@ public static class ObscuraIcmp {
         uint from = string.IsNullOrEmpty(source) ? 0u : ToAddress(source);
         ParallelOptions options = new ParallelOptions();
         options.MaxDegreeOfParallelism = parallel;
+        // Each ping keeps a thread waiting, and Windows adds threads only slowly by itself.
+        int threads, io;
+        System.Threading.ThreadPool.GetMinThreads(out threads, out io);
+        if (threads < parallel) { System.Threading.ThreadPool.SetMinThreads(parallel, io); }
         Parallel.For(0, targets.Length, options, () => IcmpCreateFile(), (i, state, handle) => {
             result[i] = -1;
             IntPtr reply = Marshal.AllocHGlobal(512);
@@ -1298,7 +1334,7 @@ function Assert-StrictExit([string]$Id,[string]$Country) {
     if ($Id -notmatch '^[a-z0-9][a-z0-9-]{2,63}$' -or $Country -notmatch '^[a-z]{2}$') {
         throw 'Strict mode requires a specific exit and country.'
     }
-    $matchesById = @((Read-Json "$ObscuraApi/exits2").exits | Where-Object { $_.id -ceq $Id })
+    $matchesById = @((Read-RecentJson "$ObscuraApi/exits2").exits | Where-Object { $_.id -ceq $Id })
     if ($matchesById.Count -ne 1 -or $matchesById[0].country_code -ne $Country) {
         throw "Strict mode blocked exit outside $Country or unavailable in the catalog."
     }
@@ -1323,11 +1359,25 @@ function Set-ObscuraTunnel($Selector,[bool]$Active,[switch]$RankedExit) {
     Set-ItemProperty -LiteralPath $StateKey -Name ExpectedExit -Value $(if ($Active) { [string]$Selector.exit.id } else { '' })
 }
 
+# Waits until Obscura's status is another one than this version, or the time is up. Obscura says so at once.
+function Wait-ObscuraChange([string]$Version,[int]$Ms) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $watch = if ($Version) { try { Open-StatusWatch $Version } catch {} }
+    if (!$watch) { Start-Sleep -Milliseconds ([math]::Min(250,$Ms)); return }
+    try { $null = $watch.read.Wait($Ms) } catch {} finally { $watch.pipe.Dispose() }
+    # It can have a lot to say while it connects.
+    $left = 50 - $clock.ElapsedMilliseconds
+    if ($left -gt 0) { Start-Sleep -Milliseconds $left }
+}
+
 function Wait-ObscuraConnected([string]$ExitId,[int]$Seconds=45) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $lastError = $null
+    $now = Get-ObscuraState
+    # Right after asking, this can still be the connection from before. Give Obscura time to start on the new one.
+    if ($now.State -eq 'connected') { Start-Sleep -Milliseconds 500; $now = $null }
     do {
-        Start-Sleep -Milliseconds 500
+        if ($now) { Wait-ObscuraChange $now.Version 500 }
         $now = Get-ObscuraState
         if ($now.State -eq 'connected' -and (!$ExitId -or $now.Exit.id -eq $ExitId)) {
             if (($Policy.split -or $Policy.strict) -and (Get-CountryViolation $now $Policy)) {
@@ -1354,11 +1404,31 @@ function Wait-ObscuraConnected([string]$ExitId,[int]$Seconds=45) {
     throw "Obscura did not connect$target within $Seconds s.$(if ($lastError) { " Last error: $lastError." })$hint"
 }
 
+# Does this computer still send through Obscura's adapter? Asks only which address it would use: nothing is sent.
+function Test-TunnelRoute {
+    $socket = [Net.Sockets.Socket]::new([Net.Sockets.AddressFamily]::InterNetwork,[Net.Sockets.SocketType]::Dgram,[Net.Sockets.ProtocolType]::Udp)
+    try {
+        $socket.Connect([Net.IPAddress]'1.1.1.1',443)
+        $from = [string]$socket.LocalEndPoint.Address
+        foreach ($card in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+            if ("$($card.Name) $($card.Description)" -match 'obscura' -and $from -in @($card.GetIPProperties().UnicastAddresses | ForEach-Object { [string]$_.Address })) { return $true }
+        }
+        return $false
+    } catch { return $false } finally { $socket.Dispose() }
+}
+
 function Wait-ObscuraDisconnected([int]$Seconds=20) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
+    $now = $null
     do {
-        Start-Sleep -Milliseconds 400
-        if ((Get-ObscuraState).State -eq 'disconnected') { return }
+        if ($now) { Wait-ObscuraChange $now.Version 400 }
+        $now = Get-ObscuraState
+        if ($now.State -eq 'disconnected') {
+            # Its routes go a moment later. Anything sent before that goes into the closed tunnel and hangs, up to 10 seconds.
+            Start-Sleep -Milliseconds 400
+            for ($i=0; $i -lt 40 -and (Test-TunnelRoute); $i++) { Start-Sleep -Milliseconds 50 }
+            return
+        }
     } while ($clock.Elapsed.TotalSeconds -lt $Seconds)
     throw "Obscura did not disconnect within $Seconds s."
 }
@@ -1401,6 +1471,8 @@ function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
         }
     }
     Set-ObscuraTunnel @{exit=@{id=$ExitId}} $true -RankedExit
+    # With country rules, the entry server and exit are checked as soon as it is connected, so nothing may delay that.
+    if (!($Policy.split -or $Policy.strict -or $Policy.only -or $Policy.exclude -or $Policy.relay -or $Policy.skip)) { Initialize-NextStep }
     Wait-ObscuraConnected $ExitId
 }
 
@@ -1745,11 +1817,29 @@ function Select-NewExit($Exits) {
     return $others | Sort-Object { $used[[string]$_.Server] } | Select-Object -First $(if ($SameCity) { 1 } else { 3 })
 }
 
+# After two rounds of pings: the addresses that can still win. The other exits are too far away, or missed too many pings to count.
+# Far more stay than are ever shown: the nearest exits, the best ones of each of the nearest cities, and those with a history, which
+# counts in the ranking. All entry servers stay.
+function Select-PingTarget($Relays,$Exits,$Targets,[int]$MinReplies,[string[]]$Known) {
+    $alive = { $Targets[$_.IP].Count -and $Targets[$_.IP].Count -ge $MinReplies }
+    $near = @($Exits | Where-Object $alive | Sort-Object { ($Targets[$_.IP] | Measure-Object -Minimum).Minimum })
+    $cities = @{}
+    $kept = @(for ($i=0; $i -lt $near.Count; $i++) {
+        $city = "$($near[$i].Code)|$($near[$i].City)"
+        if (!$cities.ContainsKey($city)) { $cities[$city] = @{order=$cities.Count; seen=0} }
+        $cities[$city].seen++
+        if ($i -lt [math]::Max(150,30*$Top) -or $near[$i].ID -in $Known -or $near[$i].Server -in $Known -or
+            ($cities[$city].order -lt 10+2*$Top -and $cities[$city].seen -le [math]::Max(4,2*$MaxPerCity))) { $near[$i].IP }
+    })
+    @($Relays | Where-Object $alive | ForEach-Object { $_.IP }) + $kept | Select-Object -Unique
+}
+
 function Get-Ranking([bool]$WantLocal) {
     Write-Host 'Reading the entry server and exit lists...'
     Write-Status 'lists'
     if ($Policy.split) { $Policy = Get-BasePolicy $Policy }
     $script:CatalogOffline = $false
+    Start-ListDownload "$ObscuraApi/relays","$ObscuraApi/exits2",$MullvadApi
     $relayList = @(Read-Catalog "$ObscuraApi/relays" 'relays')
     $exitList = @((Read-Catalog "$ObscuraApi/exits2" 'exits').exits)
     Write-Host 'Reading Mullvad server details and city coordinates...'
@@ -1817,6 +1907,13 @@ function Get-Ranking([bool]$WantLocal) {
         throw "No exits $side $placeName match. $filtered removed by filters. $(Format-ExitLimits)".Trim()
     }
     if ($NewExit -or $SameCity) { $exits = @(Select-NewExit $exits) }
+    if ($Learned -or $PrivacyMode) {
+        $historyFile = Join-Path $env:LOCALAPPDATA 'Hopscura\sessions.json'
+        $history = if (Test-Path -LiteralPath $historyFile) { try { [IO.File]::ReadAllText($historyFile) | ConvertFrom-Json } catch {} }
+        $servers = if ($history.servers) { $history.servers } else { [pscustomobject]@{} }
+        $hourly = @{}
+        if ((Read-LocalText 'HourRanking') -ne '0') { try { $hourly = Get-HourScores @(Read-LocalList 'ExitHours') (Get-Date) } catch {} }
+    }
     if ($PrivacyMode) {
         Write-Host 'Privacy Mode: no direct pings. Recent tunnel history first, then nearest to your Windows region.'
         $relay = @{ID='automatic'}
@@ -1840,10 +1937,14 @@ function Get-Ranking([bool]$WantLocal) {
         Write-Host "$($relays.Count) entry servers, $($exits.Count) exits ($skipped inactive, $filtered filtered out). Pinging $($addresses.Count) addresses."
         $sourceIp = if ($source) { $source.IP } else { $null }
         Write-Status 'ping' @{round=0; of=$Samples; count=$addresses.Count}
+        Initialize-Ping
+        $needed = [math]::Ceiling(0.8*$Samples)
+        $pinged = $exits.Count
+        $known = @(if ($Learned) { $servers.PSObject.Properties | ForEach-Object { $_.Name }; $hourly.Keys })
         for ($round=1; $round -le $Samples; $round++) {
             Test-Cancel
             Write-Host "Ping round $round of $Samples"
-            $rtt = [ObscuraIcmp]::Ping($sourceIp,$addresses,$TimeoutMs,32)
+            $rtt = [ObscuraIcmp]::Ping($sourceIp,$addresses,$TimeoutMs,64)
             for ($i=0; $i -lt $addresses.Count; $i++) { if ($rtt[$i] -ge 0) { $targets[$addresses[$i]].Add($rtt[$i]) } }
             if ($StatusFile) {
                 $low = $exits | ForEach-Object { $v = $targets[$_.IP]; if ($v.Count) { [pscustomobject]@{X=$_; Ms=($v | Measure-Object -Minimum).Minimum} } } |
@@ -1851,8 +1952,12 @@ function Get-Ranking([bool]$WantLocal) {
                 if ($low) { Write-Status 'ping' @{round=$round; of=$Samples; count=$addresses.Count; ms=[int]$low.Ms; server=$low.X.Server; city=$low.X.City} }
                 else { Write-Status 'ping' @{round=$round; of=$Samples; count=$addresses.Count} }
             }
+            if ($round -eq 2 -and $Samples -gt 2) {
+                $addresses = [string[]]@(Select-PingTarget $relays $exits $targets ($needed-$Samples+2) $known)
+                $pinged = @($exits | Where-Object { $_.IP -in $addresses }).Count
+                if (!$addresses.Count) { break }
+            }
         }
-        $needed = [math]::Ceiling(0.8*$Samples)
         foreach ($n in @($relays) + @($exits)) {
             $values = $targets[$n.IP]
             $n.Replies = $values.Count
@@ -1895,11 +2000,6 @@ function Get-Ranking([bool]$WantLocal) {
         $ordered = @($ranked | Sort-Object Total,@{Expression={$_.Exit.Ping}},@{Expression={$_.Exit.Server}})
     }
     if ($Learned -or $PrivacyMode) {
-        $historyFile = Join-Path $env:LOCALAPPDATA 'Hopscura\sessions.json'
-        $history = if (Test-Path -LiteralPath $historyFile) { try { [IO.File]::ReadAllText($historyFile) | ConvertFrom-Json } catch {} }
-        $servers = if ($history.servers) { $history.servers } else { [pscustomobject]@{} }
-        $hourly = @{}
-        if ((Read-LocalText 'HourRanking') -ne '0') { try { $hourly = Get-HourScores @(Read-LocalList 'ExitHours') (Get-Date) } catch {} }
         $ordered = @(Get-LearnedOrder $ordered $servers ([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) $hourly | Sort-Object Score,Total,Km,{ $_.Exit.Server })
     }
     if ($Filter.MaxPerCity -gt 0) {
@@ -1919,7 +2019,7 @@ function Get-Ranking([bool]$WantLocal) {
             [pscustomobject]@{Rank=$i; Server=$_.Exit.Server; City=$_.Exit.City; Country=$_.Exit.Country}
         } | Format-Table -AutoSize | Out-Host
     } else {
-        Write-Host "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') | $($ranked.Count) of $($exits.Count) exits answered at least 80% of pings."
+        Write-Host "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') | $($ranked.Count) of $pinged exits answered at least 80% of pings.$(if ($pinged -lt $exits.Count) { " $($exits.Count-$pinged) others were too far away or did not answer." })"
         Write-Host "`nTop $Top exits $side $placeName  |  via entry server $($relay.ID) ($($relay.City), $($relay.Ping) ms)" -ForegroundColor Cyan
         $index = 0
         $best | ForEach-Object {
@@ -2117,9 +2217,12 @@ function Invoke-ConnectExit($Row) {
 # Custom DNS
 # Obscura's service forces every lookup to its DNS with a Windows NRPT rule and rewrites it on each
 # (re)connect. Custom DNS replaces the rule's servers, and a SYSTEM task re-applies them after reconnects.
-# Encrypted DNS uses Windows' own DNS over HTTPS with fallback to plain DNS turned off.
+# Encrypted DNS goes through dnsproxy, which can use QUIC and HTTP/3. The task runs it and lets it out through the VPN only.
+# Windows' own DNS over HTTPS takes over whenever dnsproxy cannot do its work, with fallback to plain DNS turned off.
 # ============================================================================================
 $DnsRelayFile = Join-Path $env:ProgramData 'Hopscura\DnsRelay.cs'   # Installed with the helper, where only administrators can change it
+$DnsProxyCode = Join-Path $env:ProgramData 'Hopscura\DnsProxy.cs'
+$DnsProxyProgram = Join-Path $env:ProgramData 'Hopscura\dnsproxy-0.87.1.exe'   # setup.ps1 installs this version and checks it
 $DnsRelayAddress = '127.0.0.54'
 $TunnelDns = '10.64.0.1'                      # Mullvad's own DNS inside the tunnel, without filters
 
@@ -2282,6 +2385,9 @@ function Get-ObscuraAdapterDns {
     if ($adapter) { @((Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses) }
 }
 
+# True while dnsproxy answers Windows' lookups.
+function Test-DnsProxied($Config,[string]$Servers) { return [bool]($Config.proxy -and $Servers -eq $DnsRelayAddress) }
+
 function Set-DnsState([string]$Name,$Value) {
     if (!(Test-Path -LiteralPath $StateKey)) { $null = New-Item -Path $StateKey -Force }
     Set-ItemProperty -LiteralPath $StateKey -Name $Name -Value ([string]$Value)
@@ -2306,7 +2412,7 @@ function Get-DnsInfo {
     $time = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $until = 0L
     $null = [long]::TryParse([string]$saved.DnsPausedUntil,[ref]$until)
-    $info = @{provider='obscura'; name='Obscura DNS'; id=''; device=''; encrypted=$false; servers=[string]$now; note=''; pausedUntil=0; health='ok'; relay=''; over=''}
+    $info = @{provider='obscura'; name='Obscura DNS'; id=''; device=''; encrypted=$false; servers=[string]$now; note=''; pausedUntil=0; health='ok'; relay=''; over=''; via=''}
     if ($null -eq $now) { $info.health = 'waiting' }
     if ($config -and !$config.temp) {
         $info.provider = if ($config.provider) { [string]$config.provider } elseif ($config.nextdns) { 'nextdns' } else { 'custom' }
@@ -2320,13 +2426,19 @@ function Get-DnsInfo {
         }
         $checked = 0L
         $null = [long]::TryParse([string]$saved.DnsCheckedAt,[ref]$checked)
-        $ours = $now -and $now -notmatch '^(10\.64\.0\.1|100\.64\.0\.\d+)$' -and ($config.nextdns -or $now -eq (@($config.servers) -join ';'))
+        $proxied = Test-DnsProxied $config $now
+        $ours = $proxied -or ($now -and $now -notmatch '^(10\.64\.0\.1|100\.64\.0\.\d+)$' -and ($config.nextdns -or $now -eq (@($config.servers) -join ';')))
         $info.health = if ($null -eq $now) { 'waiting' }
             elseif ((Get-ScheduledTask -TaskName $DnsTaskName -ErrorAction SilentlyContinue).State -ne 'Running') { 'stopped' }
             elseif (!$ours) { 'applying' }
             elseif ($saved.DnsHealth -and [math]::Abs($time-$checked) -lt 200000) { [string]$saved.DnsHealth } else { 'checking' }
         # Hopscura's DNS service has no unencrypted path.
-        if ($ours) { $info.encrypted = if ($config.relay) { $info.health -ne 'stopped' } else { Test-DnsEncrypted $now ([string]$config.template) } }
+        if ($config.proxy -and $ours) {
+            # Windows also answers while dnsproxy starts. It is only named once dnsproxy did not work.
+            $info.via = if ($proxied -or $saved.DnsVia -eq 'windows') { [string]$saved.DnsVia } else { '' }
+            if ($proxied) { $info.servers = @($config.servers) -join ';' }
+        }
+        if ($ours) { $info.encrypted = if ($config.relay -or $proxied) { $info.health -ne 'stopped' } else { Test-DnsEncrypted $now ([string]$config.template) } }
     }
     if ($until -gt $time -and $config) { $info.pausedUntil = $until; $info.health = 'paused'; $info.encrypted = $false }
     return $info
@@ -2338,7 +2450,7 @@ function Format-DnsState {
     if ($i.provider -eq 'obscura') {
         if ($i.health -eq 'waiting') { return 'Windows default (Obscura disconnected)' }
         if ($i.servers -match '^100\.64\.0\.') { $text = 'Obscura with content blocking' }
-    } elseif ($i.encrypted) { $text += ', encrypted' }
+    } elseif ($i.encrypted) { $text += ', encrypted' + $(if ($i.via -eq 'quic') { ' over QUIC' } elseif ($i.via -eq 'tls') { ' over TLS' } elseif ($i.via -eq 'windows') { ' by Windows' }) }
     $state = switch ($i.health) {
         'ok' { 'active' } 'checking' { 'active' } 'waiting' { 'applies on connect' } 'applying' { 're-applying' }
         'paused' { "filter paused until $([DateTimeOffset]::FromUnixTimeMilliseconds($i.pausedUntil).LocalDateTime.ToString('HH:mm'))" }
@@ -2381,7 +2493,7 @@ function Remove-CustomDns([switch]$KeepRule) {
     # The task last: it holds what has to be undone, so after a failure this can run again.
     if ($task) { Unregister-ScheduledTask -TaskName $DnsTaskName -Confirm:$false }
     if (Test-Path -LiteralPath $StateKey) {
-        Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsServers,NextDnsUpdated,DnsServers,DnsHealth,DnsCheckedAt,DnsPausedUntil,DnsError -ErrorAction SilentlyContinue
+        Remove-ItemProperty -LiteralPath $StateKey -Name NextDnsServers,NextDnsUpdated,DnsServers,DnsHealth,DnsCheckedAt,DnsPausedUntil,DnsError,DnsVia -ErrorAction SilentlyContinue
     }
 }
 
@@ -2393,7 +2505,7 @@ function Reset-Dns {
 
 function Register-DnsKeeper([string]$Script,$Description) {
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Script))
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded"
+    $action = New-ScheduledTaskAction -Execute "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded"
     $trigger = New-ScheduledTaskTrigger -AtStartup
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
@@ -2409,6 +2521,8 @@ function Register-DnsKeeper([string]$Script,$Description) {
 # ping.nextdns.io does: fetches the servers near the VPN exit, times a TCP connection to each and uses the two fastest,
 # preferring two hosting companies. Anycast is the fallback.
 # Lookups are checked every minute. A provider that stops answering is reported, never replaced with plain DNS.
+# With dnsproxy: each way to reach the provider is tried in turn, best first, and Windows' own DNS over HTTPS is the last one.
+# Windows answers while dnsproxy starts and at once when it stops. While Windows answers, dnsproxy gets a new chance every minute.
 function New-DnsKeeperScript($Config) {
     $data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Config -Compress -Depth 6)))
     return @'
@@ -2455,6 +2569,23 @@ function Test-Lookup {
     try { $null = Resolve-DnsName "$([guid]::NewGuid().ToString('N')).$($c.probe)" -Type A -DnsOnly -QuickTimeout -ErrorAction Stop; return $true }
     catch { return ($_.Exception.NativeErrorCode -in 9003,9501) }
 }
+$ways = @(); $way = -1; $retry = [datetime]::MaxValue
+if ($c.proxy) { try { Add-Type -Path $c.proxy.code -ReferencedAssemblies System,System.Core; $ways = @($c.proxy.ways) } catch { Save DnsVia windows } }
+# Slow counts as no answer: then QUIC failed and only its own fallback answered.
+function Test-Proxy { [Hopscura.DnsProxy]::Answers("$([guid]::NewGuid().ToString('N')).$($c.probe)",$c.proxy.at,53,1900) }
+# Starts at way number $from and returns the number of the first that works. -1: none, so Windows keeps answering.
+function Use-Proxy($servers,[int]$from) {
+    for ($i = $from; $i -lt $ways.Count; $i++) {
+        $w = $ways[$i]
+        try {
+            [Hopscura.DnsProxy]::Start($c.proxy.exe,$c.proxy.at,53,[string[]]@($servers),$w.via,[string]$w.name,$w.host,$w.path)
+            foreach ($n in 1..2) { if (Test-Proxy) { Save DnsVia $w.via; return $i } }
+        } catch {}
+    }
+    try { [Hopscura.DnsProxy]::Stop() } catch {}
+    Save DnsVia windows
+    return -1
+}
 if ($c.relay) {
     try {
         Add-Type -Path $c.relay.file -ReferencedAssemblies System,System.Core
@@ -2496,17 +2627,40 @@ while ($true) {
                     ForEach-Object { Remove-DnsClientDohServerAddress -ServerAddress $_.ServerAddress -ErrorAction SilentlyContinue }
             }
             $current = $ips -join ';'
-            Point $current
+            if ($v -ne $current) { Point $current }
             Save DnsServers $note
+            if ($ways.Count) {
+                $retry = (Get-Date).AddSeconds(60)
+                $way = Use-Proxy $ips 0
+                if ($way -ge 0) { $current = $c.proxy.at; Point $current }
+            }
             $fails = 0
             $lastCheck = (Get-Date).AddSeconds(-57)
+        } elseif ($way -ge 0 -and ![Hopscura.DnsProxy]::Running) {
+            # Started again right away, unless it only just started.
+            $again = (Get-Date) -ge $retry; $way = -1; $retry = (Get-Date).AddSeconds(60); $current = $ips -join ';'
+            Point $current
+            if ($again) {
+                $way = Use-Proxy $ips 0
+                if ($way -ge 0) { $current = $c.proxy.at; Point $current }
+            } else { Save DnsVia windows }
+        } elseif ($ways.Count -and $way -lt 0 -and (Get-Date) -ge $retry) {
+            $retry = (Get-Date).AddSeconds(60)
+            $way = Use-Proxy $ips 0
+            if ($way -ge 0) { $current = $c.proxy.at; Point $current; $fails = 0; $lastCheck = (Get-Date).AddSeconds(-57) }
         } elseif (((Get-Date) - $lastCheck).TotalSeconds -ge 60) {
             $lastCheck = Get-Date
-            if (Test-Lookup) { $fails = 0; Save DnsHealth ok; Save DnsCheckedAt (Now) }
+            if ($(if ($way -ge 0) { Test-Proxy } else { Test-Lookup })) { $fails = 0; Save DnsHealth ok; Save DnsCheckedAt (Now) }
             else {
                 $fails++
-                if ($fails -ge 2 -and $c.nextdns -and $current -ne ($base -join ';')) {
-                    $current = $base -join ';'; $fails = 0
+                if ($fails -ge 2 -and $way -ge 0) {
+                    # Windows answers first, then the next way gets its chance.
+                    $next = $way+1; $way = -1; $fails = 0; $retry = (Get-Date).AddSeconds(60); $current = $ips -join ';'
+                    Point $current
+                    $way = Use-Proxy $ips $next
+                    if ($way -ge 0) { $current = $c.proxy.at; Point $current }
+                } elseif ($fails -ge 2 -and $c.nextdns -and $current -ne ($base -join ';')) {
+                    $ips = $base; $current = $base -join ';'; $fails = 0
                     Point $current
                     Save DnsServers 'anycast fallback (nearest servers stopped answering)'
                 } elseif ($fails -ge 2) { Save DnsHealth failing; Save DnsCheckedAt (Now) }
@@ -2540,8 +2694,28 @@ function New-DnsRelayConfig($Choice) {
     return @{file=$DnsRelayFile; mode=$Choice.relay; key=$key; relays=@($relays); up=@($up)}
 }
 
+# The ways dnsproxy can reach a provider, best first. None when only Windows can do it, for example at an unusual port.
+function Get-DnsProxyWays($Choice) {
+    if ($Choice.relay -or !$Choice.template -or $Choice.template -notmatch '\Ahttps://([A-Za-z0-9.-]+)(/[A-Za-z0-9._~/%-]*)(\{\?dns\})?\z') { return }
+    $server = $Matches[1]; $path = $Matches[2]
+    if (Test-LocalServers $Choice.servers) { return }                 # Outside the VPN, where dnsproxy may not go
+    $quic = if ($Choice.provider -in 'nextdns','controld') { if (!$Choice.device) { $Choice.tls } }   # A device name is only sent over HTTPS
+        elseif ($Choice.provider -match '\A(controld-|adguard|quad9|nextdns-free)') { $Choice.tls }
+    if ($quic) { @{via='quic'; name=$quic; host=$server; path=$path} }
+    @{via='https'; name=''; host=$server; path=$path}
+    # A custom address says nothing about DNS over TLS.
+    if ($Choice.tls -and !$Choice.device -and $Choice.provider -ne 'custom') { @{via='tls'; name=$Choice.tls; host=''; path=''} }
+}
+
+function New-DnsProxyConfig($Choice) {
+    $ways = @(Get-DnsProxyWays $Choice)
+    if ($ways.Count -and (Test-Path -LiteralPath $DnsProxyCode) -and (Test-Path -LiteralPath $DnsRelayFile) -and (Test-Path -LiteralPath $DnsProxyProgram)) {
+        return @{code=@($DnsProxyCode,$DnsRelayFile); exe=$DnsProxyProgram; at=$DnsRelayAddress; ways=$ways}
+    }
+}
+
 function New-DnsKeeperConfig($Choice) {
-    @{nrpt=$NrptKey; state=$StateKey; task=$DnsTaskName; plain=$TunnelDns; servers=@($Choice.servers); template=[string]$Choice.template
+    @{proxy=(New-DnsProxyConfig $Choice); nrpt=$NrptKey; state=$StateKey; task=$DnsTaskName; plain=$TunnelDns; servers=@($Choice.servers); template=[string]$Choice.template
         nextdns=($Choice.provider -eq 'nextdns'); temp=($Choice.provider -eq 'temp'); relay=(New-DnsRelayConfig $Choice); probe=$(if ($Choice.provider -eq 'nextdns') { 'test.nextdns.io' } else { 'example.com' })}
 }
 
@@ -2560,7 +2734,7 @@ function Set-Dns($Choice,[switch]$NoWait) {
     Assert-DnsAllowed $Choice.provider $Choice.servers
     $want = @($Choice.servers) -join ';'
     $description = @{ver=2; label=$Choice.name; name=$Choice.name; provider=$Choice.provider; id=$Choice.id; device=$Choice.device
-        servers=@($Choice.servers); template=$Choice.template; nextdns=($Choice.provider -eq 'nextdns'); relay=[string]$Choice.relay; over=@($Choice.over); doh=@()}
+        servers=@($Choice.servers); template=$Choice.template; nextdns=($Choice.provider -eq 'nextdns'); relay=[string]$Choice.relay; over=@($Choice.over); proxy=[bool](New-DnsProxyConfig $Choice); doh=@()}
     try {
         Remove-CustomDns -KeepRule
         if ($Choice.template) {
@@ -2630,10 +2804,17 @@ function Use-ProfileDns {
     }
 }
 
-# The task holds the DNS service it started with. After an update, start it again with the new one.
+# The task holds the DNS service or dnsproxy it started with. After an update, start it again with the new one.
 function Restart-DnsRelay {
     $config = Get-DnsTaskConfig
-    if (!$config -or !$config.relay) { return }
+    if (!$config -or $config.temp) { return }
+    if (!$config.relay) {
+        if (!$config.template) { return }
+        $choice = Resolve-DnsChoice @{provider=[string]$config.provider; id=[string]$config.id; device=[string]$config.device}
+        # Custom servers may have been approved but not chosen since.
+        if (@(Get-DnsProxyWays $choice).Count -and (Test-SameDns $choice)) { Set-Dns $choice -NoWait }
+        return
+    }
     # Left-out providers fall back to the saved list, then to the usual ones.
     $listed = Get-ListedDns; $over = @($config.over | Where-Object { $_ -in $listed })
     Set-Dns (Resolve-DnsChoice @{provider=[string]$config.provider; providers=$(if ($over.Count -ge 2) { $over -join ',' })}) -NoWait
@@ -2789,7 +2970,7 @@ function Get-DnsProviderServers {
     try {
         $server = @($config.servers)[0]
         $live = [string](Get-NrptServers)
-        if ($config.nextdns -and $live) { $server = $live.Split(';')[0] }
+        if ($config.nextdns -and $live -and $live -ne $DnsRelayAddress) { $server = $live.Split(';')[0] }
         $tls = if ($config.nextdns) { 'dns.nextdns.io' }
             elseif ($config.relay) { '' }
             elseif ($config.provider -and $config.provider -ne 'custom') { (Resolve-DnsChoice $config).tls }
@@ -3045,6 +3226,10 @@ function Close-OutsideConnection {
         Write-Host "Closed $closed of $($old.Count) connections that were open outside the VPN."
     } catch { Write-Warning "Connections opened before the VPN may still be outside it: $($_.Exception.Message)" }
 }
+# While Obscura connects: gets ready what is needed right after it, because loading that takes Windows about a second.
+function Initialize-NextStep {
+    try { Initialize-Tcp; $null = Get-PhysicalAdapter; if ((Get-KillSwitch).on) { Initialize-KillSwitch } } catch {}
+}
 # Asked from Windows directly: Get-NetTCPConnection takes about a second.
 function Get-OpenConnection { Initialize-Tcp; [Hopscura.Tcp]::List() }
 function Close-Connection($Connection) {
@@ -3205,6 +3390,7 @@ function Show-SettingsMenu {
 # ============================================================================================
 function Connect-ExitById([string]$Id) {
     if ($Id -notmatch '^[a-z0-9][a-z0-9-]{2,63}$') { throw "'$Id' is not an Obscura exit id, e.g. mullvad-nl-ams-wg-005." }
+    Start-ListDownload @("$ObscuraApi/exits2"; if ($HostSet.Count -or $Filter.Owned) { $MullvadApi })
     $x = @((Read-Catalog "$ObscuraApi/exits2" 'exits').exits) | Where-Object { $_.id -eq $Id } | Select-Object -First 1
     if (!$x) { throw "Obscura has no exit $Id." }
     $code = ([string]$x.country_code).ToUpperInvariant()
@@ -3305,20 +3491,46 @@ function Test-JobRunning([switch]$Now) {
     } catch { return $false }
 }
 
-function New-Automation { @{running=@(); runningAt=[datetime]::MinValue; note=''; noteAt=0; offer=$null; app=''; back=$null; pending=$null; quiet=0; guard=''
+function New-Automation { @{running=@(); runningAt=[datetime]::MinValue; note=''; noteAt=0; offer=$null; app=''; back=$null; pending=$null; quiet=0; guard=''; guardTry=$null
     exit=''; since=[datetime]::MinValue; flow=1e6; lull=0; hold=[datetime]::MinValue; rotateAt=$null} }
 function Set-AutomationNote($Auto,[string]$Text) { $Auto.note = $Text; $Auto.noteAt = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() }
 
-# On joining a network that is not trusted, connect once. Disconnecting by hand afterwards is respected.
-function Update-NetworkGuard($Auto,[string]$Network,$State) {
-    if ((Read-LocalText 'NetworkGuard') -ne '1' -or !$Network) { $Auto.guard = ''; return }
-    if ($Network -cin @(Read-LocalList 'TrustedNetworks' | ForEach-Object { [string]$_ })) { $Auto.guard = ''; return }
+# How the last task ended. Its status is beside the monitor's own.
+function Get-LastRun { try { [IO.File]::ReadAllText([IO.Path]::Combine([IO.Path]::GetDirectoryName($StatusFile),'status.json')) | ConvertFrom-Json } catch {} }
+
+# On joining a network that is not trusted, connect once. Disconnecting or cancelling by hand afterwards is respected.
+# A task that failed is tried again after 1, 2, 5 and 10 minutes: a hotel's sign-in page can block everything at first.
+# -Service is 'stopped' when Obscura's service is and connecting starts it.
+function Update-NetworkGuard($Auto,[string]$Network,$State,[string]$Service,[datetime]$Now = (Get-Date)) {
+    if ((Read-LocalText 'NetworkGuard') -ne '1' -or !$Network -or
+        $Network -cin @(Read-LocalList 'TrustedNetworks' | ForEach-Object { [string]$_ })) { $Auto.guard = ''; $Auto.guardTry = $null; return }
     if ($Auto.guard -ceq $Network) { return }
+    if (!$Auto.guardTry -or $Auto.guardTry.network -cne $Network) { $Auto.guardTry = @{network=$Network; count=0; sent=0L; next=[datetime]::MinValue; silent=0} }
+    $try = $Auto.guardTry
     if ($State.State -eq 'connected') { $Auto.guard = $Network; return }
-    if ($State.State -ne 'disconnected') { return }
+    if ($try.count) {
+        # Obscura keeps trying by itself now, until somebody stops it.
+        if ($State.State -eq 'connecting') { $Auto.guard = $Network; return }
+        $last = Get-LastRun
+        if ($last.time -ge $try.sent -and $last.stage -in 'connected','disconnected','cancelled') { $Auto.guard = $Network; return }
+        if ($Now -lt $try.next) { return }
+        if ($try.count -ge 5) {
+            $Auto.guard = $Network
+            Set-AutomationNote $Auto 'This network is not trusted, but connecting failed five times. You are not protected.'
+            return
+        }
+    }
+    if (!$State -and $Service -ne 'stopped') {
+        # It can be silent for a moment while it starts.
+        if (++$try.silent -eq 3) { Set-AutomationNote $Auto 'This network is not trusted, but Obscura does not answer. You are not protected.' }
+        return
+    }
+    if ($State -and $State.State -ne 'disconnected') { return }
+    $sent = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
     if (Send-Request ((New-ConnectJob (Get-LastProfile)) + @{why='guard'})) {
-        $Auto.guard = $Network
-        Set-AutomationNote $Auto 'Connecting because this network is not trusted.'
+        $try.sent = $sent
+        $try.next = $Now.AddMinutes(@(1,2,5,10,1)[$try.count++])
+        Set-AutomationNote $Auto "$(if ($try.count -gt 1) { 'Trying again to connect' } else { 'Connecting' }) because this network is not trusted."
     }
 }
 
@@ -3823,6 +4035,8 @@ function Invoke-Monitor {
                     Update-AppProfile $auto $s $bits $clock
                     Update-Rotation $auto $s $bits $clock
                 } catch { $data.autoError = Get-ErrorPlace $_ }
+            } elseif ($polled -and !$jobRunning -and !$binding) {
+                try { Update-NetworkGuard $auto $network $null ([string]$data.service) } catch { $data.autoError = Get-ErrorPlace $_ }
             }
             if ($s) { foreach ($event in @(Get-MonitorEvents $noted $s.State ([string]$data.server) ([string]$data.city) $kill $quality $blockedReason $jobRunning)) { Write-Event $event.k $event } }
             $data.rotateAt = $auto.rotateAt
@@ -3892,6 +4106,7 @@ function Invoke-LeakCheck {
     $providerNames = @($provider | ForEach-Object { [string]$_.organization } | Where-Object { $_ } | Select-Object -Unique)
     $chosen += @($provider | ForEach-Object { [string]$_.ip })
     $custom = Get-DnsTaskConfig
+    if ($custom.proxy) { $chosen += @($custom.servers) }       # Windows' policy names dnsproxy on this PC instead
 
     $exitOk = [bool]$me.mullvad_exit_ip
     $via = if ($exitOk) { "Mullvad exit $($me.mullvad_exit_ip_hostname)" } else { 'not a Mullvad exit' }

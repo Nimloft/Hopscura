@@ -8,7 +8,7 @@
   <ImplicitUsings>disable</ImplicitUsings>
   <AssemblyName>hopscura-desktop</AssemblyName>
   <RootNamespace>Hopscura</RootNamespace>
-  <Version>1.5.0</Version>
+  <Version>1.6.0</Version>
   <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
   <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
   <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>

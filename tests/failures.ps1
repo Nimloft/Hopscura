@@ -155,7 +155,7 @@ $settings=@(
     @{name='Disconnect after the service stopped'; leave=$true; vpn='disconnected'; stopped=$true}
 )
 function Invoke-SettingCase($Action,[string]$Mode,[int]$At) {
-    $StateKey='state'; $NrptKey='nrpt'; $SettingsKey='user'; $TunnelDns='10.64.0.1'; $DnsTaskName='Obscura Custom DNS'; $DnsRelayFile='relayfile'; $DnsRelayAddress='127.0.0.54'; $RuleProgram='obscura'
+    $StateKey='state'; $NrptKey='nrpt'; $SettingsKey='user'; $TunnelDns='10.64.0.1'; $DnsTaskName='Obscura Custom DNS'; $DnsRelayFile='relayfile'; $DnsRelayAddress='127.0.0.54'; $DnsProxyCode='proxycode'; $DnsProxyProgram='proxyexe'; $RuleProgram='obscura'
     $p=$script:pc=@{steps=0;at=0;mode='none';kind='';seconds=0.0;reg=@{state=@{};nrpt=@{GenericDNSServers='100.64.0.1'};user=@{};relayfile=@{};obscura=@{}};doh=@{};task=$null;filters=0;vpn=$(if ($Action.vpn) { $Action.vpn } else { 'connected' });said=$null}
     # A step that Windows is asked to do quietly has no effect when it fails. Any other stops with an error.
     function Touch([string]$Kind,$Quiet) {

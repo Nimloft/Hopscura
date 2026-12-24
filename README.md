@@ -33,7 +33,7 @@ The app has no installer and runs from whichever folder you extract it to. It ad
 Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
 
 ```powershell
-(Get-FileHash .\Hopscura-1.5.0-Windows-x64.zip -Algorithm SHA256).Hash
+(Get-FileHash .\Hopscura-1.6.0-Windows-x64.zip -Algorithm SHA256).Hash
 ```
 
 If they match, choose **More info → Run anyway**.
@@ -221,7 +221,7 @@ Turn on the **kill switch** under **Protection → Firewall** in the app. While 
 
 These work while the app, including in the tray, or Stream Deck is open.
 
-- **Untrusted networks.** In **Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join. Networks are recognised by name, and a name can be copied.
+- **Untrusted networks.** In **Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join, and starts Obscura’s service if that has stopped. If connecting fails, it tries four more times over about 18 minutes. Networks are recognised by name, and a name can be copied.
 - **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected.
 - **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped.
 - **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
@@ -245,7 +245,11 @@ Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another prov
 | **Custom servers** | IP addresses, and a DNS over HTTPS address for encryption. Windows asks for administrator approval. |
 | **My network's DNS** | Nothing, but lookups leave **outside the VPN**. |
 
-- Encrypted providers use DNS over HTTPS, which needs Windows 11. If a provider stops answering, sites may not load until you choose another. Hopscura never falls back to unencrypted DNS by itself.
+- Encrypted providers go through [dnsproxy](https://github.com/AdguardTeam/dnsproxy), which comes with Hopscura. It uses DNS over QUIC with Control D, NextDNS, AdGuard and Quad9. With the others it uses DNS over HTTPS, over HTTP/3 where that connects quicker. If that fails, it tries DNS over TLS.
+- If dnsproxy cannot reach the provider, or stops, Windows' own DNS over HTTPS takes over with the same provider. **DNS** then shows **DNS over HTTPS, by Windows**. dnsproxy gets another try every minute. This needs Windows 11.
+- Browsers can hide the name of a site with Encrypted Client Hello (ECH), if the site offers it. Windows' DNS cache sometimes loses the key for that, and Hopscura prevents it while dnsproxy or its own DNS service is in use. Obscura DNS and Windows' own DNS over HTTPS still have the problem.
+- dnsproxy answers only this PC and can only send through a VPN adapter. It runs without administrator rights and ends when you go back to Obscura DNS.
+- If a provider stops answering, sites may not load until you choose another. Hopscura never falls back to unencrypted DNS by itself.
 - **Spread across providers** sends every lookup for a website to the same provider, so each one sees only part of what you visit. If it does not answer within 1.5 seconds, the next one is asked too.
 - **Hide my IP address** sends each lookup sealed through a relay to dnscry.pt in Amsterdam, Frankfurt or Düsseldorf. The provider reads the lookup but sees the relay's address. The relay sees your exit's address but cannot read the lookup. To fetch its encryption key, Hopscura contacts the provider directly a few times a day, without a lookup. The VPN already hides your home address from every provider, so this adds a second layer. It is slower, and depends on two relays run by volunteers.
 - For these two, a small DNS service runs on this PC in Hopscura's background task. It answers only this PC, connects only through the VPN, and always encrypts.
@@ -370,6 +374,6 @@ streamdeck validate com.nimloft.obscura.sdPlugin
 
 `./tests/live.ps1` tests the installed helper and the app with your real VPN. It takes about 35 minutes, runs the plugin with a stand-in for Stream Deck, renames a profile in the app, connects and disconnects many times, and puts your setup back at the end. Near the start, Windows asks for permission to stop Obscura’s service, to check that connecting starts it again.
 
-`./tools/package.ps1` builds the app, checks that every file has the same version, and creates the ZIP and the `.streamDeckPlugin` file. It prints their SHA-256 fingerprints. The download for Linux is built [on Linux](docs/linux.md#build-it).
+`./tools/package.ps1` downloads dnsproxy, checks it against a fixed SHA-256, builds the app, checks that every file has the same version, and creates the ZIP and the `.streamDeckPlugin` file. It prints their SHA-256 fingerprints. The download for Linux is built [on Linux](docs/linux.md#build-it).
 
-[MIT license](LICENSE). The ideas of spreading and hiding DNS lookups come from [tarzanDNS](https://github.com/doelio/tarzan-dns), also under the MIT license.
+[MIT license](LICENSE). dnsproxy is made by AdGuard and comes under the [Apache 2.0 license](com.nimloft.obscura.sdPlugin/elevated/dnsproxy-LICENSE.txt). The ideas of spreading and hiding DNS lookups come from [tarzanDNS](https://github.com/doelio/tarzan-dns), also under the MIT license.

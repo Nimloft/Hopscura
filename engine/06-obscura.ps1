@@ -95,7 +95,7 @@ function Assert-StrictExit([string]$Id,[string]$Country) {
     if ($Id -notmatch '^[a-z0-9][a-z0-9-]{2,63}$' -or $Country -notmatch '^[a-z]{2}$') {
         throw 'Strict mode requires a specific exit and country.'
     }
-    $matchesById = @((Read-Json "$ObscuraApi/exits2").exits | Where-Object { $_.id -ceq $Id })
+    $matchesById = @((Read-RecentJson "$ObscuraApi/exits2").exits | Where-Object { $_.id -ceq $Id })
     if ($matchesById.Count -ne 1 -or $matchesById[0].country_code -ne $Country) {
         throw "Strict mode blocked exit outside $Country or unavailable in the catalog."
     }
@@ -120,11 +120,25 @@ function Set-ObscuraTunnel($Selector,[bool]$Active,[switch]$RankedExit) {
     Set-ItemProperty -LiteralPath $StateKey -Name ExpectedExit -Value $(if ($Active) { [string]$Selector.exit.id } else { '' })
 }
 
+# Waits until Obscura's status is another one than this version, or the time is up. Obscura says so at once.
+function Wait-ObscuraChange([string]$Version,[int]$Ms) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $watch = if ($Version) { try { Open-StatusWatch $Version } catch {} }
+    if (!$watch) { Start-Sleep -Milliseconds ([math]::Min(250,$Ms)); return }
+    try { $null = $watch.read.Wait($Ms) } catch {} finally { $watch.pipe.Dispose() }
+    # It can have a lot to say while it connects.
+    $left = 50 - $clock.ElapsedMilliseconds
+    if ($left -gt 0) { Start-Sleep -Milliseconds $left }
+}
+
 function Wait-ObscuraConnected([string]$ExitId,[int]$Seconds=45) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $lastError = $null
+    $now = Get-ObscuraState
+    # Right after asking, this can still be the connection from before. Give Obscura time to start on the new one.
+    if ($now.State -eq 'connected') { Start-Sleep -Milliseconds 500; $now = $null }
     do {
-        Start-Sleep -Milliseconds 500
+        if ($now) { Wait-ObscuraChange $now.Version 500 }
         $now = Get-ObscuraState
         if ($now.State -eq 'connected' -and (!$ExitId -or $now.Exit.id -eq $ExitId)) {
             if (($Policy.split -or $Policy.strict) -and (Get-CountryViolation $now $Policy)) {
@@ -151,11 +165,31 @@ function Wait-ObscuraConnected([string]$ExitId,[int]$Seconds=45) {
     throw "Obscura did not connect$target within $Seconds s.$(if ($lastError) { " Last error: $lastError." })$hint"
 }
 
+# Does this computer still send through Obscura's adapter? Asks only which address it would use: nothing is sent.
+function Test-TunnelRoute {
+    $socket = [Net.Sockets.Socket]::new([Net.Sockets.AddressFamily]::InterNetwork,[Net.Sockets.SocketType]::Dgram,[Net.Sockets.ProtocolType]::Udp)
+    try {
+        $socket.Connect([Net.IPAddress]'1.1.1.1',443)
+        $from = [string]$socket.LocalEndPoint.Address
+        foreach ($card in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+            if ("$($card.Name) $($card.Description)" -match 'obscura' -and $from -in @($card.GetIPProperties().UnicastAddresses | ForEach-Object { [string]$_.Address })) { return $true }
+        }
+        return $false
+    } catch { return $false } finally { $socket.Dispose() }
+}
+
 function Wait-ObscuraDisconnected([int]$Seconds=20) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
+    $now = $null
     do {
-        Start-Sleep -Milliseconds 400
-        if ((Get-ObscuraState).State -eq 'disconnected') { return }
+        if ($now) { Wait-ObscuraChange $now.Version 400 }
+        $now = Get-ObscuraState
+        if ($now.State -eq 'disconnected') {
+            # Its routes go a moment later. Anything sent before that goes into the closed tunnel and hangs, up to 10 seconds.
+            Start-Sleep -Milliseconds 400
+            for ($i=0; $i -lt 40 -and (Test-TunnelRoute); $i++) { Start-Sleep -Milliseconds 50 }
+            return
+        }
     } while ($clock.Elapsed.TotalSeconds -lt $Seconds)
     throw "Obscura did not disconnect within $Seconds s."
 }
@@ -198,6 +232,8 @@ function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
         }
     }
     Set-ObscuraTunnel @{exit=@{id=$ExitId}} $true -RankedExit
+    # With country rules, the entry server and exit are checked as soon as it is connected, so nothing may delay that.
+    if (!($Policy.split -or $Policy.strict -or $Policy.only -or $Policy.exclude -or $Policy.relay -or $Policy.skip)) { Initialize-NextStep }
     Wait-ObscuraConnected $ExitId
 }
 

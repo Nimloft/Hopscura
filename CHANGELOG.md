@@ -1,9 +1,28 @@
 # Release notes
 
-## Unreleased
+## Hopscura 1.6.0
+
+DNS over QUIC on Windows, a profile for maximum privacy, and faster connections.
+
+Install the 1.6.0 helper when Hopscura asks. The new DNS needs it.
 
 - **Maximum privacy.** A button on **Profiles** opens a new profile that is filled in already: two hops in different countries outside the Fourteen Eyes and outside your own, exits that Mullvad owns, no hosting company with both ends, strict mode, Privacy Mode and Obscura DNS. You can change all of it before you save. Under it, **Also for this PC** shows whether the kill switch, the post-quantum tunnel, packet padding and a new WireGuard key for every connection are on, and whether local networks behind your router are reached outside the VPN, with a button to change each. In the terminal, answer `Private` when you save a profile.
 - The menu of `Hopscura.bat` says **entry server** instead of relay, like everything else.
+- **Networks you have not trusted.** If connecting by itself fails, Hopscura tries four more times over about 18 minutes, for example until you have signed in to a hotel's network. It also connects when Obscura's service has stopped, and says so when Obscura does not answer. Disconnecting or cancelling yourself is still respected. This needs the new helper.
+- **DNS over QUIC and HTTP/3 on Windows.** Encrypted DNS now goes through dnsproxy, made by AdGuard, which comes with Hopscura. The first lookup of a new connection is a little quicker with Control D, NextDNS, AdGuard and Quad9. It can only send through the VPN. If it cannot reach your provider, Windows' own DNS over HTTPS takes over. **DNS** shows which one is in use. Install the new helper to use it.
+- **ECH works more often on Windows.** Windows' DNS cache can lose the key that browsers need to hide a site's name (Encrypted Client Hello), if the site's address is an alias. With encrypted DNS through dnsproxy, **Spread across providers** and **Hide my IP address**, Hopscura now prevents that.
+- The DNS task starts Windows PowerShell by its full path. This applies the next time you choose a DNS provider.
+- **Connecting is faster.** The server lists are read at the same time, exits that are too far away to win are pinged twice instead of five times, and Hopscura notices at once that Obscura is connected. On Windows, each round of pings also takes about half the time.
+
+### Linux
+
+- **Forget the saved NextDNS and Control D IDs** in the terminal's DNS menu now removes them. Before, it failed and they stayed.
+- Without `systemd-resolved`, the leak check works, and Obscura's options and content blocking show.
+- Your country is also found from older time zone names, such as `Asia/Calcutta`. With a time zone that has no country, such as UTC, **Both hops outside my country** and **Maximum privacy** ask you to set one, instead of guessing from your language.
+- The installer no longer stops because of a harmless warning. Removing Hopscura also removes its start at sign-in.
+- After disconnecting, Hopscura waits until the tunnel is really gone. Connecting again right away hangs less often because of that.
+
+Thank you to Pine ([devendra-ry](https://github.com/devendra-ry)) for reviewing 1.5.0 and fixing what they found: untrusted networks, the DNS task and the Linux version. The automatic tests on GitHub are theirs too.
 
 ## Hopscura 1.5.0
 

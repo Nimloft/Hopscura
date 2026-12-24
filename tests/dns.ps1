@@ -46,7 +46,7 @@ $StatusFile=''; $CancelFile=''
 
 # Every preset is well formed, and the app and the settings page offer exactly the same ones.
 $catalog=Get-DnsCatalog; $listed=Get-ListedDns
-$DnsRelayAddress='127.0.0.54'; $DnsRelayFile='relayfile'
+$DnsRelayAddress='127.0.0.54'; $DnsRelayFile='relayfile'; $DnsProxyCode='proxycode'; $DnsProxyProgram='proxyexe'
 foreach ($k in $catalog.Keys) {
     $c=Resolve-DnsChoice @{provider=$k}; $raw=$catalog[$k]
     Assert-True ($raw.servers.Count -eq 2 -and $raw.tls -match '\A[a-z0-9.-]+\.[a-z0-9]+\z' -and $c.template -like 'https://*/*' -and !$c.relay -and $c.servers[0] -eq $raw.servers[0]) "Bad preset $k"
@@ -78,6 +78,7 @@ Set-Dns (Resolve-DnsChoice @{provider='quad9'})
 Assert-True ($reg.nrpt.GenericDNSServers -eq '9.9.9.9;149.112.112.112' -and $doh['9.9.9.9'].AutoUpgrade -and $doh['149.112.112.112']) 'Quad9 not applied'
 $i=Get-DnsInfo
 Assert-True ($i.provider -eq 'quad9' -and $i.encrypted -and $i.health -eq 'checking') 'State after setting'
+Set-Dns (Resolve-DnsChoice @{provider='quad9'})
 $doh['9.9.9.9'].AllowFallbackToUdp=$true
 Assert-True (!(Get-DnsInfo).encrypted) 'Called encrypted with plain fallback allowed'
 $doh['9.9.9.9'].AllowFallbackToUdp=$false
@@ -155,6 +156,89 @@ Assert-True (!$task -and $reg.nrpt.GenericDNSServers -eq '100.64.0.1') 'Own filt
 $reg.nrpt.GenericDNSServers=$TunnelDns
 Assert-Rejected { Suspend-DnsFilter 5 } 'pausing without a filter'
 
+# dnsproxy. A stand-in for the launcher, so nothing starts. It says which ways answer, and records what it was asked to do.
+$proxyCode=Join-Path ([IO.Path]::GetTempPath()) "hopscura-proxy-$PID.cs"
+[IO.File]::WriteAllText($proxyCode,'using System; namespace Hopscura { public static class DnsProxy { public static bool Running; public static string Way="", Works="", Log=""; public static bool Broken;
+    public static bool Answers(string name,string at,int port,int ms) { return at=="127.0.0.54" && port==53 && Running && Array.IndexOf(Works.Split((char)32),Way)>=0; }
+    public static void Stop() { Running=false; Way=""; }
+    public static void Start(string exe,string at,int port,string[] servers,string via,string name,string host,string path) { Way=via; Log+=Way+" "+string.Join("+",servers)+" "+name+" "+host+path+";"; if (Broken) throw new System.IO.IOException("no"); Running=true; } } }')
+$listenerCode=$proxyCode -replace '\.cs$','-listener.cs'; [IO.File]::WriteAllText($listenerCode,'namespace Hopscura { public static class Listener {} }')
+Add-Type -Path $proxyCode,$listenerCode -ReferencedAssemblies System,System.Core
+# The real two files, as the task loads them. A mistake there would quietly leave everything to Windows.
+$built=& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Add-Type -Path '$root\com.nimloft.obscura.sdPlugin\elevated\DnsProxy.cs','$root\com.nimloft.obscura.sdPlugin\elevated\DnsRelay.cs' -ReferencedAssemblies System,System.Core; [Hopscura.DnsProxy]::Running"
+Assert-True ("$built" -eq 'False') "The files for dnsproxy do not compile: $built"
+$DnsProxyCode=$proxyCode; $DnsRelayFile=$listenerCode; $DnsProxyProgram='proxyexe'; $DnsRelayAddress='127.0.0.54'; $script:answers=$true
+$plainAnswer=${function:Resolve-DnsName}
+# Windows ignores which server a lookup names while the VPN's DNS rule exists. So a check of dnsproxy must never go through Windows.
+function Resolve-DnsName { param($Name,$Type,$Server,[switch]$DnsOnly,[switch]$QuickTimeout,$ErrorAction)
+    if ($Server) { throw "A lookup through Windows cannot test $Server" }
+    if (!$script:answers -or ($script:noWindows -and $reg.nrpt.GenericDNSServers -eq $script:noWindows)) { throw 'timeout' } }
+function Reset-Fake([string]$Works) { [Hopscura.DnsProxy]::Stop(); [Hopscura.DnsProxy]::Works=$Works; [Hopscura.DnsProxy]::Log=''; [Hopscura.DnsProxy]::Broken=$false; $reg.nrpt=@{GenericDNSServers='100.64.0.1'} }
+$quad='9.9.9.9;149.112.112.112'
+# Which provider can use what. A device name, a filter in the address and an unusual port must never get lost on the way.
+$ways={ param($spec) (@(Get-DnsProxyWays (Resolve-DnsChoice $spec)) | ForEach-Object { "$($_.via) $($_.name) $($_.host)$($_.path)" }) -join '; ' }
+foreach ($k in $catalog.Keys) {
+    $w=& $ways @{provider=$k}
+    Assert-True ($w -like "*https  $($catalog[$k].template.Substring(8)); tls $($catalog[$k].tls) ") "$k over HTTPS: $w"
+    Assert-True (($w -like 'quic *') -eq ($k -match '^(controld|adguard|quad9|nextdns)')) "$k over QUIC: $w"
+}
+Assert-True ((& $ways @{provider='nextdns';id='abcdef'}) -ceq 'quic abcdef.dns.nextdns.io dns.nextdns.io/abcdef; https  dns.nextdns.io/abcdef; tls abcdef.dns.nextdns.io ') 'NextDNS profile lost'
+Assert-True ((& $ways @{provider='nextdns';id='abcdef';device='My PC'}) -ceq 'https  dns.nextdns.io/abcdef/My--PC') 'NextDNS device lost'
+Assert-True ((& $ways @{provider='controld';id='abcd1234'}) -ceq 'quic abcd1234.dns.controld.com dns.controld.com/abcd1234; https  dns.controld.com/abcd1234; tls abcd1234.dns.controld.com ') 'Control D resolver lost'
+foreach ($k in 'spread','oblivious') { Assert-True (!(& $ways @{provider=$k})) "$k has its own service" }
+foreach ($x in @('https://dns.example.com/dns-query{?dns}',1),@('https://dns.example.com:8443/dns-query',0),@('https://dns.example.com/q?key=1',0),@('',0)) { Assert-True (@(Get-DnsProxyWays @{provider='custom';servers=@('9.9.9.9');template=$x[0]}).Count -eq $x[1]) "Custom address $($x[0])" }
+Assert-True (!@(Get-DnsProxyWays @{provider='custom';servers=@('192.168.1.5');template='https://dns.example.com/dns-query'}).Count) 'dnsproxy for a server outside the VPN'
+
+# Not installed, or removed by a virus scanner: Windows does it, as before.
+Reset-Fake 'quic https'; $reg[$proxyCode]=@{}; $reg[$listenerCode]=@{}; Set-Dns (Resolve-DnsChoice @{provider='quad9'}); Invoke-Keeper 3
+Assert-True ($reg.nrpt.GenericDNSServers -eq $quad -and [Hopscura.DnsProxy]::Log -eq '' -and (Get-DnsInfo).via -eq '' -and (Get-DnsInfo).encrypted) 'Without dnsproxy'
+$reg.proxyexe=@{}
+# QUIC first. Windows' encryption is set up before dnsproxy takes over, and still is after.
+Reset-Fake 'quic https'; Set-Dns (Resolve-DnsChoice @{provider='quad9'})
+Assert-True ($reg.nrpt.GenericDNSServers -eq $quad -and (Get-DnsInfo).via -eq '' -and (Get-DnsInfo).encrypted) 'Windows does not answer first, or is shown as the fallback already'
+Invoke-Keeper 6; $i=Get-DnsInfo
+Assert-True ($reg.nrpt.GenericDNSServers -eq '127.0.0.54' -and $i.via -eq 'quic' -and $i.encrypted -and $i.health -eq 'ok' -and $i.servers -eq $quad -and !$i.relay) "QUIC: $($i | ConvertTo-Json -Compress)"
+Assert-True ([Hopscura.DnsProxy]::Log -ceq 'quic 9.9.9.9+149.112.112.112 dns.quad9.net dns.quad9.net/dns-query;') "Started: $([Hopscura.DnsProxy]::Log)"
+Assert-True ((Test-DnsEncrypted $quad 'https://dns.quad9.net/dns-query')) 'The fallback is not encrypted'
+# QUIC blocked, then everything blocked.
+Reset-Fake 'https'; Invoke-Keeper 2; Assert-True ($reg.nrpt.GenericDNSServers -eq '127.0.0.54' -and (Get-DnsInfo).via -eq 'https') 'Not over HTTPS when QUIC is blocked'
+Reset-Fake ''; Invoke-Keeper 2; Assert-True ($reg.nrpt.GenericDNSServers -eq $quad -and (Get-DnsInfo).via -eq 'windows' -and (Get-DnsInfo).encrypted -and ![Hopscura.DnsProxy]::Running) 'Windows did not take over'
+Reset-Fake 'quic'; [Hopscura.DnsProxy]::Broken=$true; Invoke-Keeper 2; Assert-True ($reg.nrpt.GenericDNSServers -eq $quad) 'Windows did not take over from a dnsproxy that cannot start'
+Reset-Fake 'tls'; Invoke-Keeper 2; Assert-True ($reg.nrpt.GenericDNSServers -eq '127.0.0.54' -and (Get-DnsInfo).via -eq 'tls') 'DNS over TLS not tried before Windows'
+# It gets another chance after a minute.
+Reset-Fake ''; Invoke-Keeper 8 { param($n) if ($n -eq 2) { [Hopscura.DnsProxy]::Works='quic' } }; Assert-True ($reg.nrpt.GenericDNSServers -eq '127.0.0.54') 'dnsproxy got no second chance'
+# It stops by itself: started again at once, or after a minute when it had only just started.
+Reset-Fake 'quic https'; $script:seen=@()
+Invoke-Keeper 7 { param($n) $script:seen+=$reg.nrpt.GenericDNSServers; if ($n -eq 5) { [Hopscura.DnsProxy]::Stop() } }
+Assert-True ($seen[5] -eq '127.0.0.54' -and ([Hopscura.DnsProxy]::Log -split ';').Count -eq 3) "Not started again: $($seen -join ' ')"
+Reset-Fake 'quic https'; $script:seen=@()
+Invoke-Keeper 9 { param($n) $script:seen+=$reg.nrpt.GenericDNSServers; if ($n -eq 2) { [Hopscura.DnsProxy]::Stop() }; if ($n -eq 3) { $script:shown=(Get-DnsInfo).via } }
+Assert-True ($shown -eq 'windows') 'The fallback after a crash is not shown'
+Assert-True ($seen[1] -eq '127.0.0.54' -and $seen[2] -eq $quad -and $seen[-1] -eq '127.0.0.54') "After a crash: $($seen -join ' ')"
+# QUIC stops working later on: the other way, then Windows. Never anything else.
+Reset-Fake 'quic https'; $script:seen=@()
+Invoke-Keeper 40 { param($n) $script:seen+=$reg.nrpt.GenericDNSServers; if ($n -eq 4) { [Hopscura.DnsProxy]::Works='https' }; if ($n -eq 20) { [Hopscura.DnsProxy]::Works='' } }
+Assert-True ([Hopscura.DnsProxy]::Log -match '^quic [^;]+;https ' -and $seen[18] -eq '127.0.0.54' -and $seen[-1] -eq $quad -and !@($seen | Where-Object { $_ -notin '127.0.0.54',$quad }).Count) "QUIC stopped: $([Hopscura.DnsProxy]::Log) $($seen -join ' ')"
+# Windows fails on a provider: that says nothing about dnsproxy.
+$script:noWindows=$quad; Reset-Fake 'https'; Invoke-Keeper 6; $i=Get-DnsInfo; Assert-True ($i.via -eq 'https' -and $i.health -eq 'ok') 'Judged dnsproxy by Windows'
+Reset-Fake ''; Invoke-Keeper 14; Assert-True ($reg.nrpt.GenericDNSServers -eq $quad -and (Get-DnsInfo).health -eq 'failing') 'A failing provider was replaced or not reported'
+[Hopscura.DnsProxy]::Works='https'; Invoke-Keeper 8; Assert-True ($reg.nrpt.GenericDNSServers -eq '127.0.0.54' -and (Get-DnsInfo).health -eq 'ok') 'dnsproxy did not come back'; $script:noWindows=''
+# A reconnect starts it afresh, a pause leaves it alone, and disconnected it creates nothing.
+Reset-Fake 'quic'; Invoke-Keeper 5 { param($n) if ($n -eq 2) { $reg.nrpt.GenericDNSServers='100.64.0.1' } }
+Assert-True ($reg.nrpt.GenericDNSServers -eq '127.0.0.54' -and ([Hopscura.DnsProxy]::Log -split ';').Count -eq 3) 'Not started afresh after a reconnect'
+Suspend-DnsFilter 5; Invoke-Keeper 2; Assert-True ($reg.nrpt.GenericDNSServers -eq $TunnelDns) 'Pause with dnsproxy'; Set-DnsState DnsPausedUntil 0
+$reg.Remove('nrpt'); [Hopscura.DnsProxy]::Log=''; Invoke-Keeper 2; Assert-True (!$reg.ContainsKey('nrpt') -and [Hopscura.DnsProxy]::Log -eq '') 'Started while disconnected'
+# After an update, the task of an earlier version starts using it. An approved custom address that is not in use is left alone.
+Reset-Fake 'quic'; $reg.Remove('proxyexe'); Set-Dns (Resolve-DnsChoice @{provider='nextdns';id='abcdef';device='My PC'}) -NoWait; $reg.proxyexe=@{}
+Assert-True (!(Get-DnsTaskConfig).proxy) 'Task of an earlier version'; Restart-DnsRelay; $d=Get-DnsTaskConfig
+Assert-True ($d.proxy -and $d.template -ceq 'https://dns.nextdns.io/abcdef/My--PC') "After an update: $($d | ConvertTo-Json -Compress)"
+Set-DnsState DnsCustom '{"servers":["9.9.9.9"],"template":"https://dns.quad9.net/dns-query"}'; Set-Dns (Resolve-DnsChoice @{provider='custom'})
+Set-DnsState DnsCustom '{"servers":["1.1.1.1"],"template":"https://cloudflare-dns.com/dns-query"}'; Restart-DnsRelay; Assert-True ((Get-DnsTaskConfig).servers -eq '9.9.9.9') 'An update changed the DNS servers'
+$eight=Resolve-DnsChoice @{provider='spread';providers=($listed[0..7] -join ',')}; $size=[Text.Encoding]::Unicode.GetByteCount((New-DnsKeeperScript (New-DnsKeeperConfig $eight)))*4/3
+Assert-True ($size -lt 31000) "The task script is too long: $size"
+Set-Dns @{provider='obscura'}; Assert-True (!$task -and $reg.nrpt.GenericDNSServers -eq '100.64.0.1' -and !$reg.state.DnsVia) 'Obscura DNS not restored after dnsproxy'
+Set-Item Function:\Resolve-DnsName $plainAnswer; $reg.Remove('proxyexe'); $reg.Remove($proxyCode); $reg.Remove($listenerCode); $DnsRelayFile='relayfile'; Microsoft.PowerShell.Management\Remove-Item -LiteralPath $proxyCode,$listenerCode -ErrorAction SilentlyContinue
+
 # Hopscura's own DNS service. Needs the installed helper, and Mullvad's DNS answers until the task has started it.
 $reg.nrpt.GenericDNSServers='100.64.0.1'
 Assert-Rejected { Set-Dns (Resolve-DnsChoice @{provider='spread'}) } 'spreading without the helper'
@@ -208,6 +292,18 @@ Assert-Rejected { [Hopscura.DnsRelay]::Start('0.0.0.0',$testPort,$fakes,@(),$tru
 [Hopscura.DnsRelay]::Start('127.0.0.1',$testPort,$fakes,@(),$true,[byte[]](1..32))
 $firsts=@(1..300 | ForEach-Object { [Hopscura.DnsRelay]::FirstFor("site$_.com") })
 Assert-True (@($firsts | Group-Object | Where-Object { $_.Count -gt 60 }).Count -eq 3 -and [Hopscura.DnsRelay]::FirstFor('site7.com') -eq $firsts[6]) 'Sites are not spread evenly, or not kept'
+# An HTTPS record behind an alias: only then, and only the alias, is not to be kept.
+function New-Answer([int]$Asked,[int[]]$Types) {
+    $m=[Collections.Generic.List[byte]]::new([byte[]](0,1,0x81,0x80,0,1,0,$Types.Count,0,0,0,0,1,97,0,0,$Asked,0,1))
+    foreach ($t in $Types) { $m.AddRange([byte[]](0xC0,12,0,$t,0,1,0,0,1,44,0,2,0xC0,12)) }
+    ,$m.ToArray()
+}
+foreach ($x in @(65,@(5,65),'0,300'),@(65,@(5,5,65),'0,0,300'),@(65,@(5),'300'),@(65,@(65),'300'),@(1,@(5,1),'300,300')) {
+    $m=[Hopscura.DnsRelay]::AskAliasAgain((New-Answer $x[0] $x[1]))
+    $times=for ($i=0; $i -lt $x[1].Count; $i++) { $p=19+14*$i+6; $m[$p+2]*256+$m[$p+3] }
+    Assert-True (($times -join ',') -eq $x[2]) "Alias times for $($x[0]) with $($x[1] -join ','): $($times -join ',')"
+}
+$whole=New-Answer 65 @(5,65); foreach ($n in 0..($whole.Length-1)) { $null=[Hopscura.DnsRelay]::AskAliasAgain([byte[]]@($whole | Select-Object -First $n)) }
 # No provider can be reached, so the answer is a failure (code 2) and never an unencrypted lookup.
 $client=[Net.Sockets.UdpClient]::new(); $client.Client.ReceiveTimeout=12000; $client.Connect('127.0.0.1',$testPort)
 $q=New-DnsQuery 'example.com'; $null=$client.Send($q,$q.Length); $from=[Net.IPEndPoint]::new([Net.IPAddress]::Any,0); $r=$client.Receive([ref]$from)

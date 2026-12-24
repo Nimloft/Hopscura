@@ -78,6 +78,10 @@ function Close-OutsideConnection {
         Write-Host "Closed $closed of $($old.Count) connections that were open outside the VPN."
     } catch { Write-Warning "Connections opened before the VPN may still be outside it: $($_.Exception.Message)" }
 }
+# While Obscura connects: gets ready what is needed right after it, because loading that takes Windows about a second.
+function Initialize-NextStep {
+    try { Initialize-Tcp; $null = Get-PhysicalAdapter; if ((Get-KillSwitch).on) { Initialize-KillSwitch } } catch {}
+}
 # Asked from Windows directly: Get-NetTCPConnection takes about a second.
 function Get-OpenConnection { Initialize-Tcp; [Hopscura.Tcp]::List() }
 function Close-Connection($Connection) {

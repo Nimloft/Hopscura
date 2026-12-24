@@ -41,6 +41,7 @@ function Invoke-LeakCheck {
     $providerNames = @($provider | ForEach-Object { [string]$_.organization } | Where-Object { $_ } | Select-Object -Unique)
     $chosen += @($provider | ForEach-Object { [string]$_.ip })
     $custom = Get-DnsTaskConfig
+    if ($custom.proxy) { $chosen += @($custom.servers) }       # Windows' policy names dnsproxy on this PC instead
 
     $exitOk = [bool]$me.mullvad_exit_ip
     $via = if ($exitOk) { "Mullvad exit $($me.mullvad_exit_ip_hostname)" } else { 'not a Mullvad exit' }

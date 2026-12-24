@@ -219,6 +219,16 @@ try {
 } finally { Remove-Item $tempKey -Recurse -Force -ErrorAction SilentlyContinue }
 
 Write-Host 'Stream Deck elevated scripts'
+# dnsproxy: setup, the engine and the build mean the same file, and setup only accepts that one.
+$setupText = [IO.File]::ReadAllText((Join-Path $elevated 'setup.ps1'))
+$proxyName = [regex]::Match($setupText,"proxy = '(dnsproxy-[\d.]+\.exe)'").Groups[1].Value
+if (!$proxyName -or ![IO.File]::ReadAllText($toolPath).Contains("Hopscura\$proxyName'")) { throw 'The engine starts another dnsproxy than setup installs' }
+& {
+    $proxyHash = [regex]::Match($setupText,"proxyHash = '([0-9a-f]{64})'").Groups[1].Value
+    . ([scriptblock]::Create([regex]::Match($setupText,'(?s)function Test-Proxy.*?\n\}').Value))
+    if ((Test-Proxy (Join-Path $elevated 'setup.ps1')) -or (Test-Proxy (Join-Path $elevated 'missing.exe'))) { throw 'Setup accepts another file as dnsproxy' }
+    if ((Test-Path (Join-Path $elevated $proxyName)) -and !(Test-Proxy (Join-Path $elevated $proxyName))) { throw 'The dnsproxy in the plugin is not the expected one' }
+}
 foreach ($file in 'run.ps1','setup.ps1','uninstall.ps1') {
     Test "$file parses without errors" {
         $e = $null

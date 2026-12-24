@@ -13,13 +13,13 @@ It is new, and has only been tested on Ubuntu 26.04 with GNOME. Other distributi
 
 ## Install or update
 
-1. Download `Hopscura-1.5.0-Linux-x64.tar.gz` and the `.sha256` file beside it into one folder.
+1. Download `Hopscura-1.6.0-Linux-x64.tar.gz` and the `.sha256` file beside it into one folder.
 2. Check the download, unpack it and run the installer:
 
 ```sh
-sha256sum -c Hopscura-1.5.0-Linux-x64.tar.gz.sha256
-tar xzf Hopscura-1.5.0-Linux-x64.tar.gz
-cd Hopscura-1.5.0-Linux-x64
+sha256sum -c Hopscura-1.6.0-Linux-x64.tar.gz.sha256
+tar xzf Hopscura-1.6.0-Linux-x64.tar.gz
+cd Hopscura-1.6.0-Linux-x64
 sudo ./install.sh
 ```
 
@@ -53,7 +53,7 @@ Run it in the folder you unpacked. It goes back to Obscura's DNS, unblocks every
 | Custom servers | Enter the provider's DNS over TLS name, such as `dns.quad9.net`, for encryption. |
 | **My network's DNS** | Not available. Obscura blocks DNS outside the VPN. |
 | Local networks | **Settings → Obscura** changes Obscura's own setting. |
-| Your country | Comes from your time zone. |
+| Your country | Comes from your time zone. If that has no country, such as UTC, it is guessed from your language, and **Both hops outside my country** and **Maximum privacy** do not work until you set a time zone. |
 | Control D and NextDNS account keys | Saved in a file that only your user can read. They are not encrypted. |
 | Keyboard shortcuts for the whole desktop | Not available. Those inside the window work. |
 
@@ -107,7 +107,7 @@ Copy the source folder with `backup/linux` and `backup/linux-app` to a Linux com
 sh tools/linux-package.sh
 ```
 
-That makes the `.tar.gz` and its `.sha256`. `tests/linux.ps1` checks the Linux version on Windows. `tools/linux-vm.ps1` makes a Hyper-V machine with Ubuntu to try it in.
+That makes the `.tar.gz` and its `.sha256`. `tests/linux.ps1` checks the Linux version on Windows. `tests/linux-install.sh` installs, tries and removes the package, on a Linux computer you can throw away. `tools/linux-vm.ps1` makes a Hyper-V machine with Ubuntu to try it in.
 
 The scripts run in `hopscura-engine`, a small program with PowerShell 7 inside (`linux/engine`). It has PowerShell's reports to Microsoft turned off.
 

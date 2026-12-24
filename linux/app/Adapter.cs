@@ -345,10 +345,16 @@ public static class Registry {
 }
 static class Home {
  static string country;
+ // The same list as in linux/02-platform.ps1, which says why.
+ const string OldZones="AR America/Buenos_Aires America/Catamarca America/Cordoba America/Jujuy America/Mendoza America/Rosario America/Argentina/ComodRivadavia;AS Pacific/Samoa US/Samoa;AU Australia/*;BD Asia/Dacca;BR America/Porto_Acre Brazil/*;BT Asia/Thimbu;CA America/Coral_Harbour America/Montreal America/Nipigon America/Pangnirtung America/Rainy_River America/Thunder_Bay America/Yellowknife Canada/*;CL Chile/*;CN PRC Asia/Chongqing Asia/Chungking Asia/Harbin Asia/Kashgar;CU Cuba;EG Egypt;ER Africa/Asmera;FM Pacific/Ponape Pacific/Truk Pacific/Yap;FO Atlantic/Faeroe;GB GB GB-Eire Europe/Belfast;GL America/Godthab;HK Hongkong;ID Asia/Ujung_Pandang;IE Eire;IL Israel Asia/Tel_Aviv;IN Asia/Calcutta;IR Iran;IS Iceland;JM Jamaica;JP Japan;KI Pacific/Enderbury;KR ROK;LY Libya;MD Europe/Tiraspol;MH Kwajalein;ML Africa/Timbuktu;MM Asia/Rangoon;MN Asia/Choibalsan Asia/Ulan_Bator;MO Asia/Macao;MX America/Ensenada America/Santa_Isabel Mexico/*;NO Atlantic/Jan_Mayen;NP Asia/Katmandu;NZ NZ NZ-CHAT;PL Poland;PT Portugal;SG Singapore;TM Asia/Ashkhabad;TR Turkey Asia/Istanbul;TW ROC;UA Europe/Kiev Europe/Uzhgorod Europe/Zaporozhye;US Navajo America/Atka America/Fort_Wayne America/Indianapolis America/Knox_IN America/Louisville America/Shiprock US/*;VI America/Virgin;VN Asia/Saigon";
+ // The time zone may have been set since it was read.
+ public static void Forget(){country=null;TimeZoneInfo.ClearCachedData();}
  // The country of the time zone, as in the terminal version.
  public static string Country(){
   if(country!=null)return country;
   try{foreach(var line in File.ReadLines("/usr/share/zoneinfo/zone.tab")){var p=line.Split('\t');if(p.Length>2 && p[2]==TimeZoneInfo.Local.Id)return country=p[0];}}catch(IOException){}
+  string zone=TimeZoneInfo.Local.Id,group=zone.Contains('/')?zone.Split('/')[0]+"/*":zone;
+  foreach(var row in OldZones.Split(';')){var names=row.Split(' ');if(Array.IndexOf(names,zone,1)>0 || Array.IndexOf(names,group,1)>0)return country=names[0];}
   return country="";
  }
 }

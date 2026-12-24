@@ -497,7 +497,7 @@ function Set-RelayPolicy($Policy,$List,$Known) {
     $blocks = @()
     if ($null -ne $Known) { $blocks = @($Known) }
     elseif ($Policy.only -or $Policy.exclude -or $Policy.relay -or $Policy.skip) {
-        if (!$List) { $List = @(Read-Json "$ObscuraApi/relays") }
+        if (!$List) { $List = @(Read-RecentJson "$ObscuraApi/relays") }
         $blocks = @(Get-RelayBlocks $Policy $List)
         Test-Cancel
     }
