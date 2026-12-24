@@ -1,0 +1,14 @@
+[Unit]
+Description=Hopscura entry server rules
+# Before Obscura, so that a connection it makes by itself follows them too.
+Before=obscura.service
+After=nftables.service
+ConditionPathExists=/etc/hopscura/entry-servers.txt
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/hopscura/entry-rules load
+
+[Install]
+WantedBy=multi-user.target

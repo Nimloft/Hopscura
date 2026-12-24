@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <!-- The desktop app for Linux: the pages in gui/, drawn by Avalonia. tools/linux-app.ps1 puts it together. -->
+ <PropertyGroup>
+  <OutputType>WinExe</OutputType>
+  <TargetFramework>net10.0</TargetFramework>
+  <LangVersion>14</LangVersion>
+  <Nullable>disable</Nullable>
+  <ImplicitUsings>disable</ImplicitUsings>
+  <AssemblyName>hopscura-desktop</AssemblyName>
+  <RootNamespace>Hopscura</RootNamespace>
+  <Version>1.5.0</Version>
+  <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
+  <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  <InvariantGlobalization>false</InvariantGlobalization>
+ </PropertyGroup>
+ <ItemGroup>
+  <PackageReference Include="Avalonia" Version="12.2.2"/>
+  <PackageReference Include="Avalonia.Desktop" Version="12.2.2"/>
+  <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2"/>
+  <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2"/>
+  <PackageReference Include="FluentIcons.Resources.Avalonia" Version="2.1.348"/>
+ </ItemGroup>
+ <ItemGroup>
+  <Compile Include="*.cs"/>
+  <AvaloniaResource Include="brand.png"/>
+  <Content Include="brand.png" Link="hopscura.png" CopyToOutputDirectory="PreserveNewest"/>
+ </ItemGroup>
+</Project>

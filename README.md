@@ -2,7 +2,7 @@
 
 **Two hops. Your rules.** An independent companion for Obscura VPN by [Nimloft](https://nimloft.com/).
 
-Choose a Mullvad exit, control which countries Obscura can use for the entry server, and see the route you actually got. Pick your DNS provider, block traffic if the VPN drops and check what sites can see. Hopscura works with [Obscura VPN](https://obscura.net/) on Windows. Use the desktop app, a Stream Deck key, or the terminal.
+Choose a Mullvad exit, control which countries Obscura can use for the entry server, and see the route you actually got. Pick your DNS provider, block traffic if the VPN drops and check what sites can see. Hopscura works with [Obscura VPN](https://obscura.net/) on Windows and Linux. Use the desktop app, the terminal or, on Windows, a Stream Deck key.
 
 **[Download the latest release](https://github.com/Nimloft/Hopscura/releases/latest)** · [Release notes](CHANGELOG.md)
 
@@ -11,6 +11,8 @@ Choose a Mullvad exit, control which countries Obscura can use for the entry ser
 *Example connection with sample data. Obscura chooses the entry server from those you allow. Hopscura ranks exits and can measure the actual routes through the VPN.*
 
 ## Get started
+
+**On Linux,** follow the [guide for Linux](docs/linux.md). It has the desktop app and the terminal version, and says what differs. The rest of this page is about Windows.
 
 Install and sign in to the official Obscura VPN app on 64-bit Windows first. Hopscura is an independent project, unaffiliated with Obscura or Mullvad. It uses Obscura’s local Windows service interface, which may change between releases.
 
@@ -339,6 +341,7 @@ node --test tests/*.test.js
 ./tests/privacy.ps1
 ./tests/ui.ps1
 ./tests/failures.ps1
+./tests/linux.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
 
@@ -348,6 +351,6 @@ streamdeck validate com.nimloft.obscura.sdPlugin
 
 `./tests/live.ps1` tests the installed helper and the app with your real VPN. It takes about 35 minutes, runs the plugin with a stand-in for Stream Deck, renames a profile in the app, connects and disconnects many times, and puts your setup back at the end. Near the start, Windows asks for permission to stop Obscura’s service, to check that connecting starts it again.
 
-`./tools/package.ps1` builds the app, checks that every file has the same version, and creates the ZIP and the `.streamDeckPlugin` file. It prints their SHA-256 fingerprints.
+`./tools/package.ps1` builds the app, checks that every file has the same version, and creates the ZIP and the `.streamDeckPlugin` file. It prints their SHA-256 fingerprints. The download for Linux is built [on Linux](docs/linux.md#build-it).
 
 [MIT license](LICENSE). The ideas of spreading and hiding DNS lookups come from [tarzanDNS](https://github.com/doelio/tarzan-dns), also under the MIT license.

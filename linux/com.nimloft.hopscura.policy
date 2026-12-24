@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+ <!-- Only Hopscura's two tools. Changes ask for an administrator's password, and remember it for a few minutes. -->
+ <action id="com.nimloft.hopscura.entry-rules">
+  <description>Change which Obscura entry servers are blocked</description>
+  <message>Hopscura needs your password to change which entry servers Obscura may use.</message>
+  <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/hopscura/entry-rules</annotate>
+ </action>
+ <action id="com.nimloft.hopscura.dns-set">
+  <description>Choose the DNS provider for the VPN</description>
+  <message>Hopscura needs your password to change the DNS provider.</message>
+  <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/hopscura/dns-rules</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">set</annotate>
+ </action>
+ <action id="com.nimloft.hopscura.dns-clear">
+  <description>Go back to Obscura's own DNS</description>
+  <message>Hopscura needs your password to go back to Obscura's own DNS.</message>
+  <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/hopscura/dns-rules</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">clear</annotate>
+ </action>
+ <!-- Pausing uses Mullvad's DNS, inside the VPN, for an hour at most. Whoever sits at the computer can do that without a password. -->
+ <action id="com.nimloft.hopscura.dns-pause">
+  <description>Pause the DNS filter</description>
+  <message>Hopscura needs your password to pause the DNS filter.</message>
+  <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/hopscura/dns-rules</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">pause</annotate>
+ </action>
+ <action id="com.nimloft.hopscura.dns-resume">
+  <description>Turn the DNS filter back on</description>
+  <message>Hopscura needs your password to turn the DNS filter back on.</message>
+  <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/hopscura/dns-rules</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">resume</annotate>
+ </action>
+</policyconfig>

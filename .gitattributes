@@ -8,3 +8,7 @@
 *.md text eol=lf
 *.html text eol=lf
 *.json text eol=lf
+# These run or are built on Linux.
+*.sh text eol=lf
+linux/app/** text eol=lf
+linux/*.txt text eol=lf

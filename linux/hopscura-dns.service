@@ -1,0 +1,18 @@
+[Unit]
+Description=Hopscura: keeps the DNS provider you chose
+After=systemd-resolved.service
+ConditionPathExists=|/etc/hopscura/dns.conf
+ConditionPathExists=|/run/hopscura/dns.pause
+
+[Service]
+ExecStart=/usr/lib/hopscura/dns-rules keep
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

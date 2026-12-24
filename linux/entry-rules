@@ -1,0 +1,57 @@
+#!/bin/sh
+# Blocks entry servers in a firewall table of Hopscura's own. The only part of Hopscura for Linux that runs as root.
+#   entry-rules set     reads IPv4 addresses, one per line, and blocks exactly those
+#   entry-rules clear   removes the table and the saved list
+#   entry-rules load    blocks the saved list again (when the computer starts)
+#   entry-rules check   succeeds when the table is active
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH LC_ALL=C
+umask 022
+dir=/etc/hopscura
+list=$dir/entry-servers.txt
+
+apply() {   # $1: file with checked addresses
+    # One transaction: the old rules stay when the new ones are refused.
+    {
+        echo 'table inet hopscura'
+        echo 'delete table inet hopscura'
+        echo 'table inet hopscura {'
+        printf '  set blocked { type ipv4_addr; elements = { %s } }\n' "$(paste -sd, "$1")"
+        echo '  chain entry { type filter hook output priority filter; policy accept; ip daddr @blocked reject; }'
+        echo '}'
+    } | nft -f -
+}
+checked() { # Addresses only, whatever was sent.
+    awk -F. 'NF==0 {next}
+        !/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ || $1>223 || $1==0 || $1==10 || $1==127 || $2>255 || $3>255 || $4>255 || length($0)>15 {exit 1}
+        {print}' | sort -u
+}
+
+case "${1:-}" in
+set)
+    mkdir -p "$dir"
+    new=$(mktemp "$dir/.new.XXXXXX")
+    trap 'rm -f "$new" "$new.in"' EXIT
+    head -c 65536 > "$new.in"
+    awk 'BEGIN{ORS=""} {gsub(/\r/,""); print $0 "\n"}' "$new.in" > "$new"
+    checked < "$new" > "$new.in" || true
+    # awk's own verdict is lost in the pipe, so compare the counts.
+    [ -s "$new.in" ] && [ "$(sort -u "$new" | grep -c .)" -eq "$(grep -c . "$new.in")" ] || { echo 'Not a list of addresses. Nothing changed.' >&2; exit 1; }
+    apply "$new.in"
+    chmod 644 "$new.in"
+    mv "$new.in" "$list" ;;
+clear)
+    nft -f - <<'RULES'
+table inet hopscura
+delete table inet hopscura
+RULES
+    rm -f "$list" ;;
+load)
+    [ -s "$list" ] || exit 0
+    apply "$list" ;;
+check)
+    nft list chain inet hopscura entry >/dev/null 2>&1 ;;
+*)
+    echo 'Use: entry-rules set|clear|load|check' >&2; exit 2 ;;
+esac

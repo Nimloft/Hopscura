@@ -1,0 +1,85 @@
+# Tests for the Linux version that need no Linux: it can be made, and its own functions keep to what the shared ones expect.
+$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot
+$temp=Join-Path ([IO.Path]::GetTempPath()) "hopscura-linux-$PID"
+function Assert-Equal($Expected,$Actual,[string]$What) { if ("$Expected" -cne "$Actual") { throw "${What}: expected '$Expected', got '$Actual'" } }
+try {
+    & (Join-Path $root 'tools/linux.ps1') -Out $temp
+    $text=[IO.File]::ReadAllText((Join-Path $temp 'hopscura.ps1'))
+    foreach ($name in 'hopscura.ps1','entry-rules','dns-rules','install.sh') {
+        $made=[IO.File]::ReadAllText((Join-Path $temp $name))
+        if ($made.Contains("`r") -or !$made.StartsWith('#!')) { throw "$name needs Linux line endings and a first line that says what runs it" }
+    }
+    $ast=[Management.Automation.Language.Parser]::ParseInput($text,[ref]$null,[ref]$null)
+    foreach ($fn in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Parent -isnot [Management.Automation.Language.FunctionMemberAst]},$false)) { . ([scriptblock]::Create($fn.Extent.Text)) }
+    # .NET Framework cannot rename over a file.
+    function Write-WholeFile([string]$Path,[string]$Text) { [IO.File]::WriteAllText($Path,$Text) }
+
+    $SettingsKey=Join-Path $temp 'config'; $ProfileKey=Join-Path $SettingsKey 'profiles'; $StateKey=Join-Path $temp 'state'
+    foreach ($dir in $ProfileKey,$StateKey) { $null=[IO.Directory]::CreateDirectory($dir) }
+    Assert-Equal '' (Read-LocalText 'KeyChange') 'a value that is not there'
+    Save-LocalValue 'KeyChange' 'daily'
+    Assert-Equal 'daily' (Read-LocalText 'keychange') 'a saved value, whatever its capitals'
+    Save-LocalValue 'SlowPercent' '70'
+    Assert-Equal 70 (Read-SlowLimits).percent 'all values of a key at once'
+    $refused=$false; try { Save-LocalValue '../evil' 'x' } catch { $refused=$true }; Assert-Equal $true $refused 'a name that leaves the folder'
+
+    function Get-CountryRegion($Name) { [Globalization.RegionInfo]::new($Name) }
+    function Resolve-ProfileName($Name) { $Name }
+    Set-ItemProperty -LiteralPath $ProfileKey -Name 'Travel' -Value '{"where":"Countries","countries":"DE,NL","exclude":"","relay":{"only":"BE","exclude":"","id":""},"privacy":true,"test":false,"separate":true,"strict":false,"hosts":"DataPacket"}'
+    . Select-RouteProfile 'travel'
+    Assert-Equal 'BE' $Policy.only 'the entry country of a profile'
+    Assert-Equal 'DataPacket' (@($HostSet) -join ',') 'the companies a profile avoids'
+
+    # The rules: what is sent to the part that runs as root, and no password when there is nothing to do.
+    $script:sent=@(); $script:saved=@()
+    function Get-SavedBlocks { $script:saved }
+    function sudo { $script:sent+=,(@($args | Select-Object -Skip 1)+@($input)); $global:LASTEXITCODE=0 }
+    $RulesTool='entry-rules'; $script:RulesBefore=$null
+    $list=@(@{id='BRU-001';country_code='be';ip_v4='193.32.126.240'},@{id='LON-001';country_code='gb';ip_v4='8.8.8.8'}) | ForEach-Object { [pscustomobject]$_ }
+    Set-RelayPolicy @{only='';exclude=''} $list 6>$null
+    Assert-Equal 0 $script:sent.Count 'no rules before or after'
+    Set-RelayPolicy @{only='BE';exclude=''} $list 6>$null
+    Assert-Equal 'set 8.8.8.8' ($script:sent[0] -join ' ') 'the servers to block'
+    Assert-Equal 'BE' (Read-RoutePolicy).only 'the saved rules'
+    $script:saved=@('8.8.8.8')
+    Set-RelayPolicy @{only='';exclude=''} $list 6>$null
+    Assert-Equal 'clear' ($script:sent[1] -join ' ') 'clearing them'
+    function sudo { $global:LASTEXITCODE=1 }
+    $failed=$false; try { Set-RelayPolicy @{only='GB';exclude=''} $list 6>$null } catch { $failed=$true }
+    Assert-Equal $true $failed 'a refused password is an error'
+    Assert-Equal '' (Read-RoutePolicy).only 'rules that were refused are not saved'
+    # DNS: the part that runs as root takes only lines it knows, so everything we send has to be one of those.
+    $root1=[IO.File]::ReadAllText((Join-Path $temp 'dns-rules'))
+    $lineRule=[regex]::Match($root1,'grep -Evq "(\^\(provider=.*\)\\\$)" "\$1"').Groups[1].Value
+    if (!$lineRule) { throw 'dns-rules no longer checks its lines' }
+    $lineRule=$lineRule.Replace('($url)','(https://$host(:[0-9]{1,5})?/[A-Za-z0-9._~/%?=&{}-]{0,200})').Replace('=$url','=https://$host(:[0-9]{1,5})?/[A-Za-z0-9._~/%?=&{}-]{0,200}').Replace('$host','[A-Za-z0-9.-]{1,253}').Replace('$ip','[0-9A-Fa-f.:]{2,45}').Replace('\$','$')
+    foreach ($v in 'DnsPresets','DnsRelayAddress','ObliviousKey') { $a=$ast.Find({param($n) $n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq "`$$v"},$false); if ($a) { . ([scriptblock]::Create($a.Extent.Text)) } }
+    function Get-ObliviousKey { 'A'*43+'=' }
+    foreach ($choice in @{provider='cloudflare'},@{provider='quad9'},@{provider='controld-p2'},@{provider='nextdns-free'},@{provider='nextdns';id='abc123';device='My PC'},@{provider='controld';id='abcd1234';device='laptop'},@{provider='spread';providers='cloudflare,quad9,dnssb'}) {
+        $lines=@(Get-DnsLines (Resolve-DnsChoice $choice))
+        foreach ($line in $lines) { if ($line -cnotmatch $lineRule) { throw "$($choice.provider): dns-rules would refuse '$line'" } }
+        Assert-Equal 1 @($lines -like 'mode=*').Count "$($choice.provider) goes through the relay, which checks the certificate"
+        Assert-Equal $true (@($lines -like 'up=*').Count -ge 1) "$($choice.provider) has a server"
+    }
+    foreach ($bad in 'servers=1.1.1.1#evil','name=$(id)','up=a|1.1.1.1|x;y|','provider=a b','other=1') { if ($bad -cmatch $lineRule) { throw "dns-rules would take '$bad'" } }
+    Assert-Equal 'https://dns.quad9.net/dns-query' (Test-CustomDns '9.9.9.9' 'dns.quad9.net').template 'a DNS over TLS name'
+    Assert-Equal '' (Test-CustomDns '9.9.9.9' '').template 'no encryption'
+    foreach ($bad in @('127.0.0.1',''),@('192.168.1.1',''),@('1.1.1',''),@('9.9.9.9','dns quad9')) { $refused=$false; try { $null=Test-CustomDns $bad[0] $bad[1] } catch { $refused=$true }; Assert-Equal $true $refused "custom DNS '$($bad -join ' ')'" }
+    # PowerShell 7 says a page is missing in other words than Windows PowerShell.
+    function Read-Json { throw 'Cannot read https://am.i.mullvad.net/dnsleak/x - Response status code does not indicate success: 404 (Not Found).' }
+    Assert-Equal 0 @(Read-DnsTest 'x').Count 'no lookup seen by the test site'
+    function Read-Json { throw 'Cannot read https://am.i.mullvad.net/dnsleak/x - Response status code does not indicate success: 500 (Error).' }
+    $failed=$false; try { $null=Read-DnsTest 'x' } catch { $failed=$true }; Assert-Equal $true $failed 'a test site that fails'
+    # The installer copies every file that is made, and removes what it installs.
+    $install=[IO.File]::ReadAllText((Join-Path $temp 'install.sh'))
+    foreach ($f in Get-ChildItem -LiteralPath $temp -File) { if ($f.Name -ne 'install.sh' -and !$install.Contains($f.Name)) { throw "install.sh does not install $($f.Name)" } }
+    # The desktop app: every replacement in the pages still fits, and nothing of Windows is left in what they name.
+    $app=Join-Path $temp 'app'
+    & (Join-Path $PSScriptRoot '..\tools\linux-app.ps1') -Out $app | Out-Null
+    foreach ($name in 'App.axaml','MainWindow.axaml','Linux.cs','Adapter.cs','brand.png','gui-Overview.cs') { Assert-Equal $true (Test-Path -LiteralPath (Join-Path $app $name)) "$name of the app" }
+    foreach ($page in Get-ChildItem -LiteralPath $app -Filter 'gui-*.cs') {
+        foreach ($word in 'DllImport','schtasks','System.Drawing') { if ([IO.File]::ReadAllText($page.FullName).Contains($word)) { throw "$($page.Name) still has $word" } }
+    }
+    'Linux checks passed'
+} finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force } }

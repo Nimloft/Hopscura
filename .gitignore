@@ -3,6 +3,7 @@
 backup/
 /Hopscura.exe
 /Hopscura-*-Windows-x64.zip
+/Hopscura-*-Linux-x64.tar.gz*
 /*.streamDeckPlugin
 /promo/
 /Preview.html

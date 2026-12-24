@@ -1,0 +1,33 @@
+// Names the pages in gui/ use for things that Avalonia has under another name or in another place.
+global using Avalonia;
+global using Avalonia.Automation;
+global using Avalonia.Controls;
+global using Avalonia.Controls.Primitives;
+global using Avalonia.Controls.Shapes;
+global using Avalonia.Input;
+global using Avalonia.Interactivity;
+global using Avalonia.Layout;
+global using Avalonia.Media;
+global using Avalonia.Media.Imaging;
+global using Avalonia.Threading;
+global using Hopscura;
+global using Path=System.IO.Path;
+global using FrameworkElement=Avalonia.Controls.Control;
+global using UIElement=Avalonia.Controls.Control;
+global using DependencyObject=Avalonia.StyledElement;
+global using Style=Avalonia.Styling.ControlTheme;
+global using ModifierKeys=Avalonia.Input.KeyModifiers;
+global using RoutedEventHandler=System.EventHandler<Avalonia.Interactivity.RoutedEventArgs>;
+global using MouseButtonEventHandler=System.EventHandler<Avalonia.Input.PointerPressedEventArgs>;
+global using ScrollChangedEventHandler=System.EventHandler<Avalonia.Controls.ScrollChangedEventArgs>;
+// These replace Avalonia's class of the same name.
+global using Window=Hopscura.PlainWindow;
+global using TextBox=Hopscura.Field;
+global using Brushes=Hopscura.NoBrushes;
+global using DrawingContext=Hopscura.Sketch;
+global using DrawingGroup=Hopscura.SketchGroup;
+global using StreamGeometry=Hopscura.Outline;
+global using MatrixTransform=Hopscura.MatrixTransform;
+global using Cursors=Hopscura.Cursors;
+global using Transform=Hopscura.Transform;
+global using BrushConverter=Hopscura.BrushConverter;
