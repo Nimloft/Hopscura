@@ -34,13 +34,13 @@ partial class Desktop {
   Metric(limits,"\uE968","Entry server").Text=S(policy,"relay")!=""?S(policy,"relay"):S(policy,"skip")!=""?"Not "+S(policy,"skip").Replace(",",", ")+" for now":"Fastest";
   Gap(b);
   var actions=Line(b);
-  foreach(string m in new[]{"inspect","refresh","reset"}){
-   Btn(actions,m=="inspect"?"Check blocked servers":m=="refresh"?"Update server list":"Restore defaults",()=>{
-    MustBeFree();
-    if(m=="reset" && !Ask("Restore the defaults? This unblocks every entry server, and turns off different countries and strict mode.","Restore"))return;
-    Send(new Map{{"action","firewall"},{"mode",m}});
-   },m=="inspect");
-  }
+  Action<string> run=m=>{
+   MustBeFree();
+   if(m=="reset" && !Ask("Restore the defaults? This unblocks every entry server, and turns off different countries and strict mode.","Restore"))return;
+   Send(new Map{{"action","firewall"},{"mode",m}});
+  };
+  Btn(actions,"Check blocked servers",()=>run("inspect"),true);
+  MenuButton(actions,"More","More for blocked entry servers",new[]{"Update server list","Restore defaults"},i=>run(i==0?"refresh":"reset"));
   var report=Parse(Value("FirewallReport"));
   if(report.Count==0){var none=Text(b,"Not checked yet. Check blocked servers to see which ones Obscura cannot use.",13,Muted);none.Margin=new Thickness(0,12,0,0);return;}
   var table=Box(content);

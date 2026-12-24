@@ -201,9 +201,13 @@ partial class Desktop {
   dnsSpeed=Btn(Line(head),"Run speed test",()=>Send(new Map{{"action","dns"},{"mode","speed"}}));dnsSpeed.Margin=new Thickness(0);DockPanel.SetDock((UIElement)dnsSpeed.Parent,Dock.Right);
   Text(head,"DNS speed from your exit",17,White,true);
   Hint(speed,"Looks up example.com with each provider through the VPN. Your DNS and connection do not change.");
-  speedRows=Add(speed,new StackPanel());FillSpeed();
+  // Closed until a test is run. The last results are a press away.
+  speedRows=Add(speed,new StackPanel{Visibility=Visibility.Collapsed});speedRows.Tag=new Action(ShowSpeedRows);
+  speedLine=Line(speed);speedLine.Margin=new Thickness(-9,6,0,-6);Soft(Btn(speedLine,"Show last results",ShowSpeedRows),"Show the last DNS speed results");
+  FillSpeed();speedLine.Visibility=speedRows.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
 
-  var block=Box(content);
+  // Only for Obscura's own DNS. Search can still show it, with a line that says so.
+  var block=Box(content);blockCard=(Border)block.Parent;blockAsked=false;block.Tag=new Action(()=>{blockAsked=true;UpdateDns();});
   var title=Add(block,new DockPanel());
   blockSave=Btn(Line(title),"Save blocking",()=>{
    var req=new Map{{"action","dns"},{"mode","blocking"}};
@@ -220,6 +224,8 @@ partial class Desktop {
   Btn(Find<StackPanel>("PageActions"),"Check privacy",RunPrivacy).Margin=new Thickness(0);
   UpdateDns();
  }
+ StackPanel speedLine;Border blockCard;bool blockAsked;
+ void ShowSpeedRows(){speedRows.Visibility=Visibility.Visible;speedLine.Visibility=Visibility.Collapsed;}
  // What is chosen for each kind, so looking at another kind loses nothing.
  readonly Dictionary<string,List<string>> spreadChosen=new Dictionary<string,List<string>>();
  static readonly string[] Homes={"cloudflare:United States","controld:Canada","nextdns:United States","dnssb:Germany","adguard:Cyprus","quad9:Switzerland"};
@@ -325,6 +331,7 @@ partial class Desktop {
   dnsSpeed.IsEnabled=idle && S(state,"state")=="connected";
   var active=Val(state,"dnsBlock") as Map;
   if(!blocksShown && active!=null){blocksShown=true;foreach(var b in blocks)b.Value.IsChecked=Yes(active,b.Key);blockSave.IsEnabled=idle;}
+  blockCard.Visibility=known && !own && !blockAsked?Visibility.Collapsed:Visibility.Visible;
   blockNote.Text=known && !own?"These filters only work with Obscura DNS. "+S(d,"name")+" is in use now.":"Mullvad's own filters, applied by Obscura. They also apply in the official Obscura app.";
  }
  // The speed test names a provider once, whichever of its filters is in use.

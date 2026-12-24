@@ -54,6 +54,16 @@ partial class Desktop {
   f.Body.Tag=f.Head.Tag=new Action(()=>f.Show(true));f.Head.Click+=(o,e)=>f.Show(!f.Shown);f.Update();return f;
  }
 
+ // A button with a menu under it.
+ Button MenuButton(Panel p,string text,string says,string[] items,Action<int> pick){
+  var words=new StackPanel{Orientation=Orientation.Horizontal};Text(words,text,14,White,true);Icon(words,"\uE70D",Muted,10).Margin=new Thickness(9,1,0,0);
+  var menu=new ContextMenu{Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,FontFamily=window.FontFamily,FontSize=14};
+  menu.Resources.MergedDictionaries.Add(window.Resources);menu.Style=(Style)window.FindResource("Menu");
+  for(int i=0;i<items.Length;i++){int n=i;var item=new MenuItem{Header=items[i],Style=(Style)window.FindResource("MenuLine")};item.Click+=(o,e)=>Safe(()=>pick(n));menu.Items.Add(item);}
+  Button b=null;b=Named(Btn(p,"",()=>Drop(menu,b)),says);b.Content=words;b.DataContext=menu;return b;
+ }
+ static void Drop(ContextMenu menu,Button under){menu.PlacementTarget=under;menu.IsOpen=true;}
+
  // A form behind a button, for adding to a list. "Cancel" puts the button back.
  StackPanel Form(Panel p,string open,out Action close){
   var line=Line(p);line.Margin=new Thickness(0,14,0,0);var form=Add(p,new StackPanel{Margin=new Thickness(0,8,0,0),Visibility=Visibility.Collapsed});
@@ -73,7 +83,7 @@ partial class Desktop {
  // The first few, and the rest behind "+2 more". With "open" the full wording can take their place.
  static void Tags(Panel p,List<Trait> all,bool canOpen){
   if(all.Count==0)return;
-  var host=Add(p,new StackPanel{Margin=new Thickness(0,8,0,0)});Action<bool,bool> fill=null;
+  var host=Add(p,new StackPanel{Margin=new Thickness(0,8,0,-4)});Action<bool,bool> fill=null;
   fill=(open,pressed)=>{
    host.Children.Clear();Button more=null;
    if(open)foreach(var t in all)Text(host,t.Full,13,Muted).Margin=new Thickness(0,0,0,5);

@@ -36,7 +36,7 @@ partial class Desktop {
   Setting(app,"Check for updates","Asks GitHub once a day and tells you if there is a newer version. Also applies to the Stream Deck plugin.",Value("CheckUpdates")!="0",on=>{
    Save("CheckUpdates",on?1:0);nextUpdateCheck=0;if(!on)Find<Button>("Update").Visibility=Visibility.Collapsed;});
   Setting(app,"Show notifications","Tells you when checks start failing, strict mode disconnects you or your DNS provider stops answering.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
-  WarningCard();
+  ShortcutCard();WarningCard();
  }
  void Setting(Panel p,string name,string about,bool value,Action<bool> save){
   var box=Check(p,name,value);

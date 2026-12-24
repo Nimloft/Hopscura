@@ -176,6 +176,18 @@ partial class Desktop {
   string hk="HKEY_CURRENT_USER\\"+HK,travel="{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"FR\",\"relay\":{\"only\":\"\",\"exclude\":\"FR\"},\"privacy\":true,\"test\":true,\"strict\":true,\"separate\":true,\"owned\":true,\"ram\":true}";
   Action<string> chosen=mine=>{Fresh(0,0);Fake.SetValue(hk+"\\Profiles","Travel",travel);if(mine!="")Fake.SetValue(hk+"\\Profiles",Mine,mine);Fake.SetValue(hk,"LastProfile","\"Travel\"");Open(0);Lay();};
   Func<string> own=()=>Fake.GetValue("HKEY_CURRENT_USER\\"+HK+"\\Profiles",Mine,"") as string;
+  // The menu on Firewall.
+  foreach(string item in new[]{"Update server list","Restore defaults"}){string name=item;pressed++;Report1("Firewall",name,()=>{Fresh(5,0);var drop=(ContextMenu)Under(content).OfType<Button>().Select(b=>b.DataContext).First(x=>x is ContextMenu);Around(()=>drop.Items.OfType<MenuItem>().First(x=>x.Header as string==name).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));},false);}
+  // The kill switch goes back after a no, and shows what was asked for after a yes.
+  if(scene=="connected" || scene=="disconnected")foreach(int answer in new[]{-1,0}){
+   Fresh(5,0);Fake.Answer=answer;killBox.IsChecked=true;Pump();want((killBox.IsChecked==true)==(answer==0) && File.Exists(F("request.json"))==(answer==0),"The kill switch after answer "+answer);
+   UpdateKill();want((killBox.IsChecked==true)==(answer==0),"The kill switch a second later");
+  }
+  Fake.Answer=-1;
+  // A mistake inside a closed group opens it.
+  Fresh(1,3);Func<bool> shut=()=>!Under(content).OfType<TextBlock>().Where(Shows).Any(t=>t.Text==HostTitle);want(shut(),"The groups start closed");
+  Under(content).OfType<TextBox>().First(t=>System.Windows.Automation.AutomationProperties.GetName(t)==HostTitle).Text="Nobody";Fake.Answer=-1;press("Save profile");
+  want(!shut() && notice.Text.StartsWith("Choose a company"),"A company that does not exist: "+notice.Text);editor=null;
   if(scene!="setup"){
    chosen("");Func<List<string>> words=()=>Under(content).OfType<TextBlock>().Where(Shows).Select(t=>t.Text).ToList();
    want(words().Contains("Avoids France") && words().Contains("Mullvad-owned") && !words().Contains("Strict mode") && !words().Contains("RAM only"),"The tags of a profile");
@@ -212,15 +224,17 @@ partial class Desktop {
  void ScrollList(){
   Action<bool,string> want=(ok,what)=>{if(!ok)to.WriteLine("BUG\t"+scene+"\tCountry list\t"+what);};
   window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=-9000;window.Top=0;window.Width=1000;window.Height=720;window.ShowInTaskbar=false;window.ShowActivated=false;
-  Fresh(1,0);EditProfile("");window.Show();Find<Grid>("Root").InvalidateMeasure();Pump();
-  var popup=Below(content).OfType<Popup>().First();popup.Child.Opacity=0;var search=Under((StackPanel)popup.Parent).OfType<TextBox>().First();
+  foreach(string label in new[]{"Never use on either hop",HostTitle}){
+  Fresh(1,101);window.Show();Find<Grid>("Root").InvalidateMeasure();Pump();
+  var popup=Below(content).OfType<Popup>().First(x=>Under((StackPanel)x.Parent).OfType<TextBlock>().Any(t=>t.Text==label));popup.Child.Opacity=0;var search=Under((StackPanel)popup.Parent).OfType<TextBox>().First();
   Action open=()=>{search.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,0,null,search){RoutedEvent=System.Windows.Input.Keyboard.GotKeyboardFocusEvent});Pump();};
-  open();var inside=(ScrollViewer)((Border)popup.Child).Child;want(popup.IsOpen && inside.ScrollableHeight>200,"It does not open");
-  inside.ScrollToVerticalOffset(150);Pump();want(popup.IsOpen && inside.VerticalOffset>100,"It closes when it is scrolled");
+  open();var inside=(ScrollViewer)((Border)popup.Child).Child;want(popup.IsOpen && inside.ScrollableHeight>(label==HostTitle?100:200),"It does not open");
+  inside.ScrollToVerticalOffset(110);Pump();want(popup.IsOpen && inside.VerticalOffset>100,"It closes when it is scrolled");
   if(!popup.IsOpen)open();
   want(!Under(popup.Child).OfType<Control>().Any(c=>c.Focusable && c.IsVisible),"Its scroll bar takes the keyboard from the field, which closes it: "+string.Join(", ",Under(popup.Child).OfType<Control>().Where(c=>c.Focusable).Select(c=>c.GetType().Name)));
   var page=Find<ScrollViewer>("Scroll");want(page.ScrollableHeight>0,"The page has nothing to scroll");
   page.ScrollToVerticalOffset(20);Pump();want(!popup.IsOpen,"It stays behind when the page moves");
+  }
   editor=null;window.Hide();
  }
  static IEnumerable<object> Below(DependencyObject root){foreach(var c in LogicalTreeHelper.GetChildren(root)){yield return c;if(c is DependencyObject)foreach(var x in Below((DependencyObject)c))yield return x;}}

@@ -51,7 +51,7 @@ partial class Desktop {
 
  void AutomationView(){
   Hint(content,"Rules run while this app, including in the tray, or Stream Deck is open.");((TextBlock)content.Children[0]).Margin=new Thickness(0,0,0,14);
-  ProgramCard();ScheduleCard();RotationCard();ShortcutCard();
+  ProgramCard();ScheduleCard();RotationCard();
  }
  // One saved line: what it does on the left, buttons on the right.
  static StackPanel Entry(Panel p,string title,string detail){
@@ -61,8 +61,8 @@ partial class Desktop {
  }
  void ProgramCard(){
   var box=Box(content);
-  Text(box,"Profile for a program",17,White,true);
-  Hint(box,"Switches profile when a program opens, and back when it closes. Only while the VPN is connected, because switching drops the connection for a few seconds. If several are open, the first in the list wins.");
+  Title(box,box,"Profile for a program","Only while the VPN is connected. If several are open, the first in the list wins.");
+  Hint(box,"Switches profile when a program opens, and back when it closes. Each switch drops the connection for a few seconds.");
   var rules=AppRules(Value("AppProfiles"));
   Action<List<Map>> store=list=>{Save("AppProfiles",list);Open(AutoPage);};
   foreach(var item in rules){
@@ -70,8 +70,8 @@ partial class Desktop {
    if(rules.IndexOf(r)>0)Named(Btn(buttons,"Move up",()=>{int i=rules.IndexOf(r);rules.RemoveAt(i);rules.Insert(i-1,r);store(rules);}),"Move "+S(r,"app")+" up");
    var remove=Btn(buttons,"Remove",()=>{rules.Remove(r);store(rules);});remove.Margin=new Thickness(0);Named(remove,"Remove "+S(r,"app"));
   }
-  Gap(box,6);
-  var fields=Columns(box,2);
+  Action close;var form=Form(box,"Add program",out close);
+  var fields=Columns(form,2);
   var a=Add(fields,new StackPanel());var b=Add(fields,new StackPanel());
   Label(a,"Program");
   var row=Add(a,new DockPanel());
@@ -81,20 +81,21 @@ partial class Desktop {
   name=Named(Add(row,new TextBox{MaxLength=104}),"Program file name");name.ToolTip="The file name, such as game.exe";
   Label(b,"Profile");
   var profile=Named(Choice(b,Names(),0),"Profile for this program");
-  var auto=Check(box,"Switch without asking, once the connection is quiet",false);auto.Margin=new Thickness(0,12,0,12);
-  var add=Btn(Line(box),"Add program",()=>{
+  var auto=Check(form,"Switch without asking, once the connection is quiet",false);auto.Margin=new Thickness(0,12,0,12);
+  var last=Line(form);var add=Btn(last,"Save program",()=>{
    string app=name.Text.Trim();if(app!="" && !app.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))app+=".exe";
    if(!Regex.IsMatch(app,AppPattern))throw new Exception("Enter the program's file name, such as game.exe.");
    if(rules.Count>=20)throw new Exception("You can keep 20 programs. Remove one first.");
    rules.RemoveAll(r=>S(r,"app").Equals(app,StringComparison.OrdinalIgnoreCase));
    rules.Add(new Map{{"app",app},{"profile",profile.SelectedItem.ToString()},{"auto",auto.IsChecked==true}});store(rules);
   });
+  Btn(last,"Cancel",close);
   if(Names().Length==0){add.IsEnabled=false;profile.Items.Add("No profiles saved");profile.SelectedIndex=0;profile.IsEnabled=false;}
  }
  void ScheduleCard(){
   var box=Box(content);
-  Text(box,"Schedule",17,White,true);
-  Hint(box,"Connects with a profile or changes DNS at a set time. Connecting drops the current connection for a few seconds. If the PC is asleep, a time missed by more than 10 minutes is skipped.");
+  Title(box,box,"Schedule","If the PC is asleep, a time missed by more than 10 minutes is skipped.");
+  Hint(box,"Connects with a profile or changes DNS at a set time. Connecting drops the current connection for a few seconds.");
   var list=SchedulesIn(Value("Schedules"));
   Action store=()=>{Save("Schedules",list);Open(AutoPage);};
   foreach(var item in list.OrderBy(x=>S(x,"time")).ToList()){
@@ -103,17 +104,17 @@ partial class Desktop {
    Named(Btn(buttons,Yes(s,"on")?"Pause":"Resume",()=>{s["on"]=!Yes(s,"on");store();}),(Yes(s,"on")?"Pause ":"Resume ")+S(s,"time"));
    var remove=Btn(buttons,"Remove",()=>{list.Remove(s);store();});remove.Margin=new Thickness(0);Named(remove,"Remove "+S(s,"time"));
   }
-  Gap(box,6);
-  var fields=Columns(box,3);
+  Action close;var form=Form(box,"Add to schedule",out close);
+  var fields=Columns(form,3);
   var time=Input(Add(fields,new StackPanel()),"Time","08:30");time.MaxLength=5;
   var a=Add(fields,new StackPanel());Label(a,"Do this");var kind=Named(Choice(a,new[]{"Connect with a profile","Change DNS"}),"Scheduled action");
   var b=Add(fields,new StackPanel());Label(b,"Use");
   var profile=Named(Choice(b,new[]{AnyExit}.Concat(Names())),"Scheduled profile");var choose=Add(b,new StackPanel());var provider=new DnsPick(choose,choose,"obscura","Scheduled DNS provider",false);
   Action swap=()=>{profile.Visibility=kind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;choose.Visibility=kind.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;};
   kind.SelectionChanged+=(o,e)=>swap();swap();
-  Label(box,"Days");
-  var days=Line(box);var picks=DayNames.Select(d=>{var c=Check(days,d,true);c.Style=(Style)window.FindResource("Pill");return c;}).ToArray();
-  var add=Btn(Line(box),"Add to schedule",()=>{
+  Label(form,"Days");
+  var days=Line(form);var picks=DayNames.Select(d=>{var c=Check(days,d,true);c.Style=(Style)window.FindResource("Pill");return c;}).ToArray();
+  var last=Line(form);var add=Btn(last,"Save schedule",()=>{
    string on=string.Concat(picks.Select(d=>d.IsChecked==true?"1":"0"));
    if(!on.Contains("1"))throw new Exception("Choose at least one day.");
    if(list.Count>=20)throw new Exception("You can keep 20 schedules. Remove one first.");
@@ -125,6 +126,7 @@ partial class Desktop {
    }else s["profile"]=profile.SelectedIndex==0?"":profile.SelectedItem.ToString();
    list.Add(s);store();
   });
+  Btn(last,"Cancel",close);
   ((FrameworkElement)add.Parent).Margin=new Thickness(0,16,0,0);
  }
 
@@ -132,8 +134,8 @@ partial class Desktop {
  static readonly int[] Hours={0,1,2,4,8,12,24};
  TextBlock rotateNext;
  void RotationCard(){
-  var box=Box(content);Text(box,"Change exit regularly",17,White,true);
-  Hint(box,"Moves to a new exit within the same profile, so sites cannot follow one address for long. It waits for a quiet minute, so calls, games and downloads are not interrupted. After half an hour, a gap of a few seconds is enough. It does not move while a program with its own profile is open.");
+  var box=Box(content);Title(box,box,"Change exit regularly","It stays within the same profile and waits for a quiet minute, so calls, games and downloads are not interrupted. After half an hour, a gap of a few seconds is enough. It does not move while a program with its own profile is open.");
+  Hint(box,"Moves to a new exit, so sites cannot follow one address for long. Each move drops the connection for a few seconds.");
   int now;int.TryParse(Value("RotateHours"),out now);
   Label(box,"Change exit");
   var every=Named(Choice(box,Hours.Select(h=>h==0?"Never":h==1?"Every hour":"Every "+h+" hours"),Math.Max(0,Array.IndexOf(Hours,now))),"Change exit");
@@ -205,8 +207,8 @@ partial class Desktop {
  }
  void ShortcutCard(){
   var box=Box(content);
-  Text(box,"Keyboard shortcuts",17,White,true);
-  Hint(box,"Work in every program while Hopscura is open or in the tray. Click a field and press the keys. Backspace clears it.");
+  Title(box,box,"Keyboard shortcuts","They work in every program while Hopscura is open or in the tray.");
+  Hint(box,"Click a field and press the keys. Backspace clears it.");
   var saved=Shortcuts(Value("Hotkeys"));var row=Columns(box,2);
   for(int i=0;i<ShortcutIds.Length;i++){
    string id=ShortcutIds[i];
@@ -269,9 +271,8 @@ partial class Desktop {
 #else
  static Map SavedKill(){return Parse((string)Registry.GetValue(@"HKEY_LOCAL_MACHINE\"+HK,"KillSwitch","")??"");}
 #endif
- TextBlock killName,killAbout,killStatus;
- Button killButton;
- CheckBox killLan;
+ TextBlock killAbout,killStatus;
+ CheckBox killLan,killBox;bool killSetting;
  Border killCard;
  string KillText(){
   switch(S(state,"killSwitch")){case "on":return "On";case "blocking":return "Blocking";case "ready":return "Ready";case "off":return "Off";}
@@ -286,27 +287,29 @@ partial class Desktop {
  }
  void KillCard(){
   var box=Box(content);
-  var head=Add(box,new DockPanel());
-  killButton=Btn(Line(head),"",()=>{
-   if(Yes(SavedKill(),"on")){KillOff();return;}
-   KillOn(killLan.IsChecked==true);
-  });killButton.Margin=new Thickness(0);DockPanel.SetDock((UIElement)killButton.Parent,Dock.Right);
-  Text(head,"Kill switch",17,White,true);
-  killName=Text(box,"",16,White,true);killName.Margin=new Thickness(0,8,0,0);
-  killAbout=Text(box,"",13,Muted);killAbout.Margin=new Thickness(0,4,0,8);
+  killBox=Check(box,"Kill switch",false);killBox.FontSize=17;killBox.FontWeight=FontWeights.SemiBold;killBox.Margin=new Thickness(0);
+  Explain(killBox,box,"When the VPN connects, Hopscura closes connections that were opened before it, so programs reconnect inside. The kill switch also stops the ones Windows cannot close, such as calls and IPv6.");
+  RoutedEventHandler flip=(o,e)=>{
+   if(killSetting)return;
+   Safe(()=>{if(killBox.IsChecked==true)KillOn(killLan.IsChecked==true);else KillOff();});
+   UpdateKill();                                          // Back again after a no, or when it could not be asked for.
+  };
+  killBox.Checked+=flip;killBox.Unchecked+=flip;
+  killAbout=Text(box,"",14,Muted);killAbout.Margin=new Thickness(0,6,60,10);
   killLan=Check(box,"Keep printers and other devices on my network working",KeepLan);
   Hint(box,"Turn the kill switch off to change this. Virtual machines, WSL and devices sharing this PC's connection are not covered.");
-  Hint(box,"When the VPN connects, Hopscura closes connections that were opened before it, so programs reconnect inside. The kill switch also stops the ones Windows cannot close, such as calls and IPv6.");
   UpdateKill();
  }
  void UpdateKill(){
-  if(killName==null)return;
+  if(killBox==null)return;
   bool on=Yes(SavedKill(),"on");string now=S(state,"killSwitch");
-  killName.Text=KillText();killName.Foreground=B(now=="blocking" || S(state,"killError")!=""?Amber:on?Good:White);
+  // Shows what was asked for until Windows has done it.
+  if(!installing && !(busy && lastAction=="killswitch")){killSetting=true;killBox.IsChecked=on;killSetting=false;}
+  killAbout.Foreground=B(now=="blocking" || S(state,"killError")!=""?Amber:Muted);
   killAbout.Text=S(state,"killError")!=""?"Windows did not accept the kill switch, so traffic is not protected. "+S(state,"killError")
-   :now=="blocking"?"The VPN is down. Only Obscura can use the internet until it reconnects.":now=="ready"?"Starts with the next connection. Nothing is blocked now."
+   :now=="blocking"?"Blocking now. The VPN is down. Only Obscura can use the internet until it reconnects.":now=="ready"?"Ready. Starts with the next connection. Nothing is blocked now."
    :on?"If the VPN drops, only Obscura can use the internet.":"If the VPN drops, programs keep using your normal connection.";
-  killButton.Content=on?"Turn off":"Turn on";killButton.IsEnabled=on || (ready && !busy);killLan.IsEnabled=!on;
+  killBox.IsEnabled=on || (ready && !busy);killLan.IsEnabled=!on;
  }
  // Must work when nothing else does: with the helper busy or missing, it asks Windows for approval and runs the tool directly.
  void KillOff(){

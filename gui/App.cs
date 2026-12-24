@@ -90,7 +90,7 @@ partial class Desktop {
    if(dnsFailed)msg+=", but its DNS was not applied. "+S(st,"dnsError");
    Note(msg,stage=="error" || dnsFailed || killFailed || (stage=="dns" && !Yes(st,"ok")));
    ObscuraDone(st);
-   if(stage=="dns" && page==DnsPage && S(st,"mode")=="speed")FillSpeed();
+   if(stage=="dns" && page==DnsPage && S(st,"mode")=="speed"){FillSpeed();ShowSpeedRows();}
    if((stage=="firewall" || stage=="killswitch") && page==5)Open(5);
    if((stage=="connected" || stage=="speed") && page==3)Open(3);
    if((stage=="leak" || lastAction=="privacy") && page==CheckPage)FillPrivacy();
@@ -142,7 +142,7 @@ partial class Desktop {
  }
  void Open(int index){
   if(!MayLeave())return;
-  editor=null;benchmarkStep=null;latencyBars=null;killName=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
+  editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
   Find<StackPanel>("PageActions").Children.Clear();
   currentHero=null;
   page=index;setup.Visibility=ready || preview || index==0?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
@@ -216,7 +216,7 @@ partial class Desktop {
   ApplyLook();WatchLook(app);PlaceWindow();
   ready=Current();
   BuildTray();ReadBunny();
-  Safe(()=>{var taken=ApplyShortcuts();if(taken.Count>0)Note(string.Join(" and ",taken)+(taken.Count>1?" are":" is")+" used by another program. Change it under "+PathOf(AutoPage)+".",true);});
+  Safe(()=>{var taken=ApplyShortcuts();if(taken.Count>0)Note(string.Join(" and ",taken)+(taken.Count>1?" are":" is")+" used by another program. Change it under "+PathOf(6)+".",true);});
   // The folder may have moved since this was turned on.
   if(StartsWithWindows())StartWithWindows(true);
   Find<Button>("Tray").Click+=(o,e)=>window.Hide();Find<Button>("Mini").Click+=(o,e)=>Safe(()=>ShowMini(true));

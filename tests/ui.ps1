@@ -16,6 +16,7 @@ try {
         @('(?<![\w.])Process\.Start\(','Fake.Start('),@('Process\.GetProcessesByName\(','Fake.None('),@('Clipboard\.SetText\(','Fake.Clip('),
         @('\b(dialog|d)\.ShowDialog\(window\)','Fake.File($1)'),@('WebRequest\.Create\(','Fake.Web('),@('new WebClient\(\)','Fake.Client()'),@('System\.Net\.Dns\.GetHostAddresses\(','Fake.Lookup('),
         @('int Choose\(string message,bool danger,params string\[\] actions\)\{','$0if(Fake.Folder!="")return Fake.Choose(message,actions);'),
+        @('static void Drop\(ContextMenu menu,Button under\)\{','$0Fake.Did("menu");if(Fake.Folder!="")return;'),
         @('void Search\(\)\{','$0Fake.Did("search");if(Fake.Folder!="")return;'),
         @('void ShowMini\(bool \w+\)\{','$0Fake.Did("mini window");if(Fake.Folder!="")return;'),@('void Restore\(\)\{','$0Fake.Did("show the window");if(Fake.Folder!="")return;'),
         @('var taken=new List<string>\(\);if\(preview\)return taken;','var taken=new List<string>();if(Fake.Folder!="")return taken;'),
