@@ -903,12 +903,27 @@ function Initialize-RelayFilter {
     $script:RelayReady = $true
 }
 
+# The app's "Maximum privacy", with the same lists (gui/Private.cs, which says why these). Neither server is ever in the home country.
+function New-PrivateProfile([string]$HomeCode) {
+    $abroad = { param($Codes) @($Codes | Where-Object { $_ -ne $HomeCode }) -join ',' }
+    return @{where='Countries'; countries=(& $abroad ('CH','EE','FI','PL')); exclude=''; relay=@{only=(& $abroad ('CH','CZ','PL')); exclude=''}
+        privacy=$true; test=$false; strict=$true; separate=$true; hosts='DataPacket'; owned=$true; dns=@{provider='obscura'}}
+}
+
 function Save-RouteProfile {
     $name = Read-Choice 'Profile name (letters, digits, underscore or dash)'
     if ($name -notmatch '^[a-z0-9_-]{1,32}$') { throw 'Invalid name.' }
     if (((Get-ItemProperty -LiteralPath $ProfileKey -Name $name -ErrorAction SilentlyContinue).$name) -and
         (Read-Choice 'Overwrite this profile? [Y/N]') -ne 'Y') { return }
-    $mode = Read-Choice 'Exit selection: Local, International, Countries, Abroad (both hops) or Exclude (both hops)'
+    $mode = Read-Choice 'Exit selection: Local, International, Countries, Abroad (both hops) or Exclude (both hops). Private fills in everything for maximum privacy'
+    if ($mode -eq 'Private') {
+        $profile = New-PrivateProfile $OriginCode
+        if (!(Test-Path $ProfileKey)) { $null = New-Item -Path $ProfileKey -Force }
+        Set-ItemProperty -LiteralPath $ProfileKey -Name $name -Value (ConvertTo-Json $profile -Compress)
+        Write-Host "Saved $name. Exits in $($profile.countries), entry servers in $($profile.relay.only). Applying it replaces the entry server rules."
+        Write-Host 'Strict mode is not a kill switch. Keep that on too, so traffic cannot leave outside the VPN.'
+        return
+    }
     if ($mode -notin 'Local','International','Countries','Abroad','Exclude') { throw 'Unknown exit selection.' }
     $only = if ($mode -eq 'Countries') { Read-Choice 'Exit countries (DE,NL)' }
     if ($mode -eq 'Countries' -and !(ConvertTo-CountrySet $only 'Exits').Count) { throw 'Enter exit countries.' }

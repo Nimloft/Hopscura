@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Maximum privacy.** A button on **Profiles** opens a new profile that is filled in already: two hops in different countries outside the Fourteen Eyes and outside your own, exits that Mullvad owns, no hosting company with both ends, strict mode, Privacy Mode and Obscura DNS. You can change all of it before you save. Under it, **Also for this PC** shows whether the kill switch, the post-quantum tunnel, packet padding and a new WireGuard key for every connection are on, and whether local networks behind your router are reached outside the VPN, with a button to change each. In the terminal, answer `Private` when you save a profile.
 - The menu of `Hopscura.bat` says **entry server** instead of relay, like everything else.
 
 ## Hopscura 1.5.0

@@ -113,6 +113,8 @@ Set-Text 'Overview.cs' 'Connect from the app or Stream Deck","The keys keep work
 Set-Text 'Firewall.cs' 'Windows Firewall stops Obscura from using entry servers you have ruled out. This also affects the official Obscura app, and stays' 'A firewall rule stops Obscura from using entry servers you have ruled out. It also counts for Obscura''s own command, and stays'
 Set-Text 'Obscura.cs' '"Connect when the Obscura app opens","Only works when the official app opens. For Hopscura, use Connect when Hopscura starts, under Settings → App."' '"Connect when Obscura starts","Also when the computer starts, before you sign in."'
 Set-Text 'Obscura.cs' 'Reach local networks behind your router","Devices on your own network already work. This adds others, such as a second router, a guest network or an office range. That traffic' 'Reach local networks outside the VPN","Printers, routers and other devices near you. That traffic'
+Set-Text 'Private.cs' 'near="Local networks behind your router"' 'near="Local networks outside the VPN"'
+Set-Text 'Private.cs' 'Devices on your own network work without it.' 'Printers and other devices on your network need it.'
 Set-Text 'Quick.cs' 'Reach local networks behind your router|12' 'Reach local networks outside the VPN|12'
 Set-Text 'Obscura.cs' 'The same settings as in the official app.' 'Obscura''s own settings.'
 Set-Text 'Obscura.cs' '"Official Obscura app"' '"Your Obscura account"'

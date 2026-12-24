@@ -145,6 +145,12 @@ partial class Desktop {
   var mullvads=Fresh();mullvads["owned"]=true;Must(Yes(CleanProfile(mullvads),"owned") && Yes(WithRoute(mullvads,0),"owned") && !CleanProfile(Fresh()).ContainsKey("owned") && also(mullvads,false)==OwnedTitle && also(mullvads,true)=="","a profile with only owned servers");
   Func<string,string> noted=s=>ExitNote(Parse("{\"exitHost\":\"M247\""+s+"}"));
   Must(noted("")=="Hosted by M247" && noted(",\"exitOwned\":false,\"exitRam\":true")=="Rented from M247  ·  RAM-only" && noted(",\"exitOwned\":true,\"exitRam\":false")=="Owned by Mullvad  ·  Not RAM-only" && ExitNote(new Map())=="Hosting company unknown","what the exit server is");
+  // Maximum privacy: valid, never at home, and each allowed exit country leaves an entry server in another one.
+  foreach(var home in new[]{"GB","CH","PL","FI",""}){
+   var most=PrivateProfile(home);var way=(Map)most["relay"];var ins=S(way,"only").Split(',');var outs=S(most,"countries").Split(',');
+   Must(CleanProfile(most)!=null && Json.Serialize(CleanProfile(most)["relay"])==Json.Serialize(way) && !ins.Concat(outs).Contains(home) && outs.All(o=>ins.Any(i=>i!=o)),"maximum privacy from "+home);
+   Must(Yes(most,"strict") && Yes(most,"separate") && Yes(most,"owned") && Yes(most,"privacy") && !Yes(most,"test") && S(most,"hosts")=="DataPacket" && S(Val(most,"dns") as Map,"provider")=="obscura","what maximum privacy turns on");
+  }
   Must(CancelledText(new Map{{"connected",true}}).Contains("kept") && !CancelledText(new Map()).Contains("kept"),"what a cancelled task says");
   Must(CleanTime("8:05")=="08:05","time");Refused(()=>CleanTime("24:00"),"time 24:00");
   Must(AppRules("[{\"app\":\"a.exe\",\"profile\":\"P\"},{\"app\":\"..\\\\a.exe\",\"profile\":\"P\"},{\"app\":\"b.exe\",\"profile\":\"bad name\"}]").Count==1,"program rules");
@@ -327,6 +333,7 @@ partial class Desktop {
   state["route"]="Entry mismatch";shoot("mismatch",0,1070,772);
   Open(1);EditProfile("Travel");shoot("form",-1,1070,0);unfoldAll();shoot("form-open",-1,1070,0);shoot("form-small",-1,920,0);Recolour(true);shoot("form-light",-1,1070,0);Recolour(false);editor=null;
   Open(1);EditProfile("Travel");Under(content).OfType<TextBox>().First().Text="Trip";shoot("rename",-1,920,0);editor=null;
+  state["obscura"]=new Map{{"quantum",true},{"padding",false},{"lan",true}};Open(1);NewPrivate();shoot("private",-1,1070,0);state.Remove("obscura");unfoldAll();shoot("private-small",-1,920,0);Recolour(true);shoot("private-light",-1,1070,0);Recolour(false);editor=null;
   Open(1);EditProfile(Mine);shoot("mine",-1,1070,0);editor=null;
   Must(RouteGap("International","TR","","DataPacket")=="" && RouteGap("Countries","TR,NL","NL","DataPacket").EndsWith("with these settings.") && RouteGap("Countries","TR","TR","DataPacket")=="","the routes that can run out of exits");
   Func<string[]> warned=()=>Under(content).OfType<TextBlock>().Where(t=>t.Visibility==Visibility.Visible && t.ActualHeight>0 && t.Text.Contains("which you avoid")).Select(t=>t.Text).ToArray();

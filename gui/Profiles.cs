@@ -36,6 +36,7 @@ partial class Desktop {
  // Every profile with what it does. The form opens for one of them, or a new one.
  void ProfileList(){
   content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();var actions=Find<StackPanel>("PageActions");actions.Children.Clear();useTags.Clear();
+  Btn(actions,PrivateTitle,NewPrivate).ToolTip="A new profile that is filled in for maximum privacy. You can change it before you save.";
   Btn(actions,"New profile",()=>EditProfile(""),true).Margin=new Thickness(0);
   var box=Box(content);Text(box,"Your profiles",17,White,true);
   Hint(box,"A profile keeps a route and its options under a name, for a network, a program, a schedule or a Stream Deck key.");
@@ -61,15 +62,21 @@ partial class Desktop {
   return S(state,"state")=="connected" && exit!="" && S(made,"exit")==exit?Called(S(made,"profile")):"";
  }
  void ShowInUse(){string now=InUse();foreach(var t in useTags)t.Value.Visibility=now!="" && Same(t.Key,now)?Visibility.Visible:Visibility.Collapsed;}
- // "route" opens it on a route that still needs a country. "seed" fills in a new profile.
- void EditProfile(string name,int route=-1,Map seed=null){
+ // "route" opens it on a route that still needs a country. "seed" fills in a new profile. "max" is for the one in Private.cs.
+ void EditProfile(string name,int route=-1,Map seed=null,bool max=false){
+  extraRows=null;
   content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();Find<StackPanel>("PageActions").Children.Clear();
   bool mine=IsMine(name);var p=mine?MineNow():seed??Profile(name);var r=Val(p,"relay") as Map;
   var back=Soft(Btn(Line(content),"",()=>Open(1)),"All profiles");((FrameworkElement)back.Parent).Margin=new Thickness(-9,-4,0,8);
   var backWords=new StackPanel{Orientation=Orientation.Horizontal};Icon(backWords,"\uE72B",Accent,12).Margin=new Thickness(0,1,8,0);var allOf=Text(backWords,"All profiles",13,Accent,true);allOf.VerticalAlignment=VerticalAlignment.Center;back.Content=backWords;
+  if(max){
+   var about=Box(content);Text(about,PrivateTitle,17,White,true);
+   Hint(about,"Two servers in two countries, hosted by two companies, with an exit that Mullvad owns. The countries it starts with are outside the Fourteen Eyes intelligence alliance, and yours is left out. Which ones to trust is your choice, so change them if you like.");
+   Hint(about,"Few servers fit, so it can be slower. If none is available, Hopscura does not connect.");
+  }
   var box=Box(content);
   var pair=Columns(box,2);var a=Add(pair,new StackPanel());var b=Add(pair,new StackPanel());
-  var title=Input(a,"Profile name",name);
+  var title=Input(a,"Profile name",max?PrivateName:name);
   var renames=Text(a,"",13,Muted);renames.Margin=new Thickness(0,6,0,0);renames.Visibility=Visibility.Collapsed;
   title.TextChanged+=(o,e)=>{string to=title.Text.Trim();bool other=name!="" && to!="" && to!=name;renames.Text=other?"Renames "+name+" everywhere it is used, also on Stream Deck keys.":"";renames.Visibility=other?Visibility.Visible:Visibility.Collapsed;};
   if(mine){a.Children.Clear();Text(a,MineTitle,17,White,true).Margin=new Thickness(0,9,0,0);Hint(a,"Used when no profile is chosen. Saves as you change it.");}
@@ -117,6 +124,7 @@ partial class Desktop {
   test=Check(advanced.Body,"Test the best five exits before connecting (takes a few minutes)",Yes(p,"test"));
   dnsField=DnsPicker(advanced.Body,Val(p,"dns") as Map);
   foreach(var f in new[]{entries,exits,advanced})f.Update();
+  if(max)ExtraCard();
 
   Action adjust=()=>{
    bool both=mode.SelectedIndex<2;

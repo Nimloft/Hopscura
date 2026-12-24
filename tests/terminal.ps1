@@ -97,6 +97,12 @@ foreach ($name in 'Trip','Travel') {
 $null=Use-Menu 'N',''; Assert-True ($reg["$SettingsKey|Networks"] -ceq '[{"network":"Office","profile":"Work"}]') "N does not forget: $($reg["$SettingsKey|Networks"])"
 $null=Use-Menu 'S','New','Abroad','US','','','N','Y','N','Y','N','N'; $new=$reg["$ProfileKey|New"] | ConvertFrom-Json
 Assert-True ($new.where -eq 'Abroad' -and $new.relay.exclude -eq 'US' -and $new.privacy -and $new.separate -and !$new.strict) "S saved: $($reg["$ProfileKey|New"])"
+# Maximum privacy asks for nothing but a name. It has what the app has, and never the home country.
+$null=Use-Menu 'S','Max','Private'; $max=$reg["$ProfileKey|Max"] | ConvertFrom-Json
+Assert-True ($max.where -eq 'Countries' -and $max.owned -and $max.separate -and $max.strict -and $max.privacy -and !$max.test -and $max.dns.provider -eq 'obscura') "Private saved: $($reg["$ProfileKey|Max"])"
+$app=[IO.File]::ReadAllText("$root\gui\Private.cs")
+foreach ($pair in @('PrivateExits',$max.countries),@('PrivateEntries',$max.relay.only),@('PrivateHosts',$max.hosts)) { Assert-True ($app.Contains("$($pair[0])=`"$($pair[1])`"")) "The app has other $($pair[0]) than $($pair[1])" }
+foreach ($code in 'CH','PL','fi') { $at=New-PrivateProfile $code; Assert-True ($code -notin ($at.countries -split ',') -and $code -notin ($at.relay.only -split ',')) "Private uses the home country $code" }
 # The list the monitor gives to the keys: read from the registry as it is, and without a name that is in use again.
 $list=@(Get-RenamedProfiles); Assert-True ($list.Count -eq 1 -and $list[0].from -eq 'Travel' -and $list[0].to -eq 'Trip') "Renamed: $(ConvertTo-Json $list -Compress)"
 $reg["$ProfileKey|Travel"]='{}'; Assert-True (!@(Get-RenamedProfiles).Count) 'A name that is in use again is given to the keys'

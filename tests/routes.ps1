@@ -230,6 +230,28 @@ foreach ($a in $constants) { . ([scriptblock]::Create($a.Extent.Text)) }
     if ($before.Owned) { throw 'The choice outlived the profile' }
     . Select-RouteProfile 'Any'; if ($Filter.Owned) { throw 'Another profile kept it' }
 }
+# Maximum privacy, from the saved profile to the rules of the connection: only exits that fit, and an entry server in another allowed country.
+& {
+    $made=@{Max=(ConvertTo-Json (New-PrivateProfile 'PL') -Compress)}
+    function Get-ItemProperty { $made }
+    function Read-Json($url) {
+        if ($url -eq 'api/relays') { return @(@{id='ZRH-001';country_code='ch';city_code='zrh';city_name='Zurich';ip_v4='1.1.1.1'},@{id='PRG-001';country_code='cz';city_code='prg';city_name='Prague';ip_v4='8.8.8.8'},@{id='AMS-001';country_code='nl';city_code='ams';city_name='Amsterdam';ip_v4='9.9.9.9'}) }
+        if ($url -eq 'api/exits2') { return @{exits=@(foreach ($n in 'ch-good','ch-rent','fi-good','fi-same','pl-home','se-eyes') { @{id=$n;country_code=$n.Substring(0,2);city_code='x';provider_id=$n;city_name=$n} })} }
+        $row={ param($Name,$Owned,$Company) @{hostname=$Name;active=$true;ipv4_addr_in='8.8.4.4';provider=$Company;owned=$Owned} }
+        return @{wireguard=@{relays=@((& $row 'ch-good' $true '31173'),(& $row 'ch-rent' $false 'M247'),(& $row 'fi-good' $true 'Blix'),(& $row 'fi-same' $true 'DataPacket'),(& $row 'pl-home' $true 'xtom'),(& $row 'se-eyes' $true '31173'))}}
+    }
+    $OriginCode='PL'; $InheritedCountry=''; $Filter=@{Owned=$false}
+    . Select-RouteProfile 'Max'
+    if (!$StrictCountries -or !$SeparateCountries -or !$PrivacyMode -or $BothHops -or $Action -ne '1' -or $ProfileDns.provider -ne 'obscura') { throw 'Maximum privacy lost an option' }
+    $got=(@((Get-Ranking $false).Best | ForEach-Object { $_.Exit.ID }) | Sort-Object) -join ','
+    if ($got -ne 'ch-good,fi-good') { throw "Maximum privacy chose from $got" }
+    foreach ($case in @('ch','PRG-001'),@('fi','ZRH-001,PRG-001')) {
+        $rules=New-ConnectionPolicy (Get-BasePolicy $Policy) $case[0] $SeparateCountries $StrictCountries
+        $in=(@(Read-Json 'api/relays') | Where-Object { Test-Relay $rules $_ } | ForEach-Object { $_.id }) -join ','
+        if ($in -ne $case[1] -or !$rules.strict -or !$rules.split) { throw "With an exit in $($case[0]) it can enter at $in" }
+    }
+}
+'Maximum privacy checks passed'
 # Which company runs an entry server. Unknown stays unknown.
 foreach ($case in @('138.199.24.0','DataPacket'),@('138.199.25.255','DataPacket'),@('138.199.26.0',''),@('138.199.23.255',''),@('89.187.187.255','DataPacket'),@('212.50.235.1','IT7 Networks'),@('8.8.8.8',''),@('nonsense',''),@('','')) {
     if ((Get-EntryHost $case[0]) -cne $case[1]) { throw "Company of $($case[0]): $(Get-EntryHost $case[0])" }

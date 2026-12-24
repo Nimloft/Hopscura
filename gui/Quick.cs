@@ -34,6 +34,7 @@ partial class Desktop {
   add("Welcome guide","Action","start help setup",()=>{step=0;tasks=null;Open(WelcomePage);});
   foreach(int i in NavOrder){int n=i;add(Pages[i],Pages[n]==PathOf(n)?"Page":PlaceNames[GroupOf(n)],"page",()=>Open(n));}
   add("Connect with My settings","Route","",()=>{Remember(Own());Connect(Own(),false,false);});add("Edit My settings","Route","change route entry server",()=>{if(Open(1))EditProfile(Mine);});
+  add("New profile for maximum privacy","Profile","preset strict trusted countries jurisdiction owned",()=>{if(Open(1))NewPrivate();});
   foreach(var name in Names()){var n=name;add("Connect with "+n,"Profile","",()=>{Remember(n);Connect(n,false,false);});add("Edit "+n,"Profile","change",()=>{if(Open(1))EditProfile(n);});}
   foreach(var item in Favourites()){var f=item;add("Connect to "+S(f,"city")+", "+S(f,"server"),"Favourite",CountryName(S(f,"country")),()=>ConnectExit(f));}
   var rules=ChosenRules();string avoided=S(rules,"hosts");bool owned=Yes(rules,"owned");

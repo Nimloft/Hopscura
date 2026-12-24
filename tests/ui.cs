@@ -86,8 +86,8 @@ partial class Desktop {
   state=Parse(scene=="disconnected"?"{\"state\":\"disconnected\",\"killSwitch\":\"off\",\"network\":\"Home\"}":scene=="setup"?"{}":Connected);
   if(scene=="tips" || scene=="hosts")state.Remove("port");      // Its warning takes the place of the tips.
   if(scene=="blocked"){state["killSwitch"]="blocking";state["state"]="connecting";state["offer"]=new Map{{"id","1"},{"app","game.exe"},{"profile","Travel"},{"opened",true}};}
-  // Profiles has forms: a new one, My settings and a saved one. From 100 up, everything that is folded away is open.
-  Open(p);if(p==1 && at%100>0)EditProfile(at%100==1?"":at%100==2?Mine:"Travel");UpdatePage();Lay();
+  // Profiles has forms: a new one, My settings and a saved one. The fourth is the one for maximum privacy. From 100 up, everything that is folded away is open.
+  Open(p);if(p==1 && at%100>0){if(at%100==4)NewPrivate();else EditProfile(at%100==1?"":at%100==2?Mine:"Travel");}UpdatePage();Lay();
   if(at>=100){foreach(var x in Folded())((Action)x.Tag)();Lay();}
  }
  List<FrameworkElement> Folded(){return Under(content).Where(e=>e.Tag is Action).ToList();}
@@ -133,7 +133,7 @@ partial class Desktop {
   scene=which;new Application();Directory.CreateDirectory(dir);Build();tray=new Forms.NotifyIcon();
   to=new StreamWriter(Path.Combine(Fake.Folder,"result.txt"));int pressed=0;
   var views=NavOrder.Select(p=>new[]{p,0}).Concat(Enumerable.Range(0,Steps.Length).Select(i=>new[]{WelcomePage,i})).ToList();
-  views.InsertRange(1,new[]{1,2,3}.Select(i=>new[]{1,i}));
+  views.InsertRange(1,new[]{1,2,3,4}.Select(i=>new[]{1,i}));
   foreach(var v in views.Where(v=>v[0]!=WelcomePage).ToList()){Fresh(v[0],v[1]);if(Folded().Count>0)views.Add(new[]{v[0],v[1]+100});}
   bool brief=scene=="tips" || scene=="hosts";if(brief)views=views.Take(1).ToList();
   foreach(var v in views){
@@ -269,6 +269,22 @@ partial class Desktop {
    start();rename("Travel","Trip",-1);Fake.SetValue(root,"Travel",travel);EditProfile("Travel");Lay();Fake.Answer=0;press("Delete");Fake.Answer=-1;want(olds()=="","Deleting a profile leaves its name for another: "+olds());editor=null;
    start();rename("Travel","no good",-1);want(string.Join(" ",Names())=="Travel Work" && editor!=null,"A name that is not allowed");editor=null;
   }
+  // Maximum privacy: saved as it is shown, and its list follows the settings of the PC without touching the form.
+  Fresh(1,4);want(Names().Length==2,"Maximum privacy is saved before anyone chose to");
+  Func<string,Button> offer1=t=>Targets().OfType<Button>().FirstOrDefault(b=>System.Windows.Automation.AutomationProperties.GetName(b)==t);Func<string,bool> can=t=>offer1("Turn on: "+t)!=null;string farOff="Turn off: Local networks behind your router";
+  if(scene=="connected" || scene=="disconnected"){
+   Under(content).OfType<TextBox>().First().Text="Mine-too";state["killSwitch"]="off";state["obscura"]=new Map{{"quantum",false},{"padding",true},{"lan",true}};UpdatePage();Lay();
+   want(offer1(farOff)!=null,"Local networks cannot be turned off for maximum privacy");
+   want(can("Kill switch") && can("Post-quantum tunnel") && !can("Packet padding") && can("New WireGuard key for every connection"),"What can be turned on for maximum privacy");
+   state["killSwitch"]="on";((Map)state["obscura"])["quantum"]=true;((Map)state["obscura"])["lan"]=false;Save("KeyChange","connect");UpdatePage();Lay();
+   want(!Targets().OfType<Button>().Any(b=>b.Content as string=="Turn on" || b.Content as string=="Turn off") && Under(content).OfType<TextBox>().First().Text=="Mine-too","What is on is still offered, or the form was lost");
+  }
+  if(scene=="connected"){
+   Fresh(1,4);state["obscura"]=new Map{{"lan",true}};UpdatePage();Lay();pressed++;offer1(farOff).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));Pump();
+   var asked=File.Exists(F("request.json"))?Parse(File.ReadAllText(F("request.json"))):new Map();requests.Add(Json.Serialize(asked));
+   want(S(asked,"action")=="obscura" && S(asked,"name")=="lan" && Equals(Val(asked,"on"),false),"Turning local networks off asked for "+Json.Serialize(asked));
+  }
+  Fresh(1,4);press("Save profile");want(Names().Contains(PrivateName) && Json.Serialize(CleanProfile(Profile(PrivateName)))==Json.Serialize(CleanProfile(PrivateProfile(Home()))),"Maximum privacy was saved as something else");editor=null;
   // Without a profile, Networks goes to the form.
   Fresh(0,0);foreach(var n in new[]{"Travel","Work"})FakeKey.All.Remove((hk+"\\Profiles|"+n));
   if(Names().Length==0){Open(2);Lay();press("Create profile");want(editor!=null && editor.Name=="","Create profile does not open the form");editor=null;}else want(false,"The profiles are still there: "+string.Join(" ",FakeKey.All.Keys.Take(4)));

@@ -106,6 +106,25 @@ To rename a profile, choose **Edit**, change its name and save. Networks, progra
 
 Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A saved profile overrides the key’s route settings. Applying a profile without entry server rules clears the existing ones.
 
+### Start from maximum privacy
+
+Choose **Maximum privacy** on **Profiles**. It opens a new profile that is filled in already. Look it over, change what you like and save it. Nothing is saved or connected before that. It works like any other profile, also on a Stream Deck key.
+
+| It sets | Why |
+| --- | --- |
+| Exits only in Switzerland, Estonia, Finland and Poland. Entry servers only in Switzerland, Czechia and Poland | They are outside the Fourteen Eyes intelligence alliance. For exits, Mullvad also owns servers there that are not at DataPacket. |
+| Different countries for each hop | No single country has both servers. |
+| Only servers Mullvad owns, and none at DataPacket | When this was written, DataPacket hosted every entry server in these countries, so another company hosts your exit. |
+| Strict mode | Disconnects if a hop ends up in the wrong country. |
+| Privacy Mode | Servers are not pinged from your own connection to choose one. |
+| Obscura DNS | Mullvad answers your lookups inside the VPN, so no other company sees them. |
+
+- Your own country, from Windows settings, is left out of both lists.
+- Which countries to trust is your decision. An alliance is only one way to look at it, and every country has laws that can force a company to hand over data.
+- **Also for this PC**, at the bottom, has five settings that a profile cannot hold. The kill switch, the post-quantum tunnel, packet padding and a new WireGuard key for every connection should be on. Reaching local networks behind your router should be off, because that traffic goes outside the VPN. It shows how each is set, with a button to change it. Strict mode needs the kill switch most, because without it your traffic can leave outside the VPN after a disconnection.
+- When this was written, 20 exits and three entry servers fitted. Expect it to be slower, above all outside Europe. If none is available, Hopscura does not connect.
+- It does not make you anonymous. Sites still know you by your accounts, cookies and browser.
+
 ### Keep one hosting company from seeing both ends
 
 Obscura runs your entry server and Mullvad your exit, but both rent most of their servers from hosting companies. When Hopscura was last updated, about nine in ten of Obscura's entry servers were at DataPacket, which also hosts many of Mullvad's exits. A company with both ends could compare when traffic goes in and comes out.
@@ -280,7 +299,7 @@ Run `Hopscura.bat` and choose **2** for VPN controls. Windows asks for administr
 | K | Turn the kill switch on or off |
 | R | Choose which entry servers are allowed, by country or by name. It applies at once and stays |
 | C | Clear the Hopscura firewall rule and entry server rules |
-| S | Save or overwrite a named connection profile |
+| S | Save or overwrite a named connection profile. Answer `Private` for one with [maximum privacy](#start-from-maximum-privacy) |
 | P | List profiles and connect using one |
 | Y | Move to another server in the same city |
 | 8 | Watch actual hops, transport, route status and tunnel latency |
