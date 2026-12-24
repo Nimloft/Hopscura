@@ -1,4 +1,4 @@
-# Runs Hopscura's DNS relay (dns-relay.cs, made from the Windows one). Started by hopscura-dns-relay.service, not by hand.
+# Runs Hopscura's DNS relay, which is built into hopscura-engine (dns-relay.cs, made from the Windows one). Started by hopscura-dns-relay.service, not by hand.
 # It answers on 127.0.0.55 only, reaches providers from the VPN's address only, checks their certificates,
 # and never sends an unencrypted lookup.
 $ErrorActionPreference = 'Stop'
@@ -9,7 +9,6 @@ foreach ($line in [IO.File]::ReadAllLines((Join-Path $env:CREDENTIALS_DIRECTORY 
     $name,$value = $line.Split('=',2)
     if ($name -in 'up','via') { $c[$name] += $value } else { $c[$name] = $value }
 }
-Add-Type -Path (Join-Path $PSScriptRoot 'dns-relay.cs')
 $up = @(foreach ($row in $c.up) {
     $p = $row.Split('|')
     $u = [Hopscura.DnsUpstream]::new(); $u.Key = $p[0]; $u.Addresses = $p[1].Split(','); $u.Tls = $p[2]; $u.Target = $p[3]

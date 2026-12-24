@@ -139,6 +139,7 @@ $null=Read-Ast $run 'run.ps1'
 foreach ($word in 'HKCU:','HKLM:','System32','.cmd'')','ProgramData') { if ($run.Contains($word)) { throw "Windows only in run.ps1: $word" } }
 
 $null=[IO.Directory]::CreateDirectory($Out)
+if (!$PSBoundParameters.ContainsKey('Out')) { Get-ChildItem -LiteralPath $Out -File | Remove-Item }     # Nothing left from an earlier build.
 [IO.File]::WriteAllText((Join-Path $Out 'run.ps1'),$run)
 [IO.File]::WriteAllText((Join-Path $Out 'hopscura.ps1'),$text)
 # The DNS relay, from the Windows one. .NET has its own AES-GCM here, and no X25519 yet, so that follows RFC 7748.
@@ -194,6 +195,9 @@ foreach ($c in @(
     @([regex]::Match($relay,'\A(//[^\n]*\n)+').Value,"// Hopscura's own DNS service for Linux. Made by tools/linux.ps1 from the Windows one.`n// It answers on a loopback address only, reaches providers from the VPN's address only, and never sends an unencrypted lookup.`n// Oblivious DNS follows RFC 9230, with the hybrid encryption of RFC 9180.`n")
 )) { if (!$c[0] -or !$relay.Contains($c[0])) { throw "Not found in DnsRelay.cs: $($c[0])" }; $relay=$relay.Replace($c[0],$c[1]) }
 foreach ($word in 'DllImport','bcrypt','Windows'' ','Environment.OSVersion') { if ($relay.Contains($word)) { throw "Windows only in the DNS relay: $word" } }
-[IO.File]::WriteAllText((Join-Path $Out 'dns-relay.cs'),$relay)
+# Built into the program that runs the scripts.
+$engineOut=Join-Path $Out 'engine'; $null=New-Item -ItemType Directory -Force -Path $engineOut
+[IO.File]::WriteAllText((Join-Path $engineOut 'dns-relay.cs'),$relay)
+foreach ($name in 'Engine.csproj','Engine.cs','powershell.config.json') { [IO.File]::WriteAllText((Join-Path $engineOut $name),(Read-Source "linux\engine\$name")) }
 foreach ($name in 'dns-rules','dns-relay.ps1','hopscura-dns.service','hopscura-dns-relay.service','entry-rules','hopscura-entry-rules.service','install.sh','hopscura.desktop','com.nimloft.hopscura.policy') { [IO.File]::WriteAllText((Join-Path $Out $name),(Read-Source "linux\$name")) }
 "Linux version: $($mine.Count) functions, $(@($text -split "`n").Count) lines."

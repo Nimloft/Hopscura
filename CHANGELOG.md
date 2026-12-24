@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Hopscura for Linux.** The desktop app and a terminal version, with the same rankings, profiles, automation, checks and DNS providers. It is new and has only been tested on Ubuntu 26.04. It needs PowerShell 7. There is no Stream Deck plugin for Linux. See the [guide for Linux](https://github.com/Nimloft/Hopscura/blob/main/docs/linux.md).
+- **Hopscura for Linux.** The desktop app and a terminal version, with the same rankings, profiles, automation, checks and DNS providers. It is new and has only been tested on Ubuntu 26.04. There is no Stream Deck plugin for Linux. See the [guide for Linux](https://github.com/Nimloft/Hopscura/blob/main/docs/linux.md).
 - The menu of `Hopscura.bat` says **entry server** instead of relay, like everything else.
 
 ## Hopscura 1.5.0

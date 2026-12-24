@@ -21,36 +21,46 @@ if [ "${1:-}" = remove ]; then
 fi
 
 missing=''
-for tool in pwsh curl ip nft awk; do command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"; done
-[ -z "$missing" ] || { echo "Install these first:$missing (pwsh is PowerShell 7, ip is in iproute2, nft in nftables)" >&2; exit 1; }
+for tool in curl ip nft awk; do command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"; done
+[ -z "$missing" ] || { echo "Install these first:$missing (ip is in iproute2, nft in nftables)" >&2; exit 1; }
 command -v obscura >/dev/null 2>&1 || echo 'Obscura is not installed yet. Ranking works without it, connecting does not.'
 
+[ -f "$here/desktop/hopscura-engine" ] || { echo 'The desktop folder is missing. Unpack the whole download again.' >&2; exit 1; }
+
 install -d -m 755 "$to"
+# Try the new one before it replaces anything.
+rm -rf "$to/desktop.new"
+cp -r "$here/desktop" "$to/desktop.new"
+chown -R root:root "$to/desktop.new"
+chmod -R u=rwX,go=rX "$to/desktop.new"
+chmod 755 "$to/desktop.new/hopscura-desktop" "$to/desktop.new/hopscura-engine"
+if ! said=$("$to/desktop.new/hopscura-engine" -NoProfile -NonInteractive -Command "ConvertTo-Json 'ready'" 2>&1) || [ "$said" != '"ready"' ]; then
+    rm -rf "$to/desktop.new"; rmdir "$to" 2>/dev/null || true
+    printf '%s\n' "$said" | head -n 5 >&2
+    echo 'Hopscura does not start on this computer, so nothing was changed. It needs a 64-bit Intel or AMD Linux with ICU (libicu) and OpenSSL.' >&2
+    exit 1
+fi
+rm -rf "$to/desktop"
+mv "$to/desktop.new" "$to/desktop"
+rm -f "$to/dns-relay.cs"
 install -m 644 "$here/hopscura.ps1" "$to/hopscura.ps1"
 install -m 644 "$here/run.ps1" "$to/run.ps1"
 install -m 755 "$here/entry-rules" "$to/entry-rules"
 install -m 755 "$here/dns-rules" "$to/dns-rules"
-install -m 644 "$here/dns-relay.ps1" "$here/dns-relay.cs" "$to/"
+install -m 644 "$here/dns-relay.ps1" "$to/dns-relay.ps1"
 install -m 644 "$here/hopscura-entry-rules.service" "$here/hopscura-dns.service" "$here/hopscura-dns-relay.service" "$units/"
-printf '#!/bin/sh\n[ "$1" != --help ] || set -- -Help\nexec pwsh -NoProfile -File /usr/lib/hopscura/hopscura.ps1 "$@"\n' > /usr/local/bin/hopscura
+printf '#!/bin/sh\n[ "$1" != --help ] || set -- -Help\nexec /usr/lib/hopscura/desktop/hopscura-engine -NoProfile -File /usr/lib/hopscura/hopscura.ps1 "$@"\n' > /usr/local/bin/hopscura
 chmod 755 /usr/local/bin/hopscura
-if [ -d "$here/desktop" ]; then
-    rm -rf "$to/desktop"
-    cp -r "$here/desktop" "$to/desktop"
-    chown -R root:root "$to/desktop"
-    chmod -R u=rwX,go=rX "$to/desktop"
-    chmod 755 "$to/desktop/hopscura-desktop"
-    ln -sf "$to/desktop/hopscura-desktop" /usr/local/bin/hopscura-desktop
-    install -D -m 644 "$here/hopscura.desktop" /usr/share/applications/hopscura.desktop
-    install -D -m 644 "$to/desktop/hopscura.png" /usr/share/icons/hicolor/256x256/apps/hopscura.png
-    install -D -m 644 "$here/com.nimloft.hopscura.policy" /usr/share/polkit-1/actions/com.nimloft.hopscura.policy
-    # Desktops look icons up in a list that they only read again when it changes.
-    if command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true; else touch /usr/share/icons/hicolor; fi
-fi
+ln -sf "$to/desktop/hopscura-desktop" /usr/local/bin/hopscura-desktop
+install -D -m 644 "$here/hopscura.desktop" /usr/share/applications/hopscura.desktop
+install -D -m 644 "$to/desktop/hopscura.png" /usr/share/icons/hicolor/256x256/apps/hopscura.png
+install -D -m 644 "$here/com.nimloft.hopscura.policy" /usr/share/polkit-1/actions/com.nimloft.hopscura.policy
+# Desktops look icons up in a list that they only read again when it changes.
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true; else touch /usr/share/icons/hicolor; fi
 systemctl daemon-reload
 systemctl enable -q hopscura-entry-rules.service
 # After an update: start the DNS service again with the new files.
 if [ -s /etc/hopscura/dns.conf ]; then systemctl try-restart hopscura-dns-relay.service hopscura-dns.service; fi
 command -v resolvectl >/dev/null 2>&1 || echo 'Choosing a DNS provider needs systemd-resolved, which this computer does not have.'
 echo 'Installed. Start it with: hopscura'
-[ ! -d "$to/desktop" ] || echo 'The app is in your list of apps, or start it with: hopscura-desktop'
+echo 'The app is in your list of apps, or start it with: hopscura-desktop'

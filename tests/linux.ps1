@@ -74,6 +74,15 @@ try {
     # The installer copies every file that is made, and removes what it installs.
     $install=[IO.File]::ReadAllText((Join-Path $temp 'install.sh'))
     foreach ($f in Get-ChildItem -LiteralPath $temp -File) { if ($f.Name -ne 'install.sh' -and !$install.Contains($f.Name)) { throw "install.sh does not install $($f.Name)" } }
+    # Nobody has to install PowerShell: everything starts the one inside hopscura-engine, made for the same .NET as the app.
+    foreach ($f in Get-ChildItem -LiteralPath $temp -File) { if ([IO.File]::ReadAllText($f.FullName) -match '\bpwsh\b') { throw "$($f.Name) still starts a separate PowerShell" } }
+    foreach ($name in 'hopscura.ps1','install.sh','hopscura-dns-relay.service') { Assert-Equal $true ([IO.File]::ReadAllText((Join-Path $temp $name)).Contains('desktop/hopscura-engine')) "$name uses the engine" }
+    Assert-Equal $true ([IO.File]::ReadAllText((Join-Path $root 'linux/app/Linux.cs')).Contains('/usr/lib/hopscura/desktop/hopscura-engine ')) 'the app uses the engine'
+    foreach ($part in 'Version','TargetFramework') {
+        $both=foreach ($f in 'linux/app/Hopscura.csproj','linux/engine/Engine.csproj') { [regex]::Match([IO.File]::ReadAllText((Join-Path $root $f)),"<$part>(.*?)</$part>").Groups[1].Value }
+        if (!$both[0] -or $both[0] -ne $both[1]) { throw "The app and the engine have a different $part" }
+    }
+    Assert-Equal $true (Test-Path -LiteralPath (Join-Path $temp 'engine/dns-relay.cs')) 'the DNS relay is built into the engine'
     # The desktop app: every replacement in the pages still fits, and nothing of Windows is left in what they name.
     $app=Join-Path $temp 'app'
     & (Join-Path $PSScriptRoot '..\tools\linux-app.ps1') -Out $app | Out-Null

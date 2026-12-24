@@ -8,8 +8,7 @@ It is new, and has only been tested on Ubuntu 26.04 with GNOME. Other distributi
 
 - A 64-bit Intel or AMD computer.
 - [Obscura for Linux](https://obscura.net/), signed in.
-- [PowerShell 7.4 or later](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-linux). Hopscura's helper runs in it.
-- systemd, `curl`, `ip` (iproute2) and `nft` (nftables). Ubuntu has them. The installer says what is missing.
+- systemd, `curl`, `ip` (iproute2), `nft` (nftables), ICU (libicu) and OpenSSL. Ubuntu Desktop has them. If one is missing, the installer says so and changes nothing.
 - `systemd-resolved`, only to choose another DNS provider. Ubuntu uses it already.
 
 ## Install or update
@@ -34,7 +33,7 @@ sudo obscura add-operator $USER
 
 To update, do the same with the newer download. Your settings stay, and so do your entry server rules and DNS provider. Close the app first and open it again afterwards.
 
-The installer puts its files in `/usr/lib/hopscura`, with two commands in `/usr/local/bin`. It takes about 110 MB, because the app brings its own copy of .NET.
+The installer puts its files in `/usr/lib/hopscura`, with two commands in `/usr/local/bin`. It takes about 140 MB, because it brings its own .NET and PowerShell. You do not have to install either, and a PowerShell you already have is neither used nor changed.
 
 ## Remove it
 
@@ -110,4 +109,6 @@ sh tools/linux-package.sh
 
 That makes the `.tar.gz` and its `.sha256`. `tests/linux.ps1` checks the Linux version on Windows. `tools/linux-vm.ps1` makes a Hyper-V machine with Ubuntu to try it in.
 
-The app uses .NET, [Avalonia](https://avaloniaui.net/), SkiaSharp, HarfBuzz, FluentIcons and the Inter font. Their licences are in the `licenses` folder of the download.
+The scripts run in `hopscura-engine`, a small program with PowerShell 7 inside (`linux/engine`). It has PowerShell's reports to Microsoft turned off.
+
+Hopscura for Linux uses .NET, PowerShell, [Avalonia](https://avaloniaui.net/), SkiaSharp, HarfBuzz, FluentIcons and the Inter font. Their licences are in the `licenses` folder of the download.

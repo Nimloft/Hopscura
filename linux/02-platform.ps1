@@ -330,7 +330,7 @@ function Send-Request([hashtable]$Job) {
     if ([IO.File]::Exists($path) -and [math]::Abs(([datetime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($path)).TotalSeconds) -gt 20) { [IO.File]::Delete($path) }
     try { $stream = [IO.File]::Open($path,'CreateNew','Write','None') } catch { return $false }
     try { $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Job -Compress)); $stream.Write($bytes,0,$bytes.Length) } finally { $stream.Dispose() }
-    & setsid -f pwsh -NoProfile -NonInteractive -File "$PSScriptRoot/run.ps1" *> $null
+    & setsid -f "$PSScriptRoot/desktop/hopscura-engine" -NoProfile -NonInteractive -File "$PSScriptRoot/run.ps1" *> $null
     return $true
 }
 # The name and the shape the shared ranking uses.

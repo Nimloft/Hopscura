@@ -1,7 +1,7 @@
-#!/usr/bin/env pwsh
+#!/usr/lib/hopscura/desktop/hopscura-engine
 # Hopscura for Linux: the terminal version.
 # Joined by tools/linux.ps1 from the files in linux/ and the shared functions in engine/. Change those, then run it.
-# Needs PowerShell 7.4 and Obscura. Talks to Obscura's service through its socket, the way Obscura's own app does.
+# Run by hopscura-engine, which is PowerShell 7 inside our own program. Talks to Obscura's service through its socket, the way Obscura's own app does.
 param(
     [Alias('h')][switch]$Help,
     [ValidateSet('','Local','International')][string]$Where = '',   # Skip the menu and rank straight away

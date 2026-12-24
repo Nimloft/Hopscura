@@ -106,7 +106,7 @@ partial class Desktop {
  // On its own, so a change that is under way is finished when this window closes.
  static Process Hidden(string exe,string args){
   var p=new ProcessStartInfo("/bin/sh"){UseShellExecute=false};
-  foreach(var a in new[]{"-c","exec setsid -f pwsh -NoProfile -NonInteractive -File \"$@\" </dev/null >/dev/null 2>&1","sh",Tool})p.ArgumentList.Add(a);
+  foreach(var a in new[]{"-c","exec setsid -f /usr/lib/hopscura/desktop/hopscura-engine -NoProfile -NonInteractive -File \"$@\" </dev/null >/dev/null 2>&1","sh",Tool})p.ArgumentList.Add(a);
   if(args.Contains("Monitor"))p.ArgumentList.Add("-Monitor");
   return Process.Start(p);
  }
@@ -116,7 +116,7 @@ partial class Desktop {
  bool Running(){
   var r=runNow=Read("run.json");if(Now-Num(r,"time")>1200000)return false;
   if(Num(r,"done")>0)return Math.Abs(Now-Num(r,"done"))<1500;
-  try{return File.ReadAllText("/proc/"+Num(r,"pid")+"/comm").Trim()=="pwsh";}catch(IOException){return false;}
+  try{return File.ReadAllText("/proc/"+Num(r,"pid")+"/comm").Trim()=="hopscura-engine";}catch(IOException){return false;}
  }
  static bool HasObscura(){return File.Exists("/usr/bin/obscura");}
 

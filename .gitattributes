@@ -11,4 +11,5 @@
 # These run or are built on Linux.
 *.sh text eol=lf
 linux/app/** text eol=lf
+linux/engine/** text eol=lf
 linux/*.txt text eol=lf
