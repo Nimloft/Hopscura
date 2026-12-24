@@ -107,8 +107,8 @@ partial class Desktop {
   Must(!((Map)WithEntry(abroad,"")["relay"]).ContainsKey("id") && S((Map)WithEntry(fresh,"PAR-002")["relay"],"id")=="PAR-002","entry server in my settings");
   bool refused=false;try{CheckEntry("PAR-002","FR",abroad);}catch(Exception){refused=true;}Must(refused,"entry server in an avoided country");CheckEntry("BRU-001","BE",abroad);
   Must(RouteLine(abroad)=="Avoids France and United States on both hops" && tags(abroad,false)=="Enters at BRU-001|Strict mode" && tags(abroad,true)=="Avoids 2 countries|Strict mode" && RouteLine(fresh)=="Exit outside my country","what a profile does");
-  var much=Parse("{\"where\":\"Countries\",\"countries\":\"NL\",\"exclude\":\"FR\",\"relay\":{\"only\":\"BE,DE\",\"exclude\":\"\"},\"separate\":true,\"owned\":true,\"ram\":true,\"hosts\":\"M247,Tzulo\",\"dns\":{\"provider\":\"quad9\"}}");
-  Must(RouteLine(much)=="Exits in Netherlands" && tags(much,false)=="Avoids France|Enters in 2 countries|Different countries|Mullvad-owned|Avoids 2 companies|DNS: Quad9|RAM only" && tags(much,true)=="Exits in Netherlands|Avoids France|Enters in 2 countries|Avoids 2 companies|DNS: Quad9|RAM only" && also(much,false).Contains("No exits at M247 and Tzulo"),"the tags of a profile: "+tags(much,false));
+  var much=Parse("{\"where\":\"Countries\",\"countries\":\"NL\",\"exclude\":\"FR\",\"relay\":{\"only\":\"BE,DE\",\"exclude\":\"\"},\"separate\":true,\"owned\":true,\"hosts\":\"M247,Tzulo\",\"dns\":{\"provider\":\"quad9\"}}");
+  Must(RouteLine(much)=="Exits in Netherlands" && tags(much,false)=="Avoids France|Enters in 2 countries|Different countries|Mullvad-owned|Avoids 2 companies|DNS: Quad9" && tags(much,true)=="Exits in Netherlands|Avoids France|Enters in 2 countries|Avoids 2 companies|DNS: Quad9" && also(much,false).Contains("No exits at M247 and Tzulo"),"the tags of a profile: "+tags(much,false));
   Must(NextText(fresh)=="Connect picks the fastest exit outside your country." && NextText(much)=="Connect picks the fastest exit in Netherlands." && NextText(abroad).EndsWith("neither server in France or United States."),"what Connect will do");
   Must(Lands("FR,US,NL,BE,DE")=="France, United States, Netherlands and 2 more" && Lands("")=="","country names");
   var both2=Rows("[{\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\",\"country\":\"NL\"},{\"server\":\"nl-ams-wg-101\",\"city\":\"Amsterdam\",\"country\":\"NL\"},{\"server\":\"ie-dub-wg-101\",\"city\":\"Dublin\",\"country\":\"IE\"}]");
@@ -133,16 +133,12 @@ partial class Desktop {
   Must(gone("NL","DataPacket")=="" && gone("MX","M247")=="" && gone("MX","")=="" && gone("FR","DataPacket")=="" && gone("","DataPacket")=="","no needless warning");
   Must(HostGap(new List<string[]>(),new[]{"MX"},"DataPacket")=="" && JoinHosts("","").Count==0,"no lists yet");
   // 1.5.0: only servers Mullvad owns, and what the exit server is.
-  Func<string,string,string> own=(codes,avoided)=>KindGap(JoinHosts("{\"exits\":[{\"provider_id\":\"a\",\"country_code\":\"mx\"},{\"provider_id\":\"b\",\"country_code\":\"nl\"},{\"provider_id\":\"c\",\"country_code\":\"nl\"}]}",
-   "{\"wireguard\":{\"relays\":[{\"hostname\":\"a\",\"active\":true,\"owned\":false,\"provider\":\"DataPacket\"},{\"hostname\":\"b\",\"active\":true,\"owned\":true,\"provider\":\"Blix\"},{\"hostname\":\"c\",\"active\":true,\"owned\":false,\"provider\":\"M247\"}]}}"),codes.Split(','),avoided,true,false);
+  Func<string,string,string> own=(codes,avoided)=>OwnedGap(JoinHosts("{\"exits\":[{\"provider_id\":\"a\",\"country_code\":\"mx\"},{\"provider_id\":\"b\",\"country_code\":\"nl\"},{\"provider_id\":\"c\",\"country_code\":\"nl\"}]}",
+   "{\"wireguard\":{\"relays\":[{\"hostname\":\"a\",\"active\":true,\"owned\":false,\"provider\":\"DataPacket\"},{\"hostname\":\"b\",\"active\":true,\"owned\":true,\"provider\":\"Blix\"},{\"hostname\":\"c\",\"active\":true,\"owned\":false,\"provider\":\"M247\"}]}}"),codes.Split(','),avoided);
   Must(own("MX","")=="Mexico has no exits that Mullvad owns, so Hopscura cannot connect with these settings.","a country without owned servers");
   Must(own("MX,NL","").EndsWith("It uses your other countries.") && own("NL","")=="" && own("NL","M247")=="" && own("FR","")=="","owned servers elsewhere");
   Must(own("NL","blix")=="Netherlands has no exits that Mullvad owns outside the companies you avoid, so Hopscura cannot connect with these settings.","owned servers at an avoided company");
-  Func<string,string,bool,string> ram=(codes,avoided,mullvads1)=>KindGap(JoinHosts("{\"exits\":[{\"provider_id\":\"a\",\"country_code\":\"mx\"},{\"provider_id\":\"b\",\"country_code\":\"nl\"},{\"provider_id\":\"c\",\"country_code\":\"nl\"}]}",
-   "{\"wireguard\":{\"relays\":[{\"hostname\":\"a\",\"active\":true,\"provider\":\"DataPacket\"},{\"hostname\":\"b\",\"active\":true,\"owned\":true,\"provider\":\"Blix\"},{\"hostname\":\"c\",\"active\":true,\"stboot\":true,\"provider\":\"M247\"}]}}"),codes.Split(','),avoided,mullvads1,true);
-  Must(ram("MX","",false)=="Mexico has no exits that run from RAM, so Hopscura cannot connect with these settings." && ram("NL","",false)=="" && ram("NL","M247",false).Contains("run from RAM outside the companies you avoid"),"countries without servers in RAM");
-  Must(ram("NL","",true)=="Netherlands has no exits that Mullvad owns and that run from RAM, so Hopscura cannot connect with these settings.","owned and in RAM");
-  var inRam=Fresh();inRam["ram"]=true;Must(Yes(CleanProfile(inRam),"ram") && !CleanProfile(Fresh()).ContainsKey("ram") && also(inRam,true)==RamTitle,"a profile with only servers in RAM");
+  var inRam=Fresh();inRam["ram"]=true;Must(!CleanProfile(inRam).ContainsKey("ram"),"a choice that is gone is not kept");
   Must(ActivityKinds.Length==ActivityEvents.Length,"the kinds of the timeline");
   Func<string,string> kinds=k=>string.Join("",Enumerable.Range(0,ActivityKinds.Length).Where(i=>OfKind(Parse("{\"k\":\""+k+"\",\"t\":1}"),i)));
   foreach(var x in new[]{"connected 02","entry 02","disconnected 02","cancelled 02","error 01","dns 04","killswitch 05","obscura 06","drop 0123","back 023","on 02","off 012","moved 02","strict 012","blocking 015","slow 013","loss 013","new "})Must(kinds(x.Split(' ')[0])==x.Split(' ')[1],"the filter of the timeline for "+x+", not "+kinds(x.Split(' ')[0]));
@@ -349,7 +345,7 @@ partial class Desktop {
   shoot("gap-overview",0,1070,900);Must(warned().Length==1,"the warning on Overview");
   Must(Everything().First(h=>h.Title=="Connect to "+CountryName("MX")).About=="Only at companies you avoid" && Everything().First(h=>h.Title=="Connect to "+CountryName("NL")).About=="Fastest exit there","the warning in search");
   sampleMine=null;
-  sampleNamed=Parse("{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"\",\"relay\":{\"only\":\"\",\"exclude\":\"\"},\"separate\":true,\"owned\":true,\"ram\":true,\"strict\":true,\"hosts\":\"DataPacket\",\"privacy\":true,\"test\":false}");Samples["LastProfile"]="Travel";
+  sampleNamed=Parse("{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"\",\"relay\":{\"only\":\"\",\"exclude\":\"\"},\"separate\":true,\"owned\":true,\"strict\":true,\"hosts\":\"DataPacket\",\"privacy\":true,\"test\":true}");Samples["LastProfile"]="Travel";
   shoot("named",0,1070,900);Under(content).OfType<Button>().First(b=>b.Content as string=="+2 more").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));shoot("named-open",-1,1070,900);
   sampleNamed=null;Samples.Remove("LastProfile");
   // A job under way: testing exits, a new entry server, and the smallest window.

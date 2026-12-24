@@ -118,6 +118,7 @@ if ($RelayCountries -or $ExcludeRelays -or $EntryServer) {
 }
 if ($ProfileName) { . Select-RouteProfile $ProfileName }
 if ($Daita) { Write-Warning "-Daita no longer filters. DAITA needs Mullvad's own app, so an exit that supports it gives no extra protection through Obscura." }
+if ($RamOnly) { Write-Warning "-RamOnly no longer filters. When this version was made, all of Mullvad's servers ran from RAM." }
 if ($ExitId) {
     if ($ProfileName -or $BothHops -or $Where) {
         $OriginCode = if ($CountryCode) { (Get-CountryRegion $CountryCode).TwoLetterISORegionName } else { (Get-WindowsCountry).TwoLetterISORegionName }
@@ -184,13 +185,12 @@ function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
         $before = Get-ObscuraState
         if ($before.State -ne 'connected') { throw 'Connect first. Then Hopscura can move to another server in the same city.' }
         $CityNow = $before.Exit
-        # Without a profile, the companies this connection had to avoid still count, and so does allowing only Mullvad's own servers or only those that run from RAM.
+        # Without a profile, the companies this connection had to avoid still count, and so does allowing only Mullvad's own servers.
         if (!$ProfileName) {
             $made = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
             if ($made -and $made.exit -ceq [string]$before.Exit.id) {
                 if (!$HostSet.Count) { $HostSet = ConvertTo-HostSet $made.hosts }
                 if ($made.owned -eq $true) { $Filter = $Filter.Clone(); $Filter.Owned = $true }
-                if ($made.ram -eq $true) { $Filter = $Filter.Clone(); $Filter.RamOnly = $true }
             }
         }
         # Servers in one city are equally far away, so pings would only cost time.
@@ -253,7 +253,6 @@ while ($true) {
     if ($Control) { try { $current = Get-ObscuraState; $line = "Obscura: $(Format-ObscuraState $current)" } catch { $line = "Obscura: $($_.Exception.Message)" } }
     $filters = @()
     if ($Filter.Owned) { $filters += 'Mullvad-owned' }
-    if ($Filter.RamOnly) { $filters += 'RAM-only' }
     if ($Filter.Provider) { $filters += "host $($Filter.Provider)" }
     if ($HostSet.Count) { $filters += "not at $(@($HostSet) -join ', ')" }
     $filters += "max $(if ($Filter.MaxPerCity) { $Filter.MaxPerCity } else { 'unlimited' }) per city"
@@ -352,20 +351,19 @@ while ($true) {
             '1' { Invoke-RankAndAct $true '' }
             '2' { Invoke-RankAndAct $false '' }
             '3' {
-                Write-Host '[1] Mullvad-owned servers only   [2] RAM-only servers   [3] Hosting company   [4] Max per city   [5] Clear all'
+                Write-Host '[1] Mullvad-owned servers only   [2] Hosting company   [3] Max per city   [4] Clear all'
                 $f = Read-Choice 'Choose'
                 switch ($f) {
                     '1' { $Filter.Owned = !$Filter.Owned }
-                    '2' { $Filter.RamOnly = !$Filter.RamOnly }
-                    '3' {
+                    '2' {
                         Write-Host "Mullvad's hosting companies: $($HostNames -join ', ')"
                         $keep = Read-Choice 'Only these, e.g. M247,xtom (Enter for any)'
                         $never = Read-Choice 'Never these, e.g. DataPacket (Enter for none)'
                         $null = ConvertTo-HostSet $keep; $HostSet = ConvertTo-HostSet $never
                         $Filter.Provider = $keep; $ExcludeProvider = $never
                     }
-                    '4' { $v = Read-Choice 'Max exits per city (0 = no limit)'; if ($v -match '^[0-9]+$') { $Filter.MaxPerCity = [int]$v } }
-                    '5' { $Filter.Owned = $false; $Filter.RamOnly = $false; $Filter.Provider = ''; $Filter.MaxPerCity = 2; $ExcludeProvider = ''; $HostSet = ConvertTo-HostSet '' }
+                    '3' { $v = Read-Choice 'Max exits per city (0 = no limit)'; if ($v -match '^[0-9]+$') { $Filter.MaxPerCity = [int]$v } }
+                    '4' { $Filter.Owned = $false; $Filter.Provider = ''; $Filter.MaxPerCity = 2; $ExcludeProvider = ''; $HostSet = ConvertTo-HostSet '' }
                 }
             }
             '4' { if ($Control) { Show-DnsMenu } }

@@ -45,7 +45,7 @@ partial class Desktop {
   Action other=NewExit,dnsPage=()=>Open(DnsPage),firewall=()=>Open(5);
   list.Add(Yes(r,"mullvad")?Found("ok","Your traffic leaves through Mullvad","Sites see the address of "+S(r,"server","your exit")+", not yours.")
    :Found("look","Your traffic is not leaving through Mullvad","Sites may see your own address. Try another exit.","Find a new exit",other));
-  list.Add(Num(r,"checked")==0?Found("look","DNS could not be checked","No lookup reached the test server. Run the check again.","DNS settings",dnsPage)
+  list.Add(Num(r,"checked")==0?Found("look","DNS could not be checked","No lookup reached the test server. Run the check again, or try another exit.","DNS settings",dnsPage)
    :Yes(r,"dnsOk")?Found("ok","Your DNS lookups go where you chose",S(Dns,"name","Mullvad DNS")+" answers them, through the VPN.")
    :provider=="network"?Found("look","DNS goes outside the VPN, as you chose","Your router and its provider see the sites you look up.","DNS settings",dnsPage)
    :Found("look","Some DNS lookups go somewhere else","A server you did not choose also answered. A browser with its own secure DNS setting can cause this.","DNS settings",dnsPage));

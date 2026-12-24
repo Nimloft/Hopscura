@@ -105,7 +105,6 @@ $HostSet = ConvertTo-HostSet $ExcludeProvider
 function Format-ExitLimits {
     $limits = @()
     if ($Filter.Owned) { $limits += 'You allow only servers Mullvad owns.' }
-    if ($Filter.RamOnly) { $limits += 'You allow only servers that run from RAM.' }
     if ($HostSet.Count) { $limits += "You avoid these hosting companies: $(@($HostSet) -join ', ')." }
     return $limits -join ' '
 }

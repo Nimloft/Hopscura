@@ -75,7 +75,7 @@ partial class Desktop {
  }
 
  // ---- What is set, as a few short tags
- sealed class Trait {public string Short,Full;public bool Late;}
+ sealed class Trait {public string Short,Full;}
  const int TagsShown=3;
  static Border Pill(Panel p,string text,string full){
   var t=new TextBlock{Text=text,FontSize=12,Foreground=B("#C9C5C2"),TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=190};
@@ -89,7 +89,7 @@ partial class Desktop {
    host.Children.Clear();Button more=null;
    if(open)foreach(var t in all)Text(host,t.Full,13,Muted).Margin=new Thickness(0,0,0,5);
    var row=Add(host,new WrapPanel());
-   var shown=all.Where(t=>!t.Late).Take(TagsShown).ToList();
+   var shown=all.Take(TagsShown).ToList();
    if(!open)foreach(var t in shown)Pill(row,t.Short,t.Full);
    int left=all.Count-shown.Count;string says=open?"Show less":"+"+left+" more";
    if(!canOpen){if(left>0)Pill(row,says,string.Join("\n",all.Except(shown).Select(t=>t.Full)));return;}

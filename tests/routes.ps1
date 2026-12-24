@@ -199,7 +199,6 @@ foreach ($a in $constants) { . ([scriptblock]::Create($a.Extent.Text)) }
         if ($url -eq 'api/exits2') { return @{exits=@(foreach ($n in 'a','b','c','d') { @{id="nl-$n";country_code='nl';city_code='ams';provider_id="nl-$n";city_name='Amsterdam'} })} }
         $list=@{wireguard=@{relays=@(@{hostname='nl-a';active=$true;ipv4_addr_in='9.9.9.9';provider='Blix';owned=$true},@{hostname='nl-b';active=$true;ipv4_addr_in='8.8.4.4';provider='M247';owned=$false}
             @{hostname='nl-c';active=$true;ipv4_addr_in='8.8.8.8';provider='M247'},@{hostname='nl-d';active=$true;ipv4_addr_in='1.1.1.1';provider='31173';owned=$true})}}
-        foreach ($m in $list.wireguard.relays) { $m.stboot=$m.hostname -in $script:ram }
         return $list
     }
     $OriginCode='GB'; $BothHops=''; $ProfileName=''; $Where=''; $InheritedCountry=''; $PrivacyMode=$true; $Filter=@{Owned=$true}
@@ -215,15 +214,7 @@ foreach ($a in $constants) { . ([scriptblock]::Create($a.Extent.Text)) }
     if ($why -notmatch 'only servers Mullvad owns.*avoid.*Blix') { throw "Unclear message: $why" }
     $IncludeSet=ConvertTo-CountrySet 'NL' 'x'; $why=try { $null=Get-Ranking $false; '' } catch { $_.Exception.Message }; $IncludeSet=ConvertTo-CountrySet '' 'x'
     if ($why -notmatch 'Netherlands that match\. You allow only servers Mullvad owns\.') { throw "Unclear message: $why" }
-    # RAM only, alone and together with owned.
-    $HostSet=ConvertTo-HostSet ''; $script:ram='nl-a','nl-b'; $Filter=@{RamOnly=$true}
-    if ((Get-Names) -ne 'nl-a,nl-b') { throw "RAM only gave $(Get-Names)" }
-    $script:picked=''; Assert-Rejected { Connect-ExitById 'nl-c' }; if ($script:picked) { throw 'An exit with a disk reached the service' }
-    Connect-ExitById 'nl-b'; if ($script:picked -ne 'nl-b') { throw 'An exit in RAM was refused' }
-    $Filter=@{Owned=$true;RamOnly=$true}; if ((Get-Names) -ne 'nl-a') { throw "Owned in RAM gave $(Get-Names)" }
-    $script:ram=@(); $why=try { $null=Get-Ranking $false; '' } catch { $_.Exception.Message }
-    if ($why -notmatch 'only servers Mullvad owns\. You allow only servers that run from RAM\.') { throw "Unclear message: $why" }
-    $Filter=@{Owned=$false}
+    $HostSet=ConvertTo-HostSet ''; $Filter=@{Owned=$false}
     # Strict mode is the reason when it leaves out the country that was asked for, and is not named without it.
     function Get-Why([bool]$Local) { try { $null=Get-Ranking $Local; '' } catch { $_.Exception.Message } }
     $InheritedCountry='DE'; $IncludeSet=ConvertTo-CountrySet 'NL' 'x'; $why=Get-Why $false
@@ -233,11 +224,11 @@ foreach ($a in $constants) { . ([scriptblock]::Create($a.Extent.Text)) }
     if ($why -notmatch '^Strict mode keeps your exit in the Netherlands|^Strict mode keeps your exit in Netherlands' -or $why -notmatch 'avoid.*M247') { throw "Unclear message: $why" }
     $InheritedCountry=''; $why=Get-Why $false; if (!$why -or $why -match 'Strict') { throw "Strict mode was blamed: $why" }
     $HostSet=ConvertTo-HostSet ''
-    function Get-ItemProperty { @{Own='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false,"owned":true,"ram":true}';Any='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false}'} }
+    function Get-ItemProperty { @{Own='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false,"owned":true}';Any='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false}'} }
     $before=$Filter
-    & { . Select-RouteProfile 'Own'; if (!$Filter.Owned -or !$Filter.RamOnly) { throw 'The profile lost its choice' } }
-    if ($before.Owned -or $before.RamOnly) { throw 'The choice outlived the profile' }
-    . Select-RouteProfile 'Any'; if ($Filter.Owned -or $Filter.RamOnly) { throw 'Another profile kept it' }
+    & { . Select-RouteProfile 'Own'; if (!$Filter.Owned) { throw 'The profile lost its choice' } }
+    if ($before.Owned) { throw 'The choice outlived the profile' }
+    . Select-RouteProfile 'Any'; if ($Filter.Owned) { throw 'Another profile kept it' }
 }
 # Which company runs an entry server. Unknown stays unknown.
 foreach ($case in @('138.199.24.0','DataPacket'),@('138.199.25.255','DataPacket'),@('138.199.26.0',''),@('138.199.23.255',''),@('89.187.187.255','DataPacket'),@('212.50.235.1','IT7 Networks'),@('8.8.8.8',''),@('nonsense',''),@('','')) {
@@ -261,15 +252,15 @@ foreach ($pair in @('gui\Hosts.cs','HostNames=\{(.*?)\}'),@('com.nimloft.obscura
 }
 # A profile saved in the terminal, and what a connection remembers for the next move.
 & {
-    $answers=[Collections.Queue]::new(@('Test','International','','','','','Datacamp,xtom','Y','Y','N','N','N','N','N'))
+    $answers=[Collections.Queue]::new(@('Test','International','','','','','Datacamp,xtom','Y','N','N','N','N','N'))
     function Read-Choice { $answers.Dequeue() }; function Get-ItemProperty {}; function Test-Path { $true }; function Get-DnsInfo { @{name='x'} }; function Write-Host {}
     function Set-ItemProperty { param($LiteralPath,$Name,$Value) $script:saved=$Value }; $ProfileKey='p'
     Save-RouteProfile; if (($saved | ConvertFrom-Json).hosts -cne 'DataPacket,xtom') { throw "The terminal saved: $saved" }
-    if (($saved | ConvertFrom-Json).owned -ne $true -or ($saved | ConvertFrom-Json).ram -ne $true) { throw "The terminal lost which servers are allowed: $saved" }
+    if (($saved | ConvertFrom-Json).owned -ne $true) { throw "The terminal lost which servers are allowed: $saved" }
     function Sync-LanRoutes {}; function Close-OutsideConnection {}; function Use-KillSwitch { '' }; function Save-LocalValue($Name,$Value) { $script:saved=$Value }
     $ProfileName=''
     $HostSet=ConvertTo-HostSet 'M247'; $null=Complete-Connection 'e1'; if (($saved | ConvertFrom-Json).hosts -cne 'M247') { throw "Remembered: $saved" }
     $HostSet=ConvertTo-HostSet ''; $null=Complete-Connection 'e1'; if (($saved | ConvertFrom-Json).hosts -cne '') { throw "Remembered: $saved" }
-    foreach ($own in $true,$false) { $Filter=@{Owned=$own;RamOnly=!$own}; $null=Complete-Connection 'e1'; if (($saved | ConvertFrom-Json).owned -ne $own -or ($saved | ConvertFrom-Json).ram -eq $own) { throw "Remembered: $saved" } }
+    foreach ($own in $true,$false) { $Filter=@{Owned=$own}; $null=Complete-Connection 'e1'; if (($saved | ConvertFrom-Json).owned -ne $own) { throw "Remembered: $saved" } }
 }
 'Hosting company checks passed'

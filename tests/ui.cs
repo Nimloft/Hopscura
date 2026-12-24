@@ -72,7 +72,7 @@ partial class Desktop {
   put("Schedules","[{\"id\":\"a1\",\"time\":\"08:30\",\"days\":\"1111100\",\"kind\":\"connect\",\"profile\":\"Work\"}]");
   put("TrustedNetworks","[\"Home\"]");put("NetworkGuard","1");put("Welcomed","1");
   if(scene=="hosts")put("KillTip","\"0\"");
-  put("ActiveProfile","{\"exit\":\"mullvad-nl-ams-wg-006\",\"profile\":\"Travel\",\"hosts\":\"\",\"owned\":false,\"ram\":false}");
+  put("ActiveProfile","{\"exit\":\"mullvad-nl-ams-wg-006\",\"profile\":\"Travel\",\"hosts\":\"\",\"owned\":false}");
   // The person chose to block the local network too, and has the kill switch off.
   Fake.SetValue(lm,"KillSwitch",scene=="blocked"?"{\"on\":true,\"lan\":false}":"{\"on\":false,\"lan\":false}");
   Fake.SetValue(@"HKEY_CURRENT_USER\Control Panel\International\Geo","Name","GB");
@@ -174,7 +174,7 @@ partial class Desktop {
   Func<string,Button> named=n=>Targets().OfType<Button>().FirstOrDefault(b=>b.Content as string==n);
   Action<string> press=n=>{pressed++;named(n).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));Pump();Lay();};
   // A named profile on Overview: its tags open and close, and its options can be taken over, after asking when that replaces something.
-  string hk="HKEY_CURRENT_USER\\"+HK,travel="{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"FR\",\"relay\":{\"only\":\"\",\"exclude\":\"FR\"},\"privacy\":true,\"test\":true,\"strict\":true,\"separate\":true,\"owned\":true,\"ram\":true}";
+  string hk="HKEY_CURRENT_USER\\"+HK,travel="{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"FR\",\"relay\":{\"only\":\"\",\"exclude\":\"FR\"},\"privacy\":true,\"test\":true,\"strict\":true,\"separate\":true,\"owned\":true}";
   Action<string> chosen=mine=>{Fresh(0,0);Fake.SetValue(hk+"\\Profiles","Travel",travel);if(mine!="")Fake.SetValue(hk+"\\Profiles",Mine,mine);Fake.SetValue(hk,"LastProfile","\"Travel\"");Open(0);Lay();};
   Func<string> own=()=>Fake.GetValue("HKEY_CURRENT_USER\\"+HK+"\\Profiles",Mine,"") as string;
   // The slow limit is saved as it is typed, when it can be used.
@@ -260,8 +260,8 @@ partial class Desktop {
   want(!shut() && notice.Text.StartsWith("Choose a company"),"A company that does not exist: "+notice.Text);editor=null;
   if(scene!="setup"){
    chosen("");Func<List<string>> words=()=>Under(content).OfType<TextBlock>().Where(Shows).Select(t=>t.Text).ToList();
-   want(words().Contains("Avoids France") && words().Contains("Mullvad-owned") && !words().Contains("Strict mode") && !words().Contains("RAM only"),"The tags of a profile");
-   press("+3 more");want(words().Contains(RamTitle) && words().Contains(OwnedTitle),"All of what a profile does");press("Show less");want(named("+3 more")!=null,"Closing it again");
+   want(words().Contains("Avoids France") && words().Contains("Mullvad-owned") && !words().Contains("Strict mode"),"The tags of a profile");
+   press("+2 more");want(words().Contains(OwnedTitle),"All of what a profile does");press("Show less");want(named("+2 more")!=null,"Closing it again");
    Fake.Answer=-1;press("Use as My settings");want(own()==travel && LastProfile()==Mine && !Fake.Log.Any(l=>l.StartsWith("ask ")),"Taking over a profile");
    want(Targets().OfType<CheckBox>().First(c=>c.Content as string==OwnedTitle).IsChecked==true,"My settings after that");
    string kept=travel.Replace("FR","DE");chosen(kept);press("Use as My settings");want(own()==kept && LastProfile()=="Travel" && Fake.Log.Any(l=>l.StartsWith("ask ")),"Saying no to replacing My settings");

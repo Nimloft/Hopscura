@@ -16,6 +16,11 @@ function Get-Ipv6Path {
 function Read-Ipv6Address { try { ((& "$env:SystemRoot\System32\curl.exe" -q -6 --silent --fail --noproxy '*' --max-time 8 'https://ipv6.am.i.mullvad.net/json') -join '') | ConvertFrom-Json } catch {} }
 function Test-Ipv6Route { $null = & "$env:SystemRoot\System32\curl.exe" -q -6 --silent --fail --noproxy '*' --max-time 5 'https://[2606:4700:4700::1111]/cdn-cgi/trace'; return $LASTEXITCODE -eq 0 }
 
+# The DNS servers the test site saw. It has no page for a test it saw no lookup of, which is so for some exits every time.
+function Read-DnsTest([string]$Token) {
+    try { Read-Json "https://am.i.mullvad.net/dnsleak/$Token" | Where-Object { $_ } }
+    catch { if ($_.Exception.Message -notmatch '\(404\)') { throw } }
+}
 function Invoke-LeakCheck {
     Write-Host 'Checking where your traffic and DNS lookups come out (am.i.mullvad.net)...'
     $me = Read-Json 'https://am.i.mullvad.net/json'
@@ -23,7 +28,7 @@ function Invoke-LeakCheck {
     # The random hostname is unique. Leave the system DNS cache intact.
     for ($i = 1; $i -le 2; $i++) { try { $null = Resolve-DnsName "$token.dnsleak.am.i.mullvad.net" -Type A -QuickTimeout -ErrorAction Stop } catch {} }
     Start-Sleep -Milliseconds 1000
-    $resolvers = @(Read-Json "https://am.i.mullvad.net/dnsleak/$token" | Where-Object { $_ })
+    $resolvers = @(Read-DnsTest $token)
     $state = if ($Admin -and $ObscuraInstalled) { try { Get-ObscuraState } catch { $null } }
     # DNS servers you chose: the ones in Windows' DNS policy (set by Obscura or by this tool's custom DNS), plus NextDNS
     # when its own test says you are using it.

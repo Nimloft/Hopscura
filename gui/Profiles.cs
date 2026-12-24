@@ -77,7 +77,7 @@ partial class Desktop {
 
   // The rest is closed, and says what is set.
   Fold entries=null,exits=null,advanced=null;
-  EntryPick entry=null;PickField only=null,deny=null,hosts=null;CheckBox owned=null,ram=null,strict=null,privacy=null,test=null;DnsField dnsField=null;
+  EntryPick entry=null;PickField only=null,deny=null,hosts=null;CheckBox owned=null,strict=null,privacy=null,test=null;DnsField dnsField=null;
   Func<string> first=()=>entry.Id();
   entries=Group(content,"Entry server",()=>{
    if(entry==null)return "";
@@ -91,11 +91,10 @@ partial class Desktop {
 
   exits=Group(content,"Exit servers",()=>{
    if(hosts==null)return "";
-   var parts=new List<string>();if(owned.IsChecked==true)parts.Add("Mullvad-owned");if(ram.IsChecked==true)parts.Add("RAM only");
+   var parts=new List<string>();if(owned.IsChecked==true)parts.Add("Mullvad-owned");
    if(hosts.Chosen.Count>0)parts.Add((parts.Count==0?"Not ":"not ")+(hosts.Chosen.Count>3?"at "+hosts.Chosen.Count+" companies":Listed(hosts.Chosen).Replace(" and "," or ")));
    return parts.Count==0?"Any":string.Join(", ",parts);});
   owned=Explain(Check(exits.Body,OwnedTitle,Yes(p,"owned")),exits.Body,OwnedAbout);
-  ram=Explain(Check(exits.Body,RamTitle,Yes(p,"ram")),exits.Body,RamAbout);
   hosts=HostField(exits.Body,S(p,"hosts"));var hostGap=Warning(exits.Body);
 
   advanced=Group(content,"Advanced",()=>{
@@ -119,12 +118,12 @@ partial class Desktop {
   };
   // Shown beside what was changed last, because the two are far apart in a small window. In a closed group nobody would see it.
   Action<bool> gap=byHost=>{
-   string words=RouteGap(Modes[mode.SelectedIndex],string.Join(",",countries.Chosen),string.Join(",",excluded.Chosen),string.Join(",",hosts.Chosen),owned.IsChecked==true,ram.IsChecked==true);
+   string words=RouteGap(Modes[mode.SelectedIndex],string.Join(",",countries.Chosen),string.Join(",",excluded.Chosen),string.Join(",",hosts.Chosen),owned.IsChecked==true);
    byHost=byHost && exits.Shown;Warn(countryGap,byHost?"":words);Warn(hostGap,byHost?words:"");
   };
   countries.Changed=excluded.Changed=()=>gap(false);hosts.Changed=()=>gap(true);
   exits.Changed=()=>{if(!exits.Shown)gap(false);};
-  RoutedEventHandler ticked=(o,e)=>gap(true);foreach(var c in new[]{owned,ram}){c.Checked+=ticked;c.Unchecked+=ticked;}
+  RoutedEventHandler ticked=(o,e)=>gap(true);owned.Checked+=ticked;owned.Unchecked+=ticked;
   mode.SelectionChanged+=(o,e)=>{adjust();gap(false);};adjust();gap(false);
 
   var actions=Find<StackPanel>("PageActions");
@@ -154,14 +153,13 @@ partial class Desktop {
    if(first()!="")((Map)data["relay"])["id"]=first();
    if(companies!="")data["hosts"]=companies;
    if(owned.IsChecked==true)data["owned"]=true;
-   if(ram.IsChecked==true)data["ram"]=true;
    if(profileDns!=null)data["dns"]=profileDns;
    if(mine){SaveMine(data);stored=fields();return Mine;}
    bool rename=name!="" && n!=name;
    if(rename)Rename(name,n,Json.Serialize(data));else{Put(n,Json.Serialize(data));KeepRenames(n,"");}
    editor=null;ProfileList();Note(rename?"Renamed "+name+" to "+n:"Saved "+n);return n;
   };
-  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,first(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts.Raw,owned.IsChecked,ram.IsChecked,dnsField.Raw});
+  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,first(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts.Raw,owned.IsChecked,dnsField.Raw});
   stored=fields();
   editor=new Editor{Auto=mine,Look=fields,Name=name,Changed=()=>fields()!=stored,Save=save};
   if(mine){

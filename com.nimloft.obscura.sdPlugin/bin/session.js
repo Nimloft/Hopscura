@@ -29,7 +29,7 @@ class Sessions {
   }
   get active(){ return this.db.active; }
   end(now, reason){
-    if (!this.active) return;
+    if (!this.active) { this.privacy=null; return; }
     this.db.history.unshift({...this.active,end:now,reason});
     this.db.history.length=Math.min(50,this.db.history.length);
     delete this.db.active;
@@ -38,6 +38,12 @@ class Sessions {
   reset(){
     this.points=[]; this.slow=0; this.speed={}; this.counter=null;
     this.rollback=null; this.privacy=null; this.trial=null; this.sample=null;
+  }
+  // A new exit. A leak check made on it already, before the monitor saw it, still counts.
+  move(exit){
+    const checked=this.privacy;
+    this.reset();
+    if(checked?.exit===exit) this.privacy=checked;
   }
   observe(m,now,reason){
     if (m.source!=='monitor' || !['connected','disconnected'].includes(m.state)) return;
@@ -48,7 +54,7 @@ class Sessions {
     if (!idOK(m.exit)) return;
     if (!this.active) {
       this.db.active={start:now,seen:now,exit:m.exit,initial:m.exit,events:[],switches:0,rx:0,tx:0};
-      this.reset();
+      this.move(m.exit);
     }
     const a=this.active;
     if (m.exit!==a.exit || (m.relay && a.relay && a.relay!==m.relay)) {
@@ -58,7 +64,7 @@ class Sessions {
       if (a.events.length>100) a.events.shift();
       if (changed) a.switches++;
       a.exit=m.exit;
-      this.reset();
+      if(changed) this.move(m.exit); else this.reset();
     }
     a.seen=now;
     if(m.relay) a.relay=m.relay;

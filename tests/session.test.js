@@ -109,6 +109,15 @@ test('a leak check is green only when everything was checked',()=>{
   assert.equal(isPrivate(null),false);
   assert.deepEqual(privacy({...fine,ipv6:'unknown'}),['Mullvad exit','IPv6 unknown']);
 });
+test('a leak check belongs to the exit it was made on',()=>{
+  const {Sessions}=require(root+'bin/session.js'),s=new Sessions(null,1),on=(exit,relay)=>s.observe({source:'monitor',state:exit?'connected':'disconnected',exit,relay},2);
+  s.privacy={exit:'exit-a'};on('exit-a','r1');assert.equal(s.privacy.exit,'exit-a');
+  on('exit-a','r2');assert.equal(s.privacy,null);
+  s.privacy={exit:'exit-b'};on('exit-a','r2');on('exit-b','r2');assert.equal(s.privacy.exit,'exit-b');
+  on('exit-c','r2');assert.equal(s.privacy,null);
+  s.privacy={exit:'exit-c'};on('');assert.equal(s.privacy,null);
+  s.privacy={exit:'exit-c'};on('');assert.equal(s.privacy,null);
+});
 test('privacy and favourite requests are constrained',()=>{
   assert.deepEqual(buildRequest('privacy'),{action:'privacy'});
   assert.equal(favorite({server:'NL-AMS-WG-006'}),base.exit);

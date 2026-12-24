@@ -2,13 +2,10 @@
 // Runs the real plugin process against a stand-in for Stream Deck, and opens its real settings pages in Edge.
 // Every program the plugin would start is replaced, so nothing here reaches Obscura, Windows' tasks, the registry or the internet.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const http=require('node:http'),crypto=require('node:crypto'),{spawn,execFile}=require('node:child_process');
-const root=path.resolve(__dirname,'..'),plugin=path.join(root,'com.nimloft.obscura.sdPlugin'),ID='com.nimloft.obscura.';
+const {spawn,execFile}=require('node:child_process'),{open,sleep,until,plugin,ID}=require('./streamdeck');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'hopscura-deck-'));
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // Windows refuses to replace a file while another program reads it.
 const replace=(from,to)=>{for(let i=0;;i++){try{return fs.renameSync(from,to)}catch(e){if(i>200)throw e;Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5)}}};
-async function until(test,what,ms=9000){const end=Date.now()+ms;for(;;){const v=await test();if(v)return v;if(Date.now()>end)throw Error('Waited for: '+(typeof what==='function'?what():what));await sleep(40)}}
 
 // ---- Loaded into the plugin's process before the plugin. Plays Windows, the helper and its monitor.
 const HOOK=`
@@ -61,53 +58,15 @@ https.get=()=>{const r=new EventEmitter();r.destroy=()=>{};note('web',1);setImme
 `;
 const hook=path.join(temp,'hook.js');fs.writeFileSync(hook,HOOK);
 
-// ---- Stream Deck: keeps the settings, and passes messages between the plugin and an open settings page.
-function frames(sock,got){let buf=Buffer.alloc(0);sock.on('error',()=>{});sock.on('data',d=>{buf=Buffer.concat([buf,d]);for(;;){
-  if(buf.length<2)return;let n=buf[1]&127,at=2;if(n===126){if(buf.length<4)return;n=buf.readUInt16BE(2);at=4}else if(n===127){if(buf.length<10)return;n=Number(buf.readBigUInt64BE(2));at=10}
-  const mask=buf.subarray(at,at+4);at+=4;if(buf.length<at+n)return;const op=buf[0]&15,body=Buffer.from(buf.subarray(at,at+n).map((v,i)=>v^mask[i&3]));buf=buf.subarray(at+n);
-  if(op===8){sock.end();return}if(op===1)got(JSON.parse(body))}})}
-function write(sock,o){const b=Buffer.from(JSON.stringify(o)),h=b.length<126?Buffer.from([129,b.length]):Buffer.from([129,126,b.length>>8,b.length&255]);sock.write(Buffer.concat([h,b]))}
 async function deck(name,world={},installed=true){
-  const home=path.join(temp,name),d={name,seen:[],keys:new Map(),shared:{},pages:new Map(),pictures:new Map()};
+  const home=path.join(temp,name);
   const worldFile=path.join(home,'world.json'),logFile=path.join(home,'log'),program=path.join(home,'ProgramData');
   fs.mkdirSync(path.join(home,'local'),{recursive:true});fs.mkdirSync(program);fs.writeFileSync(logFile,'');
   if(installed)fs.cpSync(path.join(plugin,'elevated'),path.join(program,'Hopscura'),{recursive:true});
   let now={installed,...world};const put=()=>{fs.writeFileSync(worldFile+'.tmp',JSON.stringify(now));replace(worldFile+'.tmp',worldFile)};put();
+  const d=await open(name,['--require',hook],{LOCALAPPDATA:path.join(home,'local'),ProgramData:program,DECK_WORLD:worldFile,DECK_LOG:logFile,DECK_HELPER:path.join(plugin,'elevated')});
   d.world=w=>{now={...now,installed:true,...w};put()};
   d.log=k=>fs.readFileSync(logFile,'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l)).filter(l=>!k||l.k===k).map(l=>l.v);
-  const server=http.createServer(),socks=new Set();
-  const toPlugin=o=>write(d.plugin,o),about=(event,id)=>({event,context:id,action:ID+d.keys.get(id).type,payload:{settings:d.keys.get(id).settings}});
-  server.on('upgrade',(req,sock)=>{socks.add(sock);
-    sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+crypto.createHash('sha1').update(req.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')+'\r\n\r\n');
-    let page=null;
-    frames(sock,m=>{
-      if(m.event==='registerPlugin'){assert.equal(m.uuid,'PLUGIN');d.plugin=sock;return}
-      if(m.event==='registerPropertyInspector'){page=m.uuid;d.pages.set(page,sock);return}
-      const id=page||m.context,key=d.keys.get(id);
-      if(m.event==='getGlobalSettings')write(sock,{event:'didReceiveGlobalSettings',payload:{settings:d.shared}});
-      else if(m.event==='setGlobalSettings'){d.shared=m.payload;toPlugin({event:'didReceiveGlobalSettings',payload:{settings:d.shared}})}
-      else if(m.event==='setSettings'){key.settings=m.payload;key.saves=(key.saves||0)+1;const other=page?d.plugin:d.pages.get(id);if(other)write(other,about('didReceiveSettings',id))}
-      else if(m.event==='getSettings')write(sock,about('didReceiveSettings',id));
-      else if(m.event==='sendToPlugin')toPlugin({event:m.event,context:id,action:m.action,payload:m.payload});
-      else if(m.event==='sendToPropertyInspector'){const p=d.pages.get(id);if(p)write(p,m)}
-      else if(m.event==='setImage'||m.event==='setFeedback'){const svg=Buffer.from((m.payload.image||m.payload.canvas).split(',')[1],'base64').toString();assert.match(svg,/^<svg[\s\S]*<\/svg>$/);assert.doesNotMatch(svg,/undefined|NaN|\[object/);d.pictures.set(id,svg.replace(/<title>.*?<\/title>/g,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim())}
-      else d.seen.push(m);
-    });
-    sock.on('close',()=>{socks.delete(sock);if(page&&d.pages.get(page)===sock)d.pages.delete(page)});
-  });
-  await new Promise(r=>server.listen(0,'127.0.0.1',r));d.port=server.address().port;
-  d.process=spawn(process.env.DECK_NODE||process.execPath,['--require',hook,path.join(plugin,'bin','plugin.js'),'-port',d.port,'-pluginUUID','PLUGIN','-registerEvent','registerPlugin','-info','{}'],
-    {env:{...process.env,LOCALAPPDATA:path.join(home,'local'),ProgramData:program,DECK_WORLD:worldFile,DECK_LOG:logFile,DECK_HELPER:path.join(plugin,'elevated')},stdio:['ignore','pipe','pipe']});
-  d.printed='';for(const s of [d.process.stdout,d.process.stderr])s.on('data',b=>d.printed+=b);
-  const over=new Promise(r=>d.process.on('exit',code=>{d.ended=true;r(code)}));
-  await until(()=>d.plugin,()=>name+': the plugin registers. It printed: '+d.printed);
-  d.show=id=>d.pictures.get(id)||'';
-  d.shows=(id,what,ms)=>until(()=>what.test(d.show(id)),()=>`${name}: ${id} shows ${what}, but it is "${d.show(id)}"`,ms);
-  d.add=async(id,type,settings={})=>{d.keys.set(id,{type,settings});toPlugin(about('willAppear',id));await until(()=>d.pictures.has(id),name+': a picture for '+id)};
-  d.hide=id=>{toPlugin(about('willDisappear',id));d.keys.delete(id);d.pictures.delete(id)};
-  d.settings=(id,settings)=>{d.keys.get(id).settings=settings;toPlugin(about('didReceiveSettings',id))};
-  d.press=async(id,hold=30)=>{toPlugin(about('keyDown',id));await sleep(hold);toPlugin(about('keyUp',id))};
-  d.dial=(id,event,payload={})=>{const m=about(event,id);Object.assign(m.payload,payload);toPlugin(m)};
   // What the helper is asked, then the result has to be on the key.
   d.asks=async(act,want,why)=>{const n=d.log('request').length;await act();
     const r=await until(()=>d.log('request')[n],()=>`${name}: a request (${why||JSON.stringify(want)}). Keys: ${JSON.stringify([...d.pictures])}`);
@@ -117,11 +76,8 @@ async function deck(name,world={},installed=true){
   d.close=async()=>{
     assert.deepEqual(d.log('unknown'),[],name+' started something unexpected');
     assert.doesNotMatch(d.printed,/poll|mullvad-|Travel|SECRET/,name+' printed: '+d.printed);
-    for(const s of socks)s.destroy();server.close();
-    const code=await Promise.race([over,sleep(5000).then(()=>'still running')]);if(!d.ended)d.process.kill();
-    assert.equal(code,0,name+': the plugin ends with Stream Deck. '+d.printed);
+    assert.equal(await d.end(),0,name+': the plugin ends with Stream Deck. '+d.printed);
   };
-  d.kill=()=>{if(!d.ended)d.process.kill();for(const s of socks)s.destroy();server.close()};
   return d;
 }
 
@@ -144,7 +100,7 @@ const parts={
     // Every kind of setting.
     for(const [s,want] of [
       [{where:'Local',method:'compare',speed:'quick'},{where:'Local',method:'compare',samples:3}],
-      [{where:'Countries',countries:'de, nl',exclude:'us',excludeHosts:'datacamp; m247',ownedOnly:true,ramOnly:true},{countries:'DE,NL',exclude:'US',excludeHosts:'DataPacket,m247',ownedOnly:true,ramOnly:true}],
+      [{where:'Countries',countries:'de, nl',exclude:'us',excludeHosts:'datacamp; m247',ownedOnly:true},{countries:'DE,NL',exclude:'US',excludeHosts:'DataPacket,m247',ownedOnly:true}],
       [{bothHops:'Abroad',separateCountries:true,strictCountries:true,privacyMode:true,avoidCountries:'fr'},{bothHops:'Abroad',avoidCountries:'FR',separateCountries:true,strictCountries:true,privacyMode:true}],
       [{bothHops:'Exclude',avoidCountries:'FR',method:'test'},{bothHops:'Exclude',method:'test'}],
       [{relayMode:'entry',entryServer:'bru-001'},{entryServer:'BRU-001'}],[{relayMode:'filter',relayCountries:'be',excludeRelays:'gb'},{relayCountries:'BE',excludeRelays:'GB'}],[{relayMode:'clear'},{clearRelayFilter:true}]]){
@@ -173,6 +129,12 @@ const parts={
     const g=d.show('graph');await d.press('graph');await until(()=>d.show('graph')!==g,()=>'the graph key changes from '+g);
     d.settings('favorite',{server:''});await d.quiet(()=>d.press('favorite'),'a favourite without a server');await d.shows('favorite',/SET EXIT/);
     await d.asks(()=>d.press('privacy'),{action:'privacy'});await d.shows('privacy',/CHECKED/);
+    // Checked right after connecting, before the monitor has seen the new exit. The result counts, and stays once it has.
+    const late=place=>d.world({monitor:{dns:{provider:'nextdns',name:'NextDNS',encrypted:true,health:'ok'},...place}});
+    late({exit:'mullvad-nl-ams-wg-006',server:'nl-ams-wg-006'});await sleep(7500);d.settings('favorite',{server:'de-fra-wg-001'});
+    await d.asks(()=>d.press('favorite'),{exit:'mullvad-de-fra-wg-001'});await d.asks(()=>d.press('privacy'),{action:'privacy'});await d.shows('privacy',/CHECKED/,1500);
+    late({});await sleep(8500);assert.doesNotMatch(d.show('privacy'),/Not checked/);
+    d.settings('favorite',{server:'nl-ams-wg-006'});await d.asks(()=>d.press('favorite'),{exit:'mullvad-nl-ams-wg-006'});await d.shows('privacy',/Not checked/);
     await d.asks(()=>d.press('firewall'),{action:'firewall',mode:'inspect'});await d.shows('firewall',/42 IPs/);
     d.settings('firewall',{firewallMode:'refresh'});await d.asks(()=>d.press('firewall'),{mode:'refresh'});
     d.settings('firewall',{firewallMode:'reset'});await d.quiet(()=>d.press('firewall'),'a short press restored the defaults');await d.shows('firewall',/HOLD 2 SEC/);
@@ -219,10 +181,10 @@ if(edge&&typeof WebSocket==='function')parts['the settings pages in Edge']=()=>r
   await d.add('k','connect');await d.add('p','picker');for(const t of ['favorite','timer','firewall','dns'])await d.add(t,t);await sleep(1300);
   await browser('pages',async page=>{
     await page.open(d,'k','pi.html');await until(()=>page('document.getElementById("profiles").children.length===2&&slowPercent.value==="60"'),'profiles and the limit arrive');
-    const all={bothHops:'Exclude',avoidCountries:'FR',method:'compare',slowAction:'switch',holdAction:'city',relayMode:'entry',entryServer:'BRU-001',where:'Countries',countries:'DE,NL',exclude:'US',speed:'quick',excludeHosts:'DataPacket',separateCountries:true,strictCountries:true,ownedOnly:true,ramOnly:true,privacyMode:true,showRoute:true,recover:true,showExit:false,relayCountries:'BE',excludeRelays:'GB'};
+    const all={bothHops:'Exclude',avoidCountries:'FR',method:'compare',slowAction:'switch',holdAction:'city',relayMode:'entry',entryServer:'BRU-001',where:'Countries',countries:'DE,NL',exclude:'US',speed:'quick',excludeHosts:'DataPacket',separateCountries:true,strictCountries:true,ownedOnly:true,privacyMode:true,showRoute:true,recover:true,showExit:false,relayCountries:'BE',excludeRelays:'GB'};
     for(const [id,v] of Object.entries(all))await page.set(id,v);
     await until(()=>Object.entries(all).every(([k,v])=>d.keys.get('k').settings[k]===v),()=>'every setting is saved: '+JSON.stringify(d.keys.get('k').settings));
-    await d.asks(()=>d.press('k',800),{action:'connect',bothHops:'Exclude',method:'compare',ownedOnly:true,ramOnly:true},'with what the page saved');
+    await d.asks(()=>d.press('k',800),{action:'connect',bothHops:'Exclude',method:'compare',ownedOnly:true},'with what the page saved');
     // A rename while the page is open: it shows the new name, and a later change does not bring the old one back.
     await page.set('profile','Travel');await until(()=>d.keys.get('k').settings.profile==='Travel','the profile is saved');
     d.world({monitor:{renamed:[{from:'Travel',to:'Trip'}]}});await until(()=>page('document.getElementById("profile").value==="Trip"'),'the open page shows the new name');

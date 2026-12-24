@@ -269,7 +269,8 @@ function finish(status) {
     flash={until:Date.now()+4000,view:{mode:'error',label:status.ok?label:'CHECK DNS',color:status.ok?'#55e3be':'#ffb020',lines:wrap(status.ok?'Filter: '+(status.mode==='pause'?'off':'on'):'Lookups are failing')}};
     if(status.mode==='set' && status.ok) flash.view.lines=wrap(String(status.text||'').replace(/^DNS set to /,''));
   } else if(status.stage==='leak'){
-    sessions.privacy=status.connected && status.exit===sessions.active?.exit ? status : null;
+    // The monitor may not have seen a new exit yet. The result is for the exit it names, see Sessions.move.
+    sessions.privacy=status.connected && status.exit && obscura.source==='monitor' ? status : null;
     const ok=isPrivate(sessions.privacy);
     flash={until:Date.now()+7000,view:{mode:'error',label:ok?'CHECKED':'REVIEW',color:ok?'#55e3be':'#ffb020',lines:privacy(sessions.privacy)}};
   } else if (status.stage === 'connected') {
@@ -378,7 +379,6 @@ function startRanking(settings,onRanked) {
     (req.entryServer ? '-EntryServer ' + q(req.entryServer) + ' ' : '') +
     (req.excludeHosts ? '-ExcludeProvider ' + q(req.excludeHosts) + ' ' : '') +
     (req.ownedOnly ? '-OwnedOnly ' : '') +
-    (req.ramOnly ? '-RamOnly ' : '') +
     '-RelayCountries ' + q(req.relayCountries || '') + ' -ExcludeRelays ' + q(req.excludeRelays || '') + ' ';
   const signature = JSON.stringify(settings);
   remove(PICKER_STATUS); remove(PICKER_CANCEL);

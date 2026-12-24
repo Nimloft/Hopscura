@@ -26,7 +26,8 @@ param(
     [ValidateRange(0,200)][int]$SpeedMB = 25,    # Test: download size per exit, 0 = no speed test
     [string]$CountryCode,
     [string]$Action,                             # With -Where: 1-5 connects to that rank, T tests all
-    [switch]$OwnedOnly, [switch]$RamOnly,
+    [switch]$OwnedOnly,
+    [switch]$RamOnly,                            # Does nothing but say why: all of Mullvad's servers run from RAM
     [switch]$Daita,                              # Does nothing but say why: DAITA needs Mullvad's own app
     [string]$Provider = '',                      # Only exits at these hosting companies, as Mullvad names them, e.g. 'M247,xtom'
     [string]$ExcludeProvider = '',               # Never exits at these hosting companies, e.g. 'DataPacket'
@@ -84,7 +85,7 @@ $StateKey = 'HKLM:\SOFTWARE\Hopscura'         # Written by the SYSTEM DNS task
 $AboutPattern = '\A([0-9]{1,2}|[0-9]{2}:[0-9]{2})\z'   # What the timeline may say about a cause: hours or a time
 $LegacyName = 'ObscuraTool'                  # Earlier name. Only used to move existing settings
 $ServiceLog = Join-Path $env:windir 'System32\config\systemprofile\AppData\Local\Obscura\logs\rust-log.ndjson'
-$Filter = @{Owned=[bool]$OwnedOnly; RamOnly=[bool]$RamOnly; Provider=$Provider; MaxPerCity=$MaxPerCity}
+$Filter = @{Owned=[bool]$OwnedOnly; Provider=$Provider; MaxPerCity=$MaxPerCity}
 
 # ============================================================================================
 # Elevation
@@ -220,7 +221,6 @@ $HostSet = ConvertTo-HostSet $ExcludeProvider
 function Format-ExitLimits {
     $limits = @()
     if ($Filter.Owned) { $limits += 'You allow only servers Mullvad owns.' }
-    if ($Filter.RamOnly) { $limits += 'You allow only servers that run from RAM.' }
     if ($HostSet.Count) { $limits += "You avoid these hosting companies: $(@($HostSet) -join ', ')." }
     return $limits -join ' '
 }
@@ -926,7 +926,6 @@ function Save-RouteProfile {
     $hostList = ConvertTo-HostSet (Read-Choice 'Never exit at these hosting companies, e.g. DataPacket (optional)')
     $avoidHosts = @($hostList) -join ','
     $ownedOnly = (Read-Choice 'Exit only at servers Mullvad owns, not rented ones? [Y/N]') -eq 'Y'
-    $ramOnly = (Read-Choice 'Exit only at servers that run from RAM, without a disk? [Y/N]') -eq 'Y'
     $privateRank = (Read-Choice 'Privacy Mode: choose an exit without pinging servers directly? [Y/N]') -eq 'Y'
     $test = (Read-Choice 'Test shortlisted exits through the tunnel before choosing? [Y/N]') -eq 'Y'
     $split = (Read-Choice 'Require different countries on each hop? [Y/N]') -eq 'Y'
@@ -934,7 +933,6 @@ function Save-RouteProfile {
     $profile = @{separate=$split;strict=$strict;where=$mode; countries=$only; exclude=$exclude; relay=$relay; privacy=$privateRank; test=$test}
     if ($avoidHosts) { $profile.hosts = $avoidHosts }
     if ($ownedOnly) { $profile.owned = $true }
-    if ($ramOnly) { $profile.ram = $true }
     if ((Read-Choice "Use the DNS now in use ($((Get-DnsInfo).name)) with this profile? [Y/N, N keeps whatever is set]") -eq 'Y') {
         $dnsNow = Get-DnsInfo
         if ($dnsNow.provider -eq 'network') { throw 'A profile cannot use DNS outside the VPN.' }
@@ -973,7 +971,6 @@ function Select-RouteProfile([string]$Name) {
     $HostSet = ConvertTo-HostSet $p.hosts
     # In a copy, so it ends with the profile.
     if ($p.owned -eq $true) { $Filter = $Filter.Clone(); $Filter.Owned = $true }
-    if ($p.ram -eq $true) { $Filter = $Filter.Clone(); $Filter.RamOnly = $true }
     $SeparateCountries = $p.separate -eq $true
     $StrictCountries = $p.strict -eq $true
     $PrivacyMode = $p.privacy
@@ -1421,7 +1418,7 @@ function Invoke-NewEntry {
     $ProfileName = if ($made -and $made.exit -ceq $id) { [string]$made.profile } else { '' }
     $HostSet = ConvertTo-HostSet $(if ($made -and $made.exit -ceq $id) { $made.hosts })     # Kept for the next move.
     $same = $made -and $made.exit -ceq $id
-    $Filter = @{Owned=($same -and $made.owned -eq $true); RamOnly=($same -and $made.ram -eq $true)}
+    $Filter = @{Owned=($same -and $made.owned -eq $true)}
     Test-Cancel
     Write-Status 'connecting' @{entry=$true; server=[string]$before.Exit.provider_id; city=[string]$before.Exit.city_name}
     Write-Host "Leaving entry server $($before.Relay.id) ($($before.Relay.city_name)). The exit stays $($before.Exit.provider_id)."
@@ -1780,7 +1777,7 @@ function Get-Ranking([bool]$WantLocal) {
         $m = $hosts[[string]$x.provider_id]
         $ip = if ($m) { [string]$m.ipv4_addr_in }
         if (!$m -or !$m.active -or !(Test-PublicAddress $ip)) { $skipped++; continue }
-        if (($Filter.Owned -and !$m.owned) -or ($Filter.RamOnly -and !$m.stboot) -or
+        if (($Filter.Owned -and !$m.owned) -or
             ($onlyHosts.Count -and !$onlyHosts.Contains([string]$m.provider)) -or
             # An exit without a known company may be at the one to avoid.
             ($HostSet.Count -and (!$m.provider -or $HostSet.Contains([string]$m.provider)))) { $filtered++; continue }
@@ -3203,12 +3200,11 @@ function Connect-ExitById([string]$Id) {
         (($ProfileName -or $Where) -and !$BothHops -and !$IncludeSet.Count -and (($code -eq $OriginCode) -ne ($Where -eq 'Local')))) {
         throw 'Selected exit does not match the route. Refresh the picker.'
     }
-    if ($HostSet.Count -or $Filter.Owned -or $Filter.RamOnly) {
+    if ($HostSet.Count -or $Filter.Owned) {
         $servers = (Read-Catalog $MullvadApi 'mullvad').wireguard.relays
         Assert-KnownHost $HostSet $servers
         $server = $servers | Where-Object { $_.hostname -eq $x.provider_id } | Select-Object -First 1
         if ($Filter.Owned -and !$server.owned) { throw 'Mullvad does not own the server of that exit, and your settings allow only servers it owns.' }
-        if ($Filter.RamOnly -and !$server.stboot) { throw 'The server of that exit does not run from RAM, and your settings allow only servers that do.' }
         $hosted = [string]$server.provider
         if ($HostSet.Count -and (!$hosted -or $HostSet.Contains($hosted))) { throw "That exit is at $(if ($hosted) { $hosted } else { 'an unknown hosting company' }), and your settings avoid $(@($HostSet) -join ', ')." }
     }
@@ -3280,7 +3276,7 @@ function Complete-Connection([string]$Id) {
     $script:KeyFresh = $false
     try { Sync-LanRoutes $true } catch { Write-Warning "Local network access: $($_.Exception.Message)" }
     Close-OutsideConnection
-    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=(Resolve-ProfileName $ProfileName); hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned; ram=[bool]$Filter.RamOnly} -Compress) } catch {}
+    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=(Resolve-ProfileName $ProfileName); hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned} -Compress) } catch {}
     return Use-KillSwitch
 }
 
@@ -3856,6 +3852,11 @@ function Get-Ipv6Path {
 function Read-Ipv6Address { try { ((& "$env:SystemRoot\System32\curl.exe" -q -6 --silent --fail --noproxy '*' --max-time 8 'https://ipv6.am.i.mullvad.net/json') -join '') | ConvertFrom-Json } catch {} }
 function Test-Ipv6Route { $null = & "$env:SystemRoot\System32\curl.exe" -q -6 --silent --fail --noproxy '*' --max-time 5 'https://[2606:4700:4700::1111]/cdn-cgi/trace'; return $LASTEXITCODE -eq 0 }
 
+# The DNS servers the test site saw. It has no page for a test it saw no lookup of, which is so for some exits every time.
+function Read-DnsTest([string]$Token) {
+    try { Read-Json "https://am.i.mullvad.net/dnsleak/$Token" | Where-Object { $_ } }
+    catch { if ($_.Exception.Message -notmatch '\(404\)') { throw } }
+}
 function Invoke-LeakCheck {
     Write-Host 'Checking where your traffic and DNS lookups come out (am.i.mullvad.net)...'
     $me = Read-Json 'https://am.i.mullvad.net/json'
@@ -3863,7 +3864,7 @@ function Invoke-LeakCheck {
     # The random hostname is unique. Leave the system DNS cache intact.
     for ($i = 1; $i -le 2; $i++) { try { $null = Resolve-DnsName "$token.dnsleak.am.i.mullvad.net" -Type A -QuickTimeout -ErrorAction Stop } catch {} }
     Start-Sleep -Milliseconds 1000
-    $resolvers = @(Read-Json "https://am.i.mullvad.net/dnsleak/$token" | Where-Object { $_ })
+    $resolvers = @(Read-DnsTest $token)
     $state = if ($Admin -and $ObscuraInstalled) { try { Get-ObscuraState } catch { $null } }
     # DNS servers you chose: the ones in Windows' DNS policy (set by Obscura or by this tool's custom DNS), plus NextDNS
     # when its own test says you are using it.
@@ -4032,6 +4033,7 @@ if ($RelayCountries -or $ExcludeRelays -or $EntryServer) {
 }
 if ($ProfileName) { . Select-RouteProfile $ProfileName }
 if ($Daita) { Write-Warning "-Daita no longer filters. DAITA needs Mullvad's own app, so an exit that supports it gives no extra protection through Obscura." }
+if ($RamOnly) { Write-Warning "-RamOnly no longer filters. When this version was made, all of Mullvad's servers ran from RAM." }
 if ($ExitId) {
     if ($ProfileName -or $BothHops -or $Where) {
         $OriginCode = if ($CountryCode) { (Get-CountryRegion $CountryCode).TwoLetterISORegionName } else { (Get-WindowsCountry).TwoLetterISORegionName }
@@ -4098,13 +4100,12 @@ function Invoke-RankAndAct([bool]$WantLocal,[string]$Preset) {
         $before = Get-ObscuraState
         if ($before.State -ne 'connected') { throw 'Connect first. Then Hopscura can move to another server in the same city.' }
         $CityNow = $before.Exit
-        # Without a profile, the companies this connection had to avoid still count, and so does allowing only Mullvad's own servers or only those that run from RAM.
+        # Without a profile, the companies this connection had to avoid still count, and so does allowing only Mullvad's own servers.
         if (!$ProfileName) {
             $made = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
             if ($made -and $made.exit -ceq [string]$before.Exit.id) {
                 if (!$HostSet.Count) { $HostSet = ConvertTo-HostSet $made.hosts }
                 if ($made.owned -eq $true) { $Filter = $Filter.Clone(); $Filter.Owned = $true }
-                if ($made.ram -eq $true) { $Filter = $Filter.Clone(); $Filter.RamOnly = $true }
             }
         }
         # Servers in one city are equally far away, so pings would only cost time.
@@ -4167,7 +4168,6 @@ while ($true) {
     if ($Control) { try { $current = Get-ObscuraState; $line = "Obscura: $(Format-ObscuraState $current)" } catch { $line = "Obscura: $($_.Exception.Message)" } }
     $filters = @()
     if ($Filter.Owned) { $filters += 'Mullvad-owned' }
-    if ($Filter.RamOnly) { $filters += 'RAM-only' }
     if ($Filter.Provider) { $filters += "host $($Filter.Provider)" }
     if ($HostSet.Count) { $filters += "not at $(@($HostSet) -join ', ')" }
     $filters += "max $(if ($Filter.MaxPerCity) { $Filter.MaxPerCity } else { 'unlimited' }) per city"
@@ -4266,20 +4266,19 @@ while ($true) {
             '1' { Invoke-RankAndAct $true '' }
             '2' { Invoke-RankAndAct $false '' }
             '3' {
-                Write-Host '[1] Mullvad-owned servers only   [2] RAM-only servers   [3] Hosting company   [4] Max per city   [5] Clear all'
+                Write-Host '[1] Mullvad-owned servers only   [2] Hosting company   [3] Max per city   [4] Clear all'
                 $f = Read-Choice 'Choose'
                 switch ($f) {
                     '1' { $Filter.Owned = !$Filter.Owned }
-                    '2' { $Filter.RamOnly = !$Filter.RamOnly }
-                    '3' {
+                    '2' {
                         Write-Host "Mullvad's hosting companies: $($HostNames -join ', ')"
                         $keep = Read-Choice 'Only these, e.g. M247,xtom (Enter for any)'
                         $never = Read-Choice 'Never these, e.g. DataPacket (Enter for none)'
                         $null = ConvertTo-HostSet $keep; $HostSet = ConvertTo-HostSet $never
                         $Filter.Provider = $keep; $ExcludeProvider = $never
                     }
-                    '4' { $v = Read-Choice 'Max exits per city (0 = no limit)'; if ($v -match '^[0-9]+$') { $Filter.MaxPerCity = [int]$v } }
-                    '5' { $Filter.Owned = $false; $Filter.RamOnly = $false; $Filter.Provider = ''; $Filter.MaxPerCity = 2; $ExcludeProvider = ''; $HostSet = ConvertTo-HostSet '' }
+                    '3' { $v = Read-Choice 'Max exits per city (0 = no limit)'; if ($v -match '^[0-9]+$') { $Filter.MaxPerCity = [int]$v } }
+                    '4' { $Filter.Owned = $false; $Filter.Provider = ''; $Filter.MaxPerCity = 2; $ExcludeProvider = ''; $HostSet = ConvertTo-HostSet '' }
                 }
             }
             '4' { if ($Control) { Show-DnsMenu } }

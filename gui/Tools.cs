@@ -57,7 +57,6 @@ partial class Desktop {
   if(entry!="")((Map)clean["relay"])["id"]=entry;
   if(S(p,"hosts")!="")clean["hosts"]=string.Join(",",HostList(S(p,"hosts")));
   if(Yes(p,"owned"))clean["owned"]=true;
-  if(Yes(p,"ram"))clean["ram"]=true;
   var dns=Val(p,"dns") as Map;
   if(dns!=null){
    if(!ValidDns(dns))return null;

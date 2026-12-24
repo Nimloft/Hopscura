@@ -12,8 +12,8 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 partial class Desktop {
  // As Mullvad names them. The helper and the key settings have the same list (HostNames in engine/02-general.ps1, HOSTS in ui/pi.html).
  static readonly string[] HostNames={"DataPacket","Tzulo","M247","31173","xtom","Eisenia","hostuniversal","HostRoyale","Zenlayer","Blix","techfutures","iRegister","Creanova","Veloxserv","PrivateLayer"};
- const string HostPattern=@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}\z",HostTitle="Hosting companies to avoid for your exit",OwnedTitle="Only exit at servers Mullvad owns",RamTitle="Only exit at servers that run from RAM",
-  OwnedAbout="Mullvad rents most of its servers. The ones it owns are in fewer countries, so there is less to choose from.",RamAbout="They keep nothing after a restart. When this version was made, that was all of Mullvad's servers, so it only matters if that changes.";
+ const string HostPattern=@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}\z",HostTitle="Hosting companies to avoid for your exit",OwnedTitle="Only exit at servers Mullvad owns",
+  OwnedAbout="Mullvad rents most of its servers. The ones it owns are in fewer countries, so there is less to choose from.";
  static string[] HostList(string saved){return saved.Split(',').Select(h=>h.Trim()).Where(h=>h!="").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();}
  static bool ValidHosts(string saved){var all=HostList(saved);return all.Length<=30 && all.All(h=>Regex.IsMatch(h,HostPattern));}
  static Map WithHost(Map p,string host){
@@ -26,10 +26,10 @@ partial class Desktop {
    "Your entry server can still be at one of them. Nearly all of Obscura's are at DataPacket, so avoiding it for your exit usually keeps one company from hosting both ends.");
  }
 
- // Country and company of every exit in use, whether Mullvad owns it, and whether it runs from RAM, from the lists the helper saved last. Empty until it has run once.
+ // Country and company of every exit in use, and whether Mullvad owns it, from the lists the helper saved last. Empty until it has run once.
  List<string[]> hostExits=new List<string[]>();
 #if PREVIEW
- List<string[]> HostExits(){return hostExits="TR DataPacket,TR DataPacket,MX DataPacket,NL DataPacket,NL M247,SK M247,SK DataPacket,BE ,GB M247".Split(',').Select(x=>x.Split(' ')).Select(x=>new[]{x[0],x[1],x[0]=="NL" && x[1]=="M247"?"owned":"",x[0]=="GB"?"":"ram"}).ToList();}
+ List<string[]> HostExits(){return hostExits="TR DataPacket,TR DataPacket,MX DataPacket,NL DataPacket,NL M247,SK M247,SK DataPacket,BE ,GB M247".Split(',').Select(x=>x.Split(' ')).Select(x=>new[]{x[0],x[1],x[0]=="NL" && x[1]=="M247"?"owned":""}).ToList();}
 #else
  string hostExitsFrom="";
  List<string[]> HostExits(){
@@ -45,20 +45,20 @@ partial class Desktop {
   Func<object,IEnumerable<Map>> rows=list=>(list as System.Collections.IEnumerable??new object[0]).OfType<Map>();
   var hosts=new Dictionary<string,Map>();
   foreach(var m in rows(Val(Val(Parse(servers),"wireguard") as Map??new Map(),"relays")))if(Yes(m,"active"))hosts[S(m,"hostname")]=m;
-  return rows(Val(Parse(exits),"exits")).Where(x=>hosts.ContainsKey(S(x,"provider_id"))).Select(x=>{var m=hosts[S(x,"provider_id")];return new[]{S(x,"country_code").ToUpperInvariant(),S(m,"provider"),Yes(m,"owned")?"owned":"",Yes(m,"stboot")?"ram":""};}).ToList();
+  return rows(Val(Parse(exits),"exits")).Where(x=>hosts.ContainsKey(S(x,"provider_id"))).Select(x=>{var m=hosts[S(x,"provider_id")];return new[]{S(x,"country_code").ToUpperInvariant(),S(m,"provider"),Yes(m,"owned")?"owned":""};}).ToList();
  }
  static string Listed(IEnumerable<string> words){var all=words.ToArray();return all.Length<2?string.Join("",all):string.Join(", ",all.Take(all.Length-1))+" and "+all.Last();}
  static string Outcome(bool open){return ", so Hopscura "+(open?"will not connect there. It uses your other countries.":"cannot connect with these settings.");}
- // The same when only servers Mullvad owns, or only those that run from RAM, are allowed, with or without companies to avoid.
- static string KindGap(List<string[]> exits,IEnumerable<string> countries,string avoided,bool owned,bool ram){
+ // The same when only servers Mullvad owns are allowed, with or without companies to avoid.
+ static string OwnedGap(List<string[]> exits,IEnumerable<string> countries,string avoided){
   var avoid=HostList(avoided);var shut=new List<string>();bool open=false,elsewhere=false;
   foreach(var code in countries.Where(c=>c!="").Distinct()){
-   var here=exits.Where(x=>x[0]==code).ToArray();var own=here.Where(x=>(!owned || x[2]!="") && (!ram || x[3]!="")).ToArray();
+   var here=exits.Where(x=>x[0]==code).ToArray();var own=here.Where(x=>x[2]!="").ToArray();
    if(own.Any(x=>avoid.Length==0 || (x[1]!="" && !avoid.Contains(x[1],StringComparer.OrdinalIgnoreCase))))open=true;
    else if(here.Length>0){shut.Add(CountryName(code));if(own.Length>0)elsewhere=true;}
   }
   if(shut.Count==0)return "";
-  return Listed(shut.OrderBy(n=>n))+(shut.Count==1?" has":" have")+" no exits that "+(owned?"Mullvad owns":"")+(owned && ram?" and that ":"")+(ram?"run from RAM":"")+(elsewhere?" outside the companies you avoid":"")+Outcome(open);
+  return Listed(shut.OrderBy(n=>n))+(shut.Count==1?" has":" have")+" no exits that Mullvad owns"+(elsewhere?" outside the companies you avoid":"")+Outcome(open);
  }
  // What to say when avoiding companies leaves a chosen country without exits. The helper filters in the same way (Get-Ranking).
  static string HostGap(List<string[]> exits,IEnumerable<string> countries,string avoided){
@@ -72,12 +72,12 @@ partial class Desktop {
   return Listed(shut.OrderBy(n=>n))+(shut.Count==1?" only has":" only have")+" exits at "+Listed(at.Distinct().OrderBy(n=>n))+", which you avoid"+Outcome(open);
  }
  // Only a route that names its exit country can run out of exits like this.
- string RouteGap(string where,string countries,string exclude,string avoided,bool owned=false,bool ram=false){
-  if((avoided=="" && !owned && !ram) || (where!="Countries" && where!="Local"))return "";
+ string RouteGap(string where,string countries,string exclude,string avoided,bool owned=false){
+  if((avoided=="" && !owned) || (where!="Countries" && where!="Local"))return "";
   var codes=(where=="Local"?Home():countries).Split(',').Except(exclude.Split(','));
-  return owned || ram?KindGap(HostExits(),codes,avoided,owned,ram):HostGap(HostExits(),codes,avoided);
+  return owned?OwnedGap(HostExits(),codes,avoided):HostGap(HostExits(),codes,avoided);
  }
- string RouteGap(Map p){return RouteGap(S(p,"where"),S(p,"countries"),S(p,"exclude"),S(p,"hosts"),Yes(p,"owned"),Yes(p,"ram"));}
+ string RouteGap(Map p){return RouteGap(S(p,"where"),S(p,"countries"),S(p,"exclude"),S(p,"hosts"),Yes(p,"owned"));}
  static TextBlock Warning(Panel p){var t=Text(p,"",13,Amber);t.Margin=new Thickness(0,8,0,4);t.Visibility=Visibility.Collapsed;return t;}
  static void Warn(TextBlock t,string words){t.Text=words;t.Visibility=words==""?Visibility.Collapsed:Visibility.Visible;}
 

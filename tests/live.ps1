@@ -1,10 +1,11 @@
 # Tests Hopscura on this PC with the installed helper and the real VPN. Run it from your own PowerShell before a release:
-#   .\tests\live.ps1                    everything, 25 to 30 minutes
+#   .\tests\live.ps1                    everything, about 35 minutes
 #   .\tests\live.ps1 -Only Open,Port    some parts
 # Stay for the first two minutes: Windows asks for permission to stop Obscura's service, for the Service part.
-# It connects and disconnects many times. Close Hopscura first for the App part. Your exit, entry server rules, DNS, key setting, kill switch and
+# It connects and disconnects many times. Close Hopscura first for the App and Rename parts. The Deck and Rename parts run the plugin with
+# the Node.js of Stream Deck, or your own, and a stand-in for Stream Deck, so your own keys are not touched. Your exit, entry server rules, DNS, key setting, kill switch and
 # Obscura settings are put back at the end, also after Ctrl+C. The timeline, route history and benchmarks keep the test's entries.
-param([ValidateSet('Service','Hosts','Kinds','City','Entry','Keys','Lan','Port','Open','Routes','Dns','Settings','Kill','Rules','App')][string[]]$Only)
+param([ValidateSet('Service','Hosts','Kinds','City','Entry','Keys','Lan','Port','Open','Routes','Dns','Settings','Kill','Rules','App','Deck','Rename')][string[]]$Only)
 $ErrorActionPreference='Stop'
 [Net.ServicePointManager]::SecurityProtocol='Tls12'
 $data=Join-Path $env:LOCALAPPDATA 'Hopscura'; $user='HKCU:\Software\Hopscura'; $machine='HKLM:\SOFTWARE\Hopscura'
@@ -58,13 +59,42 @@ function Part($Name,[scriptblock]$Body) {
     try { . $Body } catch { Check "$Name did not finish" $false "$($_.Exception.Message) line $($_.InvocationInfo.ScriptLineNumber)" }
 }
 $any=@{action='connect'; where='International'; privacyMode=$true}
+# The real app, and its buttons by name.
+function Open-App {
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    $script:ui=[Windows.Automation.AutomationElement]; $script:window=$null; $script:app=Start-Process "$root\Hopscura.exe" -PassThru
+    foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; $app.Refresh(); if ($app.MainWindowHandle -ne 0) { $script:window=$ui::FromHandle($app.MainWindowHandle); break } }
+    Start-Sleep 3
+}
+function Close-App { if ($app -and !$app.HasExited) { $null=$app.CloseMainWindow(); if (!$app.WaitForExit(4000)) { $app.Kill() } } }
+function Find($Name) { $window.FindFirst('Descendants',[Windows.Automation.PropertyCondition]::new($ui::NameProperty,$Name)) }
+function Click($Name) { foreach ($i in 1..30) { $b=Find $Name; if ($b -and $b.Current.IsEnabled -and !$b.Current.IsOffscreen) { break }; Start-Sleep -Milliseconds 300 }; $script:asked=Now; $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function Write-Field($Name,$Text) {
+    $box=[Windows.Automation.AndCondition]::new([Windows.Automation.PropertyCondition]::new($ui::NameProperty,$Name),[Windows.Automation.PropertyCondition]::new($ui::ControlTypeProperty,[Windows.Automation.ControlType]::Edit))
+    foreach ($i in 1..30) { $b=$window.FindFirst('Descendants',$box); if ($b) { break }; Start-Sleep -Milliseconds 300 }
+    $b.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Text)
+}
+# The real plugin, with a stand-in for Stream Deck (tests/live-deck.js).
+$node=@(Get-ChildItem "$env:APPDATA\Elgato\StreamDeck\NodeJS\20*\node.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1).FullName
+if (!$node) { $node=[string](Get-Command node -ErrorAction SilentlyContinue).Source }
+function Open-Deck {
+    $script:deck=[Diagnostics.Process]::Start([Diagnostics.ProcessStartInfo]@{FileName=$node;Arguments="`"$PSScriptRoot\live-deck.js`"";UseShellExecute=$false;RedirectStandardInput=$true;RedirectStandardOutput=$true})
+    $r=Read-Deck; if (!$r.ok) { throw "The plugin did not start: $($r.value)" }
+}
+function Read-Deck { $line=$deck.StandardOutput.ReadLine(); if (!$line) { throw 'The plugin stopped' }; $line | ConvertFrom-Json }
+function Use-Deck($Do,$Id,$More=@{}) { $deck.StandardInput.WriteLine((ConvertTo-Json (@{do=$Do;id=$Id}+$More) -Depth 5 -Compress)); $deck.StandardInput.Flush(); Read-Deck }
+# A press that starts a job. "Hold" as long as a person would.
+function Press-Deck($Id,$Hold=30) { $script:asked=Now; $null=Use-Deck 'press' $Id @{hold=$Hold}; Wait-Job1 }
+function Close-Deck { if ($deck -and !$deck.HasExited) { try { $deck.StandardInput.Close() } catch {}; if (!$deck.WaitForExit(9000)) { $deck.Kill() } } }
 
 foreach ($name in 'Hopscura.cmd','run.ps1','DnsRelay.cs') {
     if ((Get-FileHash "$env:ProgramData\Hopscura\$name").Hash -ne (Get-FileHash "$root\com.nimloft.obscura.sdPlugin\elevated\$name").Hash) { throw "The installed helper is not this version. Open Hopscura and update it first." }
 }
-if ((!$Only -or 'App' -in $Only) -and (Get-Process Hopscura -ErrorAction SilentlyContinue)) { throw 'Close Hopscura first, also in the tray. Or leave out the App part with -Only.' }
+if ((!$Only -or 'App' -in $Only -or 'Rename' -in $Only) -and (Get-Process Hopscura -ErrorAction SilentlyContinue)) { throw 'Close Hopscura first, also in the tray. Or leave out the App and Rename parts with -Only.' }
+if ((!$Only -or 'Deck' -in $Only -or 'Rename' -in $Only) -and !$node) { throw 'The Deck and Rename parts need Stream Deck or Node.js 20 on this PC. Leave them out with -Only.' }
+$build=[Environment]::OSVersion.Version.Build; Write-Host "Windows $(if ($build -ge 22000) { 11 } else { 10 }) build $build, PowerShell $($PSVersionTable.PSVersion), plugin on $(if ($node) { & $node --version } else { 'no Node.js' })"
 $first=Get-Live 'connected' {$true} 8
-$saved=@{}; foreach ($name in 'KeyChange','AppProfiles','Schedules','RotateHours','DnsSpread','EntryWarning') { $saved[$name]=(Get-ItemProperty $user).$name }
+$saved=@{}; foreach ($name in 'KeyChange','AppProfiles','Schedules','RotateHours','DnsSpread','EntryWarning','Networks','Renamed','LastProfile') { $saved[$name]=(Get-ItemProperty $user).$name }
 $rules=Get-Policy | ConvertFrom-Json; $kill=try { (Get-ItemProperty $machine).KillSwitch | ConvertFrom-Json } catch {}
 if ($kill.on) { $null=Send @{action='killswitch';mode='off'} }
 Set-ItemProperty $user RotateHours 0
@@ -150,7 +180,7 @@ try {
         Reset-Rules $any
     }
     Part 'Kinds' {
-        # Only servers Mullvad owns, and only those that run from RAM: chosen, kept within the city and with a new entry server, and refused when there is none.
+        # Only servers Mullvad owns: chosen, kept within the city and with a new entry server, and refused when there is none.
         $is=@{}; foreach ($m in (Read-Data 'catalog\mullvad.json').wireguard.relays) { if ($m.active) { $is[[string]$m.hostname]=$m } }
         $away=@($exits | Where-Object { $_.country_code -ne $home1 -and $is[[string]$_.provider_id] })
         $own=@{ownedOnly=$true}
@@ -170,10 +200,6 @@ try {
         }
         $none=$away | Group-Object country_code | Where-Object { !@($_.Group | Where-Object { $is[[string]$_.provider_id].owned }).Count } | Select-Object -First 1
         if ($none) { $was=(Get-Live).server; $r=Send ($any+$own+@{countries=$none.Name.ToUpper()}); Check "$($none.Name) has no owned servers, still connected" ($r.stage -eq 'error' -and $r.text -match 'only servers Mullvad owns' -and (Get-Live).server -eq $was) (Say $r) }
-        $r=Send ($any+@{ramOnly=$true}); $s=Get-Live; Check 'only servers that run from RAM' ($r.stage -eq 'connected' -and $is[[string]$s.server].stboot -eq $true) (Say $r)
-        $disk=$away | Where-Object { !$is[[string]$_.provider_id].stboot } | Select-Object -First 1
-        if ($disk) { $was=$s.server; $r=Send @{action='connectExit';exit=$disk.id;ramOnly=$true}; Check 'an exit with a disk is refused' ($r.stage -eq 'error' -and $r.text -match 'RAM' -and (Get-Live).server -eq $was) (Say $r) }
-        else { Write-Host 'Every exit runs from RAM, so refusing one could not be tried.' }
     }
     $null=Send ($any+@{countries=$land}); $null=Get-Live
     Part 'City' {
@@ -263,7 +289,7 @@ try {
         $r=Send $any; Check 'returns with the next connection' ((Get-Live 'connected' { $s.killSwitch -eq 'on' }).killSwitch -eq 'on') (Say $r)
         $r=Send @{action='killswitch';mode='off'}; Check 'off' ((Get-Live 'connected' { $s.killSwitch -eq 'off' }).killSwitch -eq 'off') (Say $r)
     }
-    # A profile for the rules and the app: exits in one country, with today's first-hop rules.
+    # A profile for the rules, the app and the keys: exits in one country, with today's first-hop rules.
     Set-ItemProperty "$user\Profiles" 'live-test' (ConvertTo-Json @{where='International';countries=$land;exclude='';relay=$relay;privacy=$true;test=$false} -Compress)
     $other=@{countries=($exits | Where-Object { $_.country_code -notin $home1,$land } | Group-Object country_code | Sort-Object Count -Descending | Select-Object -First 1).Name.ToUpper()}
     function Wait-Event($Why,$From,$Seconds) { while ((Now)-$From -lt $Seconds*1000) { [IO.File]::WriteAllText("$data\heartbeat",[string](Now)); Start-Sleep -Milliseconds 400; $e=Get-Content "$data\events.ndjson" -Tail 4 | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.t -gt $From -and $_.why -eq $Why }; if ($e) { return $true } } }
@@ -283,15 +309,9 @@ try {
         Remove-ItemProperty $user Schedules
     }
     Part 'App' {
-        Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-        $ui=[Windows.Automation.AutomationElement]; $window=$null
         $null=Send @{action='connect';where='International';privacyMode=$true;profile='live-test'}; $null=Get-Live
-        $app=Start-Process "$root\Hopscura.exe" -PassThru
         try {
-            foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; $app.Refresh(); if ($app.MainWindowHandle -ne 0) { $window=$ui::FromHandle($app.MainWindowHandle); break } }
-            function Find($Name) { $window.FindFirst('Descendants',[Windows.Automation.PropertyCondition]::new($ui::NameProperty,$Name)) }
-            function Click($Name) { foreach ($i in 1..30) { $b=Find $Name; if ($b -and $b.Current.IsEnabled -and !$b.Current.IsOffscreen) { break }; Start-Sleep -Milliseconds 300 }; $script:asked=Now; $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
-            Start-Sleep 3; Check 'opens' ([bool](Find 'Connected')) ''
+            Open-App; Check 'opens' ([bool](Find 'Connected')) ''
             # Not the profile chosen last: the one this connection was made with.
             $was=(Get-Live).server; Click 'Find a new exit'; $r=Wait-Job1 60; $s=Get-Live; Check 'Find a new exit keeps the profile in use' ($r.stage -eq 'connected' -and $s.server -ne $was -and $s.country -eq $land) (Say $r)
             Start-Sleep 2; $was=$s.server; $town=$s.city; Click 'Another server in the same city'; $r=Wait-Job1 60; $s=Get-Live; Check 'Same city' ($r.stage -eq 'connected' -and $s.server -ne $was -and $s.city -eq $town) (Say $r)
@@ -299,13 +319,72 @@ try {
             $s=Get-Live 'connected' { $s.port } 15; Start-Sleep 2; Check 'Overview shows the port' ([bool]($window.FindFirst('Descendants',[Windows.Automation.PropertyCondition]::new($ui::HelpTextProperty,"Port $($s.port)")))) "port $($s.port)"
             foreach ($page in 'Profiles','Networks','Automation','Protection','Firewall','Checks','DNS','Activity','Timeline','Speed','Route history','Settings','Obscura','Backup and help','App','Overview') { Click $page; Start-Sleep -Milliseconds 800; Check "page $page" (!$app.HasExited -and $window.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition).Count -gt 40) '' }
             Click 'Disconnect'; $r=Wait-Job1 60; Check 'Disconnect' ($r.stage -eq 'disconnected') (Say $r)
-        } finally { if (!$app.HasExited) { $null=$app.CloseMainWindow(); if (!$app.WaitForExit(4000)) { $app.Kill() } } }
+        } finally { Close-App }
+    }
+    Part 'Deck' {
+        # Every press goes through the plugin, the installed helper and Obscura. The country of the key differs from the one before it.
+        $null=Send ($any+$other); $null=Get-Live
+        $settings=@{where='Countries';countries=$land;privacyMode=$true;showExit=$true}
+        try {
+            Open-Deck; $null=Use-Deck 'add' 'k' @{type='connect';settings=$settings}
+            $r=Use-Deck 'shows' 'k' @{what=$other.countries;ms=15000}; Check 'the key shows the country in use' $r.ok $r.value
+            $r=Press-Deck 'k' 800; $s=Get-Live; Check 'holding the key connects' ($r.stage -eq 'connected' -and $s.country -eq $land) (Say $r)
+            $r=Use-Deck 'shows' 'k' @{what=$land;ms=15000}; Check 'and the key shows it' $r.ok $r.value
+            $r=Press-Deck 'k'; $seen=Get-Country; Check 'pressing it disconnects' ($r.stage -eq 'disconnected' -and $seen -eq $home1) "$(Say $r) seen from $seen"
+            Start-Sleep 3; $r=Press-Deck 'k'; $s=Get-Live; Check 'pressing it again connects' ($r.stage -eq 'connected' -and $s.country -eq $land) (Say $r)
+            Start-Sleep 3; $was=$s; $null=Use-Deck 'change' 'k' @{settings=$settings+@{holdAction='city'}}; $r=Press-Deck 'k' 800; $s=Get-Live
+            Check 'holding for another server in the same city' ($r.stage -eq 'connected' -and $s.city -eq $was.city -and $s.server -ne $was.server) (Say $r)
+            # Held again while it compares routes, which is how a key cancels.
+            Start-Sleep 3; $was=$s.server; $null=Use-Deck 'change' 'k' @{settings=$settings+@{method='compare'}}; $script:asked=Now; $null=Use-Deck 'press' 'k' @{hold=800}; Start-Sleep 12
+            $from=$asked; $null=Use-Deck 'press' 'k' @{hold=800}; $script:asked=$from; $r=Wait-Job1 120; Check 'holding it again cancels and goes back' ($r.stage -eq 'cancelled' -and (Get-Live).server -eq $was) (Say $r)
+            $pick=@($exits | Where-Object { $_.country_code -eq $other.countries })[0]
+            Start-Sleep 5; $null=Use-Deck 'add' 'f' @{type='favorite';settings=@{server=[string]$pick.provider_id}}; $r=Press-Deck 'f'; Check 'the favourite key' ($r.stage -eq 'connected' -and (Get-Live).exit -eq $pick.id) (Say $r)
+            Start-Sleep 3; $null=Use-Deck 'add' 'v' @{type='privacy';settings=@{}}; $r=Press-Deck 'v'; $shown=Use-Deck 'shows' 'v' @{what=$(if ($r.dnsOk) { 'CHECKED' } else { 'REVIEW' });ms=5000}
+            # Mullvad's DNS test sees no lookups from some exits. Then the key has to say so.
+            Check 'the privacy key' ($r.stage -eq 'leak' -and $r.mullvad -and $shown.ok -and ($r.dnsOk -or ($r.checked -eq 0 -and $shown.value -match 'DNS unknown'))) "$(Say $r) $($shown.value)"
+            Start-Sleep 3; $null=Use-Deck 'add' 'w' @{type='firewall';settings=@{}}; $r=Press-Deck 'w'; $shown=Use-Deck 'shows' 'w' @{what='IPs';ms=9000}; Check 'the firewall key' ($r.stage -eq 'firewall' -and $shown.ok) $shown.value
+            # The dial makes its own list, without the helper.
+            Start-Sleep 3; $null=Use-Deck 'add' 'p' @{type='picker';settings=$settings}; $null=Use-Deck 'dial' 'p' @{event='touchTap'}; $shown=Use-Deck 'shows' 'p' @{what=$land;ms=60000}; Check 'the dial lists exits' $shown.ok $shown.value
+            $script:asked=Now; $null=Use-Deck 'dial' 'p' @{event='dialDown'}; $r=Wait-Job1; Check 'and connects to one' ($r.stage -eq 'connected' -and (Get-Live).country -eq $land) (Say $r)
+            $r=Use-Deck 'end' ''; Check 'the plugin ends with Stream Deck' ($r.value -eq 0) $r.value
+        } finally { Close-Deck }
+    }
+    Part 'Rename' {
+        # Renamed in the app while a network, a program, a schedule, a key and the connection itself use it.
+        $old='live-test'; $new='live-renamed'; $value={ param($Name) try { (Get-ItemProperty $user).$Name | ConvertFrom-Json } catch {} }
+        $used={ (& $value 'ActiveProfile').profile }; $names={ @((Get-Item "$user\Profiles").GetValueNames() -like 'live-*') -join ',' }
+        $null=Send ($any+$other); $net=[string](Get-Live 'connected' { $s.network }).network
+        try {
+            $script:asked=Now; Set-ItemProperty $user Networks (ConvertTo-Json @(@{network=$net;profile=$old}) -Compress)
+            $r=Wait-Job1 60 { [IO.File]::WriteAllText("$data\heartbeat",[string](Now)) }; Check 'a linked network connects with its profile' ($net -and $r.stage -eq 'connected' -and (& $used) -ceq $old -and (Get-Live).country -eq $land) (Say $r)
+            Set-ItemProperty $user AppProfiles "[{`"app`":`"hopscura-none.exe`",`"profile`":`"$old`",`"auto`":true}]"
+            Set-ItemProperty $user Schedules "[{`"id`":`"livetest`",`"time`":`"00:00`",`"days`":`"1111111`",`"kind`":`"connect`",`"on`":false,`"profile`":`"$old`"}]"
+            Set-ItemProperty $user LastProfile "`"$old`""
+            Open-Deck; $null=Use-Deck 'add' 'k' @{type='connect';settings=@{profile=$old;showExit=$true}}
+            Open-App; $was=Get-Live; $ran=(Read-Data 'run.json').time
+            Click 'Profiles'; Click "Edit $old"; Write-Field 'Profile name' $new; Click 'Save profile'
+            foreach ($i in 1..20) { if ((& $names) -ceq $new) { break }; Start-Sleep -Milliseconds 250 }
+            Check 'one profile, with the new name' ((& $names) -ceq $new) (& $names)
+            foreach ($rule in 'Networks','AppProfiles','Schedules') { $is=@(& $value $rule | ForEach-Object { $_ })[0].profile; Check "$rule follows" ($is -ceq $new) $is }
+            Check 'the profile chosen last follows' ((& $value 'LastProfile') -ceq $new) (& $value 'LastProfile')
+            Check 'and the one in use' ((& $used) -ceq $new) (& $used)
+            $r=Use-Deck 'has' 'k' @{name='profile';value=$new;ms=30000}; $is=(Use-Deck 'settings' 'k').value; Check 'the key follows, and keeps its other settings' ($r.ok -and $is.profile -ceq $new -and $is.showExit -eq $true) $is.profile
+            # Two more rounds of the monitor, which looks at the network every ten seconds.
+            $from=Now; $s=Get-Live 'connected' { $s.networkProfile -ceq $new -and (Now)-$from -gt 22000 } 35
+            Check 'without reconnecting' ($s.networkProfile -ceq $new -and $s.server -eq $was.server -and (Read-Data 'run.json').time -eq $ran) "$($was.server), then $($s.server)"
+            $r=Press-Deck 'k' 800; Check 'the key connects with the new name' ($r.stage -eq 'connected' -and (& $used) -ceq $new -and (Get-Live).country -eq $land) (Say $r)
+            $r=Send @{action='connect';where='International';profile=$old}; Check 'the old name still works' ($r.stage -eq 'connected' -and (& $used) -ceq $new -and (Get-Live).country -eq $land) (Say $r)
+            # Other capitals: Windows would keep the first ones.
+            Start-Sleep 3; $new='Live-Renamed'; Click 'Profiles'; Click 'Edit live-renamed'; Write-Field 'Profile name' $new; Click 'Save profile'
+            foreach ($i in 1..20) { if ((& $names) -ceq $new) { break }; Start-Sleep -Milliseconds 250 }; $is=@(& $value 'Networks' | ForEach-Object { $_ })[0].profile
+            Check 'only other capitals' ((& $names) -ceq $new -and $is -ceq $new) "$(& $names), network $is"
+        } finally { Close-App; Close-Deck }
     }
 } finally {
     Write-Host "`nPutting your setup back" -ForegroundColor Cyan
     if ((Get-Service 'Obscura VPN Service').Status -ne 'Running') { $null=Send $any; $null=Get-Live }
-    Remove-ItemProperty "$user\Profiles" 'live-test' -ErrorAction SilentlyContinue
     foreach ($name in $saved.Keys) { if ($null -eq $saved[$name]) { Remove-ItemProperty $user $name -ErrorAction SilentlyContinue } else { Set-ItemProperty $user $name $saved[$name] } }
+    foreach ($name in 'live-test','live-renamed') { Remove-ItemProperty "$user\Profiles" $name -ErrorAction SilentlyContinue }
     $s=Read-Data 'state.json'
     if ($s.killSwitch -ne 'off') { $null=Send @{action='killswitch';mode='off'} }
     foreach ($name in 'tcp','padding','smallMtu','quantum','autoConnect','lan') { if ([bool]$s.obscura.$name -ne [bool]$first.obscura.$name) { $null=Send @{action='obscura';name=$name;on=[bool]$first.obscura.$name} } }

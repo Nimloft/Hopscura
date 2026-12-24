@@ -74,7 +74,7 @@ For example, if your Windows region is the UK, a route through **Brussels → Am
 <details>
 <summary>See the Fastest exit settings for this example</summary>
 
-![Fastest exit settings with Both outside my country, Different countries for each hop, Strict mode, DataPacket under Avoid hosts, the choices for owned and RAM servers, Benchmark 3 routes and connect, and Switch server in the same city selected](docs/images/fastest-exit.png)
+![Fastest exit settings with Both outside my country, Different countries for each hop, Strict mode, DataPacket under Avoid hosts, the choice for owned servers, Benchmark 3 routes and connect, and Switch server in the same city selected](docs/images/fastest-exit.png)
 
 </details>
 
@@ -119,7 +119,6 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 - **Overview** says under the exit whether Mullvad owns the server or rents it, and whether it runs from RAM only, which leaves nothing on a disk. When this was written, every exit Obscura uses was RAM-only.
 - To use only its own servers, turn on **Only exit at servers Mullvad owns** on **Overview** for **My settings**, or under **Exit servers** in a profile, or **Owned servers** in a Fastest exit key's settings. **Same city** and **New entry** keep to it.
 - When this was written, 118 of 516 exits were its own, in 13 countries. If you choose a country without any, the app warns you.
-- **Only exit at servers that run from RAM**, or **RAM servers** on a key, leaves out any server with a disk. It changes nothing while they all run from RAM, and keeps you to those if that ever changes.
 - An owned server can still stand in a hosting company's building and use its network. You can combine this with companies to avoid.
 - A favourite connects to its server whoever owns it.
 
@@ -345,7 +344,7 @@ streamdeck validate com.nimloft.obscura.sdPlugin
 
 `./tests/ui.ps1` presses every button, list, search result and tray item in a copy of the app, with Windows and the internet replaced, and checks that the helper accepts what the app sends.
 
-`./tests/live.ps1` tests the installed helper and the app with your real VPN. It takes 25 to 30 minutes, connects and disconnects many times, and puts your setup back at the end. Near the start, Windows asks for permission to stop Obscura’s service, to check that connecting starts it again.
+`./tests/live.ps1` tests the installed helper and the app with your real VPN. It takes about 35 minutes, runs the plugin with a stand-in for Stream Deck, renames a profile in the app, connects and disconnects many times, and puts your setup back at the end. Near the start, Windows asks for permission to stop Obscura’s service, to check that connecting starts it again.
 
 `./tools/package.ps1` builds the app, checks that every file has the same version, and creates the ZIP and the `.streamDeckPlugin` file. It prints their SHA-256 fingerprints.
 

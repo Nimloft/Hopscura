@@ -7,7 +7,6 @@ Exit only at servers that Mullvad owns, see what kind of server you are on, and 
 - **Only servers Mullvad owns.** Turn on **Only exit at servers Mullvad owns** in a profile, or on **Overview** for **My settings**, or **Owned servers** in a Fastest exit key's settings. Mullvad rents most of its servers, so there are fewer countries to choose from. If you choose one without any, the app says so in the profile, on **Overview** and in search.
 - **What your exit server is.** **Overview** shows under the exit whether Mullvad owns or rents it, and whether it runs from RAM only. The company behind each server is there too, without pointing at it.
 - **Connect to a server Mullvad owns** from search (**Ctrl+K**), without changing your settings.
-- **Only servers that run from RAM.** Turn on **Only exit at servers that run from RAM** in a profile, or **RAM servers** on a key. All of Mullvad's servers do today, so this changes nothing until one does not.
 - **See diagnostics before you copy them.** **Show diagnostics** puts the whole report on the page, and **Copy** copies exactly that.
 - **Timeline by kind.** Show only connections, drops, DNS changes, the kill switch or Obscura settings. **Show more** goes further back than before.
 - **A shorter Overview.** A named profile shows its route in one line and its options as short tags. Point at a tag, or choose **+2 more**, for the full wording. **Use as My settings** copies a profile's options to My settings.
@@ -37,9 +36,12 @@ Install the 1.5.0 helper when Hopscura asks. The choice of servers, the leak che
 - **Hosting companies to avoid** is now called **Hosting companies to avoid for your exit**, and says that your entry server can still be at one of them. What it does has not changed.
 - The app, Stream Deck and the terminal all say **entry server**. Some places said relay. The **Relay firewall** key is now called **Entry server firewall**, and keys you already have keep working.
 - The terminal no longer filters on DAITA. It needs Mullvad's own app, so choosing those exits gave no extra protection through Obscura. `-Daita` now says so and changes nothing else.
+- The terminal no longer filters on RAM-only servers, because all of Mullvad's are. `-RamOnly` now says so and changes nothing else.
 
 ### Fixed
 
+- The privacy check no longer fails from exits where Mullvad's DNS test sees no lookups, as with some in the United States. It shows the rest, and says that DNS could not be checked.
+- The **Privacy check** key and dial page no longer say **Not checked** after a check made within a few seconds of connecting.
 - **Saving over a profile with other capitals.** Saving `work` when `Work` existed could make the next connection use **My settings** without saying so.
 - The list of countries in a profile no longer closes when you scroll it, with the wheel or the scroll bar, or when its field moves into view.
 - Choosing **Edit** for a profile in search no longer drops unsaved changes to another one after you choose to stay.

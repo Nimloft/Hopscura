@@ -26,6 +26,20 @@ function Assert-True($value,$why) { if (!$value) { throw $why } }
         Assert-True ([bool](@($script:said) -match '^No leaks') -eq $case[1]) "IPv6 '$path': $(@($script:said)[-1])"
     }
 }
+# From some exits the DNS test has seen no lookup, and its page is not found. The rest of the check still counts. Any other error does not pass for that.
+& {
+    $Admin=$true; $ObscuraInstalled=$true; $StatusFile='x'; $keep=$env:HOPSCURA_DECK_CHECK; $env:HOPSCURA_DECK_CHECK='1'
+    function Invoke-WebRequest($Uri) { if ($Uri -like '*dnsleak*') { throw $broken }; [pscustomobject]@{RawContentStream=[IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes('{"ip":"1.2.3.4","mullvad_exit_ip":true}'))} }
+    function Resolve-DnsName {}; function Start-Sleep {}; function Write-Host {}; function Write-Warning($Text) { $script:said=$Text }
+    function Get-ObscuraState { [pscustomobject]@{State='connected';Exit=@{id='x1'}} }; function Get-KillSwitch { @{on=$false} }
+    function Get-DnsClientNrptPolicy {}; function Get-DnsProviderServers {}; function Get-DnsTaskConfig {}; function Get-Ipv6Path { 'none' }
+    function Write-Status($Stage,$Data) { $script:sent=$Data }
+    try {
+        $broken='The remote server returned an error: (404) Not Found.'; Invoke-LeakCheck
+        Assert-True ($sent.mullvad -and !$sent.dnsOk -and $sent.checked -eq 0 -and $sent.connected -and $sent.exit -eq 'x1' -and $said -match '^DNS: no lookup reached') "Without the DNS test: $(ConvertTo-Json $sent -Compress) $said"
+        $broken='The operation has timed out.'; $why=try { Invoke-LeakCheck; 'nothing' } catch { $_.Exception.Message }; Assert-True ($why -match 'timed out') "Another error: $why"
+    } finally { $env:HOPSCURA_DECK_CHECK=$keep }
+}
 # A test site that does not answer at first is asked again, at most twice, and never when there is no IPv6.
 & {
     function Start-Sleep {}; function Write-Host {}; function Test-Ipv6Route { $route }

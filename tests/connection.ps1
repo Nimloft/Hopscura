@@ -246,8 +246,8 @@ Assert-True ((Assert-Rejected { Get-NewEntryPolicy (New-RelayPolicy 'GB' '') 'LO
     function Wait-ObscuraDisconnected { if ($stop) { $script:stop=$false; throw [OperationCanceledException]::new('Cancelled.') } }
     function Wait-ObscuraConnected($ExitId) { if ($script:fails-- -gt 0) { throw 'nothing answered' }; $now }
     function Get-ObscuraState { $now }
-    function Read-LocalText { '{"exit":"x1","profile":"Travel","owned":true,"ram":true}' }
-    function Complete-Connection($Id) { $script:made="$Id $ProfileName"; $script:own=$Filter.Owned -and $Filter.RamOnly }
+    function Read-LocalText { '{"exit":"x1","profile":"Travel","owned":true}' }
+    function Complete-Connection($Id) { $script:made="$Id $ProfileName"; $script:own=$Filter.Owned }
     $saved=[pscustomobject]@{only='';exclude=''}
     $now=[pscustomobject]@{State='connected';Relay=[pscustomobject]$list[0];Exit=[pscustomobject]@{id='x1';provider_id='de-fra-wg-001';city_name='Frankfurt';country_code='de'};Transport='quic'}
     $script:order=@(); $script:fails=0; $script:stop=$false
@@ -445,17 +445,11 @@ Assert-True (!(Test-Calm $steady $false @{rotateAt=$soon} 'on' $false $at) -and 
     $script:did=@(); $SameCity=$true; Invoke-RankAndAct $false '1'; Assert-True ($did -notcontains 'service') "Same city: $did"
     # It keeps to servers Mullvad owns when this connection was made that way, and only then.
     function Get-Ranking { $script:own=$Filter.Owned; @{Best=@(@{Exit=@{ID='x1'}})} }
-    $Filter=@{Owned=$false; RamOnly=$false}
+    $Filter=@{Owned=$false}
     foreach ($case in @('{"exit":"x1","owned":true}',$true),@('{"exit":"x1","hosts":"M247"}',$false),@('{"exit":"x2","owned":true}',$false)) {
         function Read-LocalText { $case[0] }
         Invoke-RankAndAct $false '1'
         Assert-True ($own -eq $case[1] -and !$Filter.Owned) "Same city after $($case[0]): $own"
-    }
-    function Get-Ranking { $script:own="$($Filter.Owned) $($Filter.RamOnly)"; @{Best=@(@{Exit=@{ID='x1'}})} }
-    foreach ($case in @('{"exit":"x1","ram":true}','False True'),@('{"exit":"x1","ram":true,"owned":true}','True True'),@('{"exit":"x2","ram":true}','False False')) {
-        function Read-LocalText { $case[0] }
-        Invoke-RankAndAct $false '1'
-        Assert-True ($own -eq $case[1] -and !$Filter.RamOnly) "Same city after $($case[0]): $own"
     }
 }
 Assert-True ($body.ToString().Contains('Test-Cancel; Start-ObscuraService; Connect-ExitById $ExitId')) 'One chosen exit does not start the service'
@@ -466,5 +460,5 @@ Assert-True (!$uses.Count) "Starts a service nobody asked for: $($uses.Name)"
 $run=[IO.File]::ReadAllText((Join-Path $folder 'run.ps1'))
 Assert-True ($run.Contains("sameCity -is [bool]") -and $run.Contains("throw 'Invalid entry server.'") -and $run.Contains("'entry' { & `$tool -NewEntry @common }")) 'run.ps1 does not check the new fields'
 Assert-True ($run.Contains("throw 'Invalid hosting companies.'")) 'run.ps1 does not check the hosting companies'
-Assert-True ($run.Contains("'StrictCountries','OwnedOnly','RamOnly') {")) 'run.ps1 does not pass on which servers are allowed'
+Assert-True ($run.Contains("'StrictCountries','OwnedOnly') {")) 'run.ps1 does not pass on which servers are allowed'
 [Console]::WriteLine('Connection checks passed')

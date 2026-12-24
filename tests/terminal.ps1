@@ -57,7 +57,7 @@ function Use-Menu([string[]]$Keys) {
     $did.Clear(); $said.Clear(); $answers.Clear(); foreach ($k in $Keys+'Q') { $answers.Enqueue($k) }
     & {
         $Control=$true; $Admin=$true; $ObscuraInstalled=$true; $PrivacyMode=$false; $SeparateCountries=$false; $StrictCountries=$false; $SameCity=$false; $CompareRoutes=$false
-        $Filter=@{Owned=$false;RamOnly=$false;Provider='';MaxPerCity=2}; $HostSet=ConvertTo-HostSet ''; $ExcludeProvider=''; $country='United Kingdom'; $Where=''; $Action=''; $OriginCode='GB'
+        $Filter=@{Owned=$false;Provider='';MaxPerCity=2}; $HostSet=ConvertTo-HostSet ''; $ExcludeProvider=''; $country='United Kingdom'; $Where=''; $Action=''; $OriginCode='GB'
         $Policy=Read-RoutePolicy; . $menu
     }
     Assert-True (!$answers.Count) "Keys left over after $($Keys -join ' '): $($answers -join ' ')"
@@ -72,7 +72,7 @@ $cases=[ordered]@{
     'D,2'="rank local=False preset= $($plain.Replace('split=False','split=True'))"; 'E,2'="rank local=False preset= $($plain.Replace('strict=False','strict=True'))"; 'M,2'="rank local=False preset= $($plain.Replace('privacy=False','privacy=True'))"
     'Y'="rank local=False preset=1 $($plain.Replace('city=False','city=True'))"; 'B'="rank local=False preset=T $($plain.Replace('compare=False','compare=True'))"
     'H'=''; 'F,Y'='rules only= exclude=GB entry=; report'; 'F,N'='report'; 'R,BE,GB,'='rules only=BE exclude=GB entry='; 'R,,,BRU-001'='rules only= exclude= entry=BRU-001'; 'C'='rules only= exclude= entry='
-    '3,1,3,2,3,3,M247,DataPacket,3,4,0,3,5'=''; '4'='dns'; '6'='disconnect'; '7'='leak'; '8'='watch'; 'K,Y'='kill on True'; 'K,N'='kill on False'
+    '3,1,3,2,M247,DataPacket,3,3,0,3,4'=''; '4'='dns'; '6'='disconnect'; '7'='leak'; '8'='watch'; 'K,Y'='kill on True'; 'K,N'='kill on False'
 }
 foreach ($keys in $cases.Keys) { $was=Use-Menu $keys.Split(','); Assert-True ($was -ceq $cases[$keys]) "$keys did: $was`nexpected: $($cases[$keys])" }
 $killOn=$true; Assert-True ((Use-Menu 'K') -eq 'kill off ') 'K does not turn it off'; $killOn=$false
@@ -95,7 +95,7 @@ foreach ($name in 'Trip','Travel') {
     Assert-True ($links.Count -eq 2 -and $links[1].network -eq 'Home' -and $links[1].profile -ceq 'Trip') "N with ${name}: $($reg["$SettingsKey|Networks"])"
 }
 $null=Use-Menu 'N',''; Assert-True ($reg["$SettingsKey|Networks"] -ceq '[{"network":"Office","profile":"Work"}]') "N does not forget: $($reg["$SettingsKey|Networks"])"
-$null=Use-Menu 'S','New','Abroad','US','','','N','N','Y','N','Y','N','N'; $new=$reg["$ProfileKey|New"] | ConvertFrom-Json
+$null=Use-Menu 'S','New','Abroad','US','','','N','Y','N','Y','N','N'; $new=$reg["$ProfileKey|New"] | ConvertFrom-Json
 Assert-True ($new.where -eq 'Abroad' -and $new.relay.exclude -eq 'US' -and $new.privacy -and $new.separate -and !$new.strict) "S saved: $($reg["$ProfileKey|New"])"
 # The list the monitor gives to the keys: read from the registry as it is, and without a name that is in use again.
 $list=@(Get-RenamedProfiles); Assert-True ($list.Count -eq 1 -and $list[0].from -eq 'Travel' -and $list[0].to -eq 'Trip') "Renamed: $(ConvertTo-Json $list -Compress)"

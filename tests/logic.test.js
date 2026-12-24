@@ -240,9 +240,6 @@ test('buildRequest: only servers Mullvad owns', () => {
   assert.equal(L.buildRequest('connectExit', { ownedOnly: true }, { exit: 'mullvad-nl-ams-wg-005' }).ownedOnly, true);
   assert.equal('ownedOnly' in L.buildRequest('connect', { ownedOnly: false }), false);
   assert.equal('ownedOnly' in L.buildRequest('connect', { ownedOnly: true, profile: 'Work' }), false);
-  assert.equal(L.buildRequest('connect', { ramOnly: true }).ramOnly, true);
-  assert.equal('ramOnly' in L.buildRequest('connect', { ramOnly: false, ownedOnly: true }), false);
-  assert.equal('ramOnly' in L.buildRequest('connect', { ramOnly: true, profile: 'Work' }), false);
 });
 test('stageView: going back to the earlier connection', () => {
   const v = L.stageView({ kind: 'connect', phase: 'run', status: { stage: 'connecting', back: true } }, 5000);

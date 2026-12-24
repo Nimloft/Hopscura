@@ -127,8 +127,8 @@ test('the timer page confirms saves too: before opening, dropped once, never sto
   page.close();assert.equal(page.fields[0].disabled,true);
 });
 
-for(const box of ['ownedOnly','ramOnly'])test('which servers are allowed is saved with the key: '+box,()=>{
-  const page=open(saved);assert.equal(page.$(box).checked,false);
+test('only servers Mullvad owns is saved with the key',()=>{
+  const box='ownedOnly',page=open(saved);assert.equal(page.$(box).checked,false);
   page.$(box).checked=true;page.$(box).on.change();page.answer();
   assert.equal(page.deck.settings[box],true);assert.equal(open(page.deck.settings).$(box).checked,true);
 });

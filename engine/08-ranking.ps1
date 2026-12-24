@@ -87,7 +87,7 @@ function Get-Ranking([bool]$WantLocal) {
         $m = $hosts[[string]$x.provider_id]
         $ip = if ($m) { [string]$m.ipv4_addr_in }
         if (!$m -or !$m.active -or !(Test-PublicAddress $ip)) { $skipped++; continue }
-        if (($Filter.Owned -and !$m.owned) -or ($Filter.RamOnly -and !$m.stboot) -or
+        if (($Filter.Owned -and !$m.owned) -or
             ($onlyHosts.Count -and !$onlyHosts.Contains([string]$m.provider)) -or
             # An exit without a known company may be at the one to avoid.
             ($HostSet.Count -and (!$m.provider -or $HostSet.Contains([string]$m.provider)))) { $filtered++; continue }

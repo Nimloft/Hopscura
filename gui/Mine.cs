@@ -83,7 +83,6 @@ partial class Desktop {
   if(Yes(p,"strict"))add("Strict mode","Strict mode: disconnects if a hop ends up in the wrong country");
   if(Yes(p,"test"))add("Tests exits first","Tests the best five exits before connecting");
   var dns=Val(p,"dns") as Map;if(dns!=null)add("DNS: "+NameOf(S(dns,"provider")).Split(':','(')[0].Trim(),"DNS: "+NameOf(S(dns,"provider")));
-  if(Yes(p,"ram")){add("RAM only",RamTitle);all[all.Count-1].Late=true;}          // True of every server today, so it waits behind "more".
   return all;
  }
  // What Connect will do, for when there is no route to show.
