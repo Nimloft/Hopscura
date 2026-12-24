@@ -284,7 +284,11 @@ partial class Desktop {
   Action unfoldAll=()=>{foreach(var x in Under(content).Where(e=>e.Tag is Action).ToList())((Action)x.Tag)();};
   quick();
   shoot("doc-main",0,1070,772);
-  foreach(var p in NavOrder)shoot("doc-"+Pages[p].ToLowerInvariant().Replace(" ","-"),p,1070,0);
+  foreach(var p in NavOrder){
+   if(p==1){state["exit"]="sample";Samples["ActiveProfile"]="{\"exit\":\"sample\",\"profile\":\"Travel\"}";}
+   shoot("doc-"+Pages[p].ToLowerInvariant().Replace(" ","-"),p,1070,0);if(p==1){Must(InUse()=="Travel","the profile in use");state.Remove("exit");Samples.Remove("ActiveProfile");}
+  }
+  Open(0);removed=Favourites()[0];removedAt=0;Samples["Favourites"]=Json.Serialize(Favourites().Skip(1).ToList());UpdateFavourites();shoot("undo",-1,1070,0);Samples.Remove("Favourites");removed=null;
   Open(CheckPage);ShowAll(siteRows,new[]{Judge("ads.example.com",new SiteFacts{Other=true,OtherAsked=true})});siteName.Text="ads.example.com";shoot("doc-site",-1,1070,0);
   // Spreading: what is in use, another kind of filter, and as small as the window gets.
   Action<string> spreading=n=>{

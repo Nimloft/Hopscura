@@ -35,7 +35,7 @@ partial class Desktop {
  }
  // Every profile with what it does. The form opens for one of them, or a new one.
  void ProfileList(){
-  content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();var actions=Find<StackPanel>("PageActions");actions.Children.Clear();
+  content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();var actions=Find<StackPanel>("PageActions");actions.Children.Clear();useTags.Clear();
   Btn(actions,"New profile",()=>EditProfile(""),true).Margin=new Thickness(0);
   var box=Box(content);Text(box,"Your profiles",17,White,true);
   Hint(box,"A profile keeps a route and its options under a name, for a network, a program, a schedule or a Stream Deck key.");
@@ -45,12 +45,22 @@ partial class Desktop {
    Named(HopButton(Btn(right,"Connect",()=>{string n=mine?Own():name;Remember(n);Connect(n,false,false);}),""),"Connect with "+Shown(name)).Margin=new Thickness(0,0,8,0);
    Named(HopButton(Btn(right,"Edit",()=>EditProfile(name)),""),"Edit "+Shown(name)).Margin=new Thickness(0);
    var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)});
-   Text(words,Shown(name),15,White,true);var route=Text(words,RouteLine(p),13,Muted);route.Margin=new Thickness(0,2,0,2);
+   var top=Add(words,new WrapPanel());Text(top,Shown(name),15,White,true).Margin=new Thickness(0,0,9,0);
+   var tag=Pill(top,"In use","You are connected with this profile.");tag.Margin=new Thickness(0);((TextBlock)tag.Child).Foreground=B(Good);useTags[name]=tag;
+   var route=Text(words,RouteLine(p),13,Muted);route.Margin=new Thickness(0,2,0,2);
    if(mine)route.ToolTip="Used when no profile is chosen.";
    Tags(words,Traits(p,false),false);
   }
   if(Names().Length==0)Hint(box,"No profiles of your own yet. My settings is used until you choose one.");
+  ShowInUse();
  }
+ // Which profile the connection was made with. None for a favourite, or an exit chosen in another app.
+ readonly Dictionary<string,Border> useTags=new Dictionary<string,Border>();
+ string InUse(){
+  var made=Parse(Value("ActiveProfile"));string exit=S(state,"exit");
+  return S(state,"state")=="connected" && exit!="" && S(made,"exit")==exit?Called(S(made,"profile")):"";
+ }
+ void ShowInUse(){string now=InUse();foreach(var t in useTags)t.Value.Visibility=now!="" && Same(t.Key,now)?Visibility.Visible:Visibility.Collapsed;}
  // "route" opens it on a route that still needs a country. "seed" fills in a new profile.
  void EditProfile(string name,int route=-1,Map seed=null){
   content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();Find<StackPanel>("PageActions").Children.Clear();

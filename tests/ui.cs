@@ -185,6 +185,28 @@ partial class Desktop {
    Func<int> lines=()=>Under(content).OfType<TextBlock>().Where(Shows).Count(t=>t.Text.EndsWith(" → x"));int few=lines();if(n>5)press("Show more");
    want(few==5 && lines()==Math.Min(n,30) && named("Show more")==null,n+" results: "+few+" and then "+lines());
   }
+  // A favourite that was removed can be put back in its place, until the list changes or the page is left.
+  string hkcu="HKEY_CURRENT_USER\\"+HK;Func<string> kept4=()=>string.Join(" ",Favourites().Select(f=>S(f,"server")));
+  Func<string,string> fav=c=>"{\"id\":\"mullvad-"+c+"\",\"server\":\""+c+"\",\"city\":\""+c+"\",\"country\":\"IE\"}";
+  Action<int> three=n=>{Fresh(0,0);Fake.SetValue(hkcu,"Favourites","["+string.Join(",",new[]{"aaa","bbb","ccc"}.Take(n).Select(fav))+"]");Open(0);Lay();};
+  Action<string> drop1=n=>{pressed++;Targets().OfType<Button>().First(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Remove "+n).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));Pump();Lay();};
+  foreach(string n in new[]{"aaa","bbb","ccc"}){three(3);drop1(n);want(!kept4().Contains(n) && named("Undo")!=null,"Removing "+n+": "+kept4());UpdateFavourites();Lay();want(named("Undo")!=null,"Undo goes away by itself");press("Undo");want(kept4()=="aaa bbb ccc" && named("Undo")==null,"Putting "+n+" back: "+kept4());}
+  three(3);drop1("aaa");drop1("bbb");press("Undo");want(kept4()=="bbb ccc","Only the last one comes back: "+kept4());
+  three(1);drop1("aaa");want(kept4()=="" && named("Undo")!=null,"Removing the only one");press("Undo");want(kept4()=="aaa","Putting the only one back: "+kept4());
+  three(3);drop1("bbb");Open(1);Open(0);Lay();want(named("Undo")==null && kept4()=="aaa ccc","Undo stays after leaving the page");
+  if(scene=="connected"){
+   three(3);drop1("bbb");press("Add this exit");want(named("Undo")==null && kept4()=="aaa ccc nl-ams-wg-006","Undo after adding another: "+kept4());
+   // The list of profiles says which one the connection was made with, also when that changes while it is open.
+   Func<string> inUse=()=>string.Join(" ",useTags.Where(t=>Shows(t.Value)).Select(t=>t.Key));
+   Action<string,string> madeWith=(x,p)=>{Fake.SetValue(hkcu,"ActiveProfile","{\"exit\":\""+x+"\",\"profile\":\""+p+"\"}");UpdatePage();Lay();};
+   Fresh(1,0);want(inUse()=="Travel","The profile in use: "+inUse());
+   madeWith("mullvad-nl-ams-wg-006","work");want(inUse()=="Work","The profile in use in other capitals: "+inUse());
+   madeWith("mullvad-nl-ams-wg-006","");want(inUse()=="","A favourite uses no profile: "+inUse());
+   madeWith("mullvad-ie-dub-wg-101","Work");want(inUse()=="","A profile of another exit: "+inUse());
+   madeWith("mullvad-nl-ams-wg-006","Gone");want(inUse()=="","A profile that is gone: "+inUse());
+   madeWith("mullvad-nl-ams-wg-006","Travel");state["state"]="disconnected";UpdatePage();Lay();want(inUse()=="","A profile in use while disconnected: "+inUse());
+   Fresh(1,0);Fake.SetValue(hkcu+"\\Profiles",Mine,"{\"where\":\"Abroad\"}");madeWith("mullvad-nl-ams-wg-006",Mine);want(inUse()==Mine,"My settings in use: "+inUse());
+  }
   // The menu on Firewall.
   foreach(string item in new[]{"Update server list","Restore defaults"}){string name=item;pressed++;Report1("Firewall",name,()=>{Fresh(5,0);var drop=(ContextMenu)Under(content).OfType<Button>().Select(b=>b.DataContext).First(x=>x is ContextMenu);Around(()=>drop.Items.OfType<MenuItem>().First(x=>x.Header as string==name).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));},false);}
   // The kill switch goes back after a no, and shows what was asked for after a yes.

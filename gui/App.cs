@@ -118,7 +118,7 @@ partial class Desktop {
  bool Seen {get{return window.IsVisible && window.WindowState!=WindowState.Minimized;}}
  void UpdatePage(){
   if(page==0)UpdateOverview();
-  if(page==1)AutoSave();
+  if(page==1){AutoSave();ShowInUse();}
   if(page==3 && benchmarkStep!=null){
    bool running=busy && (!Quiet || lastAction=="speed") && !disconnecting;
    benchmarkStep.Text=running?StageText():"";benchmarkBar.Visibility=benchmarkStep.Visibility=running?Visibility.Visible:Visibility.Collapsed;

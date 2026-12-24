@@ -30,9 +30,10 @@ partial class Desktop {
   Setting(app,"Connect when Hopscura starts","Uses the profile you last connected with. Does nothing if the VPN is already on or a rule is in charge.",Value("ConnectOnStart")=="1",on=>Save("ConnectOnStart",on?1:0));
   Setting(app,"Close to tray","Closing the window keeps Hopscura running next to the clock. Choose Exit in the tray menu to quit.",Value("CloseToTray")=="1",on=>Save("CloseToTray",on?1:0));
   LookCard();
-  app=Box(content);Text(app,"Notifications",17,White,true);Gap(app,5);
+  app=Box(content);Text(app,"Notifications and questions",17,White,true);Gap(app,5);
   Setting(app,"Show notifications","Tells you when checks start failing, strict mode disconnects you or your DNS provider stops answering.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
   Setting(app,"Ask before a new entry server","Finding one disconnects you for a few seconds. Only asks while the kill switch is off.",Value("EntryWarning")!="0",on=>Save("EntryWarning",on?1:0));
+  app=Box(content);Text(app,"Updates and timeline",17,White,true);Gap(app,5);
   Setting(app,"Check for updates","Asks GitHub once a day and tells you if there is a newer version. Also applies to the Stream Deck plugin.",Value("CheckUpdates")!="0",on=>{
    Save("CheckUpdates",on?1:0);nextUpdateCheck=0;if(!on)Find<Button>("Update").Visibility=Visibility.Collapsed;});
   Setting(app,"Keep a timeline","What happened to your connection, under "+PathOf(ActivityPage)+". Only on this PC, up to a few hundred events, without network, program or profile names.",Value("Timeline")!="0",on=>Save("Timeline",on?1:0));

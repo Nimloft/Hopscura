@@ -35,7 +35,7 @@ function dashboard(a,s,m,now){
   if(n>=7){
     const history=n===7?m.routes:m.benchmarks;
     const r=history?.length && history[(a.row||0)%history.length];
-    const label=n===7?'ROUTE HISTORY':'BENCHMARKS';
+    const label=n===7?'ROUTE HISTORY':'MEASUREMENTS';
     return r?page(label,(r.entry||'?')+' → '+(r.country||'?')+'   '+(r.ms??'--')+' ms',
       r.relay+' / '+compact(r.exit),time(r.time)+' · '+r.failed+'/'+r.attempts+' failed')
       :page(label,'No samples','','Press to browse');

@@ -263,11 +263,11 @@ partial class Desktop {
    if(rows.Count>=12)throw new Exception("You can keep 12 favourites. Remove one first.");
    if(S(state,"exit")=="" || rows.Any(f=>S(f,"id")==S(state,"exit")))return;
    rows.Add(new Map{{"id",S(state,"exit")},{"server",S(state,"server")},{"city",S(state,"city")},{"country",S(state,"country")}});
-   Save("Favourites",rows);UpdateFavourites();
+   Save("Favourites",rows);removed=null;UpdateFavourites();
   });
   Soft(addFavourite,"Add this exit to favourites").Margin=new Thickness(0,0,-9,0);DockPanel.SetDock((UIElement)addFavourite.Parent,Dock.Right);
   Text(heading,"Favourites",17,White,true).VerticalAlignment=VerticalAlignment.Center;
-  favouriteList=Add(saved,new StackPanel{Margin=new Thickness(0,2,0,0)});favouriteLook=null;
+  favouriteList=Add(saved,new StackPanel{Margin=new Thickness(0,2,0,0)});favouriteLook=null;removed=null;
   if(Value("RouteMap")!="0"){
    mapCard=Add(content,new Border{Background=B("#202022"),CornerRadius=new CornerRadius(12),BorderBrush=B("#333335"),BorderThickness=new Thickness(1),Padding=new Thickness(1),Margin=new Thickness(0,0,0,14)});
    map=new RouteMap{Height=172,IsHitTestVisible=false};mapCard.Child=map;RenderOptions.SetEdgeMode(map,EdgeMode.Unspecified);Named(map,"Map of your route");
@@ -307,22 +307,42 @@ partial class Desktop {
   var number=Regex.Match(S(f,"server"),"[0-9]+$");
   return S(f,"city")+(number.Success && all.Count(x=>S(x,"city")==S(f,"city") && S(x,"country")==S(f,"country"))>1?"  ·  "+number.Value:"");
  }
+ // The favourite removed last can be put back where it was, until this page is left or the list changes again.
+ Map removed;int removedAt;
+ void RemoveFavourite(Map f){
+  var left=Favourites();int at=left.FindIndex(x=>S(x,"id")==S(f,"id"));
+  if(at>=0){left.RemoveAt(at);Save("Favourites",left);removed=f;removedAt=at;}
+  UpdateFavourites();if(undoRemove!=null)undoRemove.Focus();
+ }
+ void PutBack(){
+  var rows=Favourites();var f=removed;removed=null;
+  if(f!=null && rows.Count<12 && !rows.Any(x=>S(x,"id")==S(f,"id"))){rows.Insert(Math.Min(removedAt,rows.Count),f);Save("Favourites",rows);}
+  UpdateFavourites();
+ }
+ Button undoRemove;
+ void UndoRow(){
+  var line=Item(favouriteList);var right=Line(line);DockPanel.SetDock(right,Dock.Right);
+  undoRemove=Soft(Btn(right,"Undo",PutBack),"Put "+S(removed,"server")+" back");undoRemove.Margin=new Thickness(0);
+  var says=Text(line,"Removed "+S(removed,"city"),14,Muted);says.VerticalAlignment=VerticalAlignment.Center;says.ToolTip=S(removed,"server");
+ }
  void UpdateFavourites(){
   bool on=S(state,"state")=="connected";
   var rows=Favourites();string now=on?S(state,"exit"):"";
   bool known=rows.Any(f=>S(f,"id")==now);
   addFavourite.Content=known?"Added":"Add this exit";addFavourite.IsEnabled=on && now!="" && !known;
-  string look=string.Join(",",rows.Select(f=>S(f,"id")))+"|"+now+"|"+busy+ready;
+  string look=string.Join(",",rows.Select(f=>S(f,"id")))+"|"+now+"|"+busy+ready+"|"+S(removed,"id");
   if(look==favouriteLook)return;                      // Rebuilding every second would drop the keyboard focus.
-  favouriteLook=look;favouriteList.Children.Clear();
+  favouriteLook=look;favouriteList.Children.Clear();undoRemove=null;
+  if(rows.Count==0 && removed!=null){UndoRow();return;}
   if(rows.Count==0){Hint(favouriteList,"Connect to an exit you like, then choose Add this exit to keep it here.");return;}
   foreach(var item in rows){
+   if(removed!=null && undoRemove==null && rows.IndexOf(item)==removedAt)UndoRow();
    var f=item;bool here=S(f,"id")==now;
    var line=Item(favouriteList);
    var right=Line(line);DockPanel.SetDock(right,Dock.Right);
    var go=Btn(right,here?"In use":"Connect",()=>ConnectExit(f));go.IsEnabled=!here && !busy && (ready || preview);HopButton(go,"").MinWidth=82;go.Margin=new Thickness(0,0,2,0);
    Named(go,"Connect to "+S(f,"server"));
-   var remove=Btn(right,"",()=>{var left=Favourites();left.RemoveAll(x=>S(x,"id")==S(f,"id"));Save("Favourites",left);UpdateFavourites();});remove.Content=Glyph("\uE711");remove.Background=Brushes.Transparent;remove.Padding=new Thickness(9,6,9,7);remove.MinHeight=34;remove.Margin=new Thickness(0);
+   var remove=Btn(right,"",()=>RemoveFavourite(f));remove.Content=Glyph("\uE711");remove.Background=Brushes.Transparent;remove.Padding=new Thickness(9,6,9,7);remove.MinHeight=34;remove.Margin=new Thickness(0);
    Named(remove,"Remove "+S(f,"server"));remove.ToolTip="Remove from favourites";
    var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
    var place=Text(words,FavouriteTitle(f,rows),14,White,true);var under=Add(words,new WrapPanel());                 // The server goes below the country in a small window.
@@ -330,6 +350,7 @@ partial class Desktop {
    words.Background=Brushes.Transparent;words.ToolTip=S(f,"city")+", "+land.Text+"\n"+S(f,"server");
    foreach(var t in new[]{place,land,Mono(under,S(f,"server"),Muted,12)}){t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;}
   }
+  if(removed!=null && undoRemove==null)UndoRow();
  }
  // The last check, or while the connection is slow the typical time that the warning is about. The keys do the same.
  static string Latency(Map state){

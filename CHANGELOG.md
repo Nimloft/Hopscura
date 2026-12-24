@@ -11,7 +11,7 @@ Exit only at servers that Mullvad owns, see what kind of server you are on, and 
 - **Timeline by kind.** Show only connections, drops, DNS changes, the kill switch or Obscura settings. **Show more** goes further back than before.
 - **A shorter Overview.** A named profile shows its route in one line and its options as short tags. Point at a tag, or choose **+2 more**, for the full wording. **Use as My settings** copies a profile's options to My settings.
 - **Overview while disconnected** says what **Connect** will do, and shows your last route with its latency. The bar at the bottom shows your network and the next schedule.
-- **Profiles is a list now,** with what each profile does and **Connect** and **Edit** beside it. In the form, the entry server, exit servers and advanced options are closed groups that say what is set. Search for hosting companies to avoid instead of going through 15 switches.
+- **Profiles is a list now,** with what each profile does, which one is **In use**, and **Connect** and **Edit** beside it. In the form, the entry server, exit servers and advanced options are closed groups that say what is set. Search for hosting companies to avoid instead of going through 15 switches.
 
 Install the 1.5.0 helper when Hopscura asks. The choice of servers, the leak check and the changes to the logs need it.
 
@@ -28,8 +28,9 @@ Install the 1.5.0 helper when Hopscura asks. The choice of servers, the leak che
 - **Automation** shows your rules, and the forms open with **Add program** and **Add to schedule**. **Keyboard shortcuts** moved to **Settings → App**.
 - The kill switch is a switch. **Update server list** and **Restore defaults** are under **More** on **Firewall**.
 - **DNS** hides Obscura's own filters while you use another provider, and shows the speed results after a test or when you ask for them.
-- **Benchmarks** is called **Speed**, and shows five results until you choose **Show more**. The two tables on **Route history** fold.
-- **Settings → App** is in groups. **Keep a timeline** moved there, and the slow connection limit saves as you type.
+- **Benchmarks** is called **Speed**, and shows five results until you choose **Show more**. **Run benchmark** is now **Compare routes**, and the Fastest exit key's choice is **Compare 3 routes and connect**. It does the same, and keys you already have keep working. The two tables on **Route history** fold.
+- **Settings → App** is in groups. **Keep a timeline** moved there, next to **Check for updates**, and the slow connection limit saves as you type.
+- **Undo** puts back a favourite you removed, until you leave **Overview** or change the list again.
 - Two favourites in the same city show their server's number.
 - The leak check tries the IPv6 test up to three times before it says that IPv6 could not be checked. You can cancel it meanwhile.
 - The timeline opens about three times as fast when it is long.

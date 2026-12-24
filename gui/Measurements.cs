@@ -41,7 +41,7 @@ partial class Desktop {
   Gap(b);
   CheckBox withSpeed=null;
   var d=Add(b,new DockPanel());var right=Line(d);DockPanel.SetDock(right,Dock.Right);
-  runBenchmark=Btn(right,"Run benchmark",()=>{MustBeFree();if(Ask("Run the benchmark? It interrupts your connection a few times and can change your exit."+(withSpeed.IsChecked==true?" The speed tests use about 105 MB.":""),"Run benchmark"))Connect(LastProfile(),true,false,withSpeed.IsChecked==true);},true);runBenchmark.Margin=new Thickness(0);
+  runBenchmark=Btn(right,"Compare routes",()=>{MustBeFree();if(Ask("Compare three routes? This interrupts your connection a few times and can change your exit."+(withSpeed.IsChecked==true?" The speed tests use about 105 MB.":""),"Compare routes"))Connect(LastProfile(),true,false,withSpeed.IsChecked==true);},true);runBenchmark.Margin=new Thickness(0);
   selected=ProfileChoice(d);
   withSpeed=Check(b,"Also test download and upload, and stay on the fastest download",Value("SpeedCompare")=="1");withSpeed.Margin=new Thickness(0,14,0,0);
   withSpeed.Checked+=(o,e)=>Save("SpeedCompare",1);withSpeed.Unchecked+=(o,e)=>Save("SpeedCompare",0);
@@ -89,7 +89,7 @@ partial class Desktop {
   Hint(table,"Up to 720 samples on this PC. Failed counts checks that got no answer.");Gap(table);
   Header(table,new[]{"Countries","Entry → exit","Average","Samples","Failed"});
   reachRows=Add(table,new StackPanel());
-  Btn(Line(content),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, benchmark results, daily summaries, exit times and entry server times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours","EntryTimings"})Save(k,new object[0]);File.Delete(F("routes.ndjson"));Open(4);}});
+  Btn(Line(content),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, measurements, daily summaries, exit times and entry server times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours","EntryTimings"})Save(k,new object[0]);File.Delete(F("routes.ndjson"));Open(4);}});
   UpdateHistory();
  }
  void UpdateHistory(){

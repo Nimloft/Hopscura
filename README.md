@@ -59,14 +59,14 @@ The sidebar has five places. **Profiles** also holds **Networks** and **Automati
 
 ## A one-press route outside your country
 
-![Stream Deck example keys for connecting, favourites, timers and firewall inspection, with live route, latency and benchmark panels](docs/images/stream-deck-controls.png)
+![Stream Deck example keys for connecting, favourites, timers and firewall inspection, with live route, latency and measurement panels](docs/images/stream-deck-controls.png)
 
 *Example layout rendered by the plugin. The bottom row shows three Session dashboard pages for Stream Deck +.*
 
 1. Select the **Fastest exit** key and leave **Saved profile** blank.
 2. Set **Route** to **Both outside my country**. This uses your Windows region, even when you travel. Add any other countries to **Exclude both**.
 3. Enable **Separation** to keep the two hops in different countries. Enable **Strict mode** to disconnect if a hop ends up in the wrong country.
-4. Enter `DataPacket` in **Avoid hosts** if one company should not host both ends. Set **Choose by** to **Benchmark 3 routes and connect**. Turn on **Route badge** to see the country pair and transport.
+4. Enter `DataPacket` in **Avoid hosts** if one company should not host both ends. Set **Choose by** to **Compare 3 routes and connect**. Turn on **Route badge** to see the country pair and transport.
 5. **Press** while disconnected to connect. **Hold for 0.7 seconds** while connected to find another route. A short press while connected disconnects. Hold during a job to cancel it.
 
 For example, if your Windows region is the UK, a route through **Brussels → Amsterdam** satisfies both rules. A London entry server would violate the home-country exclusion. An Amsterdam entry server with an Amsterdam exit would violate separation.
@@ -74,7 +74,7 @@ For example, if your Windows region is the UK, a route through **Brussels → Am
 <details>
 <summary>See the Fastest exit settings for this example</summary>
 
-![Fastest exit settings with Both outside my country, Different countries for each hop, Strict mode, DataPacket under Avoid hosts, the choice for owned servers, Benchmark 3 routes and connect, and Switch server in the same city selected](docs/images/fastest-exit.png)
+![Fastest exit settings with Both outside my country, Different countries for each hop, Strict mode, DataPacket under Avoid hosts, the choice for owned servers, Compare 3 routes and connect, and Switch server in the same city selected](docs/images/fastest-exit.png)
 
 </details>
 
@@ -85,10 +85,10 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 | Goal | Choose | What happens |
 | --- | --- | --- |
 | Get online quickly | **Fastest estimate** | Ranks eligible exits using estimates and recent history. Standard ranking pings servers directly through the physical adapter. |
-| Compare latency before a call or game | **Benchmark 3 routes and connect** | Visits up to three exits, takes five TCP measurements per visit, and connects to the winner. Each visit briefly interrupts connectivity. |
+| Compare latency before a call or game | **Compare 3 routes and connect** | Visits up to three exits, takes five TCP measurements per visit, and connects to the winner. Each visit briefly interrupts connectivity. |
 | Compare download speeds too | **Test Top 5 through Obscura** | Revisits shortlisted exits over several rounds and includes a download test. This takes longer and uses more data. |
 
-**Privacy Mode** skips direct ranking probes and the physical-adapter IP lookup. Without recent measurements, the exits nearest your Windows region come first. You can still benchmark them through the tunnel. The winning exit is the best of the routes tested. Obscura may choose a different entry server on reconnection.
+**Privacy Mode** skips direct ranking probes and the physical-adapter IP lookup. Without recent measurements, the exits nearest your Windows region come first. You can still compare them through the tunnel. The winning exit is the best of the routes tested. Obscura may choose a different entry server on reconnection.
 
 ## More ways to use it
 
@@ -124,12 +124,12 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 
 ### Keep a favourite exit or investigate a slow connection
 
-- In the app, choose **Add this exit** on **Overview** while connected to keep up to 12 favourites. Connect to them there or from the tray icon. They are separate from Stream Deck keys.
+- In the app, choose **Add this exit** on **Overview** while connected to keep up to 12 favourites. Connect to them there or from the tray icon. **Undo** puts back one you just removed. They are separate from Stream Deck keys.
 - **Find a new exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It keeps the profile this connection was made with, unless you have chosen another on Overview since. It is **New exit** under the exit on Overview while you are connected, and turns orange when a connection is SLOW or LOSS.
 - **New entry**, under the entry server on Overview, keeps your exit and moves to the fastest other entry server your rules allow. The VPN has to disconnect for a few seconds. With the kill switch off, programs can use your normal connection in that time, so Hopscura asks first. The server you left is skipped until you next connect in another way. If your profile names one entry server, the button is off. It is also in the tray menu, in search, and as a keyboard shortcut.
 - **Same city**, beside **New exit**, moves to another server in the city you are in and keeps your profile’s rules. Set **When held** on a Fastest exit key to do the same from Stream Deck.
 - Assign **Favourite exit** to a particular server, or use **Instant connect** to reuse a known good exit. **VPN timer** can disconnect or pause the VPN for a set period. A pause that ends while the PC is asleep reconnects when it wakes, and a failed reconnection is tried up to ten times.
-- On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for benchmarks. Press on a history page to browse entries.
+- On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for recent measurements. Press on a history page to browse entries.
 - The **Latency graph** key shows the last ten minutes. Press it for jitter and lost pings.
 - **Route history** shows your last seven days and how each exit does at different times of day. Ranking uses the time of day unless you turn that off there.
 - In the desktop app, compare **Route history** with **Speed**. Look at jitter and failures alongside latency.
@@ -138,7 +138,7 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 
 ![Speed page with download, upload and latency for the current exit and a table of recent measurements](docs/images/desktop-benchmarks.png)
 
-In **Speed**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. To compare exits, turn on **Also test download and upload** before **Run benchmark**. That uses about 105 MB for three exits and stays on the one with the fastest download.
+In **Speed**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. To compare exits, turn on **Also test download and upload** before **Compare routes**. That uses about 105 MB for three exits and stays on the one with the fastest download.
 
 ### Know why a connection gets a warning
 
