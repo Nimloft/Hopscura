@@ -176,7 +176,8 @@ partial class Desktop {
   };
   box.MouseLeftButtonDown+=(o,e)=>{search.Focus();e.Handled=true;};
   // A popup does not follow its field when the page or window moves.
-  ScrollChangedEventHandler scrolled=(o,e)=>{if(e.VerticalChange!=0)close();};
+  // Scrolling the list itself reaches the page's handler as well, and must not close it.
+  ScrollChangedEventHandler scrolled=(o,e)=>{if(e.VerticalChange!=0 && e.OriginalSource==o)close();};
   EventHandler moved=(o,e)=>close();
   var page=Find<ScrollViewer>("Scroll");
   field.Root.Loaded+=(o,e)=>{page.ScrollChanged+=scrolled;window.LocationChanged+=moved;};

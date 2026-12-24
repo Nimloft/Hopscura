@@ -157,6 +157,7 @@ partial class Desktop {
   }
   // The guide's own steps.
   if(scene=="tips"){Fresh(WelcomePage,0);wantKill=true;Fake.Answer=0;Begin();var names=tasks.Select(t=>t.Name).ToList();for(int i=0;i<names.Count;i++){int n=i;Report1("Guide",names[n],()=>{Fresh(WelcomePage,0);wantKill=true;Begin();var all=tasks;Around(()=>Safe(all[n].Go));},false);}}
+  if(scene=="tips")ScrollList();
   if(brief){Finish(pressed);return;}
   // What a second press reaches: the report is copied exactly as it is shown, and the whole timeline can be opened.
   Action<bool,string> want=(ok,what)=>{if(!ok)to.WriteLine("BUG\t"+scene+"\t"+what);};
@@ -184,6 +185,23 @@ partial class Desktop {
   for(int n=1;n<=ShortcutIds.Length;n++){int k=n;pressed++;Report1("Shortcut",ShortcutNames[k-1],()=>{Fresh(0,0);bool h=false;Around(()=>OnShortcut(IntPtr.Zero,0x0312,new IntPtr(k),IntPtr.Zero,ref h));},false);}
   Finish(pressed);
  }
+ // The list under a country field: scrolling it keeps it open, scrolling the page closes it, and nothing in it takes the keyboard from the field.
+ // Only a window that is on show has events like these, so it is shown outside the screen.
+ void ScrollList(){
+  Action<bool,string> want=(ok,what)=>{if(!ok)to.WriteLine("BUG\t"+scene+"\tCountry list\t"+what);};
+  window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=-9000;window.Top=0;window.Width=1000;window.Height=720;window.ShowInTaskbar=false;window.ShowActivated=false;
+  Fresh(1,0);EditProfile("");window.Show();Find<Grid>("Root").InvalidateMeasure();Pump();
+  var popup=Below(content).OfType<Popup>().First();popup.Child.Opacity=0;var search=Under((StackPanel)popup.Parent).OfType<TextBox>().First();
+  Action open=()=>{search.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,0,null,search){RoutedEvent=System.Windows.Input.Keyboard.GotKeyboardFocusEvent});Pump();};
+  open();var inside=(ScrollViewer)((Border)popup.Child).Child;want(popup.IsOpen && inside.ScrollableHeight>200,"It does not open");
+  inside.ScrollToVerticalOffset(150);Pump();want(popup.IsOpen && inside.VerticalOffset>100,"It closes when it is scrolled");
+  if(!popup.IsOpen)open();
+  want(!Under(popup.Child).OfType<Control>().Any(c=>c.Focusable && c.IsVisible),"Its scroll bar takes the keyboard from the field, which closes it: "+string.Join(", ",Under(popup.Child).OfType<Control>().Where(c=>c.Focusable).Select(c=>c.GetType().Name)));
+  var page=Find<ScrollViewer>("Scroll");want(page.ScrollableHeight>0,"The page has nothing to scroll");
+  page.ScrollToVerticalOffset(20);Pump();want(!popup.IsOpen,"It stays behind when the page moves");
+  editor=null;window.Hide();
+ }
+ static IEnumerable<object> Below(DependencyObject root){foreach(var c in LogicalTreeHelper.GetChildren(root)){yield return c;if(c is DependencyObject)foreach(var x in Below((DependencyObject)c))yield return x;}}
  void Finish(int pressed){
   foreach(var r in requests)to.WriteLine("REQUEST\t"+r);
   to.WriteLine("PRESSED\t"+pressed);to.Dispose();

@@ -29,6 +29,7 @@ Install the 1.5.0 helper when Hopscura asks. The choice of servers, the leak che
 
 ### Fixed
 
+- The list of countries in a profile no longer closes when you scroll it, with the wheel or the scroll bar.
 - If Windows refuses a change to a kill switch that is already on, the kill switch stays on as it was. Before, `-KillSwitch on` with another choice for the local network could turn it off.
 - Blocking your local network while the kill switch is holding traffic takes effect at once, not at the next connection.
 - **Turn on** in the kill switch tip on **Overview**, and the welcome guide, keep your choice about printers and other devices on your network. Before, they always allowed them.
