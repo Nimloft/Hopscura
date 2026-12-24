@@ -24,18 +24,18 @@ using Forms=System.Windows.Forms;
 partial class Desktop {
  const int ObscuraPage=12,BackupPage=13;
  void Settings(){
-  LookCard();
   var app=Box(content);
-  Text(app,"App",17,White,true);Gap(app,5);
+  Text(app,"Starting up",17,White,true);Gap(app,5);
   Setting(app,"Start with Windows","Opens in the tray when you sign in.",!preview && StartsWithWindows(),StartWithWindows);
   Setting(app,"Connect when Hopscura starts","Uses the profile you last connected with. Does nothing if the VPN is already on or a rule is in charge.",Value("ConnectOnStart")=="1",on=>Save("ConnectOnStart",on?1:0));
   Setting(app,"Close to tray","Closing the window keeps Hopscura running next to the clock. Choose Exit in the tray menu to quit.",Value("CloseToTray")=="1",on=>Save("CloseToTray",on?1:0));
-  Setting(app,"Show the route map","Your country, the entry server and the exit on Overview. Drawn on this PC. Nothing is looked up.",Value("RouteMap")!="0",on=>Save("RouteMap",on?1:0));
-  Setting(app,"Bunny runs while connecting","In the banner and on the route map. Stays still if animation is turned off in Windows. Stream Deck has its own setting.",Value("Bunny")!="0",on=>{Save("Bunny",on?1:0);ReadBunny();});
+  LookCard();
+  app=Box(content);Text(app,"Notifications",17,White,true);Gap(app,5);
+  Setting(app,"Show notifications","Tells you when checks start failing, strict mode disconnects you or your DNS provider stops answering.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
   Setting(app,"Ask before a new entry server","Finding one disconnects you for a few seconds. Only asks while the kill switch is off.",Value("EntryWarning")!="0",on=>Save("EntryWarning",on?1:0));
   Setting(app,"Check for updates","Asks GitHub once a day and tells you if there is a newer version. Also applies to the Stream Deck plugin.",Value("CheckUpdates")!="0",on=>{
    Save("CheckUpdates",on?1:0);nextUpdateCheck=0;if(!on)Find<Button>("Update").Visibility=Visibility.Collapsed;});
-  Setting(app,"Show notifications","Tells you when checks start failing, strict mode disconnects you or your DNS provider stops answering.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
+  Setting(app,"Keep a timeline","What happened to your connection, under "+PathOf(ActivityPage)+". Only on this PC, up to a few hundred events, without network, program or profile names.",Value("Timeline")!="0",on=>Save("Timeline",on?1:0));
   ShortcutCard();WarningCard();
  }
  void Setting(Panel p,string name,string about,bool value,Action<bool> save){
@@ -55,17 +55,14 @@ partial class Desktop {
  static int Limit(string name,int low,int high,int fallback){int n;return int.TryParse(Value(name),out n) && n>=low && n<=high?n:fallback;}
  void WarningCard(){
   var box=Box(content);
-  Text(box,"Slow connection warning",17,White,true);
-  Hint(box,"Hopscura checks your connection every 20 seconds. SLOW appears when the last five checks are typically above this limit. LOSS appears when three of the last five fail. Stream Deck keys use the same limit.");
-  var row=Add(box,new DockPanel());
-  var save=Btn(Line(row),"Save limit",SaveLimit);save.VerticalAlignment=VerticalAlignment.Bottom;save.Margin=new Thickness(0);
-  DockPanel.SetDock((UIElement)save.Parent,Dock.Right);
-  var fields=Columns(row,2);fields.Margin=new Thickness(0,0,12,0);
+  Title(box,box,"Slow connection warning","Hopscura checks your connection every 20 seconds. LOSS appears when three of the last five checks fail.");
+  Hint(box,"SLOW appears when the last five checks are typically above this limit, here and on Stream Deck keys. Saves as you type.");
+  var fields=Columns(box,2);
   slowPercent=Input(Add(fields,new StackPanel()),"Above your normal latency, %",Limit("SlowPercent",0,300,50).ToString());
   slowExtra=Input(Add(fields,new StackPanel()),"Plus, ms",Limit("SlowExtraMs",5,500,20).ToString());
   slowPercent.MaxLength=slowExtra.MaxLength=3;
   limitExample=Text(box,"",13,Muted);limitExample.Margin=new Thickness(0,10,0,0);
-  slowPercent.TextChanged+=(o,e)=>ShowLimit();slowExtra.TextChanged+=(o,e)=>ShowLimit();ShowLimit();
+  slowPercent.TextChanged+=(o,e)=>SaveLimit();slowExtra.TextChanged+=(o,e)=>SaveLimit();ShowLimit();
  }
  bool ReadLimit(out int percent,out int extra){
   extra=0;
@@ -73,14 +70,13 @@ partial class Desktop {
  }
  void ShowLimit(){
   int percent,extra;
-  if(!ReadLimit(out percent,out extra)){limitExample.Text="Use 0 to 300 % and 5 to 500 ms.";limitExample.Foreground=B(Amber);return;}
+  if(!ReadLimit(out percent,out extra)){limitExample.Text="Not saved yet. Use 0 to 300 % and 5 to 500 ms.";limitExample.Foreground=B(Amber);return;}
   bool live=Val(state,"baseline")!=null;long from=live?Num(state,"baseline"):30;
   limitExample.Text=(live?"Your normal latency is ":"For example, if your normal latency is ")+from+" ms, SLOW appears above "+Math.Round(from*(1+percent/100.0)+extra)+" ms.";
   limitExample.Foreground=B(Muted);
  }
  void SaveLimit(){
-  int percent,extra;
-  if(!ReadLimit(out percent,out extra))throw new Exception("Use 0 to 300 % and 5 to 500 ms.");
-  Save("SlowPercent",percent);Save("SlowExtraMs",extra);Note("Saved the warning limit.");
+  int percent,extra;ShowLimit();
+  if(ReadLimit(out percent,out extra)){Save("SlowPercent",percent);Save("SlowExtraMs",extra);}
  }
 }

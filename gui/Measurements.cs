@@ -20,8 +20,9 @@ using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 using Forms=System.Windows.Forms;
 
-// Benchmarks and route history.
+// Speed (measurements are called benchmarks where they are stored) and route history.
 partial class Desktop {
+ const int SpeedShown=5;
  void SpeedTest(){Send(new Map{{"action","speed"}});}
  void Benchmarks(){
   var rows=Rows(Value("Benchmarks"));
@@ -35,8 +36,8 @@ partial class Desktop {
   var speeds=Columns(one,3);
   speedRowsMine=rows;mineDown=Metric(speeds,"\uE74B","Download");mineUp=Metric(speeds,"\uE74A","Upload");mineMs=Metric(speeds,"\uE9D9","Latency");ShowSpeed();
   var b=Box(content);
-  Text(b,"Compare three routes",17,White,true);
-  Hint(b,"Connects to three exits in turn, takes five readings on each, then stays on the best one. Your VPN drops briefly between exits.");
+  Title(b,b,"Compare three routes","It takes five readings on each exit.");
+  Hint(b,"Connects to three exits in turn and stays on the best one. Your VPN drops briefly between exits.");
   Gap(b);
   CheckBox withSpeed=null;
   var d=Add(b,new DockPanel());var right=Line(d);DockPanel.SetDock(right,Dock.Right);
@@ -46,13 +47,16 @@ partial class Desktop {
   withSpeed.Checked+=(o,e)=>Save("SpeedCompare",1);withSpeed.Unchecked+=(o,e)=>Save("SpeedCompare",0);
   benchmarkStep=Text(b,"",13,Muted);benchmarkStep.Margin=new Thickness(0,8,0,4);
   benchmarkBar=Bar(b,285,out benchmarkFill);benchmarkBar.Visibility=benchmarkStep.Visibility=Visibility.Collapsed;
-  if(rows.Count==0){Empty(content,"\uE9D9","No benchmarks yet","Test this exit or compare three to see latency and speed for each route.");return;}
+  if(rows.Count==0){Empty(content,"\uE9D9","No results yet","Test this exit or compare three to see latency and speed for each route.");return;}
   var table=Box(content);
   Text(table,"Recent measurements",17,White,true);Gap(table,8);
   Header(table,new[]{"When","Entry → exit","Latency","Jitter","↓ Mbps","↑ Mbps","Failed"});
-  foreach(var x in rows.Take(30)){
-   Header(table,new[]{Stamp(x,"time"),S(x,"relay")+" → "+S(x,"exit"),Ms(x,"ms"),Ms(x,"jitter"),Rate(x,"down",false),Rate(x,"up",false),S(x,"failed")+"/"+S(x,"attempts")},false);
-  }
+  Action<IEnumerable<Map>> show=some=>{foreach(var x in some)
+   Header(table,new[]{Stamp(x,"time"),S(x,"relay")+" → "+S(x,"exit"),Ms(x,"ms"),Ms(x,"jitter"),Rate(x,"down",false),Rate(x,"up",false),S(x,"failed")+"/"+S(x,"attempts")},false);};
+  show(rows.Take(SpeedShown));
+  if(rows.Count<=SpeedShown)return;
+  var more=Line(content);more.HorizontalAlignment=HorizontalAlignment.Center;more.Margin=new Thickness(0,0,0,14);
+  Btn(more,"Show more",()=>{show(rows.Skip(SpeedShown).Take(30-SpeedShown));more.Visibility=Visibility.Collapsed;}).Margin=new Thickness(0);
  }
  // Follows the exit: a job can end a moment before the monitor reports the new one.
  List<Map> speedRowsMine;TextBlock mineDown,mineUp,mineMs;string mineServer;
@@ -81,12 +85,11 @@ partial class Desktop {
   var latest=Mono(axis,"Latest",Muted,12);DockPanel.SetDock(latest,Dock.Right);
   historyFrom=Mono(axis,"",Muted,12);
   HourCard();
-  var table=Box(content);
-  Text(table,"Route reliability",17,White,true);Hint(table,"Up to 720 samples on this PC. Failed counts checks that got no answer.");Gap(table);
+  var table=Group(content,"Route reliability",()=>"Every route, with its failed checks").Body;
+  Hint(table,"Up to 720 samples on this PC. Failed counts checks that got no answer.");Gap(table);
   Header(table,new[]{"Countries","Entry → exit","Average","Samples","Failed"});
   reachRows=Add(table,new StackPanel());
-  Gap(table,14);
-  Btn(Line(table),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, benchmark results, daily summaries, exit times and entry server times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours","EntryTimings"})Save(k,new object[0]);File.Delete(F("routes.ndjson"));Open(4);}});
+  Btn(Line(content),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, benchmark results, daily summaries, exit times and entry server times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours","EntryTimings"})Save(k,new object[0]);File.Delete(F("routes.ndjson"));Open(4);}});
   UpdateHistory();
  }
  void UpdateHistory(){

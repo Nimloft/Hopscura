@@ -64,8 +64,7 @@ partial class Desktop {
   return Real(parts[b],"ms")>1.3*rest.Sum(p=>Real(p,"n")*Real(p,"ms"))/rest.Sum(p=>Real(p,"n"))+10;
  }
  void HourCard(){
-  var box=Box(content);
-  Text(box,"Exits by time of day",17,White,true);
+  var fold=Group(content,"Exits by time of day",()=>Value("HourRanking")!="0"?"Used when choosing an exit":"Not used when choosing an exit");var box=fold.Body;
   Setting(box,"Use this when choosing an exit","Prefers exits that do well at the current time. Amber marks a time when an exit is clearly slower than usual.",Value("HourRanking")!="0",on=>Save("HourRanking",on?1:0));
   Gap(box,8);
   hourRows=Add(box,new StackPanel());hourLook=null;

@@ -35,6 +35,7 @@ partial class Desktop {
   copy=Btn(line,"Copy",()=>{Clipboard.SetText(report.Text);Note("Copied.");},true);hide=Btn(line,"Hide",()=>see(false));
   report=Named(Add(help,new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=300,FontFamily=Fixed,FontSize=13,Margin=new Thickness(0,12,0,0),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed}),"Diagnostics report");
   copy.Visibility=hide.Visibility=Visibility.Collapsed;
+  Gap(content,22);Add(content,new Border{Height=1,Background=B("#333335")});Gap(content,30);      // Apart from what is used often.
   var remove=Box(content);
   Text(remove,"Remove Hopscura",17,White,true);
   Hint(remove,"Turns the kill switch off, restores Obscura's own DNS, unblocks every entry server and removes the background helper. Obscura itself is not changed.");

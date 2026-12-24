@@ -127,7 +127,7 @@ partial class Desktop {
   SystemEvents.UserPreferenceChanged+=changed;app.Exit+=(o,e)=>SystemEvents.UserPreferenceChanged-=changed;
  }
  void LookCard(){
-  var box=Box(content);Text(box,"Appearance",17,White,true);
+  var box=Box(content);Text(box,"Look",17,White,true);
   var pair=Columns(box,2);var a=Add(pair,new StackPanel());var b=Add(pair,new StackPanel());
   Label(a,"Theme");string now=Theme();
   var theme=Named(Choice(a,new[]{"Match Windows","Dark","Light"},now=="dark"?1:now=="light"?2:0),"Theme");
@@ -135,5 +135,8 @@ partial class Desktop {
   Label(b,"Text and window size");int n;int.TryParse(Value("TextSize"),out n);
   var size=Named(Choice(b,new[]{"Match Windows"}.Concat(Sizes.Select(s=>s+"%")),Array.IndexOf(Sizes,n)+1),"Text and window size");
   size.SelectionChanged+=(o,e)=>Safe(()=>{Save("TextSize",size.SelectedIndex==0?0:Sizes[size.SelectedIndex-1]);ApplyLook();});
+  Gap(box,6);
+  Setting(box,"Show the route map","Your country, the entry server and the exit on Overview. Drawn on this PC. Nothing is looked up.",Value("RouteMap")!="0",on=>Save("RouteMap",on?1:0));
+  Setting(box,"Bunny runs while connecting","In the banner and on the route map. Stays still if animation is turned off in Windows. Stream Deck has its own setting.",Value("Bunny")!="0",on=>{Save("Bunny",on?1:0);ReadBunny();});
  }
 }

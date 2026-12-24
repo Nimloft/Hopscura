@@ -33,9 +33,9 @@ partial class Desktop {
  readonly string bundle=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"com.nimloft.obscura.sdPlugin","elevated");
  readonly string installed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"Hopscura");
  static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
- static readonly string[] Pages={"Overview","Profiles","Networks","Benchmarks","Route history","Firewall","App","DNS","Automation","Checks","Timeline","Welcome","Obscura","Backup and help"};
+ static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Route history","Firewall","App","DNS","Automation","Checks","Timeline","Welcome","Obscura","Backup and help"};
  // The sidebar's places. One with several pages shows them as tabs.
- static readonly string[] PlaceNames={"Overview","Profiles","Protection","Activity","Settings"},PlaceHints={null,"Profiles, networks and automation","DNS, firewall and checks","Route history, timeline and benchmarks","The app, Obscura, backup and help"};
+ static readonly string[] PlaceNames={"Overview","Profiles","Protection","Activity","Settings"},PlaceHints={null,"Profiles, networks and automation","DNS, firewall and checks","Route history, timeline and speed","The app, Obscura, backup and help"};
  static readonly int[][] Groups={new[]{0},new[]{1,2,AutoPage},new[]{DnsPage,5,CheckPage},new[]{4,ActivityPage,3},new[]{6,ObscuraPage,BackupPage}};
  static readonly int[] NavOrder=Groups.SelectMany(g=>g).ToArray();
  static int GroupOf(int page){return Array.FindIndex(Groups,g=>g.Contains(page));}

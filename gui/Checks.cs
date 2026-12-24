@@ -63,8 +63,8 @@ partial class Desktop {
  void ChecksView(){
   var box=Box(content);var head=Add(box,new DockPanel());
   privacyRun=Btn(Line(head),"Run check",RunPrivacy,true);privacyRun.Margin=new Thickness(0);DockPanel.SetDock((UIElement)privacyRun.Parent,Dock.Right);
-  Text(head,"Privacy check",17,White,true);
-  Hint(box,"Asks Mullvad's test site which address and DNS servers it sees. Takes about ten seconds, or up to 45 if the IPv6 test has to be tried again. It does not interrupt your connection.");
+  Title(head,box,"Privacy check","It asks Mullvad's test site which address and DNS servers it sees. It takes about ten seconds, or up to 45 if the IPv6 test has to be tried again.");
+  Hint(box,"Checks what sites can see. It does not interrupt your connection.");
   privacyRows=Add(box,new StackPanel());FillPrivacy();SiteCard();UpdateChecks();
  }
  // The result arrives while the job is still ending, so the page follows both.
@@ -144,8 +144,8 @@ partial class Desktop {
   return Found("ok",host+" answers from this exit","DNS and the connection are fine. If your browser still shows a problem, try a private window or turn off its extensions for the site.");
  }
  void SiteCard(){
-  var box=Box(content);Text(box,"Why won't a site load?",17,White,true);
-  Hint(box,"Looks the site up, opens it once and says whether the DNS filter, the exit or the site is the likely cause. If your DNS has no answer, it also asks Cloudflare. Hopscura does not save the site.");
+  var box=Box(content);Title(box,box,"Why won't a site load?","It looks the site up and opens it once. If your DNS has no answer, it also asks Cloudflare. Hopscura does not save the site.");
+  Hint(box,"Tells you whether the DNS filter, the exit or the site is the likely cause.");
   Label(box,"Website");var row=Add(box,new DockPanel());
   siteRun=Btn(Line(row),"Check site",CheckSite);siteRun.Margin=new Thickness(0);DockPanel.SetDock((UIElement)siteRun.Parent,Dock.Right);
   siteName=Named(Add(row,new TextBox{Margin=new Thickness(0,0,12,0),MaxLength=300}),"Website");

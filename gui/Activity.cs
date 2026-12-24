@@ -85,7 +85,7 @@ partial class Desktop {
   var kinds=Named(Choice(Find<StackPanel>("PageActions"),ActivityKinds,activityKind),"Show");kinds.MinWidth=165;
   kinds.SelectionChanged+=(o,e)=>{activityKind=kinds.SelectedIndex;Open(ActivityPage);};
   var all=Events().Where(e=>OfKind(e,activityKind)).ToList();
-  if(all.Count==0)Empty(content,Icons[ActivityPage],activityKind==1?"No problems":activityKind>1?"Nothing of this kind":"Nothing yet",!keep?"The timeline is off. Turn it on below.":activityKind==1?"Drops, warnings and failed connections appear here.":activityKind>1?"Choose Everything to see the rest.":"Connections, drops, DNS changes and what caused them appear here.");
+  if(all.Count==0)Empty(content,Icons[ActivityPage],activityKind==1?"No problems":activityKind>1?"Nothing of this kind":"Nothing yet",!keep?"The timeline is off. Turn it on under "+PathOf(6)+".":activityKind==1?"Drops, warnings and failed connections appear here.":activityKind>1?"Choose Everything to see the rest.":"Connections, drops, DNS changes and what caused them appear here.");
   var list=Add(content,new StackPanel());StackPanel box=null;DateTime day=DateTime.MinValue;int shown=0;
   Action some=()=>{
    foreach(var item in all.Skip(shown).Take(ActivityStep)){
@@ -104,9 +104,7 @@ partial class Desktop {
    var line=Line(content);line.HorizontalAlignment=HorizontalAlignment.Center;line.Margin=new Thickness(0,0,0,14);Button more=null;
    more=Btn(line,"Show more",()=>{some();if(shown>=all.Count)line.Visibility=Visibility.Collapsed;});more.Margin=new Thickness(0);
   }
-  var end=Box(content);
-  Setting(end,"Keep a timeline","Only on this PC, up to a few hundred events. It has no network, program or profile names.",keep,on=>Save("Timeline",on?1:0));
-  Btn(Line(end),"Clear timeline",()=>{if(Ask("Clear the timeline? It cannot be undone.","Clear",true)){File.Delete(EventFile);Open(ActivityPage);}}).Margin=new Thickness(0,10,0,0);
+  if(File.Exists(EventFile) || preview)Btn(Line(content),"Clear timeline",()=>{if(Ask("Clear the timeline? It cannot be undone.","Clear",true)){File.Delete(EventFile);Open(ActivityPage);}}).Margin=new Thickness(0);
  }
  void UpdateActivity(){
   DateTime now;try{now=File.GetLastWriteTimeUtc(EventFile);}catch(IOException){return;}

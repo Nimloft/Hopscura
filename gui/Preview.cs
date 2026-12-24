@@ -285,6 +285,7 @@ partial class Desktop {
    var m=Add(board,MiniCard(()=>{},()=>{}));m.Width=400;m.HorizontalAlignment=HorizontalAlignment.Left;
    board.Measure(new Size(608,620));board.Arrange(new Rect(0,0,608,620));board.UpdateLayout();snap(board,608,620,light?"quick-light":"quick");
   };
+  Action unfoldAll=()=>{foreach(var x in Under(content).Where(e=>e.Tag is Action).ToList())((Action)x.Tag)();};
   quick();
   shoot("doc-main",0,1070,772);
   foreach(var p in NavOrder)shoot("doc-"+Pages[p].ToLowerInvariant().Replace(" ","-"),p,1070,0);
@@ -295,6 +296,8 @@ partial class Desktop {
    Open(DnsPage);shoot(n,-1,1070,0);Under(spreadFields).OfType<RadioButton>().First(r=>(string)r.Content=="Ads and trackers").IsChecked=true;shoot(n+"-ads",-1,920,0);state["dns"]=before;
   };
   spreading("doc-spread");
+  Open(4);unfoldAll();shoot("history-open",-1,1070,0);Open(AutoPage);unfoldAll();shoot("automation-open",-1,1070,0);Open(DnsPage);unfoldAll();shoot("dns-open",-1,1070,0);
+  Open(5);var drop=(ContextMenu)Under(content).OfType<Button>().Select(x=>x.DataContext).First(x=>x is ContextMenu);drop.Measure(new Size(400,400));drop.Arrange(new Rect(drop.DesiredSize));drop.UpdateLayout();snap(drop,(int)drop.DesiredSize.Width+1,(int)drop.DesiredSize.Height+1,"menu");
   Open(BackupPage);Under(content).OfType<Button>().First(b=>b.Content as string=="Show diagnostics").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));shoot("diagnostics",-1,1070,0);
   activityKind=5;shoot("timeline-kind",ActivityPage,1070,0);activityKind=4;shoot("timeline-dns",ActivityPage,1070,0);activityKind=0;
   step=1;shoot("doc-welcome",WelcomePage,1070,0);step=0;
@@ -322,8 +325,7 @@ partial class Desktop {
   picked=true;shoot("apply",0,1070,900);shoot("apply-small",0,900,680);Recolour(true);shoot("apply-light",0,1070,900);ShowBeat(19);shoot("hare-light",-1,1070,900);Recolour(false);picked=false;
   state["relayHost"]=state["exitHost"]="DataPacket";state["exitOwned"]=false;state["exitRam"]=true;state["killSwitch"]="on";shoot("host",0,1070,772);shoot("host-small",0,900,680);
   state["route"]="Entry mismatch";shoot("mismatch",0,1070,772);
-  Action unfold=()=>{foreach(var x in Under(content).Where(e=>e.Tag is Action).ToList())((Action)x.Tag)();};
-  Open(1);EditProfile("Travel");shoot("form",-1,1070,0);unfold();shoot("form-open",-1,1070,0);shoot("form-small",-1,920,0);Recolour(true);shoot("form-light",-1,1070,0);Recolour(false);editor=null;
+  Open(1);EditProfile("Travel");shoot("form",-1,1070,0);unfoldAll();shoot("form-open",-1,1070,0);shoot("form-small",-1,920,0);Recolour(true);shoot("form-light",-1,1070,0);Recolour(false);editor=null;
   Open(1);EditProfile(Mine);shoot("mine",-1,1070,0);editor=null;
   Must(RouteGap("International","TR","","DataPacket")=="" && RouteGap("Countries","TR,NL","NL","DataPacket").EndsWith("with these settings.") && RouteGap("Countries","TR","TR","DataPacket")=="","the routes that can run out of exits");
   Func<string[]> warned=()=>Under(content).OfType<TextBlock>().Where(t=>t.Visibility==Visibility.Visible && t.ActualHeight>0 && t.Text.Contains("which you avoid")).Select(t=>t.Text).ToArray();
@@ -333,7 +335,7 @@ partial class Desktop {
    Recolour(pale);EditProfile("",-1,turkey);shoot("gap-none",-1,1070,0);Must(warned().Length==0,"a warning without an avoided company");
    Under(content).OfType<TextBox>().First(t=>System.Windows.Automation.AutomationProperties.GetName(t)==HostTitle).Text="DataPacket,";
    shoot("gap-closed",-1,1070,0);Must(warned().Length==1,"the warning while its group is closed");
-   unfold();owned1().IsChecked=true;owned1().IsChecked=false;shoot(pale?"gap-host-light":"gap-host",-1,1070,0);Must(warned().Length==1,"the warning after choosing a company");
+   unfoldAll();owned1().IsChecked=true;owned1().IsChecked=false;shoot(pale?"gap-host-light":"gap-host",-1,1070,0);Must(warned().Length==1,"the warning after choosing a company");
    turkey["hosts"]="DataPacket";EditProfile("",-1,turkey);shoot(pale?"gap-light":"gap",-1,1070,0);Must(warned().Length==1,"the warning when opening a profile");turkey["hosts"]="";
   }
   Recolour(false);editor=null;
