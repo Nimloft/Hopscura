@@ -96,6 +96,19 @@ Update-NetworkGuard $auto 'Cafe' $off; Update-NetworkGuard $auto 'Cafe' $off
 Assert-True ($sent.Count -eq 1 -and $sent[0].action -eq 'connect' -and $sent[0].privacyMode) 'Must connect once, and try again when another job was running'
 Update-NetworkGuard $auto 'home' $off
 Assert-True ($sent.Count -eq 2) 'Names must match exactly'
+# The names the monitor remembers, and those a job left behind, may be from before a rename.
+& {
+    $at=[pscustomobject]@{State='connected'; Exit=@{id='x'}}; $keep=$reg.Clone()
+    $reg["$ProfileKey|Trip"]='{}'; $reg["$SettingsKey|Renamed"]='[{"from":"Holiday","to":"Trip"}]'; $reg["$SettingsKey|LastProfile"]='"Holiday"'
+    Assert-True ((Get-LastProfile) -ceq 'Trip') 'The profile chosen last is lost by a rename'
+    foreach ($made in 'Holiday','Trip') {
+        $reg["$SettingsKey|ActiveProfile"]="{`"exit`":`"x`",`"profile`":`"$made`"}"
+        Assert-True ((Get-UsedProfile $at) -ceq 'Trip' -and (Test-ActiveProfile 'Holiday' $at) -and (Test-ActiveProfile 'Trip' $at) -and !(Test-ActiveProfile 'Work' $at) -and !(Test-ActiveProfile '' $at)) "The profile in use after a rename, from $made"
+    }
+    $reg["$SettingsKey|ActiveProfile"]='{"exit":"x","profile":""}'
+    Assert-True ((Test-ActiveProfile '' $at) -and !(Test-ActiveProfile 'Trip' $at)) 'A connection without a profile'
+    $reg.Clear(); foreach ($k in $keep.Keys) { $reg[$k]=$keep[$k] }
+}
 Set-Local 'LastProfile' 'Travel'
 Update-NetworkGuard $auto 'Home' $off; Update-NetworkGuard $auto 'Hotel' $off
 Assert-True ($sent.Count -eq 3 -and !$sent[2].profile) 'Used a profile that no longer exists'

@@ -121,6 +121,18 @@ $RuleName = 'Nimloft.Hopscura.RelayBlock'
 $RuleProgram = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Obscura VPN\obscura.exe'
 $ProfileKey = "$SettingsKey\Profiles"
 
+# The app lists the old names of renamed profiles. Keys, scripts and jobs that are already running may still use one.
+function Resolve-ProfileName([string]$Name) {
+    if (!$Name) { return '' }
+    $exists = { param($Of) [bool](Get-ItemProperty -LiteralPath $ProfileKey -Name $Of -ErrorAction SilentlyContinue).$Of }
+    if (& $exists $Name) { return $Name }
+    $list = try { @(Read-LocalList 'Renamed') } catch { @() }
+    foreach ($item in $list) {
+        if ([string]$item.from -eq $Name -and [string]$item.to -match '\A[A-Za-z0-9_-]{1,32}\z' -and (& $exists ([string]$item.to))) { return [string]$item.to }
+    }
+    return $Name
+}
+
 # Earlier builds stored everything under the old product name. Values already saved under the
 # new name win, and the old key is removed only after every value has been copied.
 function Copy-RegistryTree([string]$From,[string]$To) {
@@ -393,6 +405,12 @@ function Get-NetworkBinding($Network,$Bindings) {
     foreach ($item in $Bindings) {
         if ($item.network -ceq $Network -and $item.profile -match '^[A-Za-z0-9_-]{1,32}$') { return [string]$item.profile }
     }
+}
+
+# True when this network already got its profile, also when that has another name since.
+function Test-BindingHandled([string]$Handled,[string]$Network,[string]$Binding) {
+    if ($Handled -ceq "$Network|$Binding") { return $true }
+    return $Handled.StartsWith("$Network|",[StringComparison]::Ordinal) -and (Resolve-ProfileName $Handled.Substring($Network.Length+1)) -eq (Resolve-ProfileName $Binding)
 }
 
 function Request-NetworkProfile($Name) { Send-Request @{action='connect'; profile=$Name; why='network'} }

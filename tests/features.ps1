@@ -111,6 +111,23 @@ function Write-Status($Stage,$Data) {
 function Start-Sleep { $script:clock=$script:clock.AddSeconds(12) }
 try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
 Assert-True ($networkJobs.Count -eq 1 -and $networkJobs[0] -eq 'EU') 'Recurring network job or missed transition'
+# The linked profile gets another name while this PC is on its network: the connection stays. Another profile is a new job.
+& {
+    $ProfileKey='HKCU:\fake\Profiles'; $script:named=@{EU=1;Other=1}; $script:renamed=@(); $script:networkJobs=@(); $script:ticks=0; $keep=$script:bindings
+    function Get-ItemProperty { param($LiteralPath,$Name,$ErrorAction) if ($LiteralPath -eq $ProfileKey -and $script:named.ContainsKey($Name)) { [pscustomobject]@{$Name='{}'} } }
+    function Read-LocalList($Name) { if ($Name -eq 'Networks') { $script:bindings } elseif ($Name -eq 'Renamed') { $script:renamed } }
+    function Write-Status($Stage,$Data) {
+        $script:ticks++
+        if ($script:ticks -eq 3) { $script:named=@{Europe=1;Other=1}; $script:renamed=@(@{from='EU';to='Europe'}) }      # The link still has the old name for a moment.
+        if ($script:ticks -eq 5) { $script:bindings=@(@{network='Work';profile='Europe'}); $script:before=$script:networkJobs.Count }
+        if ($script:ticks -eq 8) { $script:after=$script:networkJobs.Count; $script:bindings=@(@{network='Work';profile='Other'}) }
+        if ($script:ticks -eq 11) { throw 'end monitor' }
+    }
+    try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+    Assert-True ($before -eq 1 -and $after -eq 1) "Renaming a linked profile reconnected: $networkJobs"
+    Assert-True ($networkJobs.Count -eq 2 -and $networkJobs[1] -eq 'Other') "Another profile for the network was ignored: $networkJobs"
+    $script:bindings=$keep
+}
 # The monitor starts the kill switch with a connection, keeps it when the VPN drops, and drops filters nobody asked for.
 function Start-Sleep {}
 foreach ($case in @{on=$true;job=$false;vpn='connected';had=$false;want='on'},@{on=$true;job=$true;vpn='connected';had=$false;want='ready'},

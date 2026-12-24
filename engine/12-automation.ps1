@@ -41,7 +41,7 @@ function New-ConnectJob([string]$Name) {
 }
 
 function Get-LastProfile {
-    $name = Read-LocalText 'LastProfile'
+    $name = Resolve-ProfileName (Read-LocalText 'LastProfile')
     if ($name -match $ProfilePattern -and (Get-ItemProperty -LiteralPath $ProfileKey -Name $name -ErrorAction SilentlyContinue)) { return $name }
     return ''
 }
@@ -75,13 +75,14 @@ function Get-DueSchedule($Items,[datetime]$Now,$Done) {
 # The profile this connection was made with. The one chosen last if it was made without, or somewhere else.
 function Get-UsedProfile($State) {
     $active = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
-    if ($active -and $active.exit -ceq [string]$State.Exit.id -and [string]$active.profile -match $ProfilePattern -and
-        (Get-ItemProperty -LiteralPath $ProfileKey -Name $active.profile -ErrorAction SilentlyContinue)) { return [string]$active.profile }
+    $name = Resolve-ProfileName $active.profile
+    if ($active -and $active.exit -ceq [string]$State.Exit.id -and $name -match $ProfilePattern -and
+        (Get-ItemProperty -LiteralPath $ProfileKey -Name $name -ErrorAction SilentlyContinue)) { return $name }
     return Get-LastProfile
 }
 function Test-ActiveProfile([string]$Name,$State) {
     $active = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
-    return [bool]($active -and $State.State -eq 'connected' -and $active.exit -eq $State.Exit.id -and [string]$active.profile -eq $Name)
+    return [bool]($active -and $State.State -eq 'connected' -and $active.exit -eq $State.Exit.id -and (Resolve-ProfileName $active.profile) -eq (Resolve-ProfileName $Name))
 }
 
 # After every successful connection. Returns a kill switch problem, or nothing.

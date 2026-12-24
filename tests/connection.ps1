@@ -63,6 +63,15 @@ $reg["$ProfileKey|Bad"]='{"where":"Abroad","countries":"","exclude":"","relay":{
     . Use-BothHopPolicy
     Assert-True (!$Policy.relay) 'The last profile leaked into this one'
     $null=Assert-Rejected { . Select-RouteProfile 'Bad' } 'a profile with a broken entry server'
+    # A key or a script with the name from before a rename. A profile that has that name now comes first.
+    $reg["$SettingsKey|Renamed"]='[{"from":"Before","to":"Pinned"},{"from":"Plain","to":"Pinned"},{"from":"Lost","to":"Nowhere"},{"from":"Odd","to":"..\\x"}]'
+    . Select-RouteProfile 'before'
+    Assert-True ($Policy.relay -eq 'AMS-001' -and $ProfileName -ceq 'Pinned') "The old name of a profile does not work: $ProfileName"
+    . Select-RouteProfile 'Plain'
+    Assert-True (!$Policy.relay -and $ProfileName -ceq 'Plain') 'An old name won from a profile that exists'
+    foreach ($name in 'Lost','Odd','Never') { $why=Assert-Rejected { . Select-RouteProfile $name } "the unknown profile $name"; Assert-True ($why -eq "Unknown profile: $name") "Said: $why" }
+    $reg["$SettingsKey|Renamed"]='{'; $why=Assert-Rejected { . Select-RouteProfile 'Before' } 'a broken list'; Assert-True ($why -eq 'Unknown profile: Before') "Said: $why"
+    $reg.Remove("$SettingsKey|Renamed")
 }
 # Written to the machine only after the firewall rule is in place
 & {

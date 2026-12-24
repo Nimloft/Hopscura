@@ -98,6 +98,8 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 
 **Profiles** lists what you have, with **Connect** and **Edit** for each. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network. A network name alone cannot establish trust. Use **Forget** to unlink it.
 
+To rename a profile, choose **Edit**, change its name and save. Networks, programs, schedules and Stream Deck keys that use it follow, and you stay connected. A key on a page you have not opened yet keeps working, and takes the new name when it appears. Scripts with the old name keep working until another profile takes that name.
+
 Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A saved profile overrides the key’s route settings. Applying a profile without entry server rules clears the existing ones.
 
 ### Keep one hosting company from seeing both ends

@@ -64,6 +64,7 @@ function Save-RouteProfile {
 
 function Select-RouteProfile([string]$Name) {
     if ($Name -notmatch '^[a-z0-9_-]{1,32}$') { throw 'Invalid profile name.' }
+    $Name = Resolve-ProfileName $Name
     $raw = (Get-ItemProperty -LiteralPath $ProfileKey -Name $Name -ErrorAction SilentlyContinue).$Name
     if (!$raw) { throw "Unknown profile: $Name" }
     $p = $raw | ConvertFrom-Json

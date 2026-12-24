@@ -214,6 +214,30 @@ partial class Desktop {
   // A profile this version does not understand must not take the page with it.
   Fresh(0,0);Fake.SetValue(hk+"\\Profiles","Odd","{\"where\":\"Abroad\",\"dns\":{\"provider\":\"nobody\"}}");Fake.SetValue(hk+"\\Profiles","Broken","{");
   try{Open(1);Lay();want(Targets().OfType<Button>().Count(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Edit "))==5,"Not every profile is in the list");EditProfile("Odd");Lay();editor=null;EditProfile("Broken");Lay();editor=null;}catch(Exception e){want(false,"One odd profile breaks the list: "+e.Message);}
+  // Another name in the form is a new name everywhere, not a second profile.
+  if(scene!="setup"){
+   string root=hk+"\\Profiles";Func<string,string> reg=n=>Fake.GetValue(hk,n,"") as string??"";
+   Action<string,string,int> rename=(from,name,answer)=>{EditProfile(from);Lay();Under(content).OfType<TextBox>().First().Text=name;Lay();Fake.Log.Clear();Fake.Answer=answer;press("Save profile");Fake.Answer=-1;};
+   Action start=()=>{Fresh(1,0);Fake.SetValue(root,"Travel",travel);Fake.SetValue(hk,"LastProfile","\"Travel\"");Fake.SetValue(hk,"Networks","[{\"network\":\"Office\",\"profile\":\"Work\"},{\"network\":\"Hotel\",\"profile\":\"travel\"}]");
+    Fake.SetValue(hk,"Schedules","[{\"id\":\"a1\",\"time\":\"08:30\",\"days\":\"1111100\",\"kind\":\"connect\",\"profile\":\"Travel\"},{\"id\":\"a2\",\"time\":\"09:30\",\"days\":\"1111100\",\"kind\":\"connect\",\"profile\":\"\"},{\"id\":\"a3\",\"time\":\"10:30\",\"days\":\"1111100\",\"kind\":\"dns\",\"provider\":\"quad9\"}]");};
+   Func<string> uses=()=>string.Join(" ",Rows(reg("Networks")).Concat(Rows(reg("AppProfiles"))).Concat(Rows(reg("Schedules"))).Select(r=>S(r,"profile","-")));
+   Func<string> olds=()=>string.Join(" ",Rows(reg("Renamed")).Select(r=>S(r,"from")+">"+S(r,"to")));
+   start();string rest=reg("ActiveProfile").Replace("Travel","Trip");
+   EditProfile("Travel");Lay();Func<bool> told=()=>Under(content).OfType<TextBlock>().Where(Shows).Any(t=>t.Text.StartsWith("Renames Travel"));want(!told(),"It speaks of renaming before the name is changed");Under(content).OfType<TextBox>().First().Text="Trip";Lay();want(told(),"It does not say that the profile is renamed");editor=null;
+   rename("Travel","Trip",-1);
+   want(string.Join(" ",Names())=="Trip Work" && S(Profile("Trip"),"where")=="Abroad" && Yes(Profile("Trip"),"strict"),"The profiles after a rename: "+string.Join(" ",Names()));
+   want(uses()=="Work Trip Trip Trip  -" && S(Rows(reg("Networks"))[1],"network")=="Hotel" && Yes(Rows(reg("AppProfiles"))[0],"auto"),"What uses the profile after a rename: "+uses());
+   want(LastProfile()=="Trip" && Json.Serialize(Parse(reg("ActiveProfile")))==Json.Serialize(Parse(rest)) && olds()=="Travel>Trip" && Called("travel")=="Trip" && notice.Text=="Renamed Travel to Trip","The rest after a rename: "+reg("ActiveProfile")+" "+olds()+" "+notice.Text);
+   rename("Trip","Voyage",-1);want(olds()=="Travel>Voyage Trip>Voyage" && uses()=="Work Voyage Voyage Voyage  -","A second rename: "+olds()+" "+uses());
+   rename("Voyage","Travel",-1);want(olds()=="Trip>Travel Voyage>Travel" && string.Join(" ",Names())=="Travel Work","Back to the first name: "+olds());
+   rename("Travel","travel",-1);want(string.Join(" ",Names())=="travel Work" && LastProfile()=="travel" && uses()=="Work travel travel travel  -","Only capitals: "+string.Join(" ",Names())+" "+uses());
+   start();rename("Travel","Work",-1);want(string.Join(" ",Names())=="Travel Work" && uses()=="Work travel Travel Travel  -" && olds()=="" && Fake.Log.Any(l=>l.Contains("Replace profile Work?")),"Saying no to a name that is taken: "+uses());editor=null;
+   rename("Travel","Work",0);want(string.Join(" ",Names())=="Work" && Yes(Profile("Work"),"strict") && uses()=="Work Work Work Work  -" && olds()=="Travel>Work","Taking the name of another profile: "+uses()+" "+olds());
+   EditProfile("Work");Lay();Fake.Answer=0;press("Delete");Fake.Answer=-1;want(olds()=="" && Names().Length==0,"An old name outlives its profile: "+olds());
+   start();rename("Travel","Trip",-1);rename("","Travel",-1);want(olds()=="" && string.Join(" ",Names())=="Travel Trip Work" && uses()=="Work Trip Trip Trip  -","A new profile with the old name: "+olds()+" "+uses());
+   start();rename("Travel","Travel",-1);want(olds()=="" && uses()=="Work travel Travel Travel  -","Saving without another name: "+uses());
+   start();rename("Travel","no good",-1);want(string.Join(" ",Names())=="Travel Work" && editor!=null,"A name that is not allowed");editor=null;
+  }
   // Without a profile, Networks goes to the form.
   Fresh(0,0);foreach(var n in new[]{"Travel","Work"})FakeKey.All.Remove((hk+"\\Profiles|"+n));
   if(Names().Length==0){Open(2);Lay();press("Create profile");want(editor!=null && editor.Name=="","Create profile does not open the form");editor=null;}else want(false,"The profiles are still there: "+string.Join(" ",FakeKey.All.Keys.Take(4)));

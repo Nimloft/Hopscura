@@ -326,6 +326,7 @@ partial class Desktop {
   state["relayHost"]=state["exitHost"]="DataPacket";state["exitOwned"]=false;state["exitRam"]=true;state["killSwitch"]="on";shoot("host",0,1070,772);shoot("host-small",0,900,680);
   state["route"]="Entry mismatch";shoot("mismatch",0,1070,772);
   Open(1);EditProfile("Travel");shoot("form",-1,1070,0);unfoldAll();shoot("form-open",-1,1070,0);shoot("form-small",-1,920,0);Recolour(true);shoot("form-light",-1,1070,0);Recolour(false);editor=null;
+  Open(1);EditProfile("Travel");Under(content).OfType<TextBox>().First().Text="Trip";shoot("rename",-1,920,0);editor=null;
   Open(1);EditProfile(Mine);shoot("mine",-1,1070,0);editor=null;
   Must(RouteGap("International","TR","","DataPacket")=="" && RouteGap("Countries","TR,NL","NL","DataPacket").EndsWith("with these settings.") && RouteGap("Countries","TR","TR","DataPacket")=="","the routes that can run out of exits");
   Func<string[]> warned=()=>Under(content).OfType<TextBlock>().Where(t=>t.Visibility==Visibility.Visible && t.ActualHeight>0 && t.Text.Contains("which you avoid")).Select(t=>t.Text).ToArray();

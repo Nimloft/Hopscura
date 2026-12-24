@@ -131,14 +131,15 @@ function Invoke-Monitor {
             try {
                 $recentRoutes = @(Read-RouteSamples 12)
                 $recentBenchmarks = @(Read-LocalList 'Benchmarks' | Select-Object -First 10)
-            } catch { $recentRoutes=@(); $recentBenchmarks=@() }
+                $renamed = @(Read-LocalList 'Renamed' | Select-Object -First 50)      # For the keys.
+            } catch { $recentRoutes=@(); $recentBenchmarks=@(); $renamed=@() }
             $lastNetworkPoll = Get-Date
             try {
                 $seen = Get-NetworkName
                 $binding = Get-NetworkBinding $seen @(Read-LocalList 'Networks')
                 $networkError = ''
                 if (!$seen -or !$binding) { $handled = '' }
-                elseif ($seen -ceq $network -and $handled -cne "$seen|$binding") {
+                elseif ($seen -ceq $network -and !(Test-BindingHandled $handled $seen $binding)) {
                     if (Request-NetworkProfile $binding) { $handled = "$seen|$binding" }
                 }
                 $network = $seen
@@ -229,7 +230,7 @@ function Invoke-Monitor {
         $data.network=$network; $data.networkProfile=$binding; $data.networkError=$networkError
         $data.blocked=$blockedReason
         $data.dns=$dnsInfo; $data.dnsBlock=$dnsBlock; $data.obscura=$options
-        $data.routes=$recentRoutes; $data.benchmarks=$recentBenchmarks
+        $data.routes=$recentRoutes; $data.benchmarks=$recentBenchmarks; $data.renamed=$renamed
         if ($err) {
             $data.text = $err; $data.errorAt = $errAt
             $service = Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue

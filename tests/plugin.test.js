@@ -190,6 +190,18 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   send('sendToPlugin','connect',{listProfiles:true});await wait();await wait();
   assert.equal(asked.length,3);assert.equal(replies().at(-1).update,undefined);
   assert.deepEqual({...reply.slowLimits},{percent:100,extra:40});assert.deepEqual([...reply.profiles],['Travel']);
+  // A renamed profile: keys that use it take the new name and keep the rest. Each is saved once.
+  const saved=()=>frames.filter(f=>f.event==='setSettings').map(f=>({context:f.context,...f.payload}));
+  send('didReceiveSettings','connect',{settings:{profile:'travel',showExit:false}});send('willAppear','picker',{settings:{profile:'Work'}});
+  const renamed=[{from:'Travel',to:'Trip'},{from:'Bad',to:'../x'},null];
+  await tick({renamed});await tick({renamed});
+  assert.deepEqual(saved(),[{context:'connect',profile:'Trip',showExit:false}]);
+  await tick({state:'disconnected',...none,renamed});
+  assert.equal((await request('connect')).profile,'Trip');await finish({stage:'connected',exit:home});await tick({renamed:'x'});
+  // One on a page that is opened later.
+  send('willAppear','picker',{settings:{profile:'Travel'}});await tick({renamed:[{from:'Travel',to:'Trip'}]});
+  assert.deepEqual(saved()[1],{context:'picker',profile:'Trip'});assert.equal(saved().length,2);
+  settings('off');
   send('willAppear','firewall',{settings:{firewallMode:'reset'}});
   send('keyUp','firewall');await wait();
   assert.equal(files.has('request.json'),false);

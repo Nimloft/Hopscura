@@ -24,6 +24,7 @@ Install the 1.5.0 helper when Hopscura asks. The choice of servers, the leak che
 
 ### Changed
 
+- **Changing a profile's name renames it.** Before, it left the old profile and made a second one. Networks, programs, schedules and Stream Deck keys that use the profile follow, without reconnecting. To copy a profile instead, choose **Use as My settings** on **Overview** and then **Save as profile**.
 - Explanations are one line, with the rest behind an **i**. Anything about leaks or losing your connection stays in plain sight.
 - **Automation** shows your rules, and the forms open with **Add program** and **Add to schedule**. **Keyboard shortcuts** moved to **Settings → App**.
 - The kill switch is a switch. **Update server list** and **Restore defaults** are under **More** on **Firewall**.

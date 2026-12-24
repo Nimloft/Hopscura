@@ -330,7 +330,7 @@ partial class Desktop {
  // ---- Questions from the program rules
  string offerShown="",answered="";   // The monitor needs a few seconds to drop an answered question.
  Map Offer {get{var o=Val(state,"offer") as Map;return S(o,"id")=="" || S(o,"id")==answered?null:o;}}
- static string OfferText(Map o){string p=Shown(S(o,"profile"));return Yes(o,"opened")?S(o,"app")+" is open. Switch to "+p+"?":S(o,"app")+" has closed. Switch back to "+p+"?";}
+ static string OfferText(Map o){string p=Shown(Called(S(o,"profile")));return Yes(o,"opened")?S(o,"app")+" is open. Switch to "+p+"?":S(o,"app")+" has closed. Switch back to "+p+"?";}
  void Answer(bool yes){
   var o=Offer;if(o==null)return;
   Registry.SetValue(@"HKEY_CURRENT_USER\"+HK,"AppAnswer",S(o,"id")+(yes?" yes":" no"));

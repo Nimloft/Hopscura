@@ -236,6 +236,18 @@ $RuleName = 'Nimloft.Hopscura.RelayBlock'
 $RuleProgram = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Obscura VPN\obscura.exe'
 $ProfileKey = "$SettingsKey\Profiles"
 
+# The app lists the old names of renamed profiles. Keys, scripts and jobs that are already running may still use one.
+function Resolve-ProfileName([string]$Name) {
+    if (!$Name) { return '' }
+    $exists = { param($Of) [bool](Get-ItemProperty -LiteralPath $ProfileKey -Name $Of -ErrorAction SilentlyContinue).$Of }
+    if (& $exists $Name) { return $Name }
+    $list = try { @(Read-LocalList 'Renamed') } catch { @() }
+    foreach ($item in $list) {
+        if ([string]$item.from -eq $Name -and [string]$item.to -match '\A[A-Za-z0-9_-]{1,32}\z' -and (& $exists ([string]$item.to))) { return [string]$item.to }
+    }
+    return $Name
+}
+
 # Earlier builds stored everything under the old product name. Values already saved under the
 # new name win, and the old key is removed only after every value has been copied.
 function Copy-RegistryTree([string]$From,[string]$To) {
@@ -508,6 +520,12 @@ function Get-NetworkBinding($Network,$Bindings) {
     foreach ($item in $Bindings) {
         if ($item.network -ceq $Network -and $item.profile -match '^[A-Za-z0-9_-]{1,32}$') { return [string]$item.profile }
     }
+}
+
+# True when this network already got its profile, also when that has another name since.
+function Test-BindingHandled([string]$Handled,[string]$Network,[string]$Binding) {
+    if ($Handled -ceq "$Network|$Binding") { return $true }
+    return $Handled.StartsWith("$Network|",[StringComparison]::Ordinal) -and (Resolve-ProfileName $Handled.Substring($Network.Length+1)) -eq (Resolve-ProfileName $Binding)
 }
 
 function Request-NetworkProfile($Name) { Send-Request @{action='connect'; profile=$Name; why='network'} }
@@ -921,6 +939,7 @@ function Save-RouteProfile {
 
 function Select-RouteProfile([string]$Name) {
     if ($Name -notmatch '^[a-z0-9_-]{1,32}$') { throw 'Invalid profile name.' }
+    $Name = Resolve-ProfileName $Name
     $raw = (Get-ItemProperty -LiteralPath $ProfileKey -Name $Name -ErrorAction SilentlyContinue).$Name
     if (!$raw) { throw "Unknown profile: $Name" }
     $p = $raw | ConvertFrom-Json
@@ -3204,7 +3223,7 @@ function New-ConnectJob([string]$Name) {
 }
 
 function Get-LastProfile {
-    $name = Read-LocalText 'LastProfile'
+    $name = Resolve-ProfileName (Read-LocalText 'LastProfile')
     if ($name -match $ProfilePattern -and (Get-ItemProperty -LiteralPath $ProfileKey -Name $name -ErrorAction SilentlyContinue)) { return $name }
     return ''
 }
@@ -3238,13 +3257,14 @@ function Get-DueSchedule($Items,[datetime]$Now,$Done) {
 # The profile this connection was made with. The one chosen last if it was made without, or somewhere else.
 function Get-UsedProfile($State) {
     $active = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
-    if ($active -and $active.exit -ceq [string]$State.Exit.id -and [string]$active.profile -match $ProfilePattern -and
-        (Get-ItemProperty -LiteralPath $ProfileKey -Name $active.profile -ErrorAction SilentlyContinue)) { return [string]$active.profile }
+    $name = Resolve-ProfileName $active.profile
+    if ($active -and $active.exit -ceq [string]$State.Exit.id -and $name -match $ProfilePattern -and
+        (Get-ItemProperty -LiteralPath $ProfileKey -Name $name -ErrorAction SilentlyContinue)) { return $name }
     return Get-LastProfile
 }
 function Test-ActiveProfile([string]$Name,$State) {
     $active = try { Read-LocalText 'ActiveProfile' | ConvertFrom-Json } catch {}
-    return [bool]($active -and $State.State -eq 'connected' -and $active.exit -eq $State.Exit.id -and [string]$active.profile -eq $Name)
+    return [bool]($active -and $State.State -eq 'connected' -and $active.exit -eq $State.Exit.id -and (Resolve-ProfileName $active.profile) -eq (Resolve-ProfileName $Name))
 }
 
 # After every successful connection. Returns a kill switch problem, or nothing.
@@ -3609,14 +3629,15 @@ function Invoke-Monitor {
             try {
                 $recentRoutes = @(Read-RouteSamples 12)
                 $recentBenchmarks = @(Read-LocalList 'Benchmarks' | Select-Object -First 10)
-            } catch { $recentRoutes=@(); $recentBenchmarks=@() }
+                $renamed = @(Read-LocalList 'Renamed' | Select-Object -First 50)      # For the keys.
+            } catch { $recentRoutes=@(); $recentBenchmarks=@(); $renamed=@() }
             $lastNetworkPoll = Get-Date
             try {
                 $seen = Get-NetworkName
                 $binding = Get-NetworkBinding $seen @(Read-LocalList 'Networks')
                 $networkError = ''
                 if (!$seen -or !$binding) { $handled = '' }
-                elseif ($seen -ceq $network -and $handled -cne "$seen|$binding") {
+                elseif ($seen -ceq $network -and !(Test-BindingHandled $handled $seen $binding)) {
                     if (Request-NetworkProfile $binding) { $handled = "$seen|$binding" }
                 }
                 $network = $seen
@@ -3707,7 +3728,7 @@ function Invoke-Monitor {
         $data.network=$network; $data.networkProfile=$binding; $data.networkError=$networkError
         $data.blocked=$blockedReason
         $data.dns=$dnsInfo; $data.dnsBlock=$dnsBlock; $data.obscura=$options
-        $data.routes=$recentRoutes; $data.benchmarks=$recentBenchmarks
+        $data.routes=$recentRoutes; $data.benchmarks=$recentBenchmarks; $data.renamed=$renamed
         if ($err) {
             $data.text = $err; $data.errorAt = $errAt
             $service = Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue

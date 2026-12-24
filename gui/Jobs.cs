@@ -184,7 +184,7 @@ partial class Desktop {
  static bool picked;
  string UsedProfile(){return UsedProfile(Parse(Value("ActiveProfile")),S(state,"exit"),picked,LastProfile(),All());}
  static string UsedProfile(Map made,string exit,bool picked,string last,string[] names){
-  string name=S(made,"profile");return !picked && exit!="" && S(made,"exit")==exit && names.Contains(name)?name:last;
+  string name=Called(S(made,"profile"));return !picked && exit!="" && S(made,"exit")==exit && names.Contains(name)?name:last;
  }
  void NewExit(){
   if(S(state,"state")!="connected")throw new Exception("Connect first.");
@@ -225,7 +225,7 @@ partial class Desktop {
  // Another server where you already are, keeping the rules this connection was made with.
  void SwitchCity(){
   if(S(state,"state")!="connected")throw new Exception("Connect first.");
-  var made=Parse(Value("ActiveProfile"));string name=S(made,"exit")==S(state,"exit")?S(made,"profile"):"";
+  var made=Parse(Value("ActiveProfile"));string name=S(made,"exit")==S(state,"exit")?Called(S(made,"profile")):"";
   Connect(All().Contains(name)?name:"",false,false,false,"",true);
  }
  static List<Map> Favourites(){return Rows(Value("Favourites")).Where(f=>Regex.IsMatch(S(f,"id"),"^[a-z0-9][a-z0-9-]{2,63}$")).ToList();}

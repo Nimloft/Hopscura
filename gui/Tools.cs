@@ -117,7 +117,7 @@ partial class Desktop {
   var replaced=All().Where(n=>b.Profiles.Keys.Contains(n,StringComparer.OrdinalIgnoreCase)).Select(Shown).ToArray();
   if(!Ask("Import "+b.Profiles.Count+" profiles, "+b.Favourites.Count+" favourites and your settings? Imported rules, schedules and shortcuts replace the ones you have."
    +(replaced.Length>0?"\n\nThis replaces: "+string.Join(", ",replaced):"")+(b.Skipped>0?"\n\n"+b.Skipped+" entries are not valid and will be skipped.":""),"Import"))return;
-  foreach(var p in b.Profiles)Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,p.Key,Json.Serialize(p.Value));
+  foreach(var p in b.Profiles){Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,p.Key,Json.Serialize(p.Value));KeepRenames(p.Key,"");}
   var rows=Favourites();rows.AddRange(b.Favourites.Where(f=>!rows.Any(x=>S(x,"id")==S(f,"id"))));
   int over=Math.Max(0,rows.Count-12);
   Save("Favourites",rows.Take(12).ToList());

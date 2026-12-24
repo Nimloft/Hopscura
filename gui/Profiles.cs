@@ -60,6 +60,8 @@ partial class Desktop {
   var box=Box(content);
   var pair=Columns(box,2);var a=Add(pair,new StackPanel());var b=Add(pair,new StackPanel());
   var title=Input(a,"Profile name",name);
+  var renames=Text(a,"",13,Muted);renames.Margin=new Thickness(0,6,0,0);renames.Visibility=Visibility.Collapsed;
+  title.TextChanged+=(o,e)=>{string to=title.Text.Trim();bool other=name!="" && to!="" && to!=name;renames.Text=other?"Renames "+name+" everywhere it is used, also on Stream Deck keys.":"";renames.Visibility=other?Visibility.Visible:Visibility.Collapsed;};
   if(mine){a.Children.Clear();Text(a,MineTitle,17,White,true).Margin=new Thickness(0,9,0,0);Hint(a,"Used when no profile is chosen. Saves as you change it.");}
   else if(name=="")title.Loaded+=(o,e)=>title.Focus();
   Label(b,"Route");
@@ -146,7 +148,7 @@ partial class Desktop {
    });
    within(exits,()=>companies=hosts.Codes());
    within(advanced,()=>profileDns=dnsField.Read());
-   if(!mine && !n.Equals(name,StringComparison.OrdinalIgnoreCase) && Names().Contains(n,StringComparer.OrdinalIgnoreCase) && !Ask("Replace profile "+n+"?","Replace"))return null;
+   if(!mine && !n.Equals(name,StringComparison.OrdinalIgnoreCase) && Names().Contains(n,StringComparer.OrdinalIgnoreCase) && !Ask("Replace profile "+n+"?"+(name==""?"":" "+name+" takes its name and its place, and what "+n+" does now is lost."),"Replace"))return null;
    var data=new Map{{"where",Modes[i]},{"countries",include},{"exclude",skip},{"relay",new Map{{"only",allow},{"exclude",block}}},
     {"privacy",privacy.IsChecked==true},{"test",test.IsChecked==true},{"strict",strict.IsChecked==true},{"separate",split.IsChecked==true}};
    if(first()!="")((Map)data["relay"])["id"]=first();
@@ -155,8 +157,9 @@ partial class Desktop {
    if(ram.IsChecked==true)data["ram"]=true;
    if(profileDns!=null)data["dns"]=profileDns;
    if(mine){SaveMine(data);stored=fields();return Mine;}
-   Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,n,Json.Serialize(data));
-   editor=null;ProfileList();Note("Saved "+n);return n;
+   bool rename=name!="" && n!=name;
+   if(rename)Rename(name,n,Json.Serialize(data));else{Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,n,Json.Serialize(data));KeepRenames(n,"");}
+   editor=null;ProfileList();Note(rename?"Renamed "+name+" to "+n:"Saved "+n);return n;
   };
   fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,first(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts.Raw,owned.IsChecked,ram.IsChecked,dnsField.Raw});
   stored=fields();
@@ -172,10 +175,45 @@ partial class Desktop {
    if(!Ask("Delete "+name+"? Networks, programs and schedules that use it no longer will.","Delete",true))return;
    foreach(var rules in new[]{"Networks","AppProfiles","Schedules"})if(Value(rules)!="")Save(rules,Without(Value(rules),name));
    using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true)){key.DeleteValue(name);}
+   KeepRenames("",name);
    if(Value("LastProfile").Trim('"')==name)Remember(Own());
    editor=null;ProfileList();Note("Deleted "+name);
   });
   ((Button)actions.Children[actions.Children.Count-1]).Margin=new Thickness(0);
+ }
+ // ---- Another name for a profile
+ // Stream Deck keys, scripts and a task that is running may still have the old name. The helper and the plugin look it up here.
+ static List<Map> Renames(){return Rows(Value("Renamed")).Where(x=>x!=null && Regex.IsMatch(S(x,"from"),NamePattern) && Regex.IsMatch(S(x,"to"),NamePattern)).ToList();}
+ static bool Same(string a,string b){return a.Equals(b,StringComparison.OrdinalIgnoreCase);}
+ // A name that is taken again is no old name, and one that led to a deleted profile leads nowhere.
+ static void KeepRenames(string taken,string gone){
+  var all=Renames();var left=all.Where(x=>!Same(S(x,"from"),taken) && !Same(S(x,"to"),gone)).ToList();
+  if(left.Count<all.Count)Save("Renamed",left);
+ }
+ // What a profile is called now.
+ static string Called(string name){
+  if(Names().Contains(name,StringComparer.OrdinalIgnoreCase))return name;
+  var now=Renames().FirstOrDefault(x=>Same(S(x,"from"),name));return now==null?name:S(now,"to");
+ }
+ // The old name must be gone before a rule changes. Otherwise the monitor sees another profile for this network, and reconnects.
+ static void Rename(string from,string to,string data){
+  using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true)){
+   if(Same(from,to)){key.DeleteValue(from);key.SetValue(to,data);}         // Only capitals. Windows keeps the old ones otherwise.
+   else{
+    key.SetValue(to,data);
+    var old=Renames().Where(x=>!Same(S(x,"from"),to) && !Same(S(x,"from"),from)).ToList();
+    foreach(var x in old)if(Same(S(x,"to"),from))x["to"]=to;
+    old.Add(new Map{{"from",from},{"to",to}});Save("Renamed",old.Skip(Math.Max(0,old.Count-50)).ToList());
+    key.DeleteValue(from);
+   }
+  }
+  foreach(var rules in new[]{"Networks","AppProfiles","Schedules"}){
+   var all=Rows(Value(rules));var uses=all.Where(x=>Same(S(x,"profile"),from)).ToList();
+   foreach(var x in uses)x["profile"]=to;
+   if(uses.Count>0)Save(rules,all);
+  }
+  if(Same(Value("LastProfile").Trim('"'),from))Remember(to);
+  var made=Parse(Value("ActiveProfile"));if(Same(S(made,"profile"),from)){made["profile"]=to;Registry.SetValue(@"HKEY_CURRENT_USER\"+HK,"ActiveProfile",Json.Serialize(made));}
  }
  // Rules for networks, programs and times, without those that use a profile.
  static List<Map> Without(string rules,string profile){return Rows(rules).Where(x=>!S(x,"profile").Equals(profile,StringComparison.OrdinalIgnoreCase)).ToList();}

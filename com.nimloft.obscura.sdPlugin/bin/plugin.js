@@ -682,6 +682,21 @@ ws.on('message', (text) => {
   }
 });
 
+// A profile got another name in the app. Keys on other pages follow when they appear, and until then the helper knows the old name.
+function followRenames() {
+  if (obscura.source !== 'monitor' || !Array.isArray(obscura.renamed)) return;
+  for (const [context, a] of actions) {
+    const old = String(a.settings.profile || '').trim().toLowerCase();
+    if (!old || (a.action !== KEY && a.action !== DIAL)) continue;
+    const now = obscura.renamed.find((r) => r && String(r.from).toLowerCase() === old);
+    if (!now || !/^[a-z0-9_-]{1,32}$/i.test(now.to)) continue;
+    const before = JSON.stringify(a.settings);
+    a.settings = { ...a.settings, profile: now.to };
+    if (picker.signature === before) picker.signature = JSON.stringify(a.settings);
+    send({ event: 'setSettings', context, payload: a.settings });
+  }
+}
+
 /* ------------------------------------------------------------------ loops */
 let polling = false;
 let lastStateCheck = 0;
@@ -693,6 +708,7 @@ setInterval(() => {
     if (!job && Date.now() - lastStateCheck > 1000) {
       lastStateCheck = Date.now();
       await refreshState();
+      followRenames();
       record(obscura);
       if(!job && !pending) automate();
     }
