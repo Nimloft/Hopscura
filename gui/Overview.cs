@@ -229,6 +229,7 @@ partial class Desktop {
   var icon=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};point.Child=icon;Icon(icon,"\uE72A");
   relay=Endpoint(a,"Entry server","Obscura",out relayCode,out relayId);
   exit=Endpoint(b,"Exit server","Mullvad",out exitCode,out exitId);
+  relayMore=Text(a,"",13,Muted);exitMore=Text(b,"",13,Muted);
   // Each hop's buttons sit under it.
   var forEntry=Line(a);var forExit=Line(b);forEntry.Margin=forExit.Margin=new Thickness(-9,5,0,0);
   newEntry=Soft(Btn(forEntry,"New entry",NewEntry),"Find a new entry");
@@ -358,6 +359,7 @@ partial class Desktop {
   relay.Text=on?S(state,"relayCity",S(state,"relay")):phase=="disconnected"?"No entry":"Unavailable";
   exit.Text=on?S(state,"city"):phase=="disconnected"?"No exit":"Unavailable";
   relay.ToolTip=on?relay.Text+"\n"+S(state,"relay")+"\n"+HostedBy(S(state,"relayHost")):null;exit.ToolTip=on?exit.Text+"\n"+S(state,"server")+"\n"+HostedBy(S(state,"exitHost")):null;
+  relayMore.Text=on?HostedBy(S(state,"relayHost")):"";exitMore.Text=on?ExitNote(state):"";relayMore.Visibility=exitMore.Visibility=on?Visibility.Visible:Visibility.Collapsed;
   relayCode.Text=on?S(state,"relayCountry","—"):"—";exitCode.Text=on?S(state,"country","—"):"—";
   relayId.Text=S(state,"relay","Entry server");exitId.Text=S(state,"server","Exit server");
   transport.Text=S(state,"transport","—").ToUpperInvariant();

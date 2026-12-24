@@ -42,12 +42,14 @@ function Save-RouteProfile {
     if ($entry) { $relay.id = [string](New-RelayPolicy '' '' $entry).relay }
     $hostList = ConvertTo-HostSet (Read-Choice 'Never exit at these hosting companies, e.g. DataPacket (optional)')
     $avoidHosts = @($hostList) -join ','
+    $ownedOnly = (Read-Choice 'Exit only at servers Mullvad owns, not rented ones? [Y/N]') -eq 'Y'
     $privateRank = (Read-Choice 'Privacy Mode: skip direct ranking probes? [Y/N]') -eq 'Y'
     $test = (Read-Choice 'Test shortlisted exits through the tunnel before choosing? [Y/N]') -eq 'Y'
     $split = (Read-Choice 'Require different countries on each hop? [Y/N]') -eq 'Y'
     $strict = (Read-Choice 'Disconnect on country changes while monitoring? [Y/N]') -eq 'Y'
     $profile = @{separate=$split;strict=$strict;where=$mode; countries=$only; exclude=$exclude; relay=$relay; privacy=$privateRank; test=$test}
     if ($avoidHosts) { $profile.hosts = $avoidHosts }
+    if ($ownedOnly) { $profile.owned = $true }
     if ((Read-Choice "Use the DNS now in use ($((Get-DnsInfo).name)) with this profile? [Y/N, N keeps whatever is set]") -eq 'Y') {
         $dnsNow = Get-DnsInfo
         if ($dnsNow.provider -eq 'network') { throw 'A profile cannot use DNS outside the VPN.' }
@@ -83,6 +85,8 @@ function Select-RouteProfile([string]$Name) {
     $IncludeSet = $allow
     $ExcludeSet = $deny
     $HostSet = ConvertTo-HostSet $p.hosts
+    # In a copy, so it ends with the profile.
+    if ($p.owned -eq $true) { $Filter = $Filter.Clone(); $Filter.Owned = $true }
     $SeparateCountries = $p.separate -eq $true
     $StrictCountries = $p.strict -eq $true
     $PrivacyMode = $p.privacy

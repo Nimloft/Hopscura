@@ -26,7 +26,8 @@ param(
     [ValidateRange(0,200)][int]$SpeedMB = 25,    # Test: download size per exit, 0 = no speed test
     [string]$CountryCode,
     [string]$Action,                             # With -Where: 1-5 connects to that rank, T tests all
-    [switch]$OwnedOnly, [switch]$RamOnly, [switch]$Daita,
+    [switch]$OwnedOnly, [switch]$RamOnly,
+    [switch]$Daita,                              # Does nothing but say why: DAITA needs Mullvad's own app
     [string]$Provider = '',                      # Only exits at these hosting companies, as Mullvad names them, e.g. 'M247,xtom'
     [string]$ExcludeProvider = '',               # Never exits at these hosting companies, e.g. 'DataPacket'
     [ValidateSet('','Abroad','Exclude')][string]$BothHops, [string]$AvoidCountries = '',
@@ -81,7 +82,7 @@ $RouteFile = Join-Path $env:LOCALAPPDATA 'Hopscura\routes.ndjson'   # Latency sa
 $StateKey = 'HKLM:\SOFTWARE\Hopscura'         # Written by the SYSTEM DNS task
 $LegacyName = 'ObscuraTool'                  # Earlier name. Only used to move existing settings
 $ServiceLog = Join-Path $env:windir 'System32\config\systemprofile\AppData\Local\Obscura\logs\rust-log.ndjson'
-$Filter = @{Owned=[bool]$OwnedOnly; RamOnly=[bool]$RamOnly; Daita=[bool]$Daita; Provider=$Provider; MaxPerCity=$MaxPerCity}
+$Filter = @{Owned=[bool]$OwnedOnly; RamOnly=[bool]$RamOnly; Provider=$Provider; MaxPerCity=$MaxPerCity}
 
 # ============================================================================================
 # Elevation

@@ -59,6 +59,7 @@ function buildRequest(kind, settings = {}, extra = {}) {
     const hosts = normalizeHosts(settings.excludeHosts);
     if (hosts === null) throw new Error('Avoid hosts: use names like DataPacket');
     if (hosts) route.excludeHosts = hosts;
+    if (settings.ownedOnly) route.ownedOnly = true;
     if (settings.bothHops && settings.bothHops !== 'Separate') {
       if (!['Abroad','Exclude'].includes(settings.bothHops)) throw new Error('Invalid route mode');
       const avoid = normalizeCountries(settings.avoidCountries);

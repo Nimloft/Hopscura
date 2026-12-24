@@ -83,6 +83,8 @@
   </div>
   <datalist id="hosts"></datalist>
   <p>Never exit at these hosting companies. Most entry servers are at DataPacket, so avoiding it there usually keeps one company from hosting both.</p>
+  <div class="row"><label for="ownedOnly">Owned servers</label><span class="check"><input type="checkbox" id="ownedOnly">Only exit at servers Mullvad owns</span></div>
+  <p>Mullvad rents most of its servers. The ones it owns are in fewer countries.</p>
   <div class="row">
     <label for="speed">Ranking</label>
     <select id="speed">
@@ -222,7 +224,7 @@
     $('relayFields').classList.toggle('hidden',s.relayMode!=='filter');
     $('entryRow').classList.toggle('hidden',s.relayMode!=='entry');
     $('entryServer').classList.toggle('bad',!/^[a-z0-9][a-z0-9-]{1,31}$/i.test(s.entryServer.trim()));
-    for (const k of ['separateCountries','strictCountries']) $(k).checked = !!s[k];
+    for (const k of ['separateCountries','strictCountries','ownedOnly']) $(k).checked = !!s[k];
     $('privacyMode').checked = !!s.privacyMode;
     $('speed').disabled = !!s.privacyMode;
     $('privacyHint').classList.toggle('hidden',!s.privacyMode);
@@ -238,7 +240,7 @@
 
   function save() {
     for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction', 'entryServer', 'holdAction', 'excludeHosts']) settings[k] = $(k).value;
-    for (const k of ['separateCountries','strictCountries']) settings[k] = $(k).checked;
+    for (const k of ['separateCountries','strictCountries','ownedOnly']) settings[k] = $(k).checked;
     settings.privacyMode = $('privacyMode').checked;
     settings.showRoute = $('showRoute').checked;
     settings.recover = $('recover').checked;
@@ -284,7 +286,7 @@
       if (m.event === 'didReceiveGlobalSettings') { shared = m.payload.settings || {}; $('animate').checked = shared.animate !== false; $('animate').disabled = false; }
       if (m.event === 'didReceiveSettings') received(m.payload.settings || {});
     };
-    for (const k of ['bothHops','avoidCountries','profile','relayMode','separateCountries','strictCountries','privacyMode','where', 'speed', 'method', 'slowAction', 'showExit', 'showRoute', 'recover']) $(k).addEventListener('change', save);
+    for (const k of ['bothHops','avoidCountries','profile','relayMode','separateCountries','strictCountries','ownedOnly','privacyMode','where', 'speed', 'method', 'slowAction', 'showExit', 'showRoute', 'recover']) $(k).addEventListener('change', save);
     for (const k of ['countries', 'exclude', 'relayCountries', 'excludeRelays', 'entryServer', 'holdAction', 'excludeHosts']) $(k).addEventListener('change', save);
     for (const k of ['slowPercent', 'slowExtra']) { $(k).addEventListener('change', saveLimit); }
     // Ask for it back, so the box always shows what is saved.

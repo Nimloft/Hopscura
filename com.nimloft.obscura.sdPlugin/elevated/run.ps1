@@ -1,5 +1,5 @@
 # Hopscura for Stream Deck: runs elevated, started by the scheduled tasks that setup.ps1 registers.
-# Helper version: 1.4.0
+# Helper version: 1.5.0
 # The app and the plugin both install this file, and neither replaces a newer version. So a newer helper
 # must keep accepting the requests older versions send.
 # Installed to C:\ProgramData\Hopscura, which only Administrators can change.
@@ -85,7 +85,7 @@ try {
                 if ($companies -notmatch '\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}(,[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}){0,29}\z') { throw 'Invalid hosting companies.' }
                 $common.ExcludeProvider = $companies
             }
-            foreach ($flag in 'SeparateCountries','StrictCountries') {
+            foreach ($flag in 'SeparateCountries','StrictCountries','OwnedOnly') {
                 if ($request.$flag -is [bool] -and $request.$flag) { $common[$flag]=$true }
             }
             if ($request.privacyMode -is [bool] -and $request.privacyMode) { $common.PrivacyMode = $true }

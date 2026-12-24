@@ -12,7 +12,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 partial class Desktop {
  // As Mullvad names them. The helper and the key settings have the same list (HostNames in engine/02-general.ps1, HOSTS in ui/pi.html).
  static readonly string[] HostNames={"DataPacket","Tzulo","M247","31173","xtom","Eisenia","hostuniversal","HostRoyale","Zenlayer","Blix","techfutures","iRegister","Creanova","Veloxserv","PrivateLayer"};
- const string HostPattern=@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}\z",HostTitle="Hosting companies to avoid";
+ const string HostPattern=@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}\z",HostTitle="Hosting companies to avoid",OwnedTitle="Only exit at servers Mullvad owns";
  static string[] HostList(string saved){return saved.Split(',').Select(h=>h.Trim()).Where(h=>h!="").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();}
  static bool ValidHosts(string saved){var all=HostList(saved);return all.Length<=30 && all.All(h=>Regex.IsMatch(h,HostPattern));}
  static Map WithHost(Map p,string host){
@@ -29,10 +29,16 @@ partial class Desktop {
   return ()=>string.Join(",",ticks.Where(c=>c.IsChecked==true).Select(c=>(string)c.Content));
  }
 
- // Country and company of every exit in use, from the lists the helper saved last. Empty until it has run once.
+ static CheckBox OwnedField(Panel p,bool on,Action changed){
+  Gap(p,8);var c=Check(p,OwnedTitle,on);c.Click+=(o,e)=>changed();
+  Hint(p,"Mullvad rents most of its servers. The ones it owns are in fewer countries, so there is less to choose from.");
+  return c;
+ }
+
+ // Country and company of every exit in use, and whether Mullvad owns it, from the lists the helper saved last. Empty until it has run once.
  List<string[]> hostExits=new List<string[]>();
 #if PREVIEW
- List<string[]> HostExits(){return hostExits="TR DataPacket,TR DataPacket,MX DataPacket,NL DataPacket,NL M247,SK M247,SK DataPacket,BE ,GB M247".Split(',').Select(x=>x.Split(' ')).ToList();}
+ List<string[]> HostExits(){return hostExits="TR DataPacket,TR DataPacket,MX DataPacket,NL DataPacket,NL M247,SK M247,SK DataPacket,BE ,GB M247".Split(',').Select(x=>x.Split(' ')).Select(x=>new[]{x[0],x[1],x[0]=="NL" && x[1]=="M247"?"owned":""}).ToList();}
 #else
  string hostExitsFrom="";
  List<string[]> HostExits(){
@@ -46,11 +52,23 @@ partial class Desktop {
 #endif
  static List<string[]> JoinHosts(string exits,string servers){
   Func<object,IEnumerable<Map>> rows=list=>(list as System.Collections.IEnumerable??new object[0]).OfType<Map>();
-  var hosts=new Dictionary<string,string>();
-  foreach(var m in rows(Val(Val(Parse(servers),"wireguard") as Map??new Map(),"relays")))if(Yes(m,"active"))hosts[S(m,"hostname")]=S(m,"provider");
-  return rows(Val(Parse(exits),"exits")).Where(x=>hosts.ContainsKey(S(x,"provider_id"))).Select(x=>new[]{S(x,"country_code").ToUpperInvariant(),hosts[S(x,"provider_id")]}).ToList();
+  var hosts=new Dictionary<string,Map>();
+  foreach(var m in rows(Val(Val(Parse(servers),"wireguard") as Map??new Map(),"relays")))if(Yes(m,"active"))hosts[S(m,"hostname")]=m;
+  return rows(Val(Parse(exits),"exits")).Where(x=>hosts.ContainsKey(S(x,"provider_id"))).Select(x=>{var m=hosts[S(x,"provider_id")];return new[]{S(x,"country_code").ToUpperInvariant(),S(m,"provider"),Yes(m,"owned")?"owned":""};}).ToList();
  }
  static string Listed(IEnumerable<string> words){var all=words.ToArray();return all.Length<2?string.Join("",all):string.Join(", ",all.Take(all.Length-1))+" and "+all.Last();}
+ static string Outcome(bool open){return ", so Hopscura "+(open?"will not connect there. It uses your other countries.":"cannot connect with these settings.");}
+ // The same when only servers Mullvad owns are allowed, with or without companies to avoid.
+ static string OwnedGap(List<string[]> exits,IEnumerable<string> countries,string avoided){
+  var avoid=HostList(avoided);var shut=new List<string>();bool open=false,elsewhere=false;
+  foreach(var code in countries.Where(c=>c!="").Distinct()){
+   var here=exits.Where(x=>x[0]==code).ToArray();var own=here.Where(x=>x[2]!="").ToArray();
+   if(own.Any(x=>avoid.Length==0 || (x[1]!="" && !avoid.Contains(x[1],StringComparer.OrdinalIgnoreCase))))open=true;
+   else if(here.Length>0){shut.Add(CountryName(code));if(own.Length>0)elsewhere=true;}
+  }
+  if(shut.Count==0)return "";
+  return Listed(shut.OrderBy(n=>n))+(shut.Count==1?" has":" have")+" no exits that Mullvad owns"+(elsewhere?" outside the companies you avoid":"")+Outcome(open);
+ }
  // What to say when avoiding companies leaves a chosen country without exits. The helper filters in the same way (Get-Ranking).
  static string HostGap(List<string[]> exits,IEnumerable<string> countries,string avoided){
   var avoid=HostList(avoided);var shut=new List<string>();var at=new List<string>();bool open=false;
@@ -60,21 +78,27 @@ partial class Desktop {
    if(hosts.Any(h=>h!="" && !hit.Contains(h)))open=true;else if(hit.Length>0){shut.Add(CountryName(code));at.AddRange(hit);}
   }
   if(shut.Count==0)return "";
-  return Listed(shut.OrderBy(n=>n))+(shut.Count==1?" only has":" only have")+" exits at "+Listed(at.Distinct().OrderBy(n=>n))+", which you avoid, so Hopscura "
-   +(open?"will not connect there. It uses your other countries.":"cannot connect with these settings.");
+  return Listed(shut.OrderBy(n=>n))+(shut.Count==1?" only has":" only have")+" exits at "+Listed(at.Distinct().OrderBy(n=>n))+", which you avoid"+Outcome(open);
  }
  // Only a route that names its exit country can run out of exits like this.
- string RouteGap(string where,string countries,string exclude,string avoided){
-  if(avoided=="" || (where!="Countries" && where!="Local"))return "";
-  return HostGap(HostExits(),(where=="Local"?Home():countries).Split(',').Except(exclude.Split(',')),avoided);
+ string RouteGap(string where,string countries,string exclude,string avoided,bool owned=false){
+  if((avoided=="" && !owned) || (where!="Countries" && where!="Local"))return "";
+  var codes=(where=="Local"?Home():countries).Split(',').Except(exclude.Split(','));
+  return owned?OwnedGap(HostExits(),codes,avoided):HostGap(HostExits(),codes,avoided);
  }
- string RouteGap(Map p){return RouteGap(S(p,"where"),S(p,"countries"),S(p,"exclude"),S(p,"hosts"));}
+ string RouteGap(Map p){return RouteGap(S(p,"where"),S(p,"countries"),S(p,"exclude"),S(p,"hosts"),Yes(p,"owned"));}
  static TextBlock Warning(Panel p){var t=Text(p,"",13,Amber);t.Margin=new Thickness(0,8,0,4);t.Visibility=Visibility.Collapsed;return t;}
  static void Warn(TextBlock t,string words){t.Text=words;t.Visibility=words==""?Visibility.Collapsed:Visibility.Visible;}
 
  // The helper leaves a company empty when it does not know it. Then nothing is claimed.
  static string SameHost(Map state){string a=S(state,"relayHost");return S(state,"state")=="connected" && a!="" && a==S(state,"exitHost")?a:"";}
  static string HostedBy(string host){return host==""?"Hosting company unknown":"Hosted by "+host;}
+ // An older helper does not say who owns the exit. Then only the company shows.
+ static string ExitNote(Map state){
+  string host=S(state,"exitHost");
+  string note=!(Val(state,"exitOwned") is bool)?HostedBy(host):Yes(state,"exitOwned")?"Owned by Mullvad":host==""?"Rented by Mullvad":"Rented from "+host;
+  return note+(!(Val(state,"exitRam") is bool)?"":Yes(state,"exitRam")?"  ·  RAM-only":"  ·  Not RAM-only");
+ }
  static bool TipHost(Map state,string answer,string avoided){string host=SameHost(state);return host!="" && answer.Trim('"')!="0" && !HostList(avoided).Contains(host,StringComparer.OrdinalIgnoreCase);}
  static Map ChosenRules(){string name=LastProfile();return name=="" || IsMine(name)?MineNow():Profile(name);}
  Border hostTip;TextBlock hostText;

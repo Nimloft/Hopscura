@@ -1,5 +1,18 @@
 # Release notes
 
+## Hopscura 1.5.0
+
+Exit only at servers that Mullvad owns, and see what kind of server you are on.
+
+- **Only servers Mullvad owns.** Tick **Only exit at servers Mullvad owns** in a profile or **My settings**, or **Owned servers** in a Fastest exit key's settings. Mullvad rents most of its servers, so there are fewer countries to choose from. If you choose one without any, the app says so in the profile, on **Overview** and in search.
+- **What your exit server is.** **Overview** shows under the exit whether Mullvad owns or rents it, and whether it runs from RAM only. The company behind each server is there too, without pointing at it.
+
+Install the 1.5.0 helper when Hopscura asks. Both need it.
+
+### Changed
+
+- The terminal no longer filters on DAITA. It needs Mullvad's own app, so choosing those exits gave no extra protection through Obscura. `-Daita` now says so and changes nothing else.
+
 ## Hopscura 1.4.0
 
 Choose which hosting companies to avoid, a map that zooms in, and a way back when something goes wrong halfway.

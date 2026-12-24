@@ -20,7 +20,7 @@ using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 using Forms=System.Windows.Forms;
 
-[assembly:AssemblyVersion("1.4.0.0")]
+[assembly:AssemblyVersion("1.5.0.0")]
 [assembly:AssemblyProduct("Hopscura")]
 [assembly:AssemblyTitle("Hopscura")]
 [assembly:AssemblyDescription("Independent companion for Obscura VPN")]
@@ -160,7 +160,7 @@ partial class Desktop {
   }
   foreach(Button b in strip.Children){bool here=(int)b.DataContext==index;b.Tag=here?"on":null;b.Foreground=B(here?White:Muted);System.Windows.Automation.AutomationProperties.SetItemStatus(b,here?"Selected":"");}
  }
- TextBlock link,relay,exit,relayId,exitId,transport,latency,verdict,networkLabel,connectionDetail,relayCode,exitCode;
+ TextBlock link,relay,exit,relayId,exitId,relayMore,exitMore,transport,latency,verdict,networkLabel,connectionDetail,relayCode,exitCode;
  StackPanel routeStats;
  TextBlock networkStatus,latencyNote,portNote,healthReason,limitExample;
  StackPanel chips;Button dnsChip;DockPanel advice;

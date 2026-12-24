@@ -49,6 +49,7 @@ partial class Desktop {
    {"privacy",Yes(p,"privacy")},{"test",Yes(p,"test")},{"strict",Yes(p,"strict")},{"separate",Yes(p,"separate")}};
   if(entry!="")((Map)clean["relay"])["id"]=entry;
   if(S(p,"hosts")!="")clean["hosts"]=string.Join(",",HostList(S(p,"hosts")));
+  if(Yes(p,"owned"))clean["owned"]=true;
   var dns=Val(p,"dns") as Map;
   if(dns!=null){
    if(!ValidDns(dns))return null;

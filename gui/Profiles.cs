@@ -73,10 +73,10 @@ partial class Desktop {
    guidance.Text=mode.SelectedIndex==0?"The country set in Windows is avoided automatically. Adding more is optional.":"Choose at least one country to avoid.";
   };
   // Shown beside what was changed last, because the two are far apart in a small window.
-  TextBlock hostGap=null;Func<string> hosts=null;
+  TextBlock hostGap=null;Func<string> hosts=null;CheckBox owned=null;
   Action<bool> gap=byHost=>{
    if(hosts==null)return;
-   string words=RouteGap(Modes[mode.SelectedIndex],string.Join(",",countries.Chosen),string.Join(",",excluded.Chosen),hosts());
+   string words=RouteGap(Modes[mode.SelectedIndex],string.Join(",",countries.Chosen),string.Join(",",excluded.Chosen),hosts(),owned.IsChecked==true);
    Warn(countryGap,byHost?"":words);Warn(hostGap,byHost?words:"");
   };
   countries.Changed=excluded.Changed=()=>gap(false);
@@ -91,6 +91,7 @@ partial class Desktop {
   Hint(options,"Works while this app or Stream Deck is running. After disconnecting, your traffic can leave outside the VPN.");
   var privacy=Check(options,"Privacy Mode: choose an exit without pinging servers directly",(name=="" && seed==null) || Yes(p,"privacy"));
   var test=Check(options,"Test the best five exits before connecting (takes a few minutes)",Yes(p,"test"));
+  owned=OwnedField(options,Yes(p,"owned"),()=>gap(true));
   hosts=HostField(options,S(p,"hosts"),()=>gap(true));hostGap=Warning(options);gap(false);
   var dnsField=DnsPicker(options,Val(p,"dns") as Map);
   var actions=Find<StackPanel>("PageActions");
@@ -114,12 +115,13 @@ partial class Desktop {
     {"privacy",privacy.IsChecked==true},{"test",test.IsChecked==true},{"strict",strict.IsChecked==true},{"separate",split.IsChecked==true}};
    if(first!="")((Map)data["relay"])["id"]=first;
    if(hosts()!="")data["hosts"]=hosts();
+   if(owned.IsChecked==true)data["owned"]=true;
    var profileDns=dnsField.Read();if(profileDns!=null)data["dns"]=profileDns;
    if(mine){SaveMine(data);stored=fields();return Mine;}
    Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,n,Json.Serialize(data));
    Note("Saved "+n);EditProfile(n);return n;
   };
-  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,entry.Id(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts(),dnsField.Raw});
+  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,entry.Id(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts(),owned.IsChecked,dnsField.Raw});
   stored=fields();
   editor=new Editor{Auto=mine,Look=fields,Name=name,Changed=()=>fields()!=stored,Save=save};
   if(mine){

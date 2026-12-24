@@ -234,6 +234,13 @@ test('buildRequest: hosting companies to avoid', () => {
   assert.equal(L.buildRequest('connectExit', { excludeHosts: 'xtom' }, { exit: 'mullvad-nl-ams-wg-005', reason: 'x' }).excludeHosts, 'xtom');
   assert.throws(() => L.buildRequest('connect', { excludeHosts: "x';calc" }), /Avoid hosts/);
 });
+test('buildRequest: only servers Mullvad owns', () => {
+  assert.equal(L.buildRequest('connect', { ownedOnly: true }).ownedOnly, true);
+  assert.equal(L.buildRequest('connect', { ownedOnly: true, bothHops: 'Abroad' }).ownedOnly, true);
+  assert.equal(L.buildRequest('connectExit', { ownedOnly: true }, { exit: 'mullvad-nl-ams-wg-005' }).ownedOnly, true);
+  assert.equal('ownedOnly' in L.buildRequest('connect', { ownedOnly: false }), false);
+  assert.equal('ownedOnly' in L.buildRequest('connect', { ownedOnly: true, profile: 'Work' }), false);
+});
 test('stageView: going back to the earlier connection', () => {
   const v = L.stageView({ kind: 'connect', phase: 'run', status: { stage: 'connecting', back: true } }, 5000);
   assert.equal(v.label, 'GOING BACK');

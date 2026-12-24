@@ -70,6 +70,14 @@ function ConvertTo-HostSet([string]$List) {
 }
 $HostSet = ConvertTo-HostSet $ExcludeProvider
 
+# What limits the exits beyond their country, for a message about finding none.
+function Format-ExitLimits {
+    $limits = @()
+    if ($Filter.Owned) { $limits += 'You allow only servers Mullvad owns.' }
+    if ($HostSet.Count) { $limits += "You avoid these hosting companies: $(@($HostSet) -join ', ')." }
+    return $limits -join ' '
+}
+
 # A misspelt name would exclude nothing, so it is refused. One that has left Mullvad's list is fine: it has no exits.
 function Assert-KnownHost($Names,$Servers) {
     $known = @($Servers | ForEach-Object { [string]$_.provider } | Where-Object { $_ }) + $HostNames | Sort-Object -Unique

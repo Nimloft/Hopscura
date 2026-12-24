@@ -122,6 +122,15 @@ partial class Desktop {
   Must(gone("NL","M247,DataPacket")=="Netherlands only has exits at DataPacket and M247, which you avoid, so Hopscura cannot connect with these settings.","two avoided companies");
   Must(gone("NL","DataPacket")=="" && gone("MX","M247")=="" && gone("MX","")=="" && gone("FR","DataPacket")=="" && gone("","DataPacket")=="","no needless warning");
   Must(HostGap(new List<string[]>(),new[]{"MX"},"DataPacket")=="" && JoinHosts("","").Count==0,"no lists yet");
+  // 1.5.0: only servers Mullvad owns, and what the exit server is.
+  Func<string,string,string> own=(codes,avoided)=>OwnedGap(JoinHosts("{\"exits\":[{\"provider_id\":\"a\",\"country_code\":\"mx\"},{\"provider_id\":\"b\",\"country_code\":\"nl\"},{\"provider_id\":\"c\",\"country_code\":\"nl\"}]}",
+   "{\"wireguard\":{\"relays\":[{\"hostname\":\"a\",\"active\":true,\"owned\":false,\"provider\":\"DataPacket\"},{\"hostname\":\"b\",\"active\":true,\"owned\":true,\"provider\":\"Blix\"},{\"hostname\":\"c\",\"active\":true,\"owned\":false,\"provider\":\"M247\"}]}}"),codes.Split(','),avoided);
+  Must(own("MX","")=="Mexico has no exits that Mullvad owns, so Hopscura cannot connect with these settings.","a country without owned servers");
+  Must(own("MX,NL","").EndsWith("It uses your other countries.") && own("NL","")=="" && own("NL","M247")=="" && own("FR","")=="","owned servers elsewhere");
+  Must(own("NL","blix")=="Netherlands has no exits that Mullvad owns outside the companies you avoid, so Hopscura cannot connect with these settings.","owned servers at an avoided company");
+  var mullvads=Fresh();mullvads["owned"]=true;Must(Yes(CleanProfile(mullvads),"owned") && Yes(WithRoute(mullvads,0),"owned") && !CleanProfile(Fresh()).ContainsKey("owned") && Also(mullvads,false)=="Only servers Mullvad owns","a profile with only owned servers");
+  Func<string,string> noted=s=>ExitNote(Parse("{\"exitHost\":\"M247\""+s+"}"));
+  Must(noted("")=="Hosted by M247" && noted(",\"exitOwned\":false,\"exitRam\":true")=="Rented from M247  ·  RAM-only" && noted(",\"exitOwned\":true,\"exitRam\":false")=="Owned by Mullvad  ·  Not RAM-only" && ExitNote(new Map())=="Hosting company unknown","what the exit server is");
   Must(CancelledText(new Map{{"connected",true}}).Contains("kept") && !CancelledText(new Map()).Contains("kept"),"what a cancelled task says");
   Must(CleanTime("8:05")=="08:05","time");Refused(()=>CleanTime("24:00"),"time 24:00");
   Must(AppRules("[{\"app\":\"a.exe\",\"profile\":\"P\"},{\"app\":\"..\\\\a.exe\",\"profile\":\"P\"},{\"app\":\"b.exe\",\"profile\":\"bad name\"}]").Count==1,"program rules");
@@ -284,7 +293,7 @@ partial class Desktop {
   // Changed while connected, a named profile's options, and My settings in full.
   state=Parse("{\"state\":\"connected\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"port\":50000,\"route\":\"Match\",\"ms\":34,\"ready\":false,\"samples\":2,\"baseline\":30,\"killSwitch\":\"off\",\"dns\":{\"provider\":\"cloudflare\",\"name\":\"Cloudflare\",\"health\":\"ok\"}}");
   picked=true;shoot("apply",0,1070,900);shoot("apply-small",0,900,680);Recolour(true);shoot("apply-light",0,1070,900);ShowBeat(19);shoot("hare-light",-1,1070,900);Recolour(false);picked=false;
-  state["relayHost"]=state["exitHost"]="DataPacket";state["killSwitch"]="on";shoot("host",0,1070,772);shoot("host-small",0,900,680);
+  state["relayHost"]=state["exitHost"]="DataPacket";state["exitOwned"]=false;state["exitRam"]=true;state["killSwitch"]="on";shoot("host",0,1070,772);shoot("host-small",0,900,680);
   state["route"]="Entry mismatch";shoot("mismatch",0,1070,772);
   Open(1);EditProfile(Mine);shoot("mine",-1,1070,0);editor=null;
   Must(RouteGap("International","TR","","DataPacket")=="" && RouteGap("Countries","TR,NL","NL","DataPacket").EndsWith("with these settings.") && RouteGap("Countries","TR","TR","DataPacket")=="","the routes that can run out of exits");
@@ -297,6 +306,9 @@ partial class Desktop {
    turkey["hosts"]="DataPacket";EditProfile("",-1,turkey);shoot(pale?"gap-light":"gap",-1,1070,0);Must(warned().Length==1,"the warning when opening a profile");turkey["hosts"]="";
   }
   Recolour(false);editor=null;
+  var rented=Fresh();rented["where"]="Countries";rented["countries"]="TR";EditProfile("",-1,rented);
+  var ownTick=(CheckBox)Titled(OwnedTitle);ownTick.IsChecked=true;ownTick.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));shoot("owned",-1,1070,0);
+  Must(Under(content).OfType<TextBlock>().Count(t=>t.Visibility==Visibility.Visible && t.ActualHeight>0 && t.Text.Contains("no exits that Mullvad owns"))==1 && editor.Changed(),"the warning after allowing only owned servers");editor=null;
   // The same on Overview, and in search.
   sampleMine=Fresh();sampleMine["where"]="Countries";sampleMine["countries"]="MX,NL";sampleMine["hosts"]="DataPacket";
   Must(Also(sampleMine,false).StartsWith("Exits in Mexico, Netherlands"),"country names on Overview");

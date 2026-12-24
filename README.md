@@ -31,7 +31,7 @@ The app has no installer and runs from whichever folder you extract it to. It ad
 Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
 
 ```powershell
-(Get-FileHash .\Hopscura-1.4.0-Windows-x64.zip -Algorithm SHA256).Hash
+(Get-FileHash .\Hopscura-1.5.0-Windows-x64.zip -Algorithm SHA256).Hash
 ```
 
 If they match, choose **More info → Run anyway**.
@@ -103,11 +103,21 @@ Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A s
 
 Obscura runs your entry server and Mullvad your exit, but both rent most of their servers from hosting companies. When Hopscura was last updated, about nine in ten of Obscura's entry servers were at DataPacket, which also hosts many of Mullvad's exits. A company with both ends could compare when traffic goes in and comes out.
 
-- **Overview** says so when one company hosts both. Choose **Avoid it** to leave that company's exits out from the next connection on. Point at a server to see who hosts it.
+- **Overview** says so when one company hosts both. Choose **Avoid it** to leave that company's exits out from the next connection on. Who hosts each server is under its name.
 - To choose yourself, tick **Hosting companies to avoid** in a profile or **My settings**, or fill in **Avoid hosts** in a Fastest exit key's settings.
 - Some countries only have exits at one company. When this was written, 13 had them only at DataPacket, such as Türkiye, Mexico and South Africa. If you choose a country that your choice leaves without exits, the app warns you.
 - This changes only your exit. A favourite connects to its server whichever company hosts it.
 - Mullvad publishes who hosts its servers. Obscura does not, so Hopscura goes by who the entry server's address belonged to when this version was made. If it does not know, it says so.
+
+### Exit only at servers Mullvad owns
+
+Mullvad owns some of its servers and rents the rest. A rented server belongs to a hosting company.
+
+- **Overview** says under the exit whether Mullvad owns the server or rents it, and whether it runs from RAM only, which leaves nothing on a disk. When this was written, every exit Obscura uses was RAM-only.
+- To use only its own servers, tick **Only exit at servers Mullvad owns** in a profile or **My settings**, or **Owned servers** in a Fastest exit key's settings. **Same city** and **New entry** keep to it.
+- When this was written, 118 of 516 exits were its own, in 13 countries. If you choose a country without any, the app warns you.
+- An owned server can still stand in a hosting company's building and use its network. You can combine this with companies to avoid.
+- A favourite connects to its server whoever owns it.
 
 ### Keep a favourite exit or investigate a slow connection
 

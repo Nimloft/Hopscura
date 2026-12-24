@@ -376,6 +376,7 @@ function startRanking(settings,onRanked) {
     (req.clearRelayFilter ? '-ClearRelayFilter ' : '') +
     (req.entryServer ? '-EntryServer ' + q(req.entryServer) + ' ' : '') +
     (req.excludeHosts ? '-ExcludeProvider ' + q(req.excludeHosts) + ' ' : '') +
+    (req.ownedOnly ? '-OwnedOnly ' : '') +
     '-RelayCountries ' + q(req.relayCountries || '') + ' -ExcludeRelays ' + q(req.excludeRelays || '') + ' ';
   const signature = JSON.stringify(settings);
   remove(PICKER_STATUS); remove(PICKER_CANCEL);

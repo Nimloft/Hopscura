@@ -87,7 +87,7 @@ function Get-Ranking([bool]$WantLocal) {
         $m = $hosts[[string]$x.provider_id]
         $ip = if ($m) { [string]$m.ipv4_addr_in }
         if (!$m -or !$m.active -or !(Test-PublicAddress $ip)) { $skipped++; continue }
-        if (($Filter.Owned -and !$m.owned) -or ($Filter.RamOnly -and !$m.stboot) -or ($Filter.Daita -and !$m.daita) -or
+        if (($Filter.Owned -and !$m.owned) -or ($Filter.RamOnly -and !$m.stboot) -or
             ($onlyHosts.Count -and !$onlyHosts.Contains([string]$m.provider)) -or
             # An exit without a known company may be at the one to avoid.
             ($HostSet.Count -and (!$m.provider -or $HostSet.Contains([string]$m.provider)))) { $filtered++; continue }
@@ -103,11 +103,11 @@ function Get-Ranking([bool]$WantLocal) {
     if ($BothHops) { $side = 'in'; $placeName = 'any country' }
     if ($IncludeSet.Count) { $side = 'in'; $placeName = (@($IncludeSet | Sort-Object | ForEach-Object { Get-CountryName $_ }) -join ', ') }
     if ($ExcludeSet.Count) { $placeName += " (not $((@($ExcludeSet | Sort-Object) -join ', ')))" }
-    if ($SameCity -and !$exits.Count) { throw "No other server in $($here.city_name) fits your choices$(if ($HostSet.Count) { ', which avoid ' + (@($HostSet) -join ', ') }). Use Find a new exit to change city." }
+    if ($SameCity -and !$exits.Count) { throw "No other server in $($here.city_name) fits your choices. $(Format-ExitLimits) Use Find a new exit to change city." -replace '  ',' ' }
     if (!$exits.Count) {
-        if ($IncludeSet.Count) { throw "Obscura has no Mullvad exits in $placeName that match$(if ($filtered -and $HostSet.Count) { '. You avoid these hosting companies: ' + (@($HostSet) -join ', ') })." }
+        if ($IncludeSet.Count) { throw "Obscura has no Mullvad exits in $placeName that match. $(if ($filtered) { Format-ExitLimits })".Trim() }
         if ($WantLocal -and !$filtered) { throw "Obscura has no Mullvad exits in $($Origin.EnglishName). Choose 'Fastest exits outside $($Origin.EnglishName)' instead." }
-        throw "No exits $side $placeName match. $filtered removed by filters$(if ($HostSet.Count) { ', including hosting companies you avoid: ' + (@($HostSet) -join ', ') })."
+        throw "No exits $side $placeName match. $filtered removed by filters. $(Format-ExitLimits)".Trim()
     }
     if ($NewExit -or $SameCity) { $exits = @(Select-NewExit $exits) }
     if ($PrivacyMode) {

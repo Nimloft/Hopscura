@@ -248,6 +248,8 @@ function Invoke-Monitor {
             if ($hopsFor -cne "$($data.relay)>$($data.server)") { $hopsFor = "$($data.relay)>$($data.server)"; $hops = $null; $hopTries = 0 }
             if (!$hops -or ($polled -and $hopTries -lt 6 -and (!$hops.entry -or !$hops.exit))) { $hopTries++; $hops = Get-HopHosts $data.relay $data.server }
             $data.relayHost = $hops.entry; $data.exitHost = $hops.exit
+            if ($null -ne $hops.owned) { $data.exitOwned = $hops.owned }
+            if ($null -ne $hops.ram) { $data.exitRam = $hops.ram }
             try { $data.route = Get-LiveRoute $s } catch { $data.route = 'Incomplete' }
             $data.sampleAt = ([DateTimeOffset]$lastSample).ToUnixTimeMilliseconds()
             $data.ping = $pingOK

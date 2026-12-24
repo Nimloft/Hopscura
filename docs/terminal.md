@@ -25,8 +25,7 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 | `-TimeoutMs` | 1000 | Ping timeout (200-5000) |
 | `-MaxPerCity` | 2 | Maximum exits per city in the list, 0 = no limit |
 | `-OwnedOnly` | | Mullvad-owned servers only |
-| `-RamOnly` | | RAM-only servers only |
-| `-Daita` | | DAITA servers only |
+| `-RamOnly` | | RAM-only servers only. When this was written, that was all of them |
 | `-Provider` | | Only these hosting companies, as Mullvad names them (e.g. `M247,xtom`) |
 | `-ExcludeProvider` | | Never exits at these hosting companies (e.g. `DataPacket`) |
 | `-Rounds` | 3 | Exit test: visits per exit |

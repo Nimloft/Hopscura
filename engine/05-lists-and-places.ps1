@@ -58,9 +58,10 @@ function Get-EntryHost([string]$Address) {
     return ''
 }
 
-# The companies behind both hops, from the lists saved last. Nothing is looked up. Empty is unknown.
+# The companies behind both hops, and whether Mullvad owns the exit and runs it from RAM only. From the lists saved last.
+# Nothing is looked up. Empty is unknown.
 function Get-HopHosts([string]$Relay,[string]$Server) {
-    $hosts = @{entry=''; exit=''}
+    $hosts = @{entry=''; exit=''; owned=$null; ram=$null}
     if (!$CatalogDir -or $Relay -notmatch '\A[A-Za-z0-9-]{2,32}\z' -or $Server -notmatch '\A[a-z0-9-]{3,64}\z') { return $hosts }
     try {
         $row = [IO.File]::ReadAllText([IO.Path]::Combine($CatalogDir,'relays.json')) | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.id -eq $Relay } | Select-Object -First 1
@@ -69,8 +70,12 @@ function Get-HopHosts([string]$Relay,[string]$Server) {
     # The list is long, so only this server's line is read.
     try {
         $all = [IO.File]::ReadAllText([IO.Path]::Combine($CatalogDir,'mullvad.json'))
-        $found = [regex]::Match($all,"`"hostname`":`"$Server`"[^{}]*?`"provider`":`"([^`"\\]{1,40})`"")
-        if ($found.Success) { $hosts.exit = $found.Groups[1].Value }
+        $line = [regex]::Match($all,"`"hostname`":`"$Server`"[^{}]*").Value
+        $hosts.exit = [regex]::Match($line,'"provider":"([^"\\]{1,40})"').Groups[1].Value
+        foreach ($pair in @('owned','owned'),@('ram','stboot')) {
+            $found = [regex]::Match($line,"`"$($pair[1])`":(true|false)")
+            if ($found.Success) { $hosts[$pair[0]] = $found.Groups[1].Value -eq 'true' }
+        }
     } catch {}
     return $hosts
 }

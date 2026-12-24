@@ -192,6 +192,34 @@ foreach ($a in $constants) { . ([scriptblock]::Create($a.Extent.Text)) }
     . Select-RouteProfile 'Apart'; if ($HostSet.Count -ne 2 -or !$HostSet.Contains('datapacket')) { throw 'The profile lost its hosting companies' }
     . Select-RouteProfile 'Plain'; if ($HostSet.Count) { throw 'Another profile kept them' }
 }
+# Only servers Mullvad owns: in the list, for one exit chosen directly, together with companies to avoid, and in a profile.
+& {
+    function Read-Json($url) {
+        if ($url -eq 'api/relays') { return $relays }
+        if ($url -eq 'api/exits2') { return @{exits=@(foreach ($n in 'a','b','c','d') { @{id="nl-$n";country_code='nl';city_code='ams';provider_id="nl-$n";city_name='Amsterdam'} })} }
+        return @{wireguard=@{relays=@(@{hostname='nl-a';active=$true;ipv4_addr_in='9.9.9.9';provider='Blix';owned=$true},@{hostname='nl-b';active=$true;ipv4_addr_in='8.8.4.4';provider='M247';owned=$false}
+            @{hostname='nl-c';active=$true;ipv4_addr_in='8.8.8.8';provider='M247'},@{hostname='nl-d';active=$true;ipv4_addr_in='1.1.1.1';provider='31173';owned=$true})}}
+    }
+    $OriginCode='GB'; $BothHops=''; $ProfileName=''; $Where=''; $InheritedCountry=''; $PrivacyMode=$true; $Filter=@{Owned=$true}
+    $IncludeSet=ConvertTo-CountrySet '' 'x'; $ExcludeSet=ConvertTo-CountrySet '' 'x'; $HostSet=ConvertTo-HostSet ''
+    function Get-Names { (@((Get-Ranking $false).Best | ForEach-Object { $_.Exit.ID }) | Sort-Object) -join ',' }
+    if ((Get-Names) -ne 'nl-a,nl-d') { throw "Owned gave $(Get-Names)" }
+    $script:picked=''; Assert-Rejected { Connect-ExitById 'nl-b' }; Assert-Rejected { Connect-ExitById 'nl-c' }
+    if ($script:picked) { throw 'A rented exit reached the service' }
+    Connect-ExitById 'nl-a'; if ($script:picked -ne 'nl-a') { throw 'An owned exit was refused' }
+    $HostSet=ConvertTo-HostSet 'Blix'; if ((Get-Names) -ne 'nl-d') { throw 'Owned, and not at a company to avoid' }
+    Assert-Rejected { Connect-ExitById 'nl-a' }
+    $HostSet=ConvertTo-HostSet 'Blix,31173'; $why=try { $null=Get-Ranking $false; '' } catch { $_.Exception.Message }
+    if ($why -notmatch 'only servers Mullvad owns.*avoid.*Blix') { throw "Unclear message: $why" }
+    $IncludeSet=ConvertTo-CountrySet 'NL' 'x'; $why=try { $null=Get-Ranking $false; '' } catch { $_.Exception.Message }; $IncludeSet=ConvertTo-CountrySet '' 'x'
+    if ($why -notmatch 'Netherlands that match\. You allow only servers Mullvad owns\.') { throw "Unclear message: $why" }
+    $HostSet=ConvertTo-HostSet ''; $Filter=@{Owned=$false}
+    function Get-ItemProperty { @{Own='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false,"owned":true}';Any='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false}'} }
+    $before=$Filter
+    & { . Select-RouteProfile 'Own'; if (!$Filter.Owned) { throw 'The profile lost its choice' } }
+    if ($before.Owned) { throw 'The choice outlived the profile' }
+    . Select-RouteProfile 'Any'; if ($Filter.Owned) { throw 'Another profile kept it' }
+}
 # Which company runs an entry server. Unknown stays unknown.
 foreach ($case in @('138.199.24.0','DataPacket'),@('138.199.25.255','DataPacket'),@('138.199.26.0',''),@('138.199.23.255',''),@('89.187.187.255','DataPacket'),@('212.50.235.1','IT7 Networks'),@('8.8.8.8',''),@('nonsense',''),@('','')) {
     if ((Get-EntryHost $case[0]) -cne $case[1]) { throw "Company of $($case[0]): $(Get-EntryHost $case[0])" }
@@ -199,9 +227,12 @@ foreach ($case in @('138.199.24.0','DataPacket'),@('138.199.25.255','DataPacket'
 $CatalogDir=Join-Path ([IO.Path]::GetTempPath()) "hopscura-test-$PID"; $null=[IO.Directory]::CreateDirectory($CatalogDir)
 try {
     [IO.File]::WriteAllText("$CatalogDir\relays.json",'[{"id":"AMS-001","ip_v4":"138.199.24.7"},{"id":"AMS-002","ip_v4":"8.8.8.8"}]')
-    [IO.File]::WriteAllText("$CatalogDir\mullvad.json",'{"wireguard":{"relays":[{"hostname":"nl-a","location":"x"},{"hostname":"nl-ab","active":true,"provider":"DataPacket"}]}}')
+    [IO.File]::WriteAllText("$CatalogDir\mullvad.json",'{"wireguard":{"relays":[{"hostname":"nl-a","location":"x"},{"hostname":"nl-ab","active":true,"provider":"DataPacket"},{"hostname":"nl-own","active":true,"owned":true,"provider":"Blix","stboot":true,"ipv4_addr_in":"9.9.9.9"},{"hostname":"nl-rent","active":true,"owned":false,"provider":"M247","stboot":false,"features":{"daita":{}}}]}}')
     $h=Get-HopHosts 'AMS-001' 'nl-ab'; if ($h.entry -ne 'DataPacket' -or $h.exit -ne 'DataPacket') { throw 'Both companies' }
     $h=Get-HopHosts 'AMS-002' 'nl-a'; if ($h.entry -or $h.exit) { throw "A company was guessed: $($h.entry) $($h.exit)" }
+    if ($null -ne $h.owned -or $null -ne $h.ram) { throw 'An owner was guessed' }
+    $h=Get-HopHosts 'AMS-002' 'nl-own'; if ($h.exit -ne 'Blix' -or $h.owned -ne $true -or $h.ram -ne $true) { throw 'An owned server' }
+    $h=Get-HopHosts 'AMS-002' 'nl-rent'; if ($h.exit -ne 'M247' -or $h.owned -isnot [bool] -or $h.owned -or $h.ram -isnot [bool] -or $h.ram) { throw 'A rented server' }
 } finally { [IO.Directory]::Delete($CatalogDir,$true) }
 # The app and the key settings offer the same companies.
 $root=Split-Path $PSScriptRoot
@@ -211,13 +242,15 @@ foreach ($pair in @('gui\Hosts.cs','HostNames=\{(.*?)\}'),@('com.nimloft.obscura
 }
 # A profile saved in the terminal, and what a connection remembers for the next move.
 & {
-    $answers=[Collections.Queue]::new(@('Test','International','','','','','Datacamp,xtom','N','N','N','N','N'))
+    $answers=[Collections.Queue]::new(@('Test','International','','','','','Datacamp,xtom','Y','N','N','N','N','N'))
     function Read-Choice { $answers.Dequeue() }; function Get-ItemProperty {}; function Test-Path { $true }; function Get-DnsInfo { @{name='x'} }; function Write-Host {}
     function Set-ItemProperty { param($LiteralPath,$Name,$Value) $script:saved=$Value }; $ProfileKey='p'
     Save-RouteProfile; if (($saved | ConvertFrom-Json).hosts -cne 'DataPacket,xtom') { throw "The terminal saved: $saved" }
+    if (($saved | ConvertFrom-Json).owned -ne $true) { throw "The terminal lost the owned servers: $saved" }
     function Sync-LanRoutes {}; function Close-OutsideConnection {}; function Use-KillSwitch { '' }; function Save-LocalValue($Name,$Value) { $script:saved=$Value }
     $ProfileName=''
     $HostSet=ConvertTo-HostSet 'M247'; $null=Complete-Connection 'e1'; if (($saved | ConvertFrom-Json).hosts -cne 'M247') { throw "Remembered: $saved" }
     $HostSet=ConvertTo-HostSet ''; $null=Complete-Connection 'e1'; if (($saved | ConvertFrom-Json).hosts -cne '') { throw "Remembered: $saved" }
+    foreach ($own in $true,$false) { $Filter=@{Owned=$own}; $null=Complete-Connection 'e1'; if (($saved | ConvertFrom-Json).owned -ne $own) { throw "Remembered: $saved" } }
 }
 'Hosting company checks passed'

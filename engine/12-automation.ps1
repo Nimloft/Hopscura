@@ -13,11 +13,13 @@ function Connect-ExitById([string]$Id) {
         (($ProfileName -or $Where) -and !$BothHops -and !$IncludeSet.Count -and (($code -eq $OriginCode) -ne ($Where -eq 'Local')))) {
         throw 'Selected exit does not match the route. Refresh the picker.'
     }
-    if ($HostSet.Count) {
+    if ($HostSet.Count -or $Filter.Owned) {
         $servers = (Read-Catalog $MullvadApi 'mullvad').wireguard.relays
         Assert-KnownHost $HostSet $servers
-        $hosted = [string]($servers | Where-Object { $_.hostname -eq $x.provider_id } | Select-Object -First 1).provider
-        if (!$hosted -or $HostSet.Contains($hosted)) { throw "That exit is at $(if ($hosted) { $hosted } else { 'an unknown hosting company' }), and your settings avoid $(@($HostSet) -join ', ')." }
+        $server = $servers | Where-Object { $_.hostname -eq $x.provider_id } | Select-Object -First 1
+        if ($Filter.Owned -and !$server.owned) { throw 'Mullvad does not own the server of that exit, and your settings allow only servers it owns.' }
+        $hosted = [string]$server.provider
+        if ($HostSet.Count -and (!$hosted -or $HostSet.Contains($hosted))) { throw "That exit is at $(if ($hosted) { $hosted } else { 'an unknown hosting company' }), and your settings avoid $(@($HostSet) -join ', ')." }
     }
     Invoke-ConnectExit ([pscustomobject]@{Total=$null; Exit=[pscustomobject]@{ID=[string]$x.id; Server=[string]$x.provider_id
         City=[string]$x.city_name; Code=([string]$x.country_code).ToUpperInvariant()}})
@@ -86,7 +88,7 @@ function Complete-Connection([string]$Id) {
     $script:KeyFresh = $false
     try { Sync-LanRoutes $true } catch { Write-Warning "Local network access: $($_.Exception.Message)" }
     Close-OutsideConnection
-    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName; hosts=(@($HostSet | Where-Object { $_ }) -join ',')} -Compress) } catch {}
+    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName; hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned} -Compress) } catch {}
     return Use-KillSwitch
 }
 
