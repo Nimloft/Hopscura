@@ -195,7 +195,7 @@ partial class Desktop {
    var list=Rows(Value("Networks"));list.RemoveAll(x=>S(x,"network")==network);
    list.Add(new Map{{"network",network},{"profile",n}});Save("Networks",list);Open(2);
   },true);bind.Margin=new Thickness(0);
-  if(select.Items.Count==0){bind.IsEnabled=false;select.Items.Add("No profiles saved");select.SelectedIndex=0;select.IsEnabled=false;Btn(Line(box),"Create profile",()=>Open(1)).Margin=new Thickness(0,12,0,0);}
+  if(select.Items.Count==0){bind.IsEnabled=false;select.Items.Add("No profiles saved");select.SelectedIndex=0;select.IsEnabled=false;Btn(Line(box),"Create profile",()=>{if(Open(1))EditProfile("");}).Margin=new Thickness(0,12,0,0);}
   var bindings=Rows(Value("Networks"));
   if(bindings.Count>0)Label(box,"Linked networks");
   foreach(var entry in bindings){

@@ -68,7 +68,8 @@ partial class Desktop {
  static Preset Variant(string id){return Presets.Concat(Retired).FirstOrDefault(c=>c.Id==id);}
  // Everything the helper accepts: a provider's own filter, or a choice without one.
  static bool Known(string id){return Variant(id)!=null || Brands.Any(b=>b.Id==id);}
- static string NameOf(string id){return Variant(id)!=null?Variant(id).Name:Brands.First(b=>b.Id==id).Name+(Personal(id)?" Premium":"");}
+ // One that is not known here, for example from a newer version, goes by its id.
+ static string NameOf(string id){var brand=Brands.FirstOrDefault(b=>b.Id==id);return Variant(id)!=null?Variant(id).Name:brand==null?id:brand.Name+(Personal(id)?" Premium":"");}
 
  // A provider, then Free or Premium, then what to block. The DNS page, profiles and schedules all use it.
  sealed class DnsPick {
@@ -193,7 +194,7 @@ partial class Desktop {
   dnsTemplate=Input(Add(both,new StackPanel()),"DNS over HTTPS address (blank for unencrypted)");
   accountCard=Box(content);
   Account();
-  dnsPick.Changed=ShowChoice;
+  dnsPick.Changed=()=>{ShowChoice();UpdateDns();};
   ShowChoice();
 
   var speed=Box(content);
@@ -206,7 +207,7 @@ partial class Desktop {
   speedLine=Line(speed);speedLine.Margin=new Thickness(-9,6,0,-6);Soft(Btn(speedLine,"Show last results",ShowSpeedRows),"Show the last DNS speed results");
   FillSpeed();speedLine.Visibility=speedRows.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
 
-  // Only for Obscura's own DNS. Search can still show it, with a line that says so.
+  // Only for Obscura's own DNS, in use or chosen above. Search can still show it, with a line that says so.
   var block=Box(content);blockCard=(Border)block.Parent;blockAsked=false;block.Tag=new Action(()=>{blockAsked=true;UpdateDns();});
   var title=Add(block,new DockPanel());
   blockSave=Btn(Line(title),"Save blocking",()=>{
@@ -331,7 +332,7 @@ partial class Desktop {
   dnsSpeed.IsEnabled=idle && S(state,"state")=="connected";
   var active=Val(state,"dnsBlock") as Map;
   if(!blocksShown && active!=null){blocksShown=true;foreach(var b in blocks)b.Value.IsChecked=Yes(active,b.Key);blockSave.IsEnabled=idle;}
-  blockCard.Visibility=known && !own && !blockAsked?Visibility.Collapsed:Visibility.Visible;
+  blockCard.Visibility=known && !own && !blockAsked && dnsPick.Id!="obscura"?Visibility.Collapsed:Visibility.Visible;
   blockNote.Text=known && !own?"These filters only work with Obscura DNS. "+S(d,"name")+" is in use now.":"Mullvad's own filters, applied by Obscura. They also apply in the official Obscura app.";
  }
  // The speed test names a provider once, whichever of its filters is in use.

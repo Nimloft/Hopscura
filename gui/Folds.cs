@@ -16,6 +16,7 @@ partial class Desktop {
  static Button Info(string of,TextBlock about){
   var glyph=Glyph("\uE946");glyph.FontSize=13;
   var b=Named(new Button{Content=glyph,Background=Brushes.Transparent,MinHeight=0,Padding=new Thickness(5,3,5,4),Margin=new Thickness(5,0,0,0),VerticalAlignment=VerticalAlignment.Center,ToolTip=about.Text},"About "+of);
+  ToolTipService.SetShowOnDisabled(b,true);            // A switch that cannot be used yet can still be read about.
   b.Click+=(o,e)=>about.Visibility=about.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
   return b;
  }
@@ -58,7 +59,7 @@ partial class Desktop {
  Button MenuButton(Panel p,string text,string says,string[] items,Action<int> pick){
   var words=new StackPanel{Orientation=Orientation.Horizontal};Text(words,text,14,White,true);Icon(words,"\uE70D",Muted,10).Margin=new Thickness(9,1,0,0);
   var menu=new ContextMenu{Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,FontFamily=window.FontFamily,FontSize=14};
-  menu.Resources.MergedDictionaries.Add(window.Resources);menu.Style=(Style)window.FindResource("Menu");
+  menu.Resources.MergedDictionaries.Add(window.Resources);menu.Style=(Style)window.FindResource("Menu");Scale(menu);      // It opens outside the window.
   for(int i=0;i<items.Length;i++){int n=i;var item=new MenuItem{Header=items[i],Style=(Style)window.FindResource("MenuLine")};item.Click+=(o,e)=>Safe(()=>pick(n));menu.Items.Add(item);}
   Button b=null;b=Named(Btn(p,"",()=>Drop(menu,b)),says);b.Content=words;b.DataContext=menu;return b;
  }

@@ -271,7 +271,8 @@ partial class Desktop {
  static Map SavedKill(){return Parse((string)Registry.GetValue(@"HKEY_LOCAL_MACHINE\"+HK,"KillSwitch","")??"");}
 #endif
  TextBlock killAbout,killStatus;
- CheckBox killLan,killBox;bool killSetting;
+ CheckBox killLan,killBox;bool killSetting,killAsking;
+ bool? killWanted;                                        // What was asked for, until Windows has done it.
  Border killCard;
  string KillText(){
   switch(S(state,"killSwitch")){case "on":return "On";case "blocking":return "Blocking";case "ready":return "Ready";case "off":return "Off";}
@@ -290,8 +291,11 @@ partial class Desktop {
   Explain(killBox,box,"When the VPN connects, Hopscura closes connections that were opened before it, so programs reconnect inside. The kill switch also stops the ones Windows cannot close, such as calls and IPv6.");
   RoutedEventHandler flip=(o,e)=>{
    if(killSetting)return;
-   Safe(()=>{if(killBox.IsChecked==true)KillOn(killLan.IsChecked==true);else KillOff();});
-   UpdateKill();                                          // Back again after a no, or when it could not be asked for.
+   bool want=killBox.IsChecked==true,was=installing;long last=requested;
+   killWanted=want;killAsking=true;
+   Safe(()=>{if(want)KillOn(killLan.IsChecked==true);else KillOff();});
+   killAsking=false;if(requested==last && installing==was)killWanted=null;      // A no, or it could not be asked for.
+   UpdateKill();
   };
   killBox.Checked+=flip;killBox.Unchecked+=flip;
   killAbout=Text(box,"",14,Muted);killAbout.Margin=new Thickness(0,6,60,10);
@@ -299,11 +303,13 @@ partial class Desktop {
   Hint(box,"Turn the kill switch off to change this. Virtual machines, WSL and devices sharing this PC's connection are not covered.");
   UpdateKill();
  }
+ // Every second, so a request that is done is not remembered while another page is open.
+ void ForgetKill(){if(!killAsking && !installing && !(busy && lastAction=="killswitch"))killWanted=null;}
  void UpdateKill(){
   if(killBox==null)return;
   bool on=Yes(SavedKill(),"on");string now=S(state,"killSwitch");
-  // Shows what was asked for until Windows has done it.
-  if(!installing && !(busy && lastAction=="killswitch")){killSetting=true;killBox.IsChecked=on;killSetting=false;}
+  ForgetKill();
+  killSetting=true;killBox.IsChecked=killWanted??on;killSetting=false;
   killAbout.Foreground=B(now=="blocking" || S(state,"killError")!=""?Amber:Muted);
   killAbout.Text=S(state,"killError")!=""?"Windows did not accept the kill switch, so traffic is not protected. "+S(state,"killError")
    :now=="blocking"?"Blocking now. The VPN is down. Only Obscura can use the internet until it reconnects.":now=="ready"?"Ready. Starts with the next connection. Nothing is blocked now."

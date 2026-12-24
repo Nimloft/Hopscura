@@ -132,7 +132,7 @@ partial class Desktop {
    };
    route.SelectionChanged+=(o,e)=>{
     int to=route.SelectedIndex;if(to<0)return;
-    if(NeedsCountries(now,to)){window.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>{Open(1);if(page==1)EditProfile(Mine,to);})));return;}
+    if(NeedsCountries(now,to)){window.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>{if(Open(1))EditProfile(Mine,to);})));return;}
     keep(()=>WithRoute(now,to));
    };
    RoutedEventHandler apart=(o,e)=>keep(()=>{var made=Parse(Json.Serialize(now));made["separate"]=split.IsChecked==true;return made;});split.Checked+=apart;split.Unchecked+=apart;
@@ -145,9 +145,9 @@ partial class Desktop {
   var row=Add(routeFields,new WrapPanel{Margin=new Thickness(-9,8,0,-4)});
   applyNow=HopButton(Btn(row,"Apply now",()=>Connect(LastProfile(),false,false),true),"Apply now");applyNow.Margin=new Thickness(9,0,6,0);
   applyNow.ToolTip="Reconnects with these settings. The connection drops for a few seconds.";
-  Soft(Btn(row,mine?"More options":"Edit profile",()=>{Open(1);if(page==1)EditProfile(mine?Mine:name);}),mine?"More connection options":"Edit profile "+name);
+  Soft(Btn(row,mine?"More options":"Edit profile",()=>{if(Open(1))EditProfile(mine?Mine:name);}),mine?"More connection options":"Edit profile "+name);
   if(!mine)Soft(Btn(row,"Use as My settings",()=>UseAsMine(name)),"Use "+name+" as My settings").ToolTip="Copies this profile's options to My settings, where you can change them without changing the profile.";
-  if(mine)Soft(Btn(row,"Save as profile",()=>{Open(1);if(page==1)EditProfile("",-1,MineNow());}),"Save as profile");
+  if(mine)Soft(Btn(row,"Save as profile",()=>{if(Open(1))EditProfile("",-1,MineNow());}),"Save as profile");
  }
 
  // The profile stays as it is.

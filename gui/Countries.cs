@@ -115,6 +115,8 @@ partial class Desktop {
   Action<string> choose=null;
   Action mark=()=>{for(int i=0;i<matches.Count;i++){var row=(Border)rows.Children[i];row.Background=B(i==at?"#503025":"#242426");if(i==at)row.BringIntoView();}};
   Action close=()=>popup.IsOpen=false;
+  // The keyboard and typing bring a field that is half out of sight into view. The list goes along with that.
+  bool settling=false;Action show=()=>{settling=true;popup.IsOpen=true;popup.Dispatcher.BeginInvoke(new Action(()=>settling=false),System.Windows.Threading.DispatcherPriority.ApplicationIdle);};
   Action list=()=>{
    string find=search.Text.Trim();
    matches=served.Where(c=>!field.Chosen.Contains(c) && (c.Equals(find,StringComparison.OrdinalIgnoreCase) || title(c).IndexOf(find,StringComparison.OrdinalIgnoreCase)>=0))
@@ -159,17 +161,17 @@ partial class Desktop {
    search.Text=string.Join(", ",left);draw();
    return left.Count==0;
   };
-  search.GotKeyboardFocus+=(o,e)=>{box.BorderBrush=B("#FF7D4F");list();popup.IsOpen=true;};
+  search.GotKeyboardFocus+=(o,e)=>{box.BorderBrush=B("#FF7D4F");list();show();};
   search.LostKeyboardFocus+=(o,e)=>{box.BorderBrush=B("#424245");close();field.Commit();};
-  search.PreviewMouseLeftButtonDown+=(o,e)=>{if(search.IsKeyboardFocused && !popup.IsOpen){list();popup.IsOpen=true;}};
+  search.PreviewMouseLeftButtonDown+=(o,e)=>{if(search.IsKeyboardFocused && !popup.IsOpen){list();show();}};
   search.TextChanged+=(o,e)=>{
    if(search.Text.EndsWith(",") && field.Commit())return;
    hint.Text=search.Text!=""?"":field.Chosen.Count==0?"Search "+many:"Add another";
-   if(search.IsKeyboardFocused){list();popup.IsOpen=true;}
+   if(search.IsKeyboardFocused){list();show();}
   };
   search.PreviewKeyDown+=(o,e)=>{
    if(e.Key==Key.Down || e.Key==Key.Up){
-    if(!popup.IsOpen){list();popup.IsOpen=true;}else if(matches.Count>0){at=(at+(e.Key==Key.Down?1:matches.Count-1))%matches.Count;mark();}
+    if(!popup.IsOpen){list();show();}else if(matches.Count>0){at=(at+(e.Key==Key.Down?1:matches.Count-1))%matches.Count;mark();}
     e.Handled=true;
    }else if(e.Key==Key.Enter){
     if(search.Text.Contains(",") || !popup.IsOpen)field.Commit();else if(matches.Count>0)choose(matches[at]);
@@ -180,7 +182,11 @@ partial class Desktop {
   box.MouseLeftButtonDown+=(o,e)=>{search.Focus();e.Handled=true;};
   // A popup does not follow its field when the page or window moves.
   // Scrolling the list itself reaches the page's handler as well, and must not close it.
-  ScrollChangedEventHandler scrolled=(o,e)=>{if(e.VerticalChange!=0 && e.OriginalSource==o)close();};
+  ScrollChangedEventHandler scrolled=(o,e)=>{
+   if(e.VerticalChange==0 || e.OriginalSource!=o)return;
+   if(!settling){close();return;}
+   popup.VerticalOffset+=1;popup.VerticalOffset-=1;       // Makes it look up where its field is now.
+  };
   EventHandler moved=(o,e)=>close();
   var page=Find<ScrollViewer>("Scroll");
   field.Root.Loaded+=(o,e)=>{page.ScrollChanged+=scrolled;window.LocationChanged+=moved;};

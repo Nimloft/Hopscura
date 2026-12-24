@@ -75,6 +75,7 @@ partial class Desktop {
   if(waiting && !File.Exists(F("request.json")))waiting=false;
   if(waiting && Now-requested>15000){waiting=expecting=false;File.Delete(F("request.json"));Note("Windows did not start the VPN task. Try again, or restart the PC if it keeps happening.",true);}
   if(!busy)cancelling=false;
+  ForgetKill();
   disconnecting=busy && (S(Stage(),"stage")=="disconnecting" || (Stage().Count==0 && lastAction=="disconnect" && Now-requested<20000));
   cancel.Visibility=busy && !disconnecting && !Yes(Stage(),"back") && page!=0?Visibility.Visible:Visibility.Collapsed;
   var st=Read("status.json");
@@ -140,8 +141,9 @@ partial class Desktop {
   // Overview says in large letters that it is disconnected.
   return (phase=="disconnected" && page==0?"":(phase==""?"Monitor active":char.ToUpperInvariant(phase[0])+phase.Substring(1))+"   ·   ")+(network==""?"No network":"Network: "+network)+(next==""?"":"   ·   "+next);
  }
- void Open(int index){
-  if(!MayLeave())return;
+ // False when the person chose to stay with unsaved changes.
+ bool Open(int index){
+  if(!MayLeave())return false;
   editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
   Find<StackPanel>("PageActions").Children.Clear();
   currentHero=null;
@@ -150,6 +152,7 @@ partial class Desktop {
   for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].Foreground=B(i==group?Accent:Muted);}
   ShowTabs(group,index);
   switch(index){case 0:Overview();break;case 1:ProfileList();break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case ObscuraPage:ObscuraCard();break;case BackupPage:ToolCards();break;case WelcomePage:WelcomeView();break;}
+  return true;
  }
  // Made again only for another place, so a tab keeps the keyboard focus.
  void ShowTabs(int group,int index){

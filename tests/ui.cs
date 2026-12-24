@@ -56,7 +56,8 @@ static class Fake {
  public static WebRequest Web(string url){throw new WebException("Offline");}
  public static WebClient Client(){throw new WebException("Offline");}
  public static IPAddress[] Lookup(string name){throw new WebException("Offline");}
- public static int Choose(string message,string[] actions){Did("ask "+message.Replace("\n"," ")+" ["+string.Join("|",actions)+"]");return Math.Min(Answer,actions.Length-1);}
+ public static Action Asked;           // What happens while a question is open.
+ public static int Choose(string message,string[] actions){if(Asked!=null)Asked();Did("ask "+message.Replace("\n"," ")+" ["+string.Join("|",actions)+"]");return Math.Min(Answer,actions.Length-1);}
 }
 partial class Desktop {
  const string Connected="{\"state\":\"connected\",\"exit\":\"mullvad-nl-ams-wg-006\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"port\":53,\"killSwitch\":\"off\",\"network\":\"Home\",\"relayHost\":\"DataPacket\",\"exitHost\":\"DataPacket\",\"exitOwned\":false,\"exitRam\":true,\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1999000000000,\"renews\":1999000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld-p2\",\"name\":\"Control D Free\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}";
@@ -191,7 +192,35 @@ partial class Desktop {
    Fresh(5,0);Fake.Answer=answer;killBox.IsChecked=true;Pump();want((killBox.IsChecked==true)==(answer==0) && File.Exists(F("request.json"))==(answer==0),"The kill switch after answer "+answer);
    UpdateKill();want((killBox.IsChecked==true)==(answer==0),"The kill switch a second later");
   }
+  // It also shows the right thing while the question is open, while Windows works on it, and on a page that is opened meanwhile.
+  if(scene=="connected"){
+   bool? during=null;Fresh(5,0);Fake.Answer=0;Fake.Asked=()=>{UpdateKill();during=killBox.IsChecked;};killBox.IsChecked=true;Pump();Fake.Asked=null;
+   want(during==true,"The kill switch goes back while its question is open");
+   Open(0);Open(5);want(killBox.IsChecked==true,"The kill switch looks off on a page opened while it is being turned on");
+   busy=false;UpdateKill();want(killBox.IsChecked==false,"The kill switch looks on after turning it on failed");
+  }
+  if(scene=="blocked"){
+   Fresh(5,0);installing=true;Open(5);want(killBox.IsChecked==true,"The kill switch looks off while something is installed");installing=false;
+   Fresh(5,0);busy=true;lastAction="killswitch";Open(5);want(killBox.IsChecked==true,"The kill switch looks off while a key changes it");
+   Fresh(5,0);killBox.IsChecked=false;want(installing || busy,"Turning it off was not asked for");want(killBox.IsChecked==false,"The kill switch jumps back while it is being turned off");Around(()=>{});
+  }
+  if(scene=="setup"){Fresh(5,0);var i=killBox.Tag as Button;want(!killBox.IsEnabled && ToolTipService.GetShowOnDisabled(i),"The explanation of the kill switch cannot be read before setup");}
   Fake.Answer=-1;
+  // Staying with unsaved changes keeps them, wherever the way out was.
+  foreach(string to1 in new[]{"Edit Work","Edit My settings",OwnedTitle}){
+   Fresh(1,3);var field=Under(content).OfType<TextBox>().First();field.Text="Trip";Fake.Answer=-1;Fake.Log.Clear();Everything().First(x=>x.Title==to1).Go();Pump();
+   want(Fake.Log.Any(l=>l.StartsWith("ask ")) && editor!=null && editor.Name=="Travel" && Under(content).OfType<TextBox>().First().Text=="Trip","Unsaved changes are lost by the search result "+to1);editor=null;
+  }
+  // A profile this version does not understand must not take the page with it.
+  Fresh(0,0);Fake.SetValue(hk+"\\Profiles","Odd","{\"where\":\"Abroad\",\"dns\":{\"provider\":\"nobody\"}}");Fake.SetValue(hk+"\\Profiles","Broken","{");
+  try{Open(1);Lay();want(Targets().OfType<Button>().Count(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Edit "))==5,"Not every profile is in the list");EditProfile("Odd");Lay();editor=null;EditProfile("Broken");Lay();editor=null;}catch(Exception e){want(false,"One odd profile breaks the list: "+e.Message);}
+  // Without a profile, Networks goes to the form.
+  Fresh(0,0);foreach(var n in new[]{"Travel","Work"})FakeKey.All.Remove((hk+"\\Profiles|"+n));
+  if(Names().Length==0){Open(2);Lay();press("Create profile");want(editor!=null && editor.Name=="","Create profile does not open the form");editor=null;}else want(false,"The profiles are still there: "+string.Join(" ",FakeKey.All.Keys.Take(4)));
+  // Obscura's filters are there as soon as its DNS is chosen, because the text points at them.
+  Fresh(7,0);bool hidden=!Shows(blockCard);dnsPick.List.SelectedIndex=0;Pump();Lay();want(hidden==(scene!="setup" && scene!="disconnected") && dnsPick.Id=="obscura" && Shows(blockCard),"The filters stay hidden after choosing Obscura DNS: "+hidden+" "+dnsPick.Id);
+  // The menu is as large as the rest of the window.
+  zoom=1.5;Fresh(5,0);var large=(ContextMenu)Under(content).OfType<Button>().Select(b=>b.DataContext).First(x=>x is ContextMenu);want(large.LayoutTransform.Value.M11==1.5,"The menu ignores the text size");zoom=1;
   // A mistake inside a closed group opens it.
   Fresh(1,3);Func<bool> shut=()=>!Under(content).OfType<TextBlock>().Where(Shows).Any(t=>t.Text==HostTitle);want(shut(),"The groups start closed");
   Under(content).OfType<TextBox>().First(t=>System.Windows.Automation.AutomationProperties.GetName(t)==HostTitle).Text="Nobody";Fake.Answer=-1;press("Save profile");
@@ -243,6 +272,13 @@ partial class Desktop {
   var page=Find<ScrollViewer>("Scroll");want(page.ScrollableHeight>0,"The page has nothing to scroll");
   page.ScrollToVerticalOffset(20);Pump();want(!popup.IsOpen,"It stays behind when the page moves");
   }
+  // A field that is half out of sight comes into view when it gets the keyboard. Its list must survive that.
+  Fresh(1,101);Find<Grid>("Root").InvalidateMeasure();Pump();
+  var low=Below(content).OfType<Popup>().First(x=>Under((StackPanel)x.Parent).OfType<TextBlock>().Any(t=>t.Text==HostTitle));low.Child.Opacity=0;var input=Under((StackPanel)low.Parent).OfType<TextBox>().First();
+  var view=Find<ScrollViewer>("Scroll");view.ScrollToVerticalOffset(view.VerticalOffset+input.TranslatePoint(new Point(0,0),view).Y-view.ViewportHeight+8);Pump();double from=view.VerticalOffset;
+  input.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,0,null,input){RoutedEvent=System.Windows.Input.Keyboard.GotKeyboardFocusEvent});input.BringIntoView();Pump();
+  want(view.VerticalOffset>from,"The field did not come into view: "+from+" to "+view.VerticalOffset);want(low.IsOpen,"The list closes when its field comes into view");
+  view.ScrollToVerticalOffset(view.VerticalOffset-60);Pump();want(!low.IsOpen,"The list stays behind when the page moves later");
   editor=null;window.Hide();
  }
  static IEnumerable<object> Below(DependencyObject root){foreach(var c in LogicalTreeHelper.GetChildren(root)){yield return c;if(c is DependencyObject)foreach(var x in Below((DependencyObject)c))yield return x;}}
