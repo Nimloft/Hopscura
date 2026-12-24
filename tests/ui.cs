@@ -236,6 +236,15 @@ partial class Desktop {
    EditProfile("Work");Lay();Fake.Answer=0;press("Delete");Fake.Answer=-1;want(olds()=="" && Names().Length==0,"An old name outlives its profile: "+olds());
    start();rename("Travel","Trip",-1);rename("","Travel",-1);want(olds()=="" && string.Join(" ",Names())=="Travel Trip Work" && uses()=="Work Trip Trip Trip  -","A new profile with the old name: "+olds()+" "+uses());
    start();rename("Travel","Travel",-1);want(olds()=="" && uses()=="Work travel Travel Travel  -","Saving without another name: "+uses());
+   // Capitals: Windows finds a profile whatever they are, so the app has to as well.
+   start();rename("Travel","work",0);want(string.Join(" ",Names())=="work" && LastProfile()=="work" && uses()=="Work work work work  -","The name of another profile in other capitals: "+string.Join(" ",Names())+" last "+LastProfile()+" "+uses());
+   start();rename("","TRAVEL",0);want(string.Join(" ",Names())=="TRAVEL Work" && LastProfile()=="TRAVEL","A new profile over one in other capitals: "+string.Join(" ",Names())+" last "+LastProfile());
+   start();Fake.SetValue(hk,"LastProfile","\"travel\"");want(LastProfile()=="Travel" && Called("travel")=="Travel","The last profile in other capitals: "+LastProfile());
+   // The profile goes away while its form is open.
+   start();EditProfile("Travel");Lay();Under(content).OfType<TextBox>().First().Text="Trip";Lay();new FakeKey(root).DeleteValue("Travel");press("Save profile");
+   want(string.Join(" ",Names())=="Trip Work" && uses()=="Work Trip Trip Trip  -","Renaming one that is gone: "+string.Join(" ",Names())+" "+uses()+" "+notice.Text);editor=null;
+   // Made with the terminal under an old name, then deleted here. The old name is not brought back to life.
+   start();rename("Travel","Trip",-1);Fake.SetValue(root,"Travel",travel);EditProfile("Travel");Lay();Fake.Answer=0;press("Delete");Fake.Answer=-1;want(olds()=="","Deleting a profile leaves its name for another: "+olds());editor=null;
    start();rename("Travel","no good",-1);want(string.Join(" ",Names())=="Travel Work" && editor!=null,"A name that is not allowed");editor=null;
   }
   // Without a profile, Networks goes to the form.

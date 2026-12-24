@@ -158,7 +158,7 @@ partial class Desktop {
    if(profileDns!=null)data["dns"]=profileDns;
    if(mine){SaveMine(data);stored=fields();return Mine;}
    bool rename=name!="" && n!=name;
-   if(rename)Rename(name,n,Json.Serialize(data));else{Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,n,Json.Serialize(data));KeepRenames(n,"");}
+   if(rename)Rename(name,n,Json.Serialize(data));else{Put(n,Json.Serialize(data));KeepRenames(n,"");}
    editor=null;ProfileList();Note(rename?"Renamed "+name+" to "+n:"Saved "+n);return n;
   };
   fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,first(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts.Raw,owned.IsChecked,ram.IsChecked,dnsField.Raw});
@@ -175,7 +175,7 @@ partial class Desktop {
    if(!Ask("Delete "+name+"? Networks, programs and schedules that use it no longer will.","Delete",true))return;
    foreach(var rules in new[]{"Networks","AppProfiles","Schedules"})if(Value(rules)!="")Save(rules,Without(Value(rules),name));
    using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true)){key.DeleteValue(name);}
-   KeepRenames("",name);
+   KeepRenames(name,name);
    if(Value("LastProfile").Trim('"')==name)Remember(Own());
    editor=null;ProfileList();Note("Deleted "+name);
   });
@@ -190,22 +190,27 @@ partial class Desktop {
   var all=Renames();var left=all.Where(x=>!Same(S(x,"from"),taken) && !Same(S(x,"to"),gone)).ToList();
   if(left.Count<all.Count)Save("Renamed",left);
  }
+ // Windows keeps the capitals a value was first saved with. A name typed differently replaces them.
+ static void Put(string name,string data){
+  using(var key=Registry.CurrentUser.CreateSubKey(Profiles)){
+   var old=key.GetValueNames().FirstOrDefault(n=>Same(n,name));
+   if(old!=null && old!=name)key.DeleteValue(old,false);
+   key.SetValue(name,data);
+  }
+ }
  // What a profile is called now.
  static string Called(string name){
-  if(Names().Contains(name,StringComparer.OrdinalIgnoreCase))return name;
+  var known=Names().FirstOrDefault(n=>Same(n,name));if(known!=null)return known;
   var now=Renames().FirstOrDefault(x=>Same(S(x,"from"),name));return now==null?name:S(now,"to");
  }
  // The old name must be gone before a rule changes. Otherwise the monitor sees another profile for this network, and reconnects.
  static void Rename(string from,string to,string data){
-  using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true)){
-   if(Same(from,to)){key.DeleteValue(from);key.SetValue(to,data);}         // Only capitals. Windows keeps the old ones otherwise.
-   else{
-    key.SetValue(to,data);
-    var old=Renames().Where(x=>!Same(S(x,"from"),to) && !Same(S(x,"from"),from)).ToList();
-    foreach(var x in old)if(Same(S(x,"to"),from))x["to"]=to;
-    old.Add(new Map{{"from",from},{"to",to}});Save("Renamed",old.Skip(Math.Max(0,old.Count-50)).ToList());
-    key.DeleteValue(from);
-   }
+  Put(to,data);
+  if(!Same(from,to)){
+   var old=Renames().Where(x=>!Same(S(x,"from"),to) && !Same(S(x,"from"),from)).ToList();
+   foreach(var x in old)if(Same(S(x,"to"),from))x["to"]=to;
+   old.Add(new Map{{"from",from},{"to",to}});Save("Renamed",old.Skip(Math.Max(0,old.Count-50)).ToList());
+   using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true))key.DeleteValue(from,false);
   }
   foreach(var rules in new[]{"Networks","AppProfiles","Schedules"}){
    var all=Rows(Value(rules));var uses=all.Where(x=>Same(S(x,"profile"),from)).ToList();

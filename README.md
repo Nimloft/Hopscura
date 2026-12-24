@@ -329,6 +329,7 @@ node --test tests/*.test.js
 ./tests/tool.ps1
 ./tests/routes.ps1
 ./tests/features.ps1
+./tests/terminal.ps1
 ./tests/dns.ps1
 ./tests/automation.ps1
 ./tests/obscura.ps1
@@ -339,6 +340,8 @@ node --test tests/*.test.js
 ./tests/failures.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
+
+`tests/deck.test.js` runs the plugin as Stream Deck does, presses its keys and dials and changes its settings pages in Edge. `./tests/terminal.ps1` presses every key of the terminal menu. Both replace everything they would start.
 
 `./tests/ui.ps1` presses every button, list, search result and tray item in a copy of the app, with Windows and the internet replaced, and checks that the helper accepts what the app sends.
 

@@ -522,6 +522,14 @@ function Get-NetworkBinding($Network,$Bindings) {
     }
 }
 
+# Only names that lead to another profile now. One may be in use again, saved in the terminal.
+function Get-RenamedProfiles {
+    foreach ($item in @(Read-LocalList 'Renamed' | Select-Object -First 50)) {
+        $now = Resolve-ProfileName ([string]$item.from)
+        if ($now -ne [string]$item.from) { @{from=[string]$item.from; to=$now} }
+    }
+}
+
 # True when this network already got its profile, also when that has another name since.
 function Test-BindingHandled([string]$Handled,[string]$Network,[string]$Binding) {
     if ($Handled -ceq "$Network|$Binding") { return $true }
@@ -551,7 +559,7 @@ function Show-NetworkProfiles {
     $items = @(Read-LocalList 'Networks')
     $items | Format-Table network,profile -AutoSize | Out-Host
     $name = Read-Choice "On joining '$network', connect profile (blank to forget)"
-    if ($name) { & { . Select-RouteProfile $name } }
+    if ($name) { & { . Select-RouteProfile $name }; $name = Resolve-ProfileName $name }
     $updated = @($items | Where-Object network -CNE $network)
     if ($name) { $updated += @{network=$network;profile=$name} }
     Save-LocalValue 'Networks' (ConvertTo-Json -InputObject $updated -Compress)
@@ -3272,7 +3280,7 @@ function Complete-Connection([string]$Id) {
     $script:KeyFresh = $false
     try { Sync-LanRoutes $true } catch { Write-Warning "Local network access: $($_.Exception.Message)" }
     Close-OutsideConnection
-    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName; hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned; ram=[bool]$Filter.RamOnly} -Compress) } catch {}
+    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=(Resolve-ProfileName $ProfileName); hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned; ram=[bool]$Filter.RamOnly} -Compress) } catch {}
     return Use-KillSwitch
 }
 
@@ -3306,6 +3314,9 @@ function Update-NetworkGuard($Auto,[string]$Network,$State) {
 # A rule asks first, unless it is set to switch by itself. Switching drops the connection for a moment, so an automatic
 # one waits for five quiet seconds. It gives up after two minutes instead of interrupting a download.
 function Update-AppProfile($Auto,$State,$Bits,[datetime]$Now) {
+    # Follow a rename at once. Another profile may take the old name before the program closes.
+    if ($Auto.back) { $Auto.back = Resolve-ProfileName $Auto.back }
+    if ($Auto.pending) { $Auto.pending.profile = Resolve-ProfileName $Auto.pending.profile }
     $rules = @(Read-LocalList 'AppProfiles')
     if ($rules.Count -and ($Now-$Auto.runningAt).TotalSeconds -ge 5) { $Auto.running = Get-RunningApps; $Auto.runningAt = $Now }
     $rule = if ($rules.Count) { Get-AppRule $rules $Auto.running }
@@ -3629,7 +3640,7 @@ function Invoke-Monitor {
             try {
                 $recentRoutes = @(Read-RouteSamples 12)
                 $recentBenchmarks = @(Read-LocalList 'Benchmarks' | Select-Object -First 10)
-                $renamed = @(Read-LocalList 'Renamed' | Select-Object -First 50)      # For the keys.
+                $renamed = @(Get-RenamedProfiles)      # For the keys.
             } catch { $recentRoutes=@(); $recentBenchmarks=@(); $renamed=@() }
             $lastNetworkPoll = Get-Date
             try {
@@ -3640,6 +3651,8 @@ function Invoke-Monitor {
                 elseif ($seen -ceq $network -and !(Test-BindingHandled $handled $seen $binding)) {
                     if (Request-NetworkProfile $binding) { $handled = "$seen|$binding" }
                 }
+                # Remember the name of now. Another profile may take the old one later.
+                elseif (Test-BindingHandled $handled $seen $binding) { $handled = "$seen|$binding" }
                 $network = $seen
             } catch { $networkError = Get-ErrorPlace $_ }
         }

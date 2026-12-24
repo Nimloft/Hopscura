@@ -90,7 +90,7 @@ function Complete-Connection([string]$Id) {
     $script:KeyFresh = $false
     try { Sync-LanRoutes $true } catch { Write-Warning "Local network access: $($_.Exception.Message)" }
     Close-OutsideConnection
-    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=[string]$ProfileName; hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned; ram=[bool]$Filter.RamOnly} -Compress) } catch {}
+    try { Save-LocalValue 'ActiveProfile' (ConvertTo-Json @{exit=$Id; profile=(Resolve-ProfileName $ProfileName); hosts=(@($HostSet | Where-Object { $_ }) -join ','); owned=[bool]$Filter.Owned; ram=[bool]$Filter.RamOnly} -Compress) } catch {}
     return Use-KillSwitch
 }
 
@@ -124,6 +124,9 @@ function Update-NetworkGuard($Auto,[string]$Network,$State) {
 # A rule asks first, unless it is set to switch by itself. Switching drops the connection for a moment, so an automatic
 # one waits for five quiet seconds. It gives up after two minutes instead of interrupting a download.
 function Update-AppProfile($Auto,$State,$Bits,[datetime]$Now) {
+    # Follow a rename at once. Another profile may take the old name before the program closes.
+    if ($Auto.back) { $Auto.back = Resolve-ProfileName $Auto.back }
+    if ($Auto.pending) { $Auto.pending.profile = Resolve-ProfileName $Auto.pending.profile }
     $rules = @(Read-LocalList 'AppProfiles')
     if ($rules.Count -and ($Now-$Auto.runningAt).TotalSeconds -ge 5) { $Auto.running = Get-RunningApps; $Auto.runningAt = $Now }
     $rule = if ($rules.Count) { Get-AppRule $rules $Auto.running }

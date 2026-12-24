@@ -178,7 +178,7 @@ partial class Desktop {
   }
   return .03;
  }
- static string LastProfile(){var name=Value("LastProfile").Trim('"');return Names().Contains(name)?name:Own();}
+ static string LastProfile(){var name=Value("LastProfile").Trim('"');return Names().FirstOrDefault(n=>Same(n,name))??Own();}
  static void Remember(string name){Save("LastProfile",name);}
  // "Find a new exit" keeps the rules this connection was made with, unless another profile was chosen since.
  static bool picked;

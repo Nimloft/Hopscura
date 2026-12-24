@@ -131,7 +131,7 @@ function Invoke-Monitor {
             try {
                 $recentRoutes = @(Read-RouteSamples 12)
                 $recentBenchmarks = @(Read-LocalList 'Benchmarks' | Select-Object -First 10)
-                $renamed = @(Read-LocalList 'Renamed' | Select-Object -First 50)      # For the keys.
+                $renamed = @(Get-RenamedProfiles)      # For the keys.
             } catch { $recentRoutes=@(); $recentBenchmarks=@(); $renamed=@() }
             $lastNetworkPoll = Get-Date
             try {
@@ -142,6 +142,8 @@ function Invoke-Monitor {
                 elseif ($seen -ceq $network -and !(Test-BindingHandled $handled $seen $binding)) {
                     if (Request-NetworkProfile $binding) { $handled = "$seen|$binding" }
                 }
+                # Remember the name of now. Another profile may take the old one later.
+                elseif (Test-BindingHandled $handled $seen $binding) { $handled = "$seen|$binding" }
                 $network = $seen
             } catch { $networkError = Get-ErrorPlace $_ }
         }

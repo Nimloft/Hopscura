@@ -132,6 +132,23 @@ Set-Local 'ActiveProfile' @{exit='x1';profile='Game'}
 $running=@()
 foreach ($i in 1..7) { Update-AppProfile $auto $on 0 $t.AddSeconds(30+$i) }
 Assert-True ($sent.Count -eq 2 -and $sent[1].profile -eq 'Travel') 'Did not switch back'
+# The profile to go back to gets another name while the program is open, and then another profile takes the old one.
+& {
+    $keep=$reg.Clone(); $mine=New-Automation; $script:back=@()
+    function Send-Request($Job) { $script:back+=$Job.profile; $true }
+    Set-Local 'ActiveProfile' @{exit='x1';profile='Travel'}; $running=@('game'); $reg["$ProfileKey|Game"]='{}'
+    foreach ($i in 1..6) { Update-AppProfile $mine $on 0 $t.AddSeconds(200+$i) }
+    Set-Local 'ActiveProfile' @{exit='x1';profile='Game'}
+    $reg.Remove("$ProfileKey|Travel"); $reg["$ProfileKey|Trip"]='{}'; Set-Local 'Renamed' @(@{from='Travel';to='Trip'})
+    Update-AppProfile $mine $on 0 $t.AddSeconds(210)
+    $reg["$ProfileKey|Travel"]='{}'; $running=@()
+    foreach ($i in 1..7) { Update-AppProfile $mine $on 0 $t.AddSeconds(220+$i) }
+    Assert-True (($back -join ',') -ceq 'Game,Trip') "Went back to another profile: $back"
+    # A job that began before the rename notes the name of now.
+    $reg.Remove("$ProfileKey|Travel"); $ProfileName='Travel'; $null=try { Complete-Connection 'x1' } catch {}
+    Assert-True (($reg["$SettingsKey|ActiveProfile"] | ConvertFrom-Json).profile -ceq 'Trip') 'Noted the old name'
+    $reg.Clear(); foreach ($k in $keep.Keys) { $reg[$k]=$keep[$k] }
+}
 # Ask first
 $running=@('work')
 Update-AppProfile $auto $on 0 $t.AddSeconds(60)

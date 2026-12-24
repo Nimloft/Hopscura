@@ -407,6 +407,14 @@ function Get-NetworkBinding($Network,$Bindings) {
     }
 }
 
+# Only names that lead to another profile now. One may be in use again, saved in the terminal.
+function Get-RenamedProfiles {
+    foreach ($item in @(Read-LocalList 'Renamed' | Select-Object -First 50)) {
+        $now = Resolve-ProfileName ([string]$item.from)
+        if ($now -ne [string]$item.from) { @{from=[string]$item.from; to=$now} }
+    }
+}
+
 # True when this network already got its profile, also when that has another name since.
 function Test-BindingHandled([string]$Handled,[string]$Network,[string]$Binding) {
     if ($Handled -ceq "$Network|$Binding") { return $true }
@@ -436,7 +444,7 @@ function Show-NetworkProfiles {
     $items = @(Read-LocalList 'Networks')
     $items | Format-Table network,profile -AutoSize | Out-Host
     $name = Read-Choice "On joining '$network', connect profile (blank to forget)"
-    if ($name) { & { . Select-RouteProfile $name } }
+    if ($name) { & { . Select-RouteProfile $name }; $name = Resolve-ProfileName $name }
     $updated = @($items | Where-Object network -CNE $network)
     if ($name) { $updated += @{network=$network;profile=$name} }
     Save-LocalValue 'Networks' (ConvertTo-Json -InputObject $updated -Compress)

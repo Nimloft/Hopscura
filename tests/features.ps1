@@ -128,6 +128,32 @@ Assert-True ($networkJobs.Count -eq 1 -and $networkJobs[0] -eq 'EU') 'Recurring 
     Assert-True ($networkJobs.Count -eq 2 -and $networkJobs[1] -eq 'Other') "Another profile for the network was ignored: $networkJobs"
     $script:bindings=$keep
 }
+# From one linked network to another and back: each gets its own profile, once.
+& {
+    $script:networkJobs=@(); $script:ticks=0; $script:place='Work'; $keep=$script:bindings
+    $script:bindings=@(@{network='Work';profile='EU'},@{network='Cafe';profile='Abroad'},@{network='Home';profile='EU'})
+    function Get-NetworkName { $script:place }
+    function Write-Status($Stage,$Data) { $script:ticks++; if ($script:ticks -eq 4) { $script:place='Cafe' }; if ($script:ticks -eq 8) { $script:place='Home' }; if ($script:ticks -eq 12) { throw 'end monitor' } }
+    try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+    Assert-True (($networkJobs -join ',') -eq 'EU,Abroad,EU') "Moving between linked networks: $networkJobs"
+    $script:bindings=$keep
+}
+# After the rename, another profile takes the old name. The link is still the same profile, so the connection stays.
+& {
+    $ProfileKey='HKCU:\fake\Profiles'; $script:named=@{EU=1}; $script:renamed=@(); $script:networkJobs=@(); $script:ticks=0; $keep=$script:bindings; $script:sent=@()
+    function Get-ItemProperty { param($LiteralPath,$Name,$ErrorAction) if ($LiteralPath -eq $ProfileKey -and $script:named.ContainsKey($Name)) { [pscustomobject]@{$Name='{}'} } }
+    function Read-LocalList($Name) { if ($Name -eq 'Networks') { $script:bindings } elseif ($Name -eq 'Renamed') { $script:renamed } }
+    function Write-Status($Stage,$Data) {
+        $script:ticks++; $script:sent+=,@($Data.renamed | ForEach-Object { $_.from })
+        if ($script:ticks -eq 3) { $script:named=@{Europe=1}; $script:renamed=@(@{from='EU';to='Europe'},@{from='Lost';to='Nowhere'}); $script:bindings=@(@{network='Work';profile='Europe'}) }
+        if ($script:ticks -eq 6) { $script:named=@{Europe=1;EU=1} }                         # Saved in the terminal, which leaves the list as it is.
+        if ($script:ticks -eq 9) { throw 'end monitor' }
+    }
+    try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+    Assert-True ($networkJobs.Count -eq 1) "A new profile with the old name reconnected: $networkJobs"
+    Assert-True (($sent[4] -join ',') -eq 'EU' -and !$sent[8].Count) "Keys are told: after the rename '$($sent[4])', with a profile of that name '$($sent[8])'"
+    $script:bindings=$keep
+}
 # The monitor starts the kill switch with a connection, keeps it when the VPN drops, and drops filters nobody asked for.
 function Start-Sleep {}
 foreach ($case in @{on=$true;job=$false;vpn='connected';had=$false;want='on'},@{on=$true;job=$true;vpn='connected';had=$false;want='ready'},
