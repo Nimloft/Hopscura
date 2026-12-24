@@ -2,13 +2,13 @@
 
 ## Unreleased
 
-- **Hopscura for Linux.** The desktop app and a terminal version, with the same rankings, profiles, automation, checks and DNS providers. It is new and has only been tested on Ubuntu 26.04. There is no Stream Deck plugin for Linux. See the [guide for Linux](https://github.com/Nimloft/Hopscura/blob/main/docs/linux.md).
 - The menu of `Hopscura.bat` says **entry server** instead of relay, like everything else.
 
 ## Hopscura 1.5.0
 
 Exit only at servers that Mullvad owns, see what kind of server you are on, and find your way around shorter pages.
 
+- **Hopscura for Linux.** The desktop app and a terminal version, with the same rankings, profiles, automation, checks and DNS providers. It is new and has only been tested on Ubuntu 26.04. There is no Stream Deck plugin for Linux. See the [guide for Linux](https://github.com/Nimloft/Hopscura/blob/main/docs/linux.md).
 - **Only servers Mullvad owns.** Turn on **Only exit at servers Mullvad owns** in a profile, or on **Overview** for **My settings**, or **Owned servers** in a Fastest exit key's settings. Mullvad rents most of its servers, so there are fewer countries to choose from. If you choose one without any, the app says so in the profile, on **Overview** and in search.
 - **What your exit server is.** **Overview** shows under the exit whether Mullvad owns or rents it, and whether it runs from RAM only. The company behind each server is there too, without pointing at it.
 - **Connect to a server Mullvad owns** from search (**Ctrl+K**), without changing your settings.
