@@ -110,6 +110,7 @@ partial class Desktop {
   var popup=Add(field.Root,new Popup{PlacementTarget=box,Placement=PlacementMode.Bottom,AllowsTransparency=true,StaysOpen=true,Focusable=false});
   popup.Child=new Border{CornerRadius=new CornerRadius(8),BorderBrush=B("#484344"),BorderThickness=new Thickness(1),Background=B("#242426"),Padding=new Thickness(4),
    Child=new ScrollViewer{MaxHeight=240,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false,Content=rows}};
+  popup.Child.MouseLeftButtonDown+=(o,e)=>e.Handled=true;      // Between the rows. The page behind would take the keyboard.
   int at=0;
   var matches=new List<string>();
   Action<string> choose=null;
@@ -189,8 +190,14 @@ partial class Desktop {
   };
   EventHandler moved=(o,e)=>close();
   var page=Find<ScrollViewer>("Scroll");
-  field.Root.Loaded+=(o,e)=>{page.ScrollChanged+=scrolled;window.LocationChanged+=moved;};
-  field.Root.Unloaded+=(o,e)=>{page.ScrollChanged-=scrolled;window.LocationChanged-=moved;close();};
+  // Empty parts of the window do not take the keyboard, so a click there would leave the list open and the field lit.
+  MouseButtonEventHandler elsewhere=(o,e)=>{
+   if(!popup.IsOpen && !search.IsKeyboardFocused)return;
+   for(var x=e.OriginalSource as DependencyObject;x!=null;x=x is System.Windows.Media.Visual?System.Windows.Media.VisualTreeHelper.GetParent(x):LogicalTreeHelper.GetParent(x))if(x==box || x==popup.Child)return;
+   close();page.Focus();
+  };
+  field.Root.Loaded+=(o,e)=>{page.ScrollChanged+=scrolled;window.LocationChanged+=moved;window.PreviewMouseDown+=elsewhere;};
+  field.Root.Unloaded+=(o,e)=>{page.ScrollChanged-=scrolled;window.LocationChanged-=moved;window.PreviewMouseDown-=elsewhere;close();};
   draw();
   return field;
  }

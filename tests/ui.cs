@@ -326,6 +326,16 @@ partial class Desktop {
   want(!Under(popup.Child).OfType<Control>().Any(c=>c.Focusable && c.IsVisible),"Its scroll bar takes the keyboard from the field, which closes it: "+string.Join(", ",Under(popup.Child).OfType<Control>().Where(c=>c.Focusable).Select(c=>c.GetType().Name)));
   var page=Find<ScrollViewer>("Scroll");want(page.ScrollableHeight>0,"The page has nothing to scroll");
   page.ScrollToVerticalOffset(20);Pump();want(!popup.IsOpen,"It stays behind when the page moves");
+  // A click anywhere else closes it and takes the keyboard away, also where there is nothing to press. One inside it does not.
+  Action<UIElement> click=x=>{foreach(var kind in new[]{UIElement.PreviewMouseDownEvent,UIElement.MouseDownEvent})x.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,Environment.TickCount,System.Windows.Input.MouseButton.Left){RoutedEvent=kind});Pump();};
+  var frame=(Border)popup.PlacementTarget;
+  foreach(string spot in new[]{"content","TitleText","Nav","FooterDot"}){
+   var other=spot=="content"?(UIElement)content:(UIElement)Find<FrameworkElement>(spot);
+   page.ScrollToVerticalOffset(0);Pump();page.Focus();search.Focus();if(!popup.IsOpen)open();search.Text="zz";Pump();click(frame);click((UIElement)popup.Child);want(popup.IsOpen,"A click inside closes it");
+   bool typing=search.IsKeyboardFocused;click(other);
+   want(!popup.IsOpen,"It stays open after a click on "+spot);want(typing && !search.IsKeyboardFocused && ((SolidColorBrush)frame.BorderBrush).Color==((SolidColorBrush)B("#424245")).Color,"The field keeps the keyboard after a click on "+spot+", had it: "+typing);
+   search.Text="";
+  }
   }
   // A field that is half out of sight comes into view when it gets the keyboard. Its list must survive that.
   Fresh(1,101);Find<Grid>("Root").InvalidateMeasure();Pump();

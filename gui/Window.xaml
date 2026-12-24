@@ -239,7 +239,7 @@
     <TextBlock x:Name="TitleText" FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="SemiBold" FontSize="28" VerticalAlignment="Center"/>
    </DockPanel></Grid>
    <Grid DockPanel.Dock="Top" Margin="32,-6,32,16"><StackPanel x:Name="Tabs" Orientation="Horizontal" MaxWidth="1180"/></Grid>
-   <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+   <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsTabStop="False" FocusVisualStyle="{x:Null}">
     <ScrollViewer.Template><ControlTemplate TargetType="ScrollViewer"><Grid>
      <ScrollContentPresenter/>
      <ScrollBar x:Name="PART_VerticalScrollBar" HorizontalAlignment="Right" Margin="0,0,4,4" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}" Value="{Binding VerticalOffset,Mode=OneWay,RelativeSource={RelativeSource TemplatedParent}}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
