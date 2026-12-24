@@ -79,6 +79,8 @@ function Reset-Rules($Connect) {
     $null=Send ($Connect+@{clearRelayFilter=$true})
     if ($relay.only -or $relay.exclude -or $rules.relay -or $rules.split -or $rules.strict) { $null=Send ($Connect+$keep+@{entryServer=[string]$rules.relay; separateCountries=[bool]$rules.split; strictCountries=[bool]$rules.strict}) }
 }
+# Without what follows from the exit in use: with separate countries, the list also holds that exit's country.
+function Get-OwnRules($Rules) { "only=$(if ($Rules.split) { $Rules.baseOnly } else { $Rules.only }) exclude=$(if ($Rules.split) { $Rules.baseExclude } else { $Rules.exclude }) relay=$($Rules.relay) split=$([bool]$Rules.split) strict=$([bool]$Rules.strict)" }
 function Get-RuleText($Rules) { ('only','exclude','relay','split','strict','exitCountry' | ForEach-Object { "$_=$($Rules.$_)" }) -join ' ' }
 
 try {
@@ -175,7 +177,8 @@ try {
     }
     $null=Send ($any+@{countries=$land}); $null=Get-Live
     Part 'City' {
-        $seen=@((Get-Live).server); foreach ($n in 1..3) { $r=Send ($any+@{sameCity=$true}); $s=Get-Live; Check "another server in $($s.city)" ($r.stage -eq 'connected' -and $s.country -eq $land -and $s.server -notin $seen) (Say $r); $seen+=$s.server }
+        # In a city with at least four, so that none has to be used twice.
+        $null=Send @{action='connectExit';exit=$city.Group[0].id}; $seen=@((Get-Live).server); foreach ($n in 1..3) { $r=Send ($any+@{sameCity=$true}); $s=Get-Live; Check "another server in $($s.city)" ($r.stage -eq 'connected' -and $s.country -eq $land -and $s.server -notin $seen) (Say $r); $seen+=$s.server }
         # A place with few servers, all used: it must go round, not between two.
         $few=$exits | Where-Object { $_.country_code -ne $home1 } | Group-Object { "$($_.country_code) $($_.city_code)" } | Where-Object Count -EQ 3 | Select-Object -First 1
         if ($few) {
@@ -218,7 +221,7 @@ try {
         $was=(Get-Live).server; $r=Send ($any+@{newExit=$true}); $s=Get-Live; Check 'a new exit' ($r.stage -eq 'connected' -and $s.server -ne $was) (Say $r)
         $r=Send ($any+@{bothHops='Abroad';separateCountries=$true;strictCountries=$true}); $s=Get-Live; Check 'both hops abroad, separate and strict' ($s.route -eq 'Match' -and $s.relayCountry -ne $s.country -and $home1 -notin $s.relayCountry,$s.country) "$($s.relayCountry) to $($s.country)"
         $r=Send ($any+@{countries='D1'}); Check 'a bad country is refused' ($r.stage -eq 'error') (Say $r)
-        Reset-Rules $any; Check 'strict mode ends with a reset' ((Get-RuleText (Get-Policy | ConvertFrom-Json)) -eq (Get-RuleText $rules)) (Get-Policy)
+        Reset-Rules $any; Check 'strict mode ends with a reset' ((Get-OwnRules (Get-Policy | ConvertFrom-Json)) -eq (Get-OwnRules $rules)) (Get-Policy)
         $was=(Get-Live).server; $script:told=$false; Start-Job1 ($any+@{method='compare'}); $r=Wait-Job1 120 { if (!$script:told -and (Now)-$asked -gt 9000) { [IO.File]::WriteAllText("$data\cancel",''); $script:told=$true } }; Check 'a cancelled comparison goes back' ($r.stage -eq 'cancelled' -and (Get-Live).server -eq $was) (Say $r)
         $r=Send @{action='speed'}; Check 'speed test' ($r.stage -eq 'speed' -and $r.down) (Say $r)
         $r=Send @{action='privacy'}; Check 'privacy check' ($r.stage -eq 'leak' -and $r.mullvad -and $r.dnsOk) "IPv6 $($r.ipv6)"
