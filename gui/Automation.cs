@@ -29,6 +29,19 @@ partial class Desktop {
  static string DaysText(string days){
   return days=="1111111"?"Every day":days=="1111100"?"Weekdays":days=="0000011"?"Weekends":string.Join(", ",DayNames.Where((d,i)=>days[i]=='1'));
  }
+ // The schedule that runs first, such as "Connects with Work tomorrow at 08:30".
+ static string NextRun(List<Map> list,DateTime now){
+  Map first=null;DateTime when=DateTime.MaxValue;
+  foreach(var s in list.Where(x=>Yes(x,"on")))for(int d=0;d<8;d++){
+   var at=now.Date.AddDays(d)+TimeSpan.Parse(S(s,"time"));
+   if(at<=now || S(s,"days")[((int)at.DayOfWeek+6)%7]!='1')continue;
+   if(at<when){when=at;first=s;}break;
+  }
+  if(first==null)return "";
+  int days=(when.Date-now.Date).Days;
+  return (S(first,"kind")=="dns"?"DNS changes to "+NameOf(S(first,"provider")).Split(':')[0]:S(first,"profile")==""?"Connects":"Connects with "+Shown(S(first,"profile")))
+   +(days==0?"":days==1?" tomorrow":" on "+when.ToString("dddd",System.Globalization.CultureInfo.InvariantCulture))+" at "+S(first,"time");
+ }
  static string CleanTime(string text){
   var m=Regex.Match(text.Trim(),@"\A(\d{1,2})[:.](\d{2})\z");
   string time=m.Success?m.Groups[1].Value.PadLeft(2,'0')+":"+m.Groups[2].Value:"";

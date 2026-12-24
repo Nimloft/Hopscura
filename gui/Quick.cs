@@ -58,6 +58,7 @@ partial class Desktop {
   window.Dispatcher.BeginInvoke(new Action(()=>{
    var found=Titled(words);
    if(found==null)return;
+   Unfold(found);content.UpdateLayout();
    var scroll=Find<ScrollViewer>("Scroll");scroll.ScrollToVerticalOffset(Math.Max(0,scroll.VerticalOffset+found.TranslatePoint(new Point(0,0),scroll).Y-24));
   }),System.Windows.Threading.DispatcherPriority.Loaded);
  }

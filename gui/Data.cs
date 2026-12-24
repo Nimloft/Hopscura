@@ -83,7 +83,8 @@ partial class Desktop {
 #endif
 #if PREVIEW
  static Map sampleMine;
- static Map Profile(string n){return IsMine(n) && sampleMine!=null?sampleMine:Parse("{\"where\":\"Abroad\",\"exclude\":\"FR,US\",\"privacy\":true}");}
+ static Map sampleNamed;
+ static Map Profile(string n){return IsMine(n) && sampleMine!=null?sampleMine:!IsMine(n) && sampleNamed!=null?sampleNamed:Parse("{\"where\":\"Abroad\",\"exclude\":\"FR,US\",\"privacy\":true}");}
 #else
  static Map Profile(string n){return Parse((string)Registry.GetValue(@"HKEY_CURRENT_USER\"+Profiles,n,""));}
 #endif

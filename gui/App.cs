@@ -136,8 +136,9 @@ partial class Desktop {
   if(page==4 && Num(state,"sampleAt")!=historyTime)UpdateHistory();
  }
  string FooterText(){
-  string phase=S(state,"state"),network=S(state,"network");
-  return (phase==""?"Monitor active":char.ToUpperInvariant(phase[0])+phase.Substring(1))+"   ·   "+(network==""?"No network":"Network: "+network);
+  string phase=S(state,"state"),network=S(state,"network"),next=phase=="disconnected"?NextRun(SchedulesIn(Value("Schedules")),DateTime.Now):"";
+  // Overview says in large letters that it is disconnected.
+  return (phase=="disconnected" && page==0?"":(phase==""?"Monitor active":char.ToUpperInvariant(phase[0])+phase.Substring(1))+"   ·   ")+(network==""?"No network":"Network: "+network)+(next==""?"":"   ·   "+next);
  }
  void Open(int index){
   if(!MayLeave())return;

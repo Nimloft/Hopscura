@@ -133,6 +133,8 @@ partial class Desktop {
   foreach(var v in views){
    string where=Pages[v[0]]+(v[0]==WelcomePage?" "+(v[1]+1):"");Fresh(v[0],v[1]);
    var seen=Under(Find<Grid>("Root")).Where(Shows).SelectMany(e=>new[]{e is TextBlock?((TextBlock)e).Text:e is ContentControl?((ContentControl)e).Content as string:null,e.ToolTip as string}).Where(x=>!string.IsNullOrEmpty(x)).Distinct();
+   var orange=new[]{content,Find<StackPanel>("PageActions")}.SelectMany(Under).OfType<Button>().Where(b=>Shows(b) && ReferenceEquals(b.Background,B("#FF6025"))).Select(Words).ToList();
+   if(orange.Count>1)to.WriteLine("BUG\t"+scene+"\t"+where+"\tMore than one orange button: "+string.Join(", ",orange));
    foreach(var x in seen)to.WriteLine("TEXT\t"+scene+"\t"+where+"\t"+x.Replace("\n"," "));
    var first=Targets();
    // Described first: a press changes the page.
@@ -163,6 +165,19 @@ partial class Desktop {
   Action<bool,string> want=(ok,what)=>{if(!ok)to.WriteLine("BUG\t"+scene+"\t"+what);};
   Func<string,Button> named=n=>Targets().OfType<Button>().FirstOrDefault(b=>b.Content as string==n);
   Action<string> press=n=>{pressed++;named(n).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));Pump();Lay();};
+  // A named profile on Overview: its tags open and close, and its options can be taken over, after asking when that replaces something.
+  string hk="HKEY_CURRENT_USER\\"+HK,travel="{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"FR\",\"relay\":{\"only\":\"\",\"exclude\":\"FR\"},\"privacy\":true,\"test\":true,\"strict\":true,\"separate\":true,\"owned\":true,\"ram\":true}";
+  Action<string> chosen=mine=>{Fresh(0,0);Fake.SetValue(hk+"\\Profiles","Travel",travel);if(mine!="")Fake.SetValue(hk+"\\Profiles",Mine,mine);Fake.SetValue(hk,"LastProfile","\"Travel\"");Open(0);Lay();};
+  Func<string> own=()=>Fake.GetValue("HKEY_CURRENT_USER\\"+HK+"\\Profiles",Mine,"") as string;
+  if(scene!="setup"){
+   chosen("");Func<List<string>> words=()=>Under(content).OfType<TextBlock>().Where(Shows).Select(t=>t.Text).ToList();
+   want(words().Contains("Avoids France") && words().Contains("Mullvad-owned") && !words().Contains("Strict mode") && !words().Contains("RAM only"),"The tags of a profile");
+   press("+3 more");want(words().Contains(RamTitle) && words().Contains(OwnedTitle),"All of what a profile does");press("Show less");want(named("+3 more")!=null,"Closing it again");
+   Fake.Answer=-1;press("Use as My settings");want(own()==travel && LastProfile()==Mine && !Fake.Log.Any(l=>l.StartsWith("ask ")),"Taking over a profile");
+   want(Targets().OfType<CheckBox>().First(c=>c.Content as string==OwnedTitle).IsChecked==true,"My settings after that");
+   string kept=travel.Replace("FR","DE");chosen(kept);press("Use as My settings");want(own()==kept && LastProfile()=="Travel" && Fake.Log.Any(l=>l.StartsWith("ask ")),"Saying no to replacing My settings");
+   Fake.Answer=0;press("Use as My settings");want(own()==travel,"Saying yes to it");Fake.Answer=-1;
+  }
   Fresh(BackupPage,0);want(named("Copy")==null && named("Hide")==null,"Copying before the report is shown");press("Show diagnostics");
   var report=Under(content).OfType<TextBox>().First(Shows);string shown=report.Text;
   want(shown.StartsWith("Hopscura ") && shown.Contains("Kill switch: ") && report.IsReadOnly,"The report is not shown");

@@ -12,7 +12,8 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 partial class Desktop {
  // As Mullvad names them. The helper and the key settings have the same list (HostNames in engine/02-general.ps1, HOSTS in ui/pi.html).
  static readonly string[] HostNames={"DataPacket","Tzulo","M247","31173","xtom","Eisenia","hostuniversal","HostRoyale","Zenlayer","Blix","techfutures","iRegister","Creanova","Veloxserv","PrivateLayer"};
- const string HostPattern=@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}\z",HostTitle="Hosting companies to avoid for your exit",OwnedTitle="Only exit at servers Mullvad owns",RamTitle="Only exit at servers that run from RAM";
+ const string HostPattern=@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}\z",HostTitle="Hosting companies to avoid for your exit",OwnedTitle="Only exit at servers Mullvad owns",RamTitle="Only exit at servers that run from RAM",
+  OwnedAbout="Mullvad rents most of its servers. The ones it owns are in fewer countries, so there is less to choose from.",RamAbout="They keep nothing after a restart. When this version was made, that was all of Mullvad's servers, so it only matters if that changes.";
  static string[] HostList(string saved){return saved.Split(',').Select(h=>h.Trim()).Where(h=>h!="").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();}
  static bool ValidHosts(string saved){var all=HostList(saved);return all.Length<=30 && all.All(h=>Regex.IsMatch(h,HostPattern));}
  static Map WithHost(Map p,string host){
@@ -31,12 +32,12 @@ partial class Desktop {
 
  static CheckBox OwnedField(Panel p,bool on,Action changed){
   Gap(p,8);var c=Check(p,OwnedTitle,on);c.Click+=(o,e)=>changed();
-  Hint(p,"Mullvad rents most of its servers. The ones it owns are in fewer countries, so there is less to choose from.");
+  Hint(p,OwnedAbout);
   return c;
  }
  static CheckBox RamField(Panel p,bool on,Action changed){
   Gap(p,8);var c=Check(p,RamTitle,on);c.Click+=(o,e)=>changed();
-  Hint(p,"They keep nothing after a restart. When this version was made, that was all of Mullvad's servers, so it only matters if that changes.");
+  Hint(p,RamAbout);
   return c;
  }
 

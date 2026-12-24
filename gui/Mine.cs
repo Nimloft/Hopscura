@@ -57,25 +57,41 @@ partial class Desktop {
   string geo=(Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\International\Geo","Name",null) as string??"").ToUpperInvariant();
   return AllCountries.ContainsKey(geo)?geo:System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName.ToUpperInvariant();
  }
- // What else is set, in a few words. The route, entry server and separation are left out when they are on screen already.
- static string Also(Map p,bool whole){
-  var r=Val(p,"relay") as Map;var parts=new List<string>();
-  Func<string,string> places=codes=>string.Join(", ",codes.Split(',').Take(3).Select(c=>CountryName(c.ToUpperInvariant())))+(codes.Split(',').Length>3?" and "+(codes.Split(',').Length-3)+" more":"");
-  int route=Math.Max(0,Array.IndexOf(Modes,S(p,"where")));
-  if(whole)parts.Add(RouteNames[route]);
-  if(S(p,"countries")!="")parts.Add("Exits in "+places(S(p,"countries")));
-  if(S(p,"exclude")!="")parts.Add("Avoids "+places(S(p,"exclude")));
-  if(route>1 && S(r,"only")!="")parts.Add("Enters in "+places(S(r,"only")));
-  if(route>1 && S(r,"exclude")!="")parts.Add("Never enters in "+places(S(r,"exclude")));
-  if(whole && S(r,"id")!="")parts.Add("Enters at "+S(r,"id"));
-  if(whole && Yes(p,"separate"))parts.Add("Different countries");
-  if(S(p,"hosts")!="")parts.Add("No exits at "+string.Join(", ",HostList(S(p,"hosts"))));
-  if(Yes(p,"owned"))parts.Add("Only servers Mullvad owns");
-  if(Yes(p,"ram"))parts.Add("Only servers that run from RAM");
-  if(Yes(p,"strict"))parts.Add("Strict mode");
-  if(Yes(p,"test"))parts.Add("Tests exits first");
-  var dns=Val(p,"dns") as Map;if(dns!=null)parts.Add("DNS: "+NameOf(S(dns,"provider")));
-  return string.Join("  ·  ",parts);
+ // Country names from codes. The rest is counted when there are more than three.
+ static string Lands(string codes,string word="and"){
+  var all=codes.Split(',').Where(c=>c!="").Select(c=>CountryName(c.ToUpperInvariant())).ToArray();
+  return all.Length>3?string.Join(", ",all.Take(3))+" "+word+" "+(all.Length-3)+" more":all.Length<2?string.Join("",all):string.Join(", ",all.Take(all.Length-1))+" "+word+" "+all.Last();
+ }
+ static int RouteOf(Map p){return Math.Max(0,Array.IndexOf(Modes,S(p,"where")));}
+ // The route in one line, with its countries where it is about those.
+ static string RouteLine(Map p){
+  string where=S(p,"where");
+  return where=="Countries" && S(p,"countries")!=""?"Exits in "+Lands(S(p,"countries")):where=="Exclude" && S(p,"exclude")!=""?"Avoids "+Lands(S(p,"exclude"))+" on both hops":RouteNames[RouteOf(p)];
+ }
+ // What else is set. With "mine" it leaves out what the card for My settings has a control for, and otherwise what RouteLine says.
+ static List<Trait> Traits(Map p,bool mine){
+  var r=Val(p,"relay") as Map;var all=new List<Trait>();int route=RouteOf(p);
+  Action<string,string> add=(s,full)=>all.Add(new Trait{Short=s,Full=full});
+  Action<string,string> lands=(verb,codes)=>{if(codes!="")add(verb+(codes.Contains(",")?" "+codes.Split(',').Length+" countries":" "+Lands(codes)),verb+" "+Lands(codes));};
+  if(mine || route!=4)lands("Exits in",S(p,"countries"));
+  if(mine || route!=1)lands("Avoids",S(p,"exclude"));
+  if(route>1){lands("Enters in",S(r,"only"));lands("Never enters in",S(r,"exclude"));}
+  if(!mine && S(r,"id")!="")add("Enters at "+S(r,"id"),"Enters at "+S(r,"id"));
+  if(!mine && Yes(p,"separate"))add("Different countries",SplitTitle);
+  if(!mine && Yes(p,"owned"))add("Mullvad-owned",OwnedTitle);
+  var hosts=HostList(S(p,"hosts"));if(hosts.Length>0)add(hosts.Length==1?"Not "+hosts[0]:"Avoids "+hosts.Length+" companies","No exits at "+Listed(hosts));
+  if(Yes(p,"strict"))add("Strict mode","Strict mode: disconnects if a hop ends up in the wrong country");
+  if(Yes(p,"test"))add("Tests exits first","Tests the best five exits before connecting");
+  var dns=Val(p,"dns") as Map;if(dns!=null)add("DNS: "+NameOf(S(dns,"provider")).Split(':','(')[0].Trim(),"DNS: "+NameOf(S(dns,"provider")));
+  if(Yes(p,"ram")){add("RAM only",RamTitle);all[all.Count-1].Late=true;}          // True of every server today, so it waits behind "more".
+  return all;
+ }
+ // What Connect will do, for when there is no route to show.
+ static string NextText(Map p){
+  string where=S(p,"where"),line="Connect picks the fastest exit";
+  line+=where=="Countries" && S(p,"countries")!=""?" in "+Lands(S(p,"countries"),"or"):where=="Local"?" in your country":where=="International"?" outside your country"
+   :where=="Exclude" && S(p,"exclude")!=""?", with neither server in "+Lands(S(p,"exclude"),"or"):", with both servers outside your country";
+  return line+"."+(Yes(p,"test")?" It tests the best five first, which takes a few minutes.":"");
  }
 
  // ---- The card on Overview
@@ -101,6 +117,7 @@ partial class Desktop {
    var entry=EntryField(routeFields,S(Val(now,"relay") as Map,"id"),true);
    var split=Check(routeFields,SplitTitle,Yes(now,"separate"));split.Margin=new Thickness(0,14,0,2);
    split.ToolTip="The entry server and the exit are never in the same country. Works with every route.";
+   var owned=Check(routeFields,OwnedTitle,Yes(now,"owned"));owned.Margin=new Thickness(0,8,0,2);owned.ToolTip=OwnedAbout;
    Action<Func<Map>> keep=make=>{
     try{var made=make();CheckEntry(entry.Id(),entry.Country(),made);SaveMine(made);}
     catch(Exception e){Note(e.Message,true);}
@@ -119,16 +136,25 @@ partial class Desktop {
     keep(()=>WithRoute(now,to));
    };
    RoutedEventHandler apart=(o,e)=>keep(()=>{var made=Parse(Json.Serialize(now));made["separate"]=split.IsChecked==true;return made;});split.Checked+=apart;split.Unchecked+=apart;
+   RoutedEventHandler theirs=(o,e)=>keep(()=>{var made=Parse(Json.Serialize(now));if(owned.IsChecked==true)made["owned"]=true;else made.Remove("owned");return made;});owned.Checked+=theirs;owned.Unchecked+=theirs;
    entry.Box.SelectionChanged+=(o,e)=>{if(entry.Box.SelectedIndex>=0)keep(()=>WithEntry(now,entry.Id()));};
   }
-  string also=Also(now,!mine);
-  if(also!="")Text(routeFields,also,13,Muted).Margin=new Thickness(0,10,0,0);
+  if(!mine){var line=Text(routeFields,RouteLine(now),14);line.Margin=new Thickness(0,12,0,0);line.TextWrapping=TextWrapping.NoWrap;line.TextTrimming=TextTrimming.CharacterEllipsis;line.ToolTip=line.Text;}
+  Tags(routeFields,Traits(now,mine),true);
   Warn(Warning(routeFields),RouteGap(now));
   var row=Add(routeFields,new WrapPanel{Margin=new Thickness(-9,8,0,-4)});
   applyNow=HopButton(Btn(row,"Apply now",()=>Connect(LastProfile(),false,false),true),"Apply now");applyNow.Margin=new Thickness(9,0,6,0);
   applyNow.ToolTip="Reconnects with these settings. The connection drops for a few seconds.";
   Soft(Btn(row,mine?"More options":"Edit profile",()=>{Open(1);if(page==1)EditProfile(mine?Mine:name);}),mine?"More connection options":"Edit profile "+name);
+  if(!mine)Soft(Btn(row,"Use as My settings",()=>UseAsMine(name)),"Use "+name+" as My settings").ToolTip="Copies this profile's options to My settings, where you can change them without changing the profile.";
   if(mine)Soft(Btn(row,"Save as profile",()=>{Open(1);if(page==1)EditProfile("",-1,MineNow());}),"Save as profile");
+ }
+
+ // The profile stays as it is.
+ void UseAsMine(string name){
+  var made=Profile(name);string now=Json.Serialize(MineNow());
+  if(Own()!="" && now!=Json.Serialize(Fresh()) && now!=Json.Serialize(made) && !Ask("Replace My settings with "+name+"? The options you have in My settings now are lost.","Replace"))return;
+  SaveMine(made);Remember(Mine);picked=true;selected.SelectedIndex=0;FillRoute();UpdateOverview();Note("My settings now has the options of "+name+".");
  }
 
  // ---- My settings in the editor saves by itself, once a change has stood for a moment

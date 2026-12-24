@@ -161,8 +161,10 @@ partial class Desktop {
   var line=new StackPanel{Orientation=Orientation.Horizontal};
   Icon(line,glyph,"#D6CDCA",13).Margin=new Thickness(0,1,7,0);
   if(name!="")Text(line,name,13,"#D6CDCA").Margin=new Thickness(0,0,5,0);
-  var value=Text(line,"",13,White,true);value.TextWrapping=TextWrapping.NoWrap;value.TextTrimming=TextTrimming.CharacterEllipsis;value.MaxWidth=150;
+  var value=Text(line,"",13,White,true);value.TextWrapping=TextWrapping.NoWrap;value.TextTrimming=TextTrimming.CharacterEllipsis;value.MaxWidth=130;
+  Icon(line,"\uE76C","#D6CDCA",9).Margin=new Thickness(8,1,0,0);                       // It opens a page.
   chip=Btn(p,"",()=>Open(target));chip.Content=line;chip.Background=B("#CC191719");chip.MinHeight=28;chip.Padding=new Thickness(10,4,11,5);chip.Margin=new Thickness(0,0,8,0);
+  var it=chip;it.MouseEnter+=(o,e)=>it.Background=B("#3A3638");it.MouseLeave+=(o,e)=>it.Background=B("#CC191719");
   return value;
  }
  void Overview(){
@@ -183,7 +185,7 @@ partial class Desktop {
   chips=Line(summary);chips.Margin=new Thickness(0,9,0,11);Button killChip;
   dnsStatus=Chip(chips,"\uE774","",DnsPage,out dnsChip);
   killStatus=Chip(chips,"\uE72E","Kill switch",5,out killChip);
-  Named(dnsChip,"DNS settings");Named(killChip,"Kill switch settings");
+  Named(dnsChip,"DNS settings");Named(killChip,"Kill switch settings");killChip.ToolTip="Open the kill switch settings";
   var press=Line(summary);
   toggle=Btn(press,"Connect",ToggleVpn,true);toggle.MinWidth=132;
   toggle.Margin=new Thickness(0);
@@ -219,6 +221,7 @@ partial class Desktop {
   SetupStep(first,"01","Prepare your profiles","You can create and edit them before setting up the helper.");
   SetupStep(first,"02","Approve the helper when you’re ready","Windows will ask for administrator approval to install the background tasks.");
   SetupStep(first,"03","Connect from the app or Stream Deck","The keys keep working when you close this window.");
+  NextCard();
   var top=Box(content);
   routeCard=(Border)top.Parent;
   var path=Add(top,new Grid());
@@ -273,6 +276,37 @@ partial class Desktop {
   dns=Btn(actions,"Check privacy",RunPrivacy);dns.Margin=new Thickness(0);
   UpdateOverview();
  }
+ // While disconnected, in the place of the route: what Connect will do, and how it went last time.
+ Border nextCard;TextBlock nextText;Cells lastFacts;TextBlock lastRoute,lastMs,lastWhen;bool nextShown;
+ void NextCard(){
+  var box=Box(content);nextCard=(Border)box.Parent;nextShown=false;
+  Text(box,"When you connect",17,White,true);nextText=Text(box,"",14,Muted);nextText.Margin=new Thickness(0,6,0,0);
+  lastFacts=Columns(box,3);lastFacts.Margin=new Thickness(0,16,0,0);
+  lastRoute=Metric(lastFacts,"\uE81C","Last route");lastMs=Metric(lastFacts,"\uE9D9","Latency then");lastWhen=Metric(lastFacts,"\uE787","Last connected");
+  foreach(var t in new[]{lastRoute,lastMs,lastWhen})t.FontSize=15;
+ }
+ void UpdateNext(bool show){
+  nextCard.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+  if(show){
+   nextText.Text=NextText(ChosenRules());
+   if(!nextShown){                                        // The samples are read once each time it appears.
+    var last=RouteData().FirstOrDefault(x=>Val(x,"ms")!=null);
+    lastFacts.Visibility=last==null?Visibility.Collapsed:Visibility.Visible;
+    if(last!=null){
+     LoadPlaces();string first;relayCity.TryGetValue(S(last,"relay"),out first);var m=Regex.Match(S(last,"exit"),"^([a-z]{2}-[a-z]{3})-");
+     var from=PlaceOf(first);var to=m.Success?PlaceOf(m.Groups[1].Value):null;
+     lastRoute.Text=(from==null?S(last,"relay"):from.Name)+" → "+(to==null?S(last,"exit"):to.Name);lastRoute.ToolTip=S(last,"relay")+" → "+S(last,"exit");
+     lastMs.Text=Ms(last,"ms");lastWhen.Text=Stamp(last,"time");
+    }
+   }
+  }
+  nextShown=show;
+ }
+ // The number tells two servers in one city apart.
+ static string FavouriteTitle(Map f,List<Map> all){
+  var number=Regex.Match(S(f,"server"),"[0-9]+$");
+  return S(f,"city")+(number.Success && all.Count(x=>S(x,"city")==S(f,"city") && S(x,"country")==S(f,"country"))>1?"  ·  "+number.Value:"");
+ }
  void UpdateFavourites(){
   bool on=S(state,"state")=="connected";
   var rows=Favourites();string now=on?S(state,"exit"):"";
@@ -291,9 +325,9 @@ partial class Desktop {
    var remove=Btn(right,"",()=>{var left=Favourites();left.RemoveAll(x=>S(x,"id")==S(f,"id"));Save("Favourites",left);UpdateFavourites();});remove.Content=Glyph("\uE711");remove.Background=Brushes.Transparent;remove.Padding=new Thickness(9,6,9,7);remove.MinHeight=34;remove.Margin=new Thickness(0);
    Named(remove,"Remove "+S(f,"server"));remove.ToolTip="Remove from favourites";
    var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
-   var place=Text(words,S(f,"city"),14,White,true);var under=Add(words,new WrapPanel());                 // The server goes below the country in a small window.
+   var place=Text(words,FavouriteTitle(f,rows),14,White,true);var under=Add(words,new WrapPanel());                 // The server goes below the country in a small window.
    var land=Text(under,CountryName(S(f,"country")),12,Muted);land.Margin=new Thickness(0,0,9,0);
-   words.Background=Brushes.Transparent;words.ToolTip=place.Text+", "+land.Text+"\n"+S(f,"server");
+   words.Background=Brushes.Transparent;words.ToolTip=S(f,"city")+", "+land.Text+"\n"+S(f,"server");
    foreach(var t in new[]{place,land,Mono(under,S(f,"server"),Muted,12)}){t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;}
   }
  }
@@ -319,7 +353,8 @@ partial class Desktop {
   healthReason.Foreground=B(warned?Amber:Muted);
   // The figures behind the verdict, for anyone who wants them.
   latencyColumn.ToolTip=!known?null:blind || learning?healthReason.Text:"Normally "+Ms(state,"baseline")+". Warns above "+Ms(state,"limit")+". "+healthReason.Text;
-  OnCard(switchRoute,warned);switchRoute.Margin=new Thickness(warned?9:0,0,4,0);
+  // One orange button at a time.
+  bool main=warned && offerCard.Visibility!=Visibility.Visible;OnCard(switchRoute,main);switchRoute.Margin=new Thickness(main?9:0,0,4,0);
  }
  // Hidden for this network and relay only. It is asked again somewhere else.
  string portHidden="";
@@ -377,6 +412,8 @@ partial class Desktop {
   networkStatus.Text=S(state,"networkProfile")==""?"":"This network uses the profile "+S(state,"networkProfile")+".";
   networkStatus.Visibility=networkStatus.Text==""?Visibility.Collapsed:Visibility.Visible;
   applyNow.Visibility=on && picked && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
+  bool taken=offerCard.Visibility==Visibility.Visible || (on && S(state,"health")=="slow");applyNow.Background=B(taken?"#303033":"#FF6025");applyNow.Foreground=B(taken?"#F7F6F5":"#180E0B");
+  UpdateNext((phase=="disconnected" || ServiceOff(state)) && !working && !installingNow && !routeShown);
   string dnsLook=S(Dns,"health")=="paused"?"Filter paused":DnsProblem!=""?"Not answering":S(Dns,"name").Split(',')[0];
   dnsStatus.Text=dnsLook;dnsStatus.ToolTip=S(Dns,"name");dnsStatus.Foreground=B(DnsProblem!="" || dnsLook=="Filter paused"?Amber:White);
   dnsChip.Visibility=on && dnsLook!=""?Visibility.Visible:Visibility.Collapsed;

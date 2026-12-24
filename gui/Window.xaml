@@ -134,7 +134,8 @@
      <Border x:Name="track" DockPanel.Dock="Right" Width="36" Height="20" CornerRadius="10" Background="#464649" Padding="3" Margin="12,0,0,0">
       <Ellipse x:Name="knob" Width="14" Fill="#E1DDDA" HorizontalAlignment="Left"/>
      </Border>
-     <TextBlock Text="{Binding Content,RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"/>
+     <WrapPanel VerticalAlignment="Center"><TextBlock Text="{Binding Content,RelativeSource={RelativeSource TemplatedParent}}" VerticalAlignment="Center"/>
+      <ContentPresenter Content="{TemplateBinding Tag}" VerticalAlignment="Center"/></WrapPanel>
     </DockPanel>
     <ControlTemplate.Triggers>
      <Trigger Property="IsChecked" Value="True">
