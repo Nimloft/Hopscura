@@ -19,10 +19,10 @@ set /a EMPTY=0
 cls
 call :Banner
 echo   [1] Session history and server changes
-echo   [2] VPN controls, relay firewall and profiles
+echo   [2] VPN controls, entry server firewall and profiles
 echo   [3] Rank international exits without connecting
 echo   [4] Privacy Mode - shortlist international exits without direct probes
-echo   [5] Connect fastest outside my country - both hops, replaces persistent relay filter
+echo   [5] Connect fastest outside my country - both hops, replaces the entry server rules
 echo   [I] Info
 echo   [Q] Quit
 echo.

@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- The menu of `Hopscura.bat` says **entry server** instead of relay, like everything else.
+
 ## Hopscura 1.5.0
 
 Exit only at servers that Mullvad owns, see what kind of server you are on, and find your way around shorter pages.

@@ -22,7 +22,7 @@ Install and sign in to the official Obscura VPN app on 64-bit Windows first. Hop
 
 ![Second step of the welcome guide, with three routes to choose from](docs/images/desktop-welcome.png)
 
-You can skip the guide and open it again from **Settings**.
+You can skip the guide and open it again under **Settings → Backup and help**.
 
 The app has no installer and runs from whichever folder you extract it to. It adds nothing to the Start menu and doesn't copy itself anywhere. Only the background helper is set up in Windows: three script files in `C:\ProgramData\Hopscura` and two scheduled tasks. Your history and logs are kept in `%LOCALAPPDATA%\Hopscura`, and your settings in the registry.
 
@@ -38,7 +38,7 @@ If they match, choose **More info → Run anyway**.
 
 The app and plugin work independently and share two Windows scheduled tasks. Approve the administrator prompt to install or update the helper. They keep whichever helper is newer, but use matching versions if you install both.
 
-The app checks GitHub for a newer version when it opens and once a day. The plugin does the same when you open a Fastest exit or Exit picker key's settings. Nothing is downloaded until you choose to. Turn off **Check for updates** in the app's **Settings** to stop both.
+The app checks GitHub for a newer version when it opens and once a day. The plugin does the same when you open a Fastest exit or Exit picker key's settings. Nothing is downloaded until you choose to. Turn off **Check for updates** under **Settings → App** to stop both.
 
 ### Find your way around
 
@@ -65,7 +65,7 @@ The sidebar has five places. **Profiles** also holds **Networks** and **Automati
 
 1. Select the **Fastest exit** key and leave **Saved profile** blank.
 2. Set **Route** to **Both outside my country**. This uses your Windows region, even when you travel. Add any other countries to **Exclude both**.
-3. Enable **Separation** to keep the two hops in different countries. Enable **Strict mode** to disconnect if a hop ends up in the wrong country.
+3. Turn on **Different countries for each hop** beside **Hops**. Turn on **Strict mode** to disconnect if a hop ends up in the wrong country.
 4. Enter `DataPacket` in **Avoid hosts** if one company should not host both ends. Set **Choose by** to **Compare 3 routes and connect**. Turn on **Route badge** to see the country pair and transport.
 5. **Press** while disconnected to connect. **Hold for 0.7 seconds** while connected to find another route. A short press while connected disconnects. Hold during a job to cancel it.
 
@@ -94,9 +94,11 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 
 ### Apply a travel profile automatically
 
-![The form of a profile with its route, countries chosen by name and separation, and closed groups for the entry server, exit servers and advanced options](docs/images/desktop-profiles.png)
+![Profiles page listing My settings, Gaming, Travel and Work with what each one does, and Travel marked In use](docs/images/desktop-profiles.png)
 
-**Profiles** lists what you have, with **Connect** and **Edit** for each. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network. A network name alone cannot establish trust. Use **Forget** to unlink it.
+**Profiles** lists what you have, with **Connect** and **Edit** for each. **In use** marks the one you are connected with. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network. A network name alone cannot establish trust. Use **Forget** to unlink it.
+
+![The form of a profile with its route, countries chosen by name, a switch for different countries, and closed groups for the entry server, exit servers and advanced options](docs/images/desktop-profile.png)
 
 To rename a profile, choose **Edit**, change its name and save. Networks, programs, schedules and Stream Deck keys that use it follow, and you stay connected. A key on a page you have not opened yet keeps working, and takes the new name when it appears. Scripts with the old name keep working until another profile takes that name.
 
@@ -164,7 +166,7 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 | Check | Passes when |
 | --- | --- |
 | Exit | Sites see a Mullvad address. |
-| DNS | Only the provider you chose answers your lookups. |
+| DNS | Only the provider you chose answers your lookups. From some exits, Mullvad's test sees no lookups. Hopscura then says that DNS could not be checked. |
 | IPv6 | It goes through the VPN, or this connection has none. If Mullvad's test does not answer, Hopscura tries twice more. |
 | Kill switch | It is on. Leaving it off is shown as a note, not a failure. |
 
@@ -174,7 +176,7 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 
 ![Timeline with connections, a drop, a DNS change and what caused each one](docs/images/desktop-timeline.png)
 
-**Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It never names the network, program or profile. Choose a kind at the top to see only connections, drops, DNS changes or the kill switch. It records while the app or Stream Deck is open, stays on this PC, and can be cleared at the bottom of the page. Turn it off under **Settings → App**.
+**Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It never names the network, program or profile. Choose a kind at the top to see only problems, connections, drops, DNS changes, the kill switch or Obscura settings. It records while the app or Stream Deck is open, stays on this PC, and can be cleared at the bottom of the page. Turn it off under **Settings → App**.
 
 ## Block traffic if the VPN drops
 
@@ -239,7 +241,7 @@ Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another prov
 
 **Reach local networks behind your router** is Hopscura’s own setting. Devices on your own network already work without it. Turn it on for others, such as a second router, a guest network or an office range. That traffic goes outside the VPN, so leave it off on public Wi-Fi. If the kill switch is set to block your local network, it still does.
 
-![Obscura settings, how often the WireGuard key changes, and local networks](docs/images/desktop-obscura.png)
+![Obscura settings page with the tunnel switches, how often the WireGuard key changes, local networks and the official app](docs/images/desktop-obscura.png)
 
 Hopscura doesn’t need the official app to be open. **Quit and Disconnect** in the official app’s tray menu drops the VPN. To close it and stay connected, use **Settings → Obscura → Close the app** or **Close the Obscura app** in Hopscura’s tray menu.
 
@@ -259,7 +261,7 @@ Under **Protection → Firewall**, use **Check blocked servers**, or **More** fo
 
 Keep Stream Deck or the desktop app running for background strict checks, history and network switching. Closing both stops the helper after its heartbeat expires. The firewall rule persists. The desktop app defaults to private ranking for unprofiled connections. Saving a profile does not connect until you apply it or bind it to a network.
 
-The last 720 tunnel samples are in `%LOCALAPPDATA%\Hopscura\routes.ndjson`. The last 100 benchmark visits, plus any network bindings, rules, 35 days of summaries and exit times, are local to the Windows user under `HKCU\Software\Hopscura`. The timeline is `%LOCALAPPDATA%\Hopscura\events.ndjson`, and has its own **Clear timeline** button. **Clear route data** removes the measurements, summaries and exit times without removing bindings or Stream Deck session history.
+The last 720 tunnel samples are in `%LOCALAPPDATA%\Hopscura\routes.ndjson`. The last 100 speed measurements, plus any network bindings, rules, 35 days of summaries and exit times, are local to the Windows user under `HKCU\Software\Hopscura`. The timeline is `%LOCALAPPDATA%\Hopscura\events.ndjson`, and has its own **Clear timeline** button. **Clear route data** removes the measurements, summaries and exit times without removing bindings or Stream Deck session history.
 
 ## Terminal shortcuts
 
@@ -270,11 +272,11 @@ Run `Hopscura.bat` and choose **2** for VPN controls. Windows asks for administr
 | A | Connect with both hops outside your Windows region |
 | X | Connect with both hops outside a list of countries, such as GB,US |
 | D / E | Toggle country separation or strict mode for the next ranked connection |
-| B / H | Benchmark eligible routes or display recent measurements |
+| B / H | Compare three routes and connect to the best, or show recent measurements |
 | F / N | Inspect and refresh the firewall or bind a profile to this network |
 | M | Toggle Privacy Mode for this menu session |
 | K | Turn the kill switch on or off |
-| R | Apply a persistent first-hop filter, by country or entry server, immediately |
+| R | Choose which entry servers are allowed, by country or by name. It applies at once and stays |
 | C | Clear the Hopscura firewall rule and entry server rules |
 | S | Save or overwrite a named connection profile |
 | P | List profiles and connect using one |
@@ -289,7 +291,7 @@ From the launcher, **4** produces a private international shortlist without elev
 
 Privacy Mode skips the physical-adapter IP lookup and direct entry server and exit pings. It uses the Windows region and recent measured history. Unmeasured exits sort by distance from that region, worked out on your PC. It still fetches Obscura and Mullvad server lists through the normal network route. Obscura performs its own handshakes with entry servers. Other keys with ordinary ranking enabled can still make direct probes.
 
-The firewall filter blocks outbound traffic from the standard installation of `Obscura VPN\obscura.exe` to disallowed IPv4 addresses in the published relay list. The rule is named `Nimloft.Hopscura.RelayBlock`. It affects the official app too, including after disconnect or reboot. Applying a filter can interrupt an existing connection. Clear it with **C** before uninstalling. A manual recovery command in administrator PowerShell is `Remove-NetFirewallRule -Name Nimloft.Hopscura.RelayBlock`. Clear the stored policy with **C** as well to prevent reapplication.
+The firewall filter blocks outbound traffic from the standard installation of `Obscura VPN\obscura.exe` to disallowed IPv4 addresses in Obscura's list of entry servers. The rule is named `Nimloft.Hopscura.RelayBlock`. It affects the official app too, including after disconnect or reboot. Applying a filter can interrupt an existing connection. Clear it with **C** before uninstalling. A manual recovery command in administrator PowerShell is `Remove-NetFirewallRule -Name Nimloft.Hopscura.RelayBlock`. Clear the stored policy with **C** as well to prevent reapplication.
 
 Filtered tool and plugin connections refresh the address list. Changes to entry server addresses between refreshes, app-managed reconnects, and connections already in progress can evade a static IP block. This feature is experimental. It does not guarantee geographic isolation or act as a kill switch.
 
@@ -304,7 +306,7 @@ Filtered tool and plugin connections refresh the address list. Changes to entry 
 - Without the app, run `com.nimloft.obscura.sdPlugin\elevated\uninstall.ps1` in administrator PowerShell.
 - If nothing can reach the internet, the kill switch may be blocking it. Turn it off on Overview or in the tray, run `Hopscura.cmd -KillSwitch off` in an administrator Command Prompt, or restart Windows.
 - If DNS stops working, choose **Use Obscura DNS** under **Protection → DNS**, or open **2 → 4 → 4** in the launcher.
-- Profiles and benchmark results stay under `HKCU\Software\Hopscura`. The machine policy lives under `HKLM\SOFTWARE\Hopscura`. Session history, latency samples and the timeline stay in `%LOCALAPPDATA%\Hopscura`.
+- Profiles and measurements stay under `HKCU\Software\Hopscura`. The machine policy lives under `HKLM\SOFTWARE\Hopscura`. Session history, latency samples and the timeline stay in `%LOCALAPPDATA%\Hopscura`.
 
 See the [terminal and DNS guide](docs/terminal.md) for command-line options, DNS commands and the services Hopscura contacts.
 

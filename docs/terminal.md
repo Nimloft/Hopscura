@@ -36,7 +36,7 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 | `-ExitId` | | Connect to this exit, as Obscura names it (e.g. `mullvad-nl-ams-wg-005`), and exit |
 | `-SameCity` | | With `-Where` and `-Action 1`: move to another server in the city you are connected to |
 | `-NewEntry` | | Keep the exit and move to another entry server. Skips the ones just used until the next normal connection. Needs administrator rights |
-| `-EntryServer` | | Only this first-hop server, e.g. `BRU-001`. Stays until you choose another or use `-ClearRelayFilter` |
+| `-EntryServer` | | Only this entry server, e.g. `BRU-001`. Stays until you choose another or use `-ClearRelayFilter` |
 | `-Disconnect` | | Disconnect Obscura and exit |
 | `-LeakCheck` | | Check the exit, DNS and IPv6, then exit |
 | `-SpeedTest` | | Measure latency, download and upload on the current exit, then exit. Needs administrator rights |
@@ -58,7 +58,7 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 
 ## Timeline
 
-Connections, drops and changes are added to `%LOCALAPPDATA%\Hopscura\events.ndjson`, one JSON object per line: `k` is the kind, `t` the time in milliseconds and `why` what caused it. It has no names of networks, programs or profiles, no addresses, and an error only when its text is a fixed one. The file is trimmed to the last 500 events when it passes 200 KB. Turn it off on the app's **Timeline** page.
+Connections, drops and changes are added to `%LOCALAPPDATA%\Hopscura\events.ndjson`, one JSON object per line: `k` is the kind, `t` the time in milliseconds and `why` what caused it. It has no names of networks, programs or profiles, no addresses, and an error only when its text is a fixed one. The file is trimmed to the last 500 events when it passes 200 KB. Turn it off with **Keep a timeline** under **Settings → App** in the app.
 
 ## Connection warnings
 
@@ -85,7 +85,7 @@ Hopscura.cmd -BothHops Abroad -AvoidCountries 'DE,NL' -PrivacyMode -RankOnly
 Hopscura.cmd -BothHops Exclude -AvoidCountries 'GB,US' -PrivacyMode -RankOnly
 ```
 
-These commands preview a shortlist. Replace `-RankOnly` with `-CompareRoutes -SeparateCountries -StrictCountries` to benchmark with different countries for each hop and enforce the selected route. This changes the entry server rules.
+These commands preview a shortlist. Replace `-RankOnly` with `-CompareRoutes -SeparateCountries -StrictCountries` to compare three routes with different countries for each hop, connect to the best and enforce the selected route. This changes the entry server rules.
 
 ## DNS and settings
 
