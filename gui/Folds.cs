@@ -51,7 +51,7 @@ partial class Desktop {
   var name=Text(line,title,17,White,true);name.TextWrapping=TextWrapping.NoWrap;
   f.Words=Text(line,"",13,Muted);f.Words.FontWeight=FontWeights.Normal;f.Words.Margin=new Thickness(16,2,0,0);f.Words.TextAlignment=TextAlignment.Right;f.Words.TextWrapping=TextWrapping.NoWrap;f.Words.TextTrimming=TextTrimming.CharacterEllipsis;
   f.Body=Add(box,new StackPanel{Margin=new Thickness(13,2,13,12),Visibility=Visibility.Collapsed});
-  f.Body.Tag=new Action(()=>f.Show(true));f.Head.Click+=(o,e)=>f.Show(!f.Shown);f.Update();return f;
+  f.Body.Tag=f.Head.Tag=new Action(()=>f.Show(true));f.Head.Click+=(o,e)=>f.Show(!f.Shown);f.Update();return f;
  }
 
  // A form behind a button, for adding to a list. "Cancel" puts the button back.

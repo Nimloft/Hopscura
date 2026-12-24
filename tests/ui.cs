@@ -80,13 +80,16 @@ partial class Desktop {
  void Fresh(int p,int at){
   Fake.Log.Clear();Seed();Directory.CreateDirectory(dir);File.Delete(F("request.json"));File.Delete(F("cancel"));File.Delete(F("status.json"));
   File.WriteAllText(EventFile,"{\"k\":\"connected\",\"t\":"+Now+",\"why\":\"app\",\"city\":\"Oslo\"}\n");
-  requested=0;busy=scene=="busy";installing=waiting=expecting=cancelling=siteBusy=false;tasks=null;editor=null;step=at;ready=scene!="setup";lastAction="connect";
+  requested=0;busy=scene=="busy";installing=waiting=expecting=cancelling=siteBusy=false;tasks=null;editor=null;step=p==WelcomePage?at:0;ready=scene!="setup";lastAction="connect";
   portHidden="";answered="";setup.IsEnabled=true;picked=false;activityKind=0;
   state=Parse(scene=="disconnected"?"{\"state\":\"disconnected\",\"killSwitch\":\"off\",\"network\":\"Home\"}":scene=="setup"?"{}":Connected);
   if(scene=="tips" || scene=="hosts")state.Remove("port");      // Its warning takes the place of the tips.
   if(scene=="blocked"){state["killSwitch"]="blocking";state["state"]="connecting";state["offer"]=new Map{{"id","1"},{"app","game.exe"},{"profile","Travel"},{"opened",true}};}
-  Open(p);UpdatePage();Lay();
+  // Profiles has forms: a new one, My settings and a saved one. From 100 up, everything that is folded away is open.
+  Open(p);if(p==1 && at%100>0)EditProfile(at%100==1?"":at%100==2?Mine:"Travel");UpdatePage();Lay();
+  if(at>=100){foreach(var x in Folded())((Action)x.Tag)();Lay();}
  }
+ List<FrameworkElement> Folded(){return Under(content).Where(e=>e.Tag is Action).ToList();}
  void Lay(){var r=Find<Grid>("Root");r.Measure(new Size(1070,2600));r.Arrange(new Rect(0,0,1070,2600));r.UpdateLayout();}
  static void Pump(){var f=new DispatcherFrame();Dispatcher.CurrentDispatcher.BeginInvoke(new Action(()=>f.Continue=false),DispatcherPriority.ApplicationIdle);Dispatcher.PushFrame(f);}
  static bool Shows(FrameworkElement e){for(DependencyObject x=e;x!=null;x=VisualTreeHelper.GetParent(x)){var u=x as UIElement;if(u!=null && u.Visibility!=Visibility.Visible)return false;}return true;}
@@ -129,9 +132,13 @@ partial class Desktop {
   scene=which;new Application();Directory.CreateDirectory(dir);Build();tray=new Forms.NotifyIcon();
   to=new StreamWriter(Path.Combine(Fake.Folder,"result.txt"));int pressed=0;
   var views=NavOrder.Select(p=>new[]{p,0}).Concat(Enumerable.Range(0,Steps.Length).Select(i=>new[]{WelcomePage,i})).ToList();
+  views.InsertRange(1,new[]{1,2,3}.Select(i=>new[]{1,i}));
+  foreach(var v in views.Where(v=>v[0]!=WelcomePage).ToList()){Fresh(v[0],v[1]);if(Folded().Count>0)views.Add(new[]{v[0],v[1]+100});}
   bool brief=scene=="tips" || scene=="hosts";if(brief)views=views.Take(1).ToList();
   foreach(var v in views){
-   string where=Pages[v[0]]+(v[0]==WelcomePage?" "+(v[1]+1):"");Fresh(v[0],v[1]);
+   string where=Pages[v[0]]+(v[0]==WelcomePage?" "+(v[1]+1):v[0]==1 && v[1]%100>0?" form "+v[1]%100:"")+(v[1]>=100?" unfolded":"");
+   // Unfolded, only what was hidden before.
+   var before1=new HashSet<string>();if(v[1]>=100){Fresh(v[0],v[1]-100);before1.UnionWith(Targets().Select(Words));}Fresh(v[0],v[1]);
    var seen=Under(Find<Grid>("Root")).Where(Shows).SelectMany(e=>new[]{e is TextBlock?((TextBlock)e).Text:e is ContentControl?((ContentControl)e).Content as string:null,e.ToolTip as string}).Where(x=>!string.IsNullOrEmpty(x)).Distinct();
    var orange=new[]{content,Find<StackPanel>("PageActions")}.SelectMany(Under).OfType<Button>().Where(b=>Shows(b) && ReferenceEquals(b.Background,B("#FF6025"))).Select(Words).ToList();
    if(orange.Count>1)to.WriteLine("BUG\t"+scene+"\t"+where+"\tMore than one orange button: "+string.Join(", ",orange));
@@ -140,8 +147,8 @@ partial class Desktop {
    // Described first: a press changes the page.
    var plan=first.Select((c,i)=>{string what=Words(c);int options=c is ComboBox?Math.Min(4,((ComboBox)c).Items.Count):1;
     // The place you are in already, and a choice that is made already.
-    bool quiet=what.EndsWith(", chosen'") || (v[0]==1 && what=="Button 'New profile'") || Equals(c.Tag,"on") || (c is RadioButton && ((RadioButton)c).IsChecked==true) || what.Contains("'Send to tray'") || c.Name=="Tray" || c.Name=="Mini";
-    return new{I=i,What=what,Options=options,Quiet=quiet || c is ComboBox,List=c is ComboBox};}).ToList();
+    bool quiet=what.EndsWith(", chosen'") || Equals(c.Tag,"on") || (c is RadioButton && ((RadioButton)c).IsChecked==true) || what.Contains("'Send to tray'") || c.Name=="Tray" || c.Name=="Mini";
+    return new{I=i,What=what,Options=options,Quiet=quiet || c is ComboBox,List=c is ComboBox};}).Where(c=>!before1.Contains(c.What)).ToList();
    foreach(var c in plan){int i=c.I;
     for(int o=0;o<c.Options;o++){
      int option=o;pressed++;

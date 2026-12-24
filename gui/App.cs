@@ -149,7 +149,7 @@ partial class Desktop {
   int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
   for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].Foreground=B(i==group?Accent:Muted);}
   ShowTabs(group,index);
-  switch(index){case 0:Overview();break;case 1:EditProfile("");break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case ObscuraPage:ObscuraCard();break;case BackupPage:ToolCards();break;case WelcomePage:WelcomeView();break;}
+  switch(index){case 0:Overview();break;case 1:ProfileList();break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case ObscuraPage:ObscuraCard();break;case BackupPage:ToolCards();break;case WelcomePage:WelcomeView();break;}
  }
  // Made again only for another place, so a tab keeps the keyboard focus.
  void ShowTabs(int group,int index){

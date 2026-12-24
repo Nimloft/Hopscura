@@ -19,26 +19,11 @@ partial class Desktop {
  static Map WithHost(Map p,string host){
   var made=Parse(Json.Serialize(p));made["hosts"]=string.Join(",",HostList(S(p,"hosts")+","+host));return made;
  }
- // Returns what is ticked now.
- static Func<string> HostField(Panel p,string saved,Action changed=null){
-  Label(p,HostTitle);
-  var chosen=HostList(saved);var wrap=Add(p,new WrapPanel());
-  // One that was saved and is not in the list stays, so saving does not quietly drop it.
-  var ticks=HostNames.Concat(chosen.Where(h=>!HostNames.Contains(h,StringComparer.OrdinalIgnoreCase)))
-   .Select(h=>{var c=Check(wrap,h,chosen.Contains(h,StringComparer.OrdinalIgnoreCase));c.Width=196;c.Margin=new Thickness(0,3,40,3);if(changed!=null)c.Click+=(o,e)=>changed();return c;}).ToList();
-  Hint(p,"Your entry server can still be at one of them. Nearly all of Obscura's are at DataPacket, so avoiding it for your exit usually keeps one company from hosting both ends.");
-  return ()=>string.Join(",",ticks.Where(c=>c.IsChecked==true).Select(c=>(string)c.Content));
- }
-
- static CheckBox OwnedField(Panel p,bool on,Action changed){
-  Gap(p,8);var c=Check(p,OwnedTitle,on);c.Click+=(o,e)=>changed();
-  Hint(p,OwnedAbout);
-  return c;
- }
- static CheckBox RamField(Panel p,bool on,Action changed){
-  Gap(p,8);var c=Check(p,RamTitle,on);c.Click+=(o,e)=>changed();
-  Hint(p,RamAbout);
-  return c;
+ // One that was saved and is not in the list stays, so saving does not quietly drop it.
+ PickField HostField(Panel p,string saved){
+  Func<string,string> known=h=>HostNames.FirstOrDefault(n=>n.Equals(h,StringComparison.OrdinalIgnoreCase));
+  return Picker(p,HostTitle,"company","companies","No other company matches.",HostList(saved).Select(h=>known(h)??h).ToList(),HostNames.OrderBy(h=>h,StringComparer.OrdinalIgnoreCase).ToList(),known,h=>h,
+   "Your entry server can still be at one of them. Nearly all of Obscura's are at DataPacket, so avoiding it for your exit usually keeps one company from hosting both ends.");
  }
 
  // Country and company of every exit in use, whether Mullvad owns it, and whether it runs from RAM, from the lists the helper saved last. Empty until it has run once.

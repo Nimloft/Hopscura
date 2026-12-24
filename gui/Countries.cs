@@ -59,7 +59,7 @@ partial class Desktop {
   return country=="" || ((only=="" || only.Split(',').Contains(country)) && !exclude.Split(',').Contains(country));
  }
  sealed class EntryPick {public Func<string> Id,Country;public ComboBox Box;}
- EntryPick EntryField(Panel p,string saved,bool brief=false){
+ EntryPick EntryField(Panel p,string saved,bool brief=false,string more=""){
   string raw="";
 #if PREVIEW
   raw="[{\"id\":\"BRU-001\",\"city_name\":\"Brussels\",\"country_code\":\"be\"},{\"id\":\"PAR-002\",\"city_name\":\"Paris\",\"country_code\":\"fr\"}]";
@@ -69,32 +69,36 @@ partial class Desktop {
   var list=EntryServers(raw,EntryTimes(Value("EntryTimings")));
   // Kept when the list cannot be read or no longer has it, so saving the profile does not quietly drop the choice.
   if(saved!="" && !list.Any(x=>x.Id.Equals(saved,StringComparison.OrdinalIgnoreCase)))list.Insert(0,new EntryServer{Id=saved,Code="",Text=saved+" (not in the last server list)"});
-  Label(p,"Entry server");
+  bool timed=list.Any(x=>x.Text.EndsWith(" ms"));if(more=="")Label(p,"Entry server");else Label(p,"Entry server",(timed?"Times are what Obscura measured when it last connected. ":"")+more);
   var pick=Choice(p,new[]{"Fastest, chosen by Obscura"}.Concat(list.Select(x=>x.Text)),1+list.FindIndex(x=>x.Id.Equals(saved,StringComparison.OrdinalIgnoreCase)));
   Named(pick,"Entry server");
-  string about=list.Count==0?"The list appears here after your first connection.":"With one server chosen, Hopscura blocks the others. If it goes down, you cannot connect until you choose another."+(list.Any(x=>x.Text.EndsWith(" ms"))?" Times are what Obscura measured when it last connected.":"");if(brief)pick.ToolTip=about;else Hint(p,about);
+  string about=list.Count==0?"The list appears here after your first connection.":"With one server chosen, Hopscura blocks the others. If it goes down, you cannot connect until you choose another."+(timed && brief?" Times are what Obscura measured when it last connected.":"");if(brief)pick.ToolTip=about;else Hint(p,about);
   Func<EntryServer> now=()=>pick.SelectedIndex<1?null:list[pick.SelectedIndex-1];
   return new EntryPick{Box=pick,Id=()=>now()==null?"":now().Id,Country=()=>now()==null?"":now().Code};
  }
 
- sealed class CountryField {
+ // A search box with a list under it. What is chosen shows as chips. For countries it holds codes, for hosting companies their names.
+ sealed class PickField {
   public StackPanel Root;
   public List<string> Chosen;
   public TextBox Search;
   public Func<bool> Commit;
   public Action Changed;
+  public string One;
   // For comparing with the saved profile. Never fails, unlike Codes.
   public string Raw {get{return string.Join(",",Chosen)+"|"+Search.Text.Trim();}}
   public string Codes(){
-   if(!Commit())throw new Exception("Choose a country from the list for \""+Search.Text.Trim()+"\".");
+   if(!Commit())throw new Exception("Choose a "+One+" from the list for \""+Search.Text.Trim()+"\".");
    return string.Join(",",Chosen);
   }
  }
- CountryField Countries(Panel p,string label,string codes,params string[] lists){
-  var field=new CountryField{Root=Add(p,new StackPanel())};
-  Label(field.Root,label);
-  field.Chosen=Regex.Split(codes.ToUpperInvariant(),@"[\s,;]+").Where(c=>c!="").Distinct().ToList();
-  var served=Served(lists);
+ PickField Countries(Panel p,string label,string codes,params string[] lists){
+  return Picker(p,label,"country","countries","No other country with servers matches.",Regex.Split(codes.ToUpperInvariant(),@"[\s,;]+").Where(c=>c!="").Distinct().ToList(),Served(lists),
+   word=>{if(word.Equals("UK",StringComparison.OrdinalIgnoreCase))word="GB";return AllCountries.Keys.FirstOrDefault(c=>c.Equals(word,StringComparison.OrdinalIgnoreCase) || CountryName(c).Equals(word,StringComparison.OrdinalIgnoreCase));},CountryName);
+ }
+ PickField Picker(Panel p,string label,string one,string many,string none,List<string> chosen,List<string> served,Func<string,string> parse,Func<string,string> title,string about=null){
+  var field=new PickField{Root=Add(p,new StackPanel()),One=one,Chosen=chosen};
+  if(about==null)Label(field.Root,label);else Label(field.Root,label,about);
   var box=Add(field.Root,new Border{Background=B("#141415"),BorderBrush=B("#424245"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(5,3,5,3),MinHeight=40,Cursor=Cursors.IBeam});
   var wrap=new WrapPanel();box.Child=wrap;
   var entry=new Grid{MinWidth=150,Margin=new Thickness(4,2,0,2)};
@@ -113,18 +117,18 @@ partial class Desktop {
   Action close=()=>popup.IsOpen=false;
   Action list=()=>{
    string find=search.Text.Trim();
-   matches=served.Where(c=>!field.Chosen.Contains(c) && (c.Equals(find,StringComparison.OrdinalIgnoreCase) || CountryName(c).IndexOf(find,StringComparison.OrdinalIgnoreCase)>=0))
-    .OrderBy(c=>find=="" || c.Equals(find,StringComparison.OrdinalIgnoreCase)?0:CountryName(c).StartsWith(find,StringComparison.OrdinalIgnoreCase)?1:2).ThenBy(CountryName).ToList();
+   matches=served.Where(c=>!field.Chosen.Contains(c) && (c.Equals(find,StringComparison.OrdinalIgnoreCase) || title(c).IndexOf(find,StringComparison.OrdinalIgnoreCase)>=0))
+    .OrderBy(c=>find=="" || c.Equals(find,StringComparison.OrdinalIgnoreCase)?0:title(c).StartsWith(find,StringComparison.OrdinalIgnoreCase)?1:2).ThenBy(title).ToList();
    rows.Children.Clear();at=0;
    foreach(var code in matches){
     var pick=code;
-    var line=new DockPanel();Mono(line,code,Muted,12);DockPanel.SetDock(line.Children[0],Dock.Right);Text(line,CountryName(code));
+    var line=new DockPanel();if(title(code)!=code){Mono(line,code,Muted,12);DockPanel.SetDock(line.Children[0],Dock.Right);}Text(line,title(code));
     var row=Add(rows,new Border{Padding=new Thickness(10,7,10,7),CornerRadius=new CornerRadius(5),Cursor=Cursors.Hand,Child=line});
     row.MouseEnter+=(o,e)=>{at=rows.Children.IndexOf((Border)o);foreach(Border r in rows.Children)r.Background=B(r==o?"#503025":"#242426");};
     // Handled on the way down, so the search box keeps the keyboard.
     row.PreviewMouseLeftButtonDown+=(o,e)=>{e.Handled=true;choose(pick);};
    }
-   if(matches.Count==0)Text(Add(rows,new StackPanel{Margin=new Thickness(10,7,10,7)}),"No other country with servers matches.",13,Muted);
+   if(matches.Count==0)Text(Add(rows,new StackPanel{Margin=new Thickness(10,7,10,7)}),none,13,Muted);
    mark();
    ((Border)popup.Child).Width=box.ActualWidth;
   };
@@ -132,12 +136,12 @@ partial class Desktop {
    while(wrap.Children.Count>1)wrap.Children.RemoveAt(0);
    foreach(var code in field.Chosen){
     var gone=code;
-    var chip=new Button{Content=CountryName(code)+"   ×",Padding=new Thickness(9,3,9,4),MinHeight=0,Margin=new Thickness(2),FontSize=13,ToolTip="Remove "+CountryName(code)};
-    AutomationProperties.SetName(chip,"Remove "+CountryName(code));
+    var chip=new Button{Content=title(code)+"   ×",Padding=new Thickness(9,3,9,4),MinHeight=0,Margin=new Thickness(2),FontSize=13,ToolTip="Remove "+title(code)};
+    AutomationProperties.SetName(chip,"Remove "+title(code));
     chip.Click+=(o,e)=>{field.Chosen.Remove(gone);draw();search.Focus();if(popup.IsOpen)list();};
     wrap.Children.Insert(wrap.Children.Count-1,chip);
    }
-   hint.Text=search.Text!=""?"":field.Chosen.Count==0?"Search countries":"Add another";
+   hint.Text=search.Text!=""?"":field.Chosen.Count==0?"Search "+many:"Add another";
    if(field.Changed!=null)field.Changed();
   };
   choose=code=>{field.Chosen.Add(code);search.Text="";draw();if(popup.IsOpen)list();};
@@ -145,10 +149,9 @@ partial class Desktop {
   field.Commit=()=>{
    var left=new List<string>();
    foreach(var part in search.Text.Split(',',';').Select(t=>t.Trim()).Where(t=>t!="")){
-    var word=part.Equals("UK",StringComparison.OrdinalIgnoreCase)?"GB":part;
-    var code=AllCountries.Keys.FirstOrDefault(c=>c.Equals(word,StringComparison.OrdinalIgnoreCase) || CountryName(c).Equals(word,StringComparison.OrdinalIgnoreCase));
+    var code=parse(part);
     if(code==null){
-     var near=served.Where(c=>CountryName(c).StartsWith(word,StringComparison.OrdinalIgnoreCase)).ToList();
+     var near=served.Where(c=>title(c).StartsWith(part,StringComparison.OrdinalIgnoreCase)).ToList();
      if(near.Count==1)code=near[0];
     }
     if(code==null)left.Add(part);else if(!field.Chosen.Contains(code))field.Chosen.Add(code);
@@ -161,7 +164,7 @@ partial class Desktop {
   search.PreviewMouseLeftButtonDown+=(o,e)=>{if(search.IsKeyboardFocused && !popup.IsOpen){list();popup.IsOpen=true;}};
   search.TextChanged+=(o,e)=>{
    if(search.Text.EndsWith(",") && field.Commit())return;
-   hint.Text=search.Text!=""?"":field.Chosen.Count==0?"Search countries":"Add another";
+   hint.Text=search.Text!=""?"":field.Chosen.Count==0?"Search "+many:"Add another";
    if(search.IsKeyboardFocused){list();popup.IsOpen=true;}
   };
   search.PreviewKeyDown+=(o,e)=>{

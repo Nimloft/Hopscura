@@ -33,28 +33,37 @@ partial class Desktop {
   int answer=Choose("Save your changes to "+(editor.Name==""?"the new profile":editor.Name)+"?",false,"Save","Don't save");
   return answer==1 || (answer==0 && editor.Save()!=null);
  }
+ // Every profile with what it does. The form opens for one of them, or a new one.
+ void ProfileList(){
+  content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();var actions=Find<StackPanel>("PageActions");actions.Children.Clear();
+  Btn(actions,"New profile",()=>EditProfile(""),true).Margin=new Thickness(0);
+  var box=Box(content);Text(box,"Your profiles",17,White,true);
+  Hint(box,"A profile keeps a route and its options under a name, for a network, a program, a schedule or a Stream Deck key.");
+  foreach(var item in new[]{Mine}.Concat(Names())){
+   string name=item;bool mine=IsMine(name);var p=mine?MineNow():Profile(name);
+   var line=Item(box);var right=Line(line);DockPanel.SetDock(right,Dock.Right);right.VerticalAlignment=VerticalAlignment.Center;
+   Named(HopButton(Btn(right,"Connect",()=>{string n=mine?Own():name;Remember(n);Connect(n,false,false);}),""),"Connect with "+Shown(name)).Margin=new Thickness(0,0,8,0);
+   Named(HopButton(Btn(right,"Edit",()=>EditProfile(name)),""),"Edit "+Shown(name)).Margin=new Thickness(0);
+   var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)});
+   Text(words,Shown(name),15,White,true);var route=Text(words,RouteLine(p),13,Muted);route.Margin=new Thickness(0,2,0,2);
+   if(mine)route.ToolTip="Used when no profile is chosen.";
+   Tags(words,Traits(p,false),false);
+  }
+  if(Names().Length==0)Hint(box,"No profiles of your own yet. My settings is used until you choose one.");
+ }
  // "route" opens it on a route that still needs a country. "seed" fills in a new profile.
  void EditProfile(string name,int route=-1,Map seed=null){
-  content.Children.Clear();Find<StackPanel>("PageActions").Children.Clear();
+  content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();Find<StackPanel>("PageActions").Children.Clear();
   bool mine=IsMine(name);var p=mine?MineNow():seed??Profile(name);var r=Val(p,"relay") as Map;
-  var row=Add(content,new DockPanel());var right=Line(row);DockPanel.SetDock(right,Dock.Right);
-  Btn(right,"New profile",()=>{if(MayLeave())EditProfile("");}).Margin=new Thickness(0);
-  var names=Named(Choice(row,new[]{"Create a profile",MineTitle}.Concat(Names()),0),"Profile to edit");
-  int here=name==""?0:mine?1:names.Items.IndexOf(name);names.SelectedIndex=here;
-  bool reverting=false;
-  // After the list has closed, so the question is not shown over it.
-  names.SelectionChanged+=(o,e)=>{if(!reverting && names.SelectedIndex>=0)window.Dispatcher.BeginInvoke(new Action(()=>{
-   string next=names.SelectedIndex==0?"":names.SelectedIndex==1?Mine:names.SelectedItem.ToString();bool leave=false;
-   Safe(()=>leave=MayLeave());
-   if(leave)EditProfile(next);else{reverting=true;names.SelectedIndex=here;reverting=false;}
-  }));};
-  Gap(content);var box=Box(content);
+  var back=Soft(Btn(Line(content),"",()=>Open(1)),"All profiles");((FrameworkElement)back.Parent).Margin=new Thickness(-9,-4,0,8);
+  var backWords=new StackPanel{Orientation=Orientation.Horizontal};Icon(backWords,"\uE72B",Accent,12).Margin=new Thickness(0,1,8,0);var allOf=Text(backWords,"All profiles",13,Accent,true);allOf.VerticalAlignment=VerticalAlignment.Center;back.Content=backWords;
+  var box=Box(content);
   var pair=Columns(box,2);var a=Add(pair,new StackPanel());var b=Add(pair,new StackPanel());
   var title=Input(a,"Profile name",name);
   if(mine){a.Children.Clear();Text(a,MineTitle,17,White,true).Margin=new Thickness(0,9,0,0);Hint(a,"Used when no profile is chosen. Saves as you change it.");}
-  else if(seed!=null)title.Loaded+=(o,e)=>title.Focus();
+  else if(name=="")title.Loaded+=(o,e)=>title.Focus();
   Label(b,"Route");
-  var mode=Choice(b,RouteNames,route>=0?route:Math.Max(0,Array.IndexOf(Modes,S(p,"where"))));Named(mode,"Route");
+  var mode=Choice(b,RouteNames,route>=0?route:RouteOf(p));Named(mode,"Route");
   var shared=Add(box,new StackPanel());
   var avoid=Countries(shared,"Never use on either hop",S(p,"exclude"),"exits","relays");
   var guidance=Text(shared,"",13,Muted);guidance.Margin=new Thickness(0,6,0,5);
@@ -62,41 +71,64 @@ partial class Desktop {
   var countries=Countries(individual,"Exit in one of these countries",S(p,"countries"),"exits");
   var countryGap=Warning(individual);
   var excluded=Countries(individual,"Never exit in",S(p,"exclude"),"exits");
-  var cols=Columns(individual,2);
-  var only=Countries(Add(cols,new StackPanel()),"Entry server only in (optional)",S(r,"only"),"relays");
-  var deny=Countries(Add(cols,new StackPanel()),"Entry server never in (optional)",S(r,"exclude"),"relays");
+  var split=Check(box,SplitTitle,Yes(p,"separate"));split.Margin=new Thickness(0,14,0,2);
+
+  // The rest is closed, and says what is set.
+  Fold entries=null,exits=null,advanced=null;
+  EntryPick entry=null;PickField only=null,deny=null,hosts=null;CheckBox owned=null,ram=null,strict=null,privacy=null,test=null;DnsField dnsField=null;
+  Func<string> first=()=>entry.Id();
+  entries=Group(content,"Entry server",()=>{
+   if(entry==null)return "";
+   var parts=new List<string>{first()==""?"Fastest":first()};
+   if(mode.SelectedIndex>1){if(only.Chosen.Count>0)parts.Add("only in "+Lands(string.Join(",",only.Chosen)));if(deny.Chosen.Count>0)parts.Add("never in "+Lands(string.Join(",",deny.Chosen)));}
+   return string.Join(", ",parts);});
+  entry=EntryField(entries.Body,S(r,"id"),false,"Connecting with a profile replaces the entry server rules under "+PathOf(5)+".");
+  var cols=Columns(entries.Body,2);
+  only=Countries(Add(cols,new StackPanel()),"Entry server only in (optional)",S(r,"only"),"relays");
+  deny=Countries(Add(cols,new StackPanel()),"Entry server never in (optional)",S(r,"exclude"),"relays");
+
+  exits=Group(content,"Exit servers",()=>{
+   if(hosts==null)return "";
+   var parts=new List<string>();if(owned.IsChecked==true)parts.Add("Mullvad-owned");if(ram.IsChecked==true)parts.Add("RAM only");
+   if(hosts.Chosen.Count>0)parts.Add((parts.Count==0?"Not ":"not ")+(hosts.Chosen.Count>3?"at "+hosts.Chosen.Count+" companies":Listed(hosts.Chosen).Replace(" and "," or ")));
+   return parts.Count==0?"Any":string.Join(", ",parts);});
+  owned=Explain(Check(exits.Body,OwnedTitle,Yes(p,"owned")),exits.Body,OwnedAbout);
+  ram=Explain(Check(exits.Body,RamTitle,Yes(p,"ram")),exits.Body,RamAbout);
+  hosts=HostField(exits.Body,S(p,"hosts"));var hostGap=Warning(exits.Body);
+
+  advanced=Group(content,"Advanced",()=>{
+   if(dnsField==null)return "";
+   var parts=new List<string>();if(strict.IsChecked==true)parts.Add("Strict mode");if(privacy.IsChecked==true)parts.Add("Privacy Mode");if(test.IsChecked==true)parts.Add("tests exits first");
+   if(dnsField.Pick.Id!="")parts.Add("DNS: "+NameOf(dnsField.Pick.Id));return parts.Count==0?"Standard":string.Join(", ",parts);});
+  strict=Check(advanced.Body,"Strict mode: disconnect if a hop ends up in the wrong country",Yes(p,"strict"));
+  Hint(advanced.Body,"After disconnecting, your traffic can leave outside the VPN. It works while this app or Stream Deck is running.");
+  privacy=Check(advanced.Body,"Privacy Mode: choose an exit without pinging servers directly",(name=="" && seed==null) || Yes(p,"privacy"));
+  test=Check(advanced.Body,"Test the best five exits before connecting (takes a few minutes)",Yes(p,"test"));
+  dnsField=DnsPicker(advanced.Body,Val(p,"dns") as Map);
+  foreach(var f in new[]{entries,exits,advanced})f.Update();
+
   Action adjust=()=>{
    bool both=mode.SelectedIndex<2;
    shared.Visibility=both?Visibility.Visible:Visibility.Collapsed;
-   individual.Visibility=both?Visibility.Collapsed:Visibility.Visible;
+   individual.Visibility=cols.Visibility=both?Visibility.Collapsed:Visibility.Visible;
    countries.Root.Visibility=mode.SelectedIndex==4?Visibility.Visible:Visibility.Collapsed;
    guidance.Text=mode.SelectedIndex==0?"The country set in Windows is avoided automatically. Adding more is optional.":"Choose at least one country to avoid.";
+   entries.Update();
   };
-  // Shown beside what was changed last, because the two are far apart in a small window.
-  TextBlock hostGap=null;Func<string> hosts=null;CheckBox owned=null,ram=null;
+  // Shown beside what was changed last, because the two are far apart in a small window. In a closed group nobody would see it.
   Action<bool> gap=byHost=>{
-   if(hosts==null)return;
-   string words=RouteGap(Modes[mode.SelectedIndex],string.Join(",",countries.Chosen),string.Join(",",excluded.Chosen),hosts(),owned.IsChecked==true,ram.IsChecked==true);
-   Warn(countryGap,byHost?"":words);Warn(hostGap,byHost?words:"");
+   string words=RouteGap(Modes[mode.SelectedIndex],string.Join(",",countries.Chosen),string.Join(",",excluded.Chosen),string.Join(",",hosts.Chosen),owned.IsChecked==true,ram.IsChecked==true);
+   byHost=byHost && exits.Shown;Warn(countryGap,byHost?"":words);Warn(hostGap,byHost?words:"");
   };
-  countries.Changed=excluded.Changed=()=>gap(false);
-  mode.SelectionChanged+=(o,e)=>{adjust();gap(false);};adjust();
-  var entry=EntryField(box,S(r,"id"));
-  Hint(box,"Connecting with a profile replaces the entry server rules under "+PathOf(5)+".");
+  countries.Changed=excluded.Changed=()=>gap(false);hosts.Changed=()=>gap(true);
+  exits.Changed=()=>{if(!exits.Shown)gap(false);};
+  RoutedEventHandler ticked=(o,e)=>gap(true);foreach(var c in new[]{owned,ram}){c.Checked+=ticked;c.Unchecked+=ticked;}
+  mode.SelectionChanged+=(o,e)=>{adjust();gap(false);};adjust();gap(false);
 
-  var options=Box(content);
-  Text(options,"Route preferences",17,White,true);Gap(options,5);
-  var split=Check(options,SplitTitle,Yes(p,"separate"));
-  var strict=Check(options,"Strict mode: disconnect if a hop ends up in the wrong country",Yes(p,"strict"));
-  Hint(options,"Strict mode works while this app or Stream Deck is running. After disconnecting, your traffic can leave outside the VPN.");
-  var privacy=Check(options,"Privacy Mode: choose an exit without pinging servers directly",(name=="" && seed==null) || Yes(p,"privacy"));
-  var test=Check(options,"Test the best five exits before connecting (takes a few minutes)",Yes(p,"test"));
-  owned=OwnedField(options,Yes(p,"owned"),()=>gap(true));
-  ram=RamField(options,Yes(p,"ram"),()=>gap(true));
-  hosts=HostField(options,S(p,"hosts"),()=>gap(true));hostGap=Warning(options);gap(false);
-  var dnsField=DnsPicker(options,Val(p,"dns") as Map);
   var actions=Find<StackPanel>("PageActions");
   string stored="";Func<string> fields=null;
+  // Opens the group with the mistake in it.
+  Action<Fold,Action> within=(f,check)=>{try{check();}catch{f.Show(true);throw;}};
   Func<string> save=()=>{
    string n=mine?Mine:title.Text.Trim();
    if(!Regex.IsMatch(n,@"^[a-zA-Z0-9_-]{1,32}$"))throw new Exception("Use 1–32 letters, digits, hyphens or underscores for the profile name.");
@@ -104,26 +136,29 @@ partial class Desktop {
    int i=mode.SelectedIndex;
    var include=i==4?countries.Codes():"";
    var skip=i<2?avoid.Codes():excluded.Codes();
-   var allow=i<2?"":only.Codes();
-   var block=i<2?skip:deny.Codes();
    if((i==4 && include=="") || (i==1 && skip==""))throw new Exception("Choose at least one country.");
-   string first=entry.Id();
-   if(first!="" && !EntryAllowed(entry.Country(),allow,block))throw new Exception("Entry server "+first+" is in a country this profile does not allow.");
-   CheckHome(first,entry.Country(),Modes[i],Home());
-   if(allow.Split(',').Intersect(block.Split(',')).Any(x=>x!=""))throw new Exception("The entry server cannot be both only in and never in the same country.");
+   string allow="",block=skip,companies="";Map profileDns=null;
+   within(entries,()=>{
+    if(i>1){allow=only.Codes();block=deny.Codes();}
+    if(first()!="" && !EntryAllowed(entry.Country(),allow,block))throw new Exception("Entry server "+first()+" is in a country this profile does not allow.");
+    CheckHome(first(),entry.Country(),Modes[i],Home());
+    if(allow.Split(',').Intersect(block.Split(',')).Any(x=>x!=""))throw new Exception("The entry server cannot be both only in and never in the same country.");
+   });
+   within(exits,()=>companies=hosts.Codes());
+   within(advanced,()=>profileDns=dnsField.Read());
    if(!mine && !n.Equals(name,StringComparison.OrdinalIgnoreCase) && Names().Contains(n,StringComparer.OrdinalIgnoreCase) && !Ask("Replace profile "+n+"?","Replace"))return null;
    var data=new Map{{"where",Modes[i]},{"countries",include},{"exclude",skip},{"relay",new Map{{"only",allow},{"exclude",block}}},
     {"privacy",privacy.IsChecked==true},{"test",test.IsChecked==true},{"strict",strict.IsChecked==true},{"separate",split.IsChecked==true}};
-   if(first!="")((Map)data["relay"])["id"]=first;
-   if(hosts()!="")data["hosts"]=hosts();
+   if(first()!="")((Map)data["relay"])["id"]=first();
+   if(companies!="")data["hosts"]=companies;
    if(owned.IsChecked==true)data["owned"]=true;
    if(ram.IsChecked==true)data["ram"]=true;
-   var profileDns=dnsField.Read();if(profileDns!=null)data["dns"]=profileDns;
+   if(profileDns!=null)data["dns"]=profileDns;
    if(mine){SaveMine(data);stored=fields();return Mine;}
    Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,n,Json.Serialize(data));
-   Note("Saved "+n);EditProfile(n);return n;
+   editor=null;ProfileList();Note("Saved "+n);return n;
   };
-  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,entry.Id(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts(),owned.IsChecked,ram.IsChecked,dnsField.Raw});
+  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,first(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts.Raw,owned.IsChecked,ram.IsChecked,dnsField.Raw});
   stored=fields();
   editor=new Editor{Auto=mine,Look=fields,Name=name,Changed=()=>fields()!=stored,Save=save};
   if(mine){
@@ -138,7 +173,7 @@ partial class Desktop {
    foreach(var rules in new[]{"Networks","AppProfiles","Schedules"})if(Value(rules)!="")Save(rules,Without(Value(rules),name));
    using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true)){key.DeleteValue(name);}
    if(Value("LastProfile").Trim('"')==name)Remember(Own());
-   editor=null;EditProfile("");Note("Deleted "+name);
+   editor=null;ProfileList();Note("Deleted "+name);
   });
   ((Button)actions.Children[actions.Children.Count-1]).Margin=new Thickness(0);
  }

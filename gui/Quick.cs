@@ -40,8 +40,13 @@ partial class Desktop {
   Func<string,string,bool,Map> there=(code,not,own)=>new Map{{"action","connect"},{"where","International"},{"countries",code},{"exclude",not},{"privacyMode",true},{"excludeHosts",string.Join(",",HostList(avoided))},{"ownedOnly",own},{"ramOnly",ram}};
   add("Connect to a server Mullvad owns","Fastest exit outside your country","owned hardware not rented",()=>Send(there("",S(rules,"exclude"),true)));
   foreach(var code in Served("exits").OrderBy(CountryName)){var c=code;add("Connect to "+CountryName(c),RouteGap("Countries",c,"",avoided,owned,ram)==""?"Fastest exit there":owned || ram?"No exits your settings allow":"Only at companies you avoid",c+" country",()=>Send(there(c,"",owned)));}
-  foreach(var p in Places){var x=p.Split('|');int n=int.Parse(x[1]);add(x[0],PathOf(n),x[2],()=>{Open(n);if(page==n)Reveal(x[0]);});}
+  foreach(var p in Places){var x=p.Split('|');int n=int.Parse(x[1]);add(x[0],PathOf(n),x[2],()=>{if(Find1(n))Reveal(x[0]);});}
   return all;
+ }
+ // The options of a route are in the form, so that opens for the profile in use.
+ bool Find1(int n){
+  Open(n);if(page!=n)return false;
+  if(n==1)EditProfile(LastProfile()==""?Mine:LastProfile());return true;
  }
  // Every typed word must start a word of the entry. Titles that begin with the text come first.
  static List<Hit> Match(List<Hit> all,string typed){

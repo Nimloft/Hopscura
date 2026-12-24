@@ -124,7 +124,6 @@ partial class Desktop {
   Must(TipHost(pair,"","") && !TipHost(pair,"\"0\"","") && !TipHost(pair,"","M247, datapacket"),"the hosting company tip");
   var hosted=WithHost(WithHost(fresh,"DataPacket"),"datapacket");Must(S(hosted,"hosts")=="DataPacket" && S(CleanProfile(hosted),"hosts")=="DataPacket" && S(WithRoute(hosted,0),"hosts")=="DataPacket" && also(hosted,true)=="No exits at DataPacket" && S(fresh,"hosts")=="","avoiding a hosting company");
   hosted["hosts"]="a;b";Must(CleanProfile(hosted)==null,"a bad hosting company in a backup");
-  Must(HostField(new StackPanel(),"m247,Old Host")()=="M247,Old Host","the hosting company boxes");
   Func<string,string,string> gone=(codes,avoided)=>HostGap(JoinHosts("{\"exits\":[{\"provider_id\":\"a\",\"country_code\":\"mx\"},{\"provider_id\":\"b\",\"country_code\":\"nl\"},{\"provider_id\":\"c\",\"country_code\":\"nl\"},{\"provider_id\":\"d\",\"country_code\":\"mx\"},{\"provider_id\":\"e\",\"country_code\":\"za\"}]}",
    "{\"wireguard\":{\"relays\":[{\"hostname\":\"a\",\"active\":true,\"provider\":\"DataPacket\"},{\"hostname\":\"b\",\"active\":true,\"provider\":\"DataPacket\"},{\"hostname\":\"c\",\"active\":true,\"provider\":\"M247\"},{\"hostname\":\"d\",\"active\":false,\"provider\":\"Tzulo\"},{\"hostname\":\"e\",\"active\":true,\"provider\":\"DataPacket\"}]}}"),codes.Split(','),avoided);
   Must(gone("MX","datapacket")=="Mexico only has exits at DataPacket, which you avoid, so Hopscura cannot connect with these settings.","a country with only an avoided company");
@@ -197,6 +196,10 @@ partial class Desktop {
  }
  // Checks that need the window's own state.
  void WindowChecks(){
+  var firms=HostField(new StackPanel(),"m247,Old Host");Must(firms.Codes()=="M247,Old Host","hosting companies that were saved");
+  firms.Search.Text="datapacket,";Must(firms.Codes()=="M247,Old Host,DataPacket" && firms.Search.Text=="","typing a hosting company");
+  firms.Search.Text="Nobody";Refused(()=>firms.Codes(),"a company that is not in the list");firms.Search.Text="tzu";Must(firms.Codes().EndsWith(",Tzulo"),"the start of a company's name");
+  var lands=Countries(new StackPanel(),"Test","nl","exits");lands.Search.Text="UK, bel";Must(lands.Codes()=="NL,GB,BE","countries by name: "+lands.Raw);
   // A task of this window keeps its name. One started elsewhere does not get it.
   requested=1000;expecting=true;runSeen=0;lastAction="entry";testing=true;
   FollowRun(500,"dns");bool early=lastAction=="entry" && expecting;FollowRun(1200,"");FollowRun(1200,"connect");
@@ -248,7 +251,7 @@ partial class Desktop {
   listBoard.Measure(new Size(660,400));listBoard.Arrange(new Rect(0,0,660,400));listBoard.UpdateLayout();var listPic=new RenderTargetBitmap(660,400,96,96,PixelFormats.Pbgra32);listPic.Render(listBoard);
   var listPng=new PngBitmapEncoder();listPng.Frames.Add(BitmapFrame.Create(listPic));using(var stream=File.Create(Path.Combine("backup","preview-list.png")))listPng.Save(stream);
   // Search opens a page and scrolls to the setting, so each one must be there.
-  foreach(var place in Places){var x=place.Split('|');Open(int.Parse(x[1]));var r=Find<Grid>("Root");r.Measure(new Size(1070,3000));r.Arrange(new Rect(0,0,1070,3000));r.UpdateLayout();Must(Titled(x[0])!=null,"search finds no "+x[0]+" on "+Pages[int.Parse(x[1])]);}
+  foreach(var place in Places){var x=place.Split('|');editor=null;Must(Find1(int.Parse(x[1])),"opening "+x[0]);var r=Find<Grid>("Root");r.Measure(new Size(1070,3000));r.Arrange(new Rect(0,0,1070,3000));r.UpdateLayout();Must(Titled(x[0])!=null,"search finds no "+x[0]+" on "+Pages[int.Parse(x[1])]);}
   // A wide window, a question and the tray menu.
   Open(0);var big=Find<Grid>("Root");big.Measure(new Size(1720,900));big.Arrange(new Rect(0,0,1720,900));big.UpdateLayout();
   Action<Visual,int,int,string> snap=(what,w,h,name)=>{var b=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);b.Render(what);var e=new PngBitmapEncoder();e.Frames.Add(BitmapFrame.Create(b));using(var stream=File.Create(Path.Combine("backup","preview-"+name+".png")))e.Save(stream);};
@@ -319,19 +322,23 @@ partial class Desktop {
   picked=true;shoot("apply",0,1070,900);shoot("apply-small",0,900,680);Recolour(true);shoot("apply-light",0,1070,900);ShowBeat(19);shoot("hare-light",-1,1070,900);Recolour(false);picked=false;
   state["relayHost"]=state["exitHost"]="DataPacket";state["exitOwned"]=false;state["exitRam"]=true;state["killSwitch"]="on";shoot("host",0,1070,772);shoot("host-small",0,900,680);
   state["route"]="Entry mismatch";shoot("mismatch",0,1070,772);
+  Action unfold=()=>{foreach(var x in Under(content).Where(e=>e.Tag is Action).ToList())((Action)x.Tag)();};
+  Open(1);EditProfile("Travel");shoot("form",-1,1070,0);unfold();shoot("form-open",-1,1070,0);shoot("form-small",-1,920,0);Recolour(true);shoot("form-light",-1,1070,0);Recolour(false);editor=null;
   Open(1);EditProfile(Mine);shoot("mine",-1,1070,0);editor=null;
   Must(RouteGap("International","TR","","DataPacket")=="" && RouteGap("Countries","TR,NL","NL","DataPacket").EndsWith("with these settings.") && RouteGap("Countries","TR","TR","DataPacket")=="","the routes that can run out of exits");
   Func<string[]> warned=()=>Under(content).OfType<TextBlock>().Where(t=>t.Visibility==Visibility.Visible && t.ActualHeight>0 && t.Text.Contains("which you avoid")).Select(t=>t.Text).ToArray();
+  Func<CheckBox> owned1=()=>(CheckBox)Titled(OwnedTitle);
   var turkey=Fresh();turkey["where"]="Countries";turkey["countries"]="TR";
   foreach(bool pale in new[]{false,true}){
    Recolour(pale);EditProfile("",-1,turkey);shoot("gap-none",-1,1070,0);Must(warned().Length==0,"a warning without an avoided company");
-   var tick=(CheckBox)Titled("DataPacket");tick.IsChecked=true;tick.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-   shoot(pale?"gap-host-light":"gap-host",-1,1070,0);Must(warned().Length==1,"the warning after choosing a company");
+   Under(content).OfType<TextBox>().First(t=>System.Windows.Automation.AutomationProperties.GetName(t)==HostTitle).Text="DataPacket,";
+   shoot("gap-closed",-1,1070,0);Must(warned().Length==1,"the warning while its group is closed");
+   unfold();owned1().IsChecked=true;owned1().IsChecked=false;shoot(pale?"gap-host-light":"gap-host",-1,1070,0);Must(warned().Length==1,"the warning after choosing a company");
    turkey["hosts"]="DataPacket";EditProfile("",-1,turkey);shoot(pale?"gap-light":"gap",-1,1070,0);Must(warned().Length==1,"the warning when opening a profile");turkey["hosts"]="";
   }
   Recolour(false);editor=null;
   var rented=Fresh();rented["where"]="Countries";rented["countries"]="TR";EditProfile("",-1,rented);
-  var ownTick=(CheckBox)Titled(OwnedTitle);ownTick.IsChecked=true;ownTick.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));shoot("owned",-1,1070,0);
+  owned1().IsChecked=true;shoot("owned",-1,1070,0);
   Must(Under(content).OfType<TextBlock>().Count(t=>t.Visibility==Visibility.Visible && t.ActualHeight>0 && t.Text.Contains("no exits that Mullvad owns"))==1 && editor.Changed(),"the warning after allowing only owned servers");editor=null;
   // The same on Overview, and in search.
   sampleMine=Fresh();sampleMine["where"]="Countries";sampleMine["countries"]="MX,NL";sampleMine["hosts"]="DataPacket";
