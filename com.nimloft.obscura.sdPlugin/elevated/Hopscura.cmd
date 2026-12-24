@@ -52,6 +52,7 @@ param(
     [switch]$AutoSwitch,                         # With -Monitor: switch to the fastest exit when the connection gets slow
     [switch]$LeakCheck,                          # Check that traffic and DNS go through the VPN, then exit
     [string]$StatusFile = '',                    # Write progress as JSON to this file (used by the Stream Deck plugin)
+    [string]$LogFile = '',                       # Write what a run did to this file: steps, times and error codes, nothing personal
     [string]$ResultFile = '',                    # Write the ranked exits as JSON to this file
     [string]$CancelFile = '',                    # Stop early, restoring the previous connection, when this file appears
     [string]$HeartbeatFile = '',                 # With -Monitor: stop when this file is not touched for 20 s
@@ -80,6 +81,7 @@ $SettingsKey = 'HKCU:\Software\Hopscura'
 $CatalogDir = Join-Path $env:LOCALAPPDATA 'Hopscura\catalog'   # Last server lists, for when the tunnel stops working
 $RouteFile = Join-Path $env:LOCALAPPDATA 'Hopscura\routes.ndjson'   # Latency samples. Too many for the registry
 $StateKey = 'HKLM:\SOFTWARE\Hopscura'         # Written by the SYSTEM DNS task
+$AboutPattern = '\A([0-9]{1,2}|[0-9]{2}:[0-9]{2})\z'   # What the timeline may say about a cause: hours or a time
 $LegacyName = 'ObscuraTool'                  # Earlier name. Only used to move existing settings
 $ServiceLog = Join-Path $env:windir 'System32\config\systemprofile\AppData\Local\Obscura\logs\rust-log.ndjson'
 $Filter = @{Owned=[bool]$OwnedOnly; RamOnly=[bool]$RamOnly; Provider=$Provider; MaxPerCity=$MaxPerCity}
@@ -137,11 +139,42 @@ function Write-WholeFile([string]$Path,[string]$Text) {
 
 # Progress for other programs (the Stream Deck plugin). Does nothing without -StatusFile.
 function Write-Status([string]$Stage,[hashtable]$Data = @{}) {
+    if ($LogFile) { Write-RunLog $Stage $Data }
     if (!$StatusFile) { return }
     if ($env:HOPSCURA_DESKTOP -eq '1') { $Data.origin = 'desktop' }
     $Data.stage = $Stage
     $Data.time = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
     try { Write-WholeFile $StatusFile (ConvertTo-Json $Data -Compress) } catch {}
+}
+
+# The log of a run (-LogFile). It must be safe to share, so it lists what may go in, not what may not: the name of the step,
+# the seconds since the start, and these numbers and yes/no values. Never text, a server, a place, an address or a name.
+function Write-RunLog([string]$Stage,[hashtable]$Data = @{}) {
+    if ($Stage -notmatch '\A[a-z]{1,14}\z') { return }
+    if (!$script:RunClock) { $script:RunClock = [Diagnostics.Stopwatch]::StartNew() }
+    $line = [string]::Format([cultureinfo]::InvariantCulture,'{0,6:0.0}  {1}',$script:RunClock.Elapsed.TotalSeconds,$Stage)
+    foreach ($name in 'round','rounds','of','visit','count','ms','down','up','ok','on','connected','entry','back','measured','enabled') {
+        $value = $Data[$name]
+        if ($value -is [bool]) { $line += " $name=$(([string]$value).ToLowerInvariant())" }
+        elseif ($value -is [int] -or $value -is [long] -or $value -is [double] -or $value -is [decimal]) { $line += " $name=" + ([IFormattable]$value).ToString('0.##',[cultureinfo]::InvariantCulture) }
+    }
+    if ([string]$Data.mode -match '\A[A-Za-z]{1,14}\z') { $line += " mode=$($Data.mode)" }
+    foreach ($name in 'killError','dnsError') { if ($Data[$name]) { $line += " $name=true" } }
+    # Some steps are reported many times while they wait.
+    if ($line.Substring(6) -ceq $script:RunLogLast) { return }
+    $script:RunLogLast = $line.Substring(6)
+    try { [IO.File]::AppendAllText($LogFile,"$line`r`n") } catch {}
+}
+
+# Where an error happened: its type, Windows' code for it and the lines of this file it came through, the innermost first.
+# Its text can hold a name, an address or a folder. With the version, the lines say which text it was.
+function Get-ErrorPlace($Problem) {
+    $x = $Problem.Exception
+    if (!$x) { return '' }
+    while ($x.InnerException -and ($x -is [Management.Automation.RuntimeException] -or $x -is [AggregateException])) { $x = $x.InnerException }
+    $code = if ($x -is [ComponentModel.Win32Exception]) { $x.NativeErrorCode } else { $x.HResult }
+    $lines = @(([string]$Problem.ScriptStackTrace) -split "`n" | ForEach-Object { if ($_ -match '([0-9]{1,6})\s*\z') { $Matches[1] } } | Select-Object -First 5)
+    return ("{0} 0x{1:x8}" -f ($x.GetType().Name -replace '[^A-Za-z]',''),$code) + $(if ($lines.Count) { " at $($lines -join '<')" })
 }
 
 # Says whether the VPN is up, so that nobody is told a connection was kept when there was none.
@@ -286,8 +319,8 @@ function New-RelayPolicy([string]$Only,[string]$Exclude,[string]$Entry) {
     $allowed = ConvertTo-CountrySet $Only 'Relay countries'
     $denied = ConvertTo-CountrySet $Exclude 'Excluded relays'
     foreach ($code in @($allowed) + @($denied)) {
-        if (!(Get-CountryRegion $code)) { throw "Unknown relay country: $code" }
-        if ($allowed.Contains($code) -and $denied.Contains($code)) { throw "Conflicting relay country: $code" }
+        if (!(Get-CountryRegion $code)) { throw "Unknown entry server country: $code" }
+        if ($allowed.Contains($code) -and $denied.Contains($code)) { throw "An entry server country is both allowed and avoided: $code" }
     }
     $made = @{only=($allowed -join ','); exclude=($denied -join ',')}
     if ($Entry) { $made.relay = $Entry }
@@ -307,7 +340,7 @@ function Use-BothHopPolicy {
     $IncludeSet = ConvertTo-CountrySet '' 'Exits'
     $ExcludeSet = $codes
     $ClearRelayFilter = $false
-    Write-Host "Both hops exclude $($Policy.exclude). Connecting replaces the persistent relay filter."
+    Write-Host "Both hops exclude $($Policy.exclude). Connecting replaces the entry server rules."
 }
 
 # The country used for separation changes with each exit. Keep the user's base
@@ -380,7 +413,7 @@ function New-RouteSample($State,$Measurements) {
         ms=$median; jitter=$jitter; attempts=$Measurements.Count; failed=($Measurements.Count-$good.Count)}
 }
 
-# The timeline: one JSON line per event, only on this PC. run.ps1 adds the jobs it runs, the monitor everything else.
+# The timeline: one JSON line per event, only on this PC. No names of networks, programs or profiles, and no addresses. run.ps1 adds the jobs it runs, the monitor everything else.
 function Write-Event([string]$Kind,[hashtable]$Data = @{}) {
     if ((Read-LocalText 'Timeline') -eq '0') { return }
     $path = Join-Path $env:LOCALAPPDATA 'Hopscura\events.ndjson'
@@ -390,6 +423,23 @@ function Write-Event([string]$Kind,[hashtable]$Data = @{}) {
         if ($file -and $file.Length -gt 200000) { [IO.File]::WriteAllLines($path,[string[]]@([IO.File]::ReadAllLines($path) | Select-Object -Last 500)) }
         [IO.File]::AppendAllText($path,(ConvertTo-Json $Data -Compress)+"`n")
     } catch {}
+}
+
+# Earlier versions wrote down the names of networks and programs, and the whole text of errors. Setup takes those out.
+function Clear-OldLogs {
+    $folder = Join-Path $env:LOCALAPPDATA 'Hopscura'
+    try { [IO.File]::Delete((Join-Path $folder 'last-run.log')) } catch {}
+    $path = Join-Path $folder 'events.ndjson'
+    if (![IO.File]::Exists($path)) { return }
+    $lines = @(foreach ($line in [IO.File]::ReadAllLines($path)) {
+        $e = try { $line | ConvertFrom-Json } catch {}
+        if (!$e -or !$e.k) { continue }
+        if ([string]$e.about -notmatch $AboutPattern) { $e.PSObject.Properties.Remove('about') }
+        if ($e.k -eq 'error') { $e.PSObject.Properties.Remove('text') }
+        $e.PSObject.Properties.Remove('note')
+        ConvertTo-Json $e -Compress
+    })
+    Write-WholeFile $path $(if ($lines.Count) { ($lines -join "`n")+"`n" } else { '' })
 }
 
 # What changed since the last monitor pass. $Expected: a Hopscura job did it, and run.ps1 has already written that down.
@@ -459,7 +509,7 @@ function Get-NetworkBinding($Network,$Bindings) {
     }
 }
 
-function Request-NetworkProfile($Name,$Network) { Send-Request @{action='connect'; profile=$Name; why='network'; about=[string]$Network} }
+function Request-NetworkProfile($Name) { Send-Request @{action='connect'; profile=$Name; why='network'} }
 
 # Queue a job for the elevated task, as the app and the keys do. False when another one is running.
 function Send-Request([hashtable]$Job) {
@@ -493,14 +543,14 @@ function Get-RelayBlocks($Policy,$List) {
     $blocked = @{}
     foreach ($r in $List) {
         $ip = [string]$r.ip_v4
-        if (!(Test-PublicAddress $ip) -or $r.country_code -notmatch '^[a-z]{2}$') { throw 'Invalid relay catalog. Firewall unchanged.' }
+        if (!(Test-PublicAddress $ip) -or $r.country_code -notmatch '^[a-z]{2}$') { throw 'The list of entry servers is not valid. Firewall unchanged.' }
         if (Test-Relay $Policy $r) { $allowed[$ip]=$true }
         else { $blocked[$ip]=$true }
     }
     if (!$allowed.Count -and $Policy.relay) { throw "Entry server $($Policy.relay) is not available, or your country rules do not allow it. Choose another. Firewall unchanged." }
     if (!$allowed.Count) { throw 'No permitted entry server. Firewall unchanged.' }
     foreach ($ip in $blocked.Keys) {
-        if ($allowed.ContainsKey($ip)) { throw 'Conflicting relay locations. Firewall unchanged.' }
+        if ($allowed.ContainsKey($ip)) { throw 'The list of entry servers contradicts itself. Firewall unchanged.' }
         $ip
     }
 }
@@ -511,7 +561,7 @@ function Set-RelayRule([string[]]$Addresses) {
         ($old | Get-NetFirewallApplicationFilter).Program -ne $RuleProgram)) { throw 'Unexpected firewall rule owner.' }
     if (!$Addresses.Count) {
         if ($old) { Remove-NetFirewallRule -Name $RuleName -PolicyStore PersistentStore -ErrorAction Stop }
-        if (Get-NetFirewallRule -Name $RuleName -PolicyStore ActiveStore -ErrorAction SilentlyContinue) { throw 'Relay block still active.' }
+        if (Get-NetFirewallRule -Name $RuleName -PolicyStore ActiveStore -ErrorAction SilentlyContinue) { throw 'The entry server block is still active.' }
         return
     }
     if (!(Test-Path -LiteralPath $RuleProgram)) { throw 'Standard Obscura executable not found.' }
@@ -527,7 +577,7 @@ function Set-RelayRule([string[]]$Addresses) {
     $ips = @(($active | Get-NetFirewallAddressFilter).RemoteAddress)
     if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block' -or $active.Direction -ne 'Outbound' -or
         ($active | Get-NetFirewallApplicationFilter).Program -ne $RuleProgram -or
-        (Compare-Object $Addresses $ips)) { throw 'Could not verify the active relay block.' }
+        (Compare-Object $Addresses $ips)) { throw 'Could not confirm that the entry servers are blocked.' }
 }
 
 # -List: the servers, when they were read already. Nothing can be read while the VPN is down and the kill switch is on.
@@ -545,7 +595,7 @@ function Set-RelayPolicy($Policy,$List,$Known) {
     $priorIPs = @()
     if ($priorRule) {
         $priorIPs = @(($priorRule | Get-NetFirewallAddressFilter).RemoteAddress)
-        if (!$priorIPs.Count -or 'Any' -in $priorIPs) { throw 'Unexpected relay rule scope.' }
+        if (!$priorIPs.Count -or 'Any' -in $priorIPs) { throw 'The entry server rule in Windows Firewall was changed by something else.' }
     }
     # What Undo-Connection goes back to: the rules before the first change.
     if (!$script:RulesBefore) { try { $script:RulesBefore = @{policy=(Read-RoutePolicy); blocks=$priorIPs} } catch {} }
@@ -556,7 +606,7 @@ function Set-RelayPolicy($Policy,$List,$Known) {
         try { Set-RelayRule $priorIPs } catch { Write-Warning "Firewall rollback failed: $_" }
         throw
     }
-    Write-Host "Obscura firewall: $($blocks.Count) blocked relay IPs. Persists until changed or cleared."
+    Write-Host "Obscura firewall: $($blocks.Count) blocked entry servers. Stays until changed or cleared."
 }
 
 # ============================================================================================
@@ -781,12 +831,16 @@ function Invoke-KillSwitch([string]$Mode,[bool]$Lan = $true) {
             if (!(Test-Path -LiteralPath $RuleProgram)) { throw 'Obscura was not found in its usual folder, so the kill switch could not let it through.' }
             if (Test-LocalDns) { throw 'Your DNS server is on your own network, which the kill switch blocks. Choose another DNS provider first.' }
             $null = Set-KillSwitchFilters $Lan $true
-            $connected = (Get-ObscuraState).State -eq 'connected'
+            $before = Get-KillSwitch
+            # It may be on already, and only the choice about the local network changes. That counts while traffic is held too.
+            $held = $before.on -and (Get-KillSwitchFilters) -gt 0
+            $connected = try { (Get-ObscuraState).State -eq 'connected' } catch { if (!$held) { throw }; $false }
             Save-KillSwitch $true $Lan
-            if ($connected) {
+            if ($connected -or $held) {
+                # Windows changes all filters or none, so after a refusal the earlier ones still work.
                 try { $null = Set-KillSwitchFilters $Lan $false }
-                catch { Save-KillSwitch $false $Lan; throw }
-                $text = 'Kill switch is on.'
+                catch { Save-KillSwitch $before.on $(if ($before.on) { $before.lan } else { $Lan }); throw }
+                $text = if ($connected) { 'Kill switch is on.' } else { 'Kill switch is on, and blocks the internet until the VPN is back.' }
             } else { $text = 'Kill switch is ready. It starts when Obscura connects.' }
         }
         'test' { $text = "Windows accepted all $(Set-KillSwitchFilters $Lan $true) filters. Nothing was changed." }
@@ -838,7 +892,7 @@ function Save-RouteProfile {
     } else {
         $exclude = Read-Choice 'Exclude exits (optional)'
         $null = ConvertTo-CountrySet $exclude 'Excluded exits'
-        $relay = New-RelayPolicy (Read-Choice 'Allow only relay countries (blank for any)') (Read-Choice 'Exclude relay countries (optional)')
+        $relay = New-RelayPolicy (Read-Choice 'Allow only entry servers in these countries (blank for any)') (Read-Choice 'Never enter through these countries (optional)')
     }
     $entry = Read-Choice 'Entry server, e.g. BRU-001 (blank lets Obscura pick the fastest)'
     if ($entry) { $relay.id = [string](New-RelayPolicy '' '' $entry).relay }
@@ -859,7 +913,7 @@ function Save-RouteProfile {
     }
     if (!(Test-Path $ProfileKey)) { $null = New-Item -Path $ProfileKey -Force }
     Set-ItemProperty -LiteralPath $ProfileKey -Name $name -Value (ConvertTo-Json $profile -Compress)
-    Write-Host "Saved $name. Applying a profile replaces the persistent Obscura relay filter."
+    Write-Host "Saved $name. Applying a profile replaces the entry server rules."
 }
 
 function Select-RouteProfile([string]$Name) {
@@ -1406,7 +1460,7 @@ function Undo-Connection($Saved) {
     $Policy = if ($before) { $before.policy } else { Read-RoutePolicy }
     if ($before) {
         try { Set-RelayPolicy $Policy $null $before.blocks }
-        catch { Write-Warning "Your earlier relay rules could not be put back: $($_.Exception.Message)" }
+        catch { Write-Warning "Your earlier entry server rules could not be put back: $($_.Exception.Message)" }
     }
     $script:RelayReady = $true
     if ($Saved.Active) { Write-Status 'connecting' @{back=$true} } else { Write-Status 'disconnecting' }
@@ -1648,7 +1702,7 @@ function Select-NewExit($Exits) {
 }
 
 function Get-Ranking([bool]$WantLocal) {
-    Write-Host 'Reading Obscura relay and exit lists...'
+    Write-Host 'Reading the entry server and exit lists...'
     Write-Status 'lists'
     if ($Policy.split) { $Policy = Get-BasePolicy $Policy }
     $script:CatalogOffline = $false
@@ -1739,7 +1793,7 @@ function Get-Ranking([bool]$WantLocal) {
         $source = Get-PhysicalAdapter
         if ($source) { Write-Host "Pinging from $($source.Name) ($($source.IP)), outside any VPN tunnel." }
         else { Write-Warning 'No physical adapter with a default route found. Pings use the normal route, which may be a VPN tunnel.' }
-        Write-Host "$($relays.Count) Obscura relays, $($exits.Count) exits ($skipped inactive, $filtered filtered out). Pinging $($addresses.Count) addresses."
+        Write-Host "$($relays.Count) entry servers, $($exits.Count) exits ($skipped inactive, $filtered filtered out). Pinging $($addresses.Count) addresses."
         $sourceIp = if ($source) { $source.IP } else { $null }
         Write-Status 'ping' @{round=0; of=$Samples; count=$addresses.Count}
         for ($round=1; $round -le $Samples; $round++) {
@@ -1771,14 +1825,14 @@ function Get-Ranking([bool]$WantLocal) {
             $logged = $live | Where-Object { $_.ID -eq $race.Chosen } | Select-Object -First 1
             if ($logged) { $relay = $logged; $basis = "Obscura's last relay race at $($race.Time.ToString('HH:mm'))" }
         }
-        if (!$relay.Place) { throw "No coordinates for relay city $($relay.City)." }
-        Write-Host "`nObscura relays (entry). Obscura picks the fastest itself." -ForegroundColor Cyan
+        if (!$relay.Place) { throw "No coordinates for the entry server city $($relay.City)." }
+        Write-Host "`nEntry servers. Obscura picks the fastest itself." -ForegroundColor Cyan
         $live | Select-Object -First 4 | ForEach-Object {
             $logMs = if ($race) { ($race.Relays | Where-Object Relay -eq $_.ID | Select-Object -First 1).Ms }
             [pscustomobject]@{Relay=$_.ID; City=$_.City; Ping="$($_.Ping) ms"; 'Obscura measured'=$(if ($null -ne $logMs) { "$logMs ms" } else { '-' })
                 Replies="$($_.Replies)/$Samples"}
         } | Format-Table -AutoSize | Out-Host
-        Write-Host "Expected relay: $($relay.ID), from $basis."
+        Write-Host "Expected entry server: $($relay.ID), from $basis."
 
         # Relay -> exit cannot be measured from outside the tunnel. Estimate two ways, keep the larger:
         #  distance (1 ms + 0.015 ms per km) and the triangle bound (your exit ping minus your relay ping).
@@ -1822,7 +1876,7 @@ function Get-Ranking([bool]$WantLocal) {
         } | Format-Table -AutoSize | Out-Host
     } else {
         Write-Host "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') | $($ranked.Count) of $($exits.Count) exits answered at least 80% of pings."
-        Write-Host "`nTop $Top exits $side $placeName  |  via relay $($relay.ID) ($($relay.City), $($relay.Ping) ms)" -ForegroundColor Cyan
+        Write-Host "`nTop $Top exits $side $placeName  |  via entry server $($relay.ID) ($($relay.City), $($relay.Ping) ms)" -ForegroundColor Cyan
         $index = 0
         $best | ForEach-Object {
             $index++
@@ -1831,7 +1885,7 @@ function Get-Ranking([bool]$WantLocal) {
                 Hosting="$($_.Exit.Host)$(if ($_.Exit.Owned) { ', owned' })$(if ($_.Exit.Ram) { ', RAM' })"}
         } | Format-Table -AutoSize -Wrap | Out-Host
         if ($best.Count -lt $Top) { Write-Host "Only $($best.Count) available." -ForegroundColor Yellow }
-        Write-Host "Estimate = your ping to $($relay.ID) + estimated relay-to-exit leg. Direct = your own ping to the exit."
+        Write-Host "Estimate = your ping to $($relay.ID) + the estimated leg from entry server to exit. Direct = your own ping to the exit."
         Write-Host "Max $(if ($Filter.MaxPerCity) { $Filter.MaxPerCity } else { 'unlimited' }) per city. 'owned' = Mullvad-owned hardware, 'RAM' = runs from RAM only."
     }
     if ($ResultFile) {
@@ -2012,7 +2066,7 @@ function Invoke-ConnectExit($Row) {
     $dnsError = Use-ProfileDns
     Write-Status 'connected' @{killError=$killError; exit=$Row.Exit.ID; server=$Row.Exit.Server; city=$Row.Exit.City; country=$Row.Exit.Code; ms=$estimate; dnsError=$dnsError}
     $race = Get-LastRelayRace $start.AddSeconds(-1)
-    if ($race) { Write-Host "Obscura's relay race: $(Format-RelayRace $race)" }
+    if ($race) { Write-Host "Obscura's entry server race: $(Format-RelayRace $race)" }
 }
 
 # ============================================================================================
@@ -3217,7 +3271,7 @@ function Update-NetworkGuard($Auto,[string]$Network,$State) {
     if ($Auto.guard -ceq $Network) { return }
     if ($State.State -eq 'connected') { $Auto.guard = $Network; return }
     if ($State.State -ne 'disconnected') { return }
-    if (Send-Request ((New-ConnectJob (Get-LastProfile)) + @{why='guard'; about=$Network})) {
+    if (Send-Request ((New-ConnectJob (Get-LastProfile)) + @{why='guard'})) {
         $Auto.guard = $Network
         Set-AutomationNote $Auto 'Connecting because this network is not trusted.'
     }
@@ -3268,7 +3322,7 @@ function Update-AppProfile($Auto,$State,$Bits,[datetime]$Now) {
         if ($answer -eq "$($p.id) no") { $Auto.pending = $null; $Auto.offer = $null; return }
         $go = $answer -eq "$($p.id) yes"
     }
-    if ($go -and (Send-Request ((New-ConnectJob $p.profile) + @{why=$(if ($p.opened) { 'program' } else { 'programend' }); about=$p.app}))) {
+    if ($go -and (Send-Request ((New-ConnectJob $p.profile) + @{why=$(if ($p.opened) { 'program' } else { 'programend' })}))) {
         Set-AutomationNote $Auto "$(if ($p.opened) { 'Switching for' } else { 'Switching back after' }) $($p.app)."
         $Auto.pending = $null; $Auto.offer = $null
     }
@@ -3557,13 +3611,13 @@ function Invoke-Monitor {
                 $networkError = ''
                 if (!$seen -or !$binding) { $handled = '' }
                 elseif ($seen -ceq $network -and $handled -cne "$seen|$binding") {
-                    if (Request-NetworkProfile $binding $seen) { $handled = "$seen|$binding" }
+                    if (Request-NetworkProfile $binding) { $handled = "$seen|$binding" }
                 }
                 $network = $seen
-            } catch { $networkError = $_.Exception.Message }
+            } catch { $networkError = Get-ErrorPlace $_ }
         }
-        $err = $null
-        try { $s = Get-ObscuraState } catch { $s = $null; $err = $_.Exception.Message }
+        $err = $null; $errAt = ''
+        try { $s = Get-ObscuraState } catch { $s = $null; $err = $_.Exception.Message; $errAt = Get-ErrorPlace $_ }
         if ($s -and $s.State -eq 'connected') {
             if ($HeartbeatFile -or $Monitor -or $Control) {
                 $rules = Read-RoutePolicy
@@ -3583,7 +3637,7 @@ function Invoke-Monitor {
                                 Start-Sleep -Milliseconds 750
                                 continue
                             }
-                        } catch { $err = $_.Exception.Message }
+                        } catch { $err = $_.Exception.Message; $errAt = Get-ErrorPlace $_ }
                     }
                 } elseif (!$violation) { $blockedReason = '' }
             }
@@ -3649,7 +3703,7 @@ function Invoke-Monitor {
         $data.dns=$dnsInfo; $data.dnsBlock=$dnsBlock; $data.obscura=$options
         $data.routes=$recentRoutes; $data.benchmarks=$recentBenchmarks
         if ($err) {
-            $data.text = $err
+            $data.text = $err; $data.errorAt = $errAt
             $service = Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue
             if (!$service) { $data.missing = $true }
             elseif ($service.Status -eq 'StartPending') { $data.text = "Obscura's service is starting." }
@@ -3681,7 +3735,7 @@ function Invoke-Monitor {
                     $recorded = $lastSample
                     Add-RouteSample (New-RouteSample $s (,$lastMs))
                     Add-LedgerSample $ledger $data.server $lastMs (Get-Date)
-                } catch { $data.historyError = $_.Exception.Message }
+                } catch { $data.historyError = Get-ErrorPlace $_ }
             }
         }
         # The port is only in Obscura's log, which can be a moment behind. Look a few times after connecting, then stop.
@@ -3695,14 +3749,14 @@ function Invoke-Monitor {
             try { Update-WireGuardKey -Idle } catch {}
             # Follows the PC to another network, and clears up after a connection that ended elsewhere.
             $lanOn = Get-LanAccess
-            if ($lanOn -or $lanSeen) { try { Sync-LanRoutes ($s.State -eq 'connected'); $lanSeen = $lanOn } catch { $data.lanError = $_.Exception.Message } }
+            if ($lanOn -or $lanSeen) { try { Sync-LanRoutes ($s.State -eq 'connected'); $lanSeen = $lanOn } catch { $data.lanError = Get-ErrorPlace $_ } }
         }
         if ($HeartbeatFile) {
             $clock = Get-Date
             try {
                 Add-Moment $ledger $clock $(if ($s) { $s.State } else { '' }) ([string]$data.server) ($jobRunning -or $blockedReason)
                 if (($clock-$ledger.saved).TotalSeconds -ge 60) { Save-Ledger $ledger $clock }
-            } catch { $data.historyError = $_.Exception.Message }
+            } catch { $data.historyError = Get-ErrorPlace $_ }
             $bits = $null
             if ($null -ne $data.rx) {
                 $total = $data.rx + $data.tx
@@ -3717,7 +3771,7 @@ function Invoke-Monitor {
                     }
                     Update-AppProfile $auto $s $bits $clock
                     Update-Rotation $auto $s $bits $clock
-                } catch { $data.autoError = $_.Exception.Message }
+                } catch { $data.autoError = Get-ErrorPlace $_ }
             }
             if ($s) { foreach ($event in @(Get-MonitorEvents $noted $s.State ([string]$data.server) ([string]$data.city) $kill $quality $blockedReason $jobRunning)) { Write-Event $event.k $event } }
             $data.rotateAt = $auto.rotateAt
@@ -3801,6 +3855,7 @@ function Invoke-LeakCheck {
     if ($state -and $state.State -ne 'connected') { Write-Host 'Obscura is not connected, so traffic goes out directly. That is expected.' }
     elseif (!$exitOk) { Write-Host 'Traffic is NOT going through the VPN.' -ForegroundColor Red }
     elseif ($ipv6 -eq 'leak') { Write-Host 'IPv6 traffic leaves outside the VPN. Turn IPv6 off for your network adapter, or turn on the kill switch.' -ForegroundColor Red }
+    elseif ($dnsOk -and $ipv6 -eq 'unknown') { Write-Host 'Traffic and DNS go through the VPN. IPv6 works here but could not be checked, so run the check again.' -ForegroundColor Yellow }
     elseif ($dnsOk) { Write-Host 'No leaks: traffic goes through the VPN, and DNS goes to Mullvad DNS or the DNS you chose.' -ForegroundColor Green }
     elseif ($resolvers.Count -and $custom.provider -eq 'network') { Write-Host 'Traffic goes through the VPN. DNS goes to your own network, outside the VPN, as you chose.' -ForegroundColor Yellow }
     elseif ($resolvers.Count -and $custom -and !$provider.Count) { Write-Host 'Traffic goes through the VPN. The DNS servers seen could not be matched to your custom DNS provider, so check them above.' -ForegroundColor Yellow }
@@ -3861,7 +3916,7 @@ if ($KillSwitch) {
     return
 }
 Move-LegacyState
-if ($Migrate) { try { Update-DnsTask; Restart-DnsRelay } catch { Write-Warning "Could not update the DNS task: $($_.Exception.Message)" }; return }
+if ($Migrate) { Clear-OldLogs; try { Update-DnsTask; Restart-DnsRelay } catch { Write-Warning "Could not update the DNS task: $($_.Exception.Message)" }; return }
 if ($Cleanup) {
     if (!$Admin) { throw 'Removing Hopscura needs administrator rights.' }
     Save-KillSwitch $false $true
@@ -3876,7 +3931,7 @@ if ($DnsAction) {
     if (!$Admin) { throw 'Changing DNS needs administrator rights.' }
     try { Invoke-DnsAction $DnsAction $DnsSpec }
     catch {
-        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled' @{text='Cancelled.'}; exit 2 }
+        if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
     }
     return
@@ -3916,7 +3971,7 @@ $InheritedCountry = ''
 if ($Policy.strict -and !$ClearRelayFilter -and !$BothHops -and !$ProfileName -and ($ExitId -or !$StrictCountries)) {
     # An unscoped recovery or direct selection must not silently move the strict pin.
     $InheritedCountry = $Policy.exitCountry
-    if ($InheritedCountry -notmatch '^[a-z]{2}$') { throw 'Invalid saved strict country. Reset the relay policy.' }
+    if ($InheritedCountry -notmatch '^[a-z]{2}$') { throw 'Invalid saved strict country. Restore the defaults under Protection > Firewall.' }
     $StrictCountries = $true
     if ($Policy.split) { $SeparateCountries=$true }
 }
@@ -3925,7 +3980,7 @@ if (!$RelayCountries -and !$ExcludeRelays -and !$EntryServer -and !$ClearRelayFi
     if ($Policy.strict) { $StrictCountries=$true }
 }
 if ($RelayCountries -or $ExcludeRelays -or $EntryServer) {
-    if ($ClearRelayFilter) { throw 'Cannot clear and apply relay filters together.' }
+    if ($ClearRelayFilter) { throw 'Cannot clear and set entry server rules together.' }
     $Policy = New-RelayPolicy $RelayCountries $ExcludeRelays $EntryServer
 } elseif ($ClearRelayFilter) {
     $Policy = New-RelayPolicy '' ''
@@ -4080,8 +4135,8 @@ while ($true) {
             if ($null -ne $hops.owned) { Write-Host "Exit server: $(if ($hops.owned) { 'owned by Mullvad' } else { 'rented by Mullvad' })$(if ($hops.exit) { ", hosted by $($hops.exit)" })$(if ($hops.ram) { ', RAM-only' })" }
         }
         $activePolicy = Read-RoutePolicy
-        Write-Host "Persistent relay filter | allow: $($activePolicy.only) | exclude: $($activePolicy.exclude)$(if ($activePolicy.relay) { " | entry server: $($activePolicy.relay)" })$(if ($activePolicy.skip) { " | skipped for now: $($activePolicy.skip)" })"
-        Write-Host '[R] Apply relay filter   [C] Clear firewall filter   [S] Save profile   [P] Connect profile'
+        Write-Host "Entry server rules | allow: $($activePolicy.only) | exclude: $($activePolicy.exclude)$(if ($activePolicy.relay) { " | entry server: $($activePolicy.relay)" })$(if ($activePolicy.skip) { " | skipped for now: $($activePolicy.skip)" })"
+        Write-Host '[R] Set entry server rules   [C] Clear them   [S] Save profile   [P] Connect profile'
     }
     Write-Host "[M] Privacy Mode (no direct pings): $([bool]$PrivacyMode)"
     if ($Control) { Write-Host "DNS: $(Format-DnsState)" }
@@ -4097,7 +4152,7 @@ while ($true) {
     }
     if ($Control) {
         Write-Host "[A] Connect both hops outside $country   [X] Connect excluding countries on both hops"
-        Write-Host '    Replaces the persistent relay filter. C clears it.'
+        Write-Host '    Replaces the entry server rules. C clears them.'
     }
     Write-Host "[D] Different countries: $([bool]$SeparateCountries)   [E] Strict mode (disconnect on a wrong country): $([bool]$StrictCountries)"
     Write-Host '[B] Benchmark top three and connect   [H] Route history   [N] Network profiles   [F] Firewall'
@@ -4130,8 +4185,8 @@ while ($true) {
             'F' { if ($Control) { if ((Read-Choice 'Refresh blocked IPs first? [Y/N]') -eq 'Y') { Set-RelayPolicy (Read-RoutePolicy) }; Get-FirewallReport } }
             'M' { $PrivacyMode = !$PrivacyMode }
             'R' { if ($Control) {
-                $next = New-RelayPolicy (Read-Choice 'Allow only relay countries (DE,NL or blank)') (Read-Choice 'Exclude relay countries (GB,US or blank)') (Read-Choice 'Only this entry server (e.g. BRU-001, or blank)')
-                if (!$next.only -and !$next.exclude -and !$next.relay) { throw 'Use C to clear the filter.' }
+                $next = New-RelayPolicy (Read-Choice 'Allow only entry servers in these countries (DE,NL or blank)') (Read-Choice 'Never enter through these countries (GB,US or blank)') (Read-Choice 'Only this entry server (e.g. BRU-001, or blank)')
+                if (!$next.only -and !$next.exclude -and !$next.relay) { throw 'Use C to clear the rules.' }
                 Set-RelayPolicy $next
                 $Policy = $next
                 $script:RelayReady = $false
@@ -4146,7 +4201,7 @@ while ($true) {
             'P' { if ($Control) {
                 if (!(Test-Path $ProfileKey)) { throw 'Save a profile with S first.' }
                 Write-Host "Profiles: $((Get-Item $ProfileKey).GetValueNames() -join ', ')"
-                $name = Read-Choice 'Connect profile (replaces the persistent relay filter)'
+                $name = Read-Choice 'Connect profile (replaces the entry server rules)'
                 if ($name) {
                     $priorPrivacy = $PrivacyMode; $priorSplit=$SeparateCountries; $priorStrict=$StrictCountries; $priorFilter=$Filter
                     try {

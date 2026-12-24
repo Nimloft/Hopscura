@@ -36,7 +36,7 @@ function Save-RouteProfile {
     } else {
         $exclude = Read-Choice 'Exclude exits (optional)'
         $null = ConvertTo-CountrySet $exclude 'Excluded exits'
-        $relay = New-RelayPolicy (Read-Choice 'Allow only relay countries (blank for any)') (Read-Choice 'Exclude relay countries (optional)')
+        $relay = New-RelayPolicy (Read-Choice 'Allow only entry servers in these countries (blank for any)') (Read-Choice 'Never enter through these countries (optional)')
     }
     $entry = Read-Choice 'Entry server, e.g. BRU-001 (blank lets Obscura pick the fastest)'
     if ($entry) { $relay.id = [string](New-RelayPolicy '' '' $entry).relay }
@@ -57,7 +57,7 @@ function Save-RouteProfile {
     }
     if (!(Test-Path $ProfileKey)) { $null = New-Item -Path $ProfileKey -Force }
     Set-ItemProperty -LiteralPath $ProfileKey -Name $name -Value (ConvertTo-Json $profile -Compress)
-    Write-Host "Saved $name. Applying a profile replaces the persistent Obscura relay filter."
+    Write-Host "Saved $name. Applying a profile replaces the entry server rules."
 }
 
 function Select-RouteProfile([string]$Name) {

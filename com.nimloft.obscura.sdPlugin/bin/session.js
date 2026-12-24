@@ -54,7 +54,7 @@ class Sessions {
     if (m.exit!==a.exit || (m.relay && a.relay && a.relay!==m.relay)) {
       const changed=m.exit!==a.exit;
       a.events.push({time:now,from:a.exit,to:m.exit,oldRelay:a.relay,relay:m.relay,
-        reason:reason || (changed?'External switch':'Relay change')});
+        reason:reason || (changed?'External switch':'Entry change')});
       if (a.events.length>100) a.events.shift();
       if (changed) a.switches++;
       a.exit=m.exit;

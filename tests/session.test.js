@@ -102,6 +102,13 @@ test('switching leaves an exit with failing probes, and works without ping estim
   s.db.servers.usually.avg=35;
   assert.equal(s.candidate([{id:'usually',ms:null},{id:'new-one',ms:null}],now).target,'usually');
 });
+test('a leak check is green only when everything was checked',()=>{
+  const {isPrivate,privacy}=require(root+'bin/dashboard.js'),fine={mullvad:true,dnsOk:true,checked:1,ipv6:'none'};
+  for(const [change,ok] of [[{},true],[{ipv6:'vpn'},true],[{ipv6:undefined},true],[{ipv6:'leak'},false],[{ipv6:'unknown'},false],[{dnsOk:false},false],[{mullvad:false},false]])
+    assert.equal(isPrivate({...fine,...change}),ok,JSON.stringify(change));
+  assert.equal(isPrivate(null),false);
+  assert.deepEqual(privacy({...fine,ipv6:'unknown'}),['Mullvad exit','IPv6 unknown']);
+});
 test('privacy and favourite requests are constrained',()=>{
   assert.deepEqual(buildRequest('privacy'),{action:'privacy'});
   assert.equal(favorite({server:'NL-AMS-WG-006'}),base.exit);

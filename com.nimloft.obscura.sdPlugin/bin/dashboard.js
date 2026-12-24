@@ -12,8 +12,10 @@ const time=t=>new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',ho
 const pageCount=9;
 function privacy(p){
   if(!p) return ['Not checked','Press to test'];
-  return [p.mullvad?'Mullvad exit':'Check exit',p.ipv6==='leak'?'IPv6 leaks':p.dnsOk?'DNS expected':p.checked?'Review DNS':'DNS unknown'];
+  return [p.mullvad?'Mullvad exit':'Check exit',p.ipv6==='leak'?'IPv6 leaks':!p.dnsOk?(p.checked?'Review DNS':'DNS unknown'):p.ipv6==='unknown'?'IPv6 unknown':'DNS expected'];
 }
+// Only when everything was checked and fine.
+function isPrivate(p){return !!(p && p.mullvad && p.dnsOk && p.ipv6!=='leak' && p.ipv6!=='unknown');}
 function dashboard(a,s,m,now){
   const n=a.selected||0, live=m.source==='monitor' && m.state==='connected' && s.active;
   const stats=metrics(s.points);
@@ -49,7 +51,7 @@ function dashboard(a,s,m,now){
   if(n===5){
     const p=s.privacy;
     return page('PRIVACY',...privacy(p),p?time(p.time)+' / Press to test':'Mullvad + your DNS',
-      {color:p?.mullvad && p.dnsOk && p.ipv6!=='leak'?'#55e3be':'#ffb020'});
+      {color:isPrivate(p)?'#55e3be':'#ffb020'});
   }
   const timer=s.db.timer;
   if(m.route && /mismatch|Incomplete|Same country/.test(m.route)) return page('CHECK ROUTE',m.route,
@@ -78,7 +80,7 @@ function utilityKey(type,a,s,m,now){
       paused:'Paused '+Math.max(1,Math.ceil((d.pausedUntil-now)/60000))+'m'}[d.health]||'Unknown';
     return card('DNS',[name.charAt(0).toUpperCase()+name.slice(1),status],d.health==='ok' && d.provider!=='network');
   }
-  if(type==='privacy') return card('PRIVACY',privacy(s.privacy),s.privacy?.mullvad&&s.privacy?.dnsOk&&s.privacy.ipv6!=='leak');
+  if(type==='privacy') return card('PRIVACY',privacy(s.privacy),isPrivate(s.privacy));
   if(type==='timer'){
     const t=s.db.timer;
     return t?card(t.mode==='pause'?'RESUME':'STOP IN',[duration(t.due-now),'Tap to cancel'],true)
@@ -92,4 +94,4 @@ function favorite(settings){
   const id=String(settings.server||'').trim().toLowerCase();
   return id && !id.startsWith('mullvad-')?'mullvad-'+id:id;
 }
-module.exports={dashboard,duration,utilityKey,pageCount,privacy,favorite};
+module.exports={dashboard,duration,utilityKey,pageCount,privacy,isPrivate,favorite};

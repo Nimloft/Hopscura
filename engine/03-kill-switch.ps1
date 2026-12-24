@@ -220,12 +220,16 @@ function Invoke-KillSwitch([string]$Mode,[bool]$Lan = $true) {
             if (!(Test-Path -LiteralPath $RuleProgram)) { throw 'Obscura was not found in its usual folder, so the kill switch could not let it through.' }
             if (Test-LocalDns) { throw 'Your DNS server is on your own network, which the kill switch blocks. Choose another DNS provider first.' }
             $null = Set-KillSwitchFilters $Lan $true
-            $connected = (Get-ObscuraState).State -eq 'connected'
+            $before = Get-KillSwitch
+            # It may be on already, and only the choice about the local network changes. That counts while traffic is held too.
+            $held = $before.on -and (Get-KillSwitchFilters) -gt 0
+            $connected = try { (Get-ObscuraState).State -eq 'connected' } catch { if (!$held) { throw }; $false }
             Save-KillSwitch $true $Lan
-            if ($connected) {
+            if ($connected -or $held) {
+                # Windows changes all filters or none, so after a refusal the earlier ones still work.
                 try { $null = Set-KillSwitchFilters $Lan $false }
-                catch { Save-KillSwitch $false $Lan; throw }
-                $text = 'Kill switch is on.'
+                catch { Save-KillSwitch $before.on $(if ($before.on) { $before.lan } else { $Lan }); throw }
+                $text = if ($connected) { 'Kill switch is on.' } else { 'Kill switch is on, and blocks the internet until the VPN is back.' }
             } else { $text = 'Kill switch is ready. It starts when Obscura connects.' }
         }
         'test' { $text = "Windows accepted all $(Set-KillSwitchFilters $Lan $true) filters. Nothing was changed." }

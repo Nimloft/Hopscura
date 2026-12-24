@@ -41,7 +41,7 @@ function Select-NewExit($Exits) {
 }
 
 function Get-Ranking([bool]$WantLocal) {
-    Write-Host 'Reading Obscura relay and exit lists...'
+    Write-Host 'Reading the entry server and exit lists...'
     Write-Status 'lists'
     if ($Policy.split) { $Policy = Get-BasePolicy $Policy }
     $script:CatalogOffline = $false
@@ -132,7 +132,7 @@ function Get-Ranking([bool]$WantLocal) {
         $source = Get-PhysicalAdapter
         if ($source) { Write-Host "Pinging from $($source.Name) ($($source.IP)), outside any VPN tunnel." }
         else { Write-Warning 'No physical adapter with a default route found. Pings use the normal route, which may be a VPN tunnel.' }
-        Write-Host "$($relays.Count) Obscura relays, $($exits.Count) exits ($skipped inactive, $filtered filtered out). Pinging $($addresses.Count) addresses."
+        Write-Host "$($relays.Count) entry servers, $($exits.Count) exits ($skipped inactive, $filtered filtered out). Pinging $($addresses.Count) addresses."
         $sourceIp = if ($source) { $source.IP } else { $null }
         Write-Status 'ping' @{round=0; of=$Samples; count=$addresses.Count}
         for ($round=1; $round -le $Samples; $round++) {
@@ -164,14 +164,14 @@ function Get-Ranking([bool]$WantLocal) {
             $logged = $live | Where-Object { $_.ID -eq $race.Chosen } | Select-Object -First 1
             if ($logged) { $relay = $logged; $basis = "Obscura's last relay race at $($race.Time.ToString('HH:mm'))" }
         }
-        if (!$relay.Place) { throw "No coordinates for relay city $($relay.City)." }
-        Write-Host "`nObscura relays (entry). Obscura picks the fastest itself." -ForegroundColor Cyan
+        if (!$relay.Place) { throw "No coordinates for the entry server city $($relay.City)." }
+        Write-Host "`nEntry servers. Obscura picks the fastest itself." -ForegroundColor Cyan
         $live | Select-Object -First 4 | ForEach-Object {
             $logMs = if ($race) { ($race.Relays | Where-Object Relay -eq $_.ID | Select-Object -First 1).Ms }
             [pscustomobject]@{Relay=$_.ID; City=$_.City; Ping="$($_.Ping) ms"; 'Obscura measured'=$(if ($null -ne $logMs) { "$logMs ms" } else { '-' })
                 Replies="$($_.Replies)/$Samples"}
         } | Format-Table -AutoSize | Out-Host
-        Write-Host "Expected relay: $($relay.ID), from $basis."
+        Write-Host "Expected entry server: $($relay.ID), from $basis."
 
         # Relay -> exit cannot be measured from outside the tunnel. Estimate two ways, keep the larger:
         #  distance (1 ms + 0.015 ms per km) and the triangle bound (your exit ping minus your relay ping).
@@ -215,7 +215,7 @@ function Get-Ranking([bool]$WantLocal) {
         } | Format-Table -AutoSize | Out-Host
     } else {
         Write-Host "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') | $($ranked.Count) of $($exits.Count) exits answered at least 80% of pings."
-        Write-Host "`nTop $Top exits $side $placeName  |  via relay $($relay.ID) ($($relay.City), $($relay.Ping) ms)" -ForegroundColor Cyan
+        Write-Host "`nTop $Top exits $side $placeName  |  via entry server $($relay.ID) ($($relay.City), $($relay.Ping) ms)" -ForegroundColor Cyan
         $index = 0
         $best | ForEach-Object {
             $index++
@@ -224,7 +224,7 @@ function Get-Ranking([bool]$WantLocal) {
                 Hosting="$($_.Exit.Host)$(if ($_.Exit.Owned) { ', owned' })$(if ($_.Exit.Ram) { ', RAM' })"}
         } | Format-Table -AutoSize -Wrap | Out-Host
         if ($best.Count -lt $Top) { Write-Host "Only $($best.Count) available." -ForegroundColor Yellow }
-        Write-Host "Estimate = your ping to $($relay.ID) + estimated relay-to-exit leg. Direct = your own ping to the exit."
+        Write-Host "Estimate = your ping to $($relay.ID) + the estimated leg from entry server to exit. Direct = your own ping to the exit."
         Write-Host "Max $(if ($Filter.MaxPerCity) { $Filter.MaxPerCity } else { 'unlimited' }) per city. 'owned' = Mullvad-owned hardware, 'RAM' = runs from RAM only."
     }
     if ($ResultFile) {

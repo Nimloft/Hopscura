@@ -47,7 +47,7 @@ partial class Desktop {
   obscuraRotate=Btn(line,"Change it now",()=>Send(new Map{{"action","obscura"},{"name","rotateKey"}}));
   obscuraRotate.ToolTip="Replaces the key this PC uses with the exit. Used from the next connection.";obscuraRotate.Margin=new Thickness(0);
   keyChange=Named(Choice(pick,KeyNames,Math.Max(0,Array.IndexOf(KeyTimes,Value("KeyChange").Trim('"')))),"Change the WireGuard key");
-  keyChange.SelectionChanged+=(o,e)=>Safe(()=>{Save("KeyChange",KeyTimes[keyChange.SelectedIndex]);Note(keyChange.SelectedIndex==0?"Obscura changes the key by itself.":"Saved. The key changes "+KeyNames[keyChange.SelectedIndex].ToLowerInvariant()+".");});
+  keyChange.SelectionChanged+=(o,e)=>Safe(()=>{Save("KeyChange",KeyTimes[keyChange.SelectedIndex]);Note(keyChange.SelectedIndex==0?"Obscura changes the key by itself.":"Saved. The key changes "+char.ToLowerInvariant(KeyNames[keyChange.SelectedIndex][0])+KeyNames[keyChange.SelectedIndex].Substring(1)+".");});
   keyText=Text(keys,"",13,Muted);keyText.Margin=new Thickness(0,9,0,0);
 
   var near=Box(content);

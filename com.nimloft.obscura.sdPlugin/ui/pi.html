@@ -23,11 +23,11 @@
   <p id="update" class="hidden"><span id="updateText"></span> <button type="button" id="updateLink">See what's new</button></p>
   <div class="row"><label for="profile">Saved profile</label><input id="profile" list="profiles" type="text" maxlength="32" placeholder="Optional name from tool"></div>
   <datalist id="profiles"></datalist>
-  <p>Save profiles in Hopscura or press S in the terminal. A name overrides the connection settings below, including the persistent relay filter.</p>
+  <p>Save profiles in Hopscura or press S in the terminal. A name overrides the connection settings below, including the entry server rules.</p>
   <section id="custom">
   <div class="row"><label for="privacyMode">Privacy Mode</label><span class="check"><input type="checkbox" id="privacyMode">Choose exits without pinging servers</span></div>
-  <p id="privacyHint">Uses past sessions, then the exits nearest your Windows region. Server lists still download. Obscura still tests relays.</p>
-  <div class="row"><label for="separateCountries">Separation</label><span class="check"><input type="checkbox" id="separateCountries">Different countries for each hop</span></div>
+  <p id="privacyHint">Uses past sessions, then the exits nearest your Windows region. Server lists still download. Obscura still tests entry servers.</p>
+  <div class="row"><label for="separateCountries">Hops</label><span class="check"><input type="checkbox" id="separateCountries">Different countries for each hop</span></div>
   <div class="row"><label for="strictCountries">Strict mode</label><span class="check"><input type="checkbox" id="strictCountries">Disconnect if a hop is in the wrong country</span></div>
   <p>Strict mode checks exits before connecting. Keep Stream Deck or the app running to detect later country changes. External switches can connect briefly before disconnection. Other traffic can resume after disconnect.</p>
   <div class="row"><label for="bothHops">Route</label><select id="bothHops">
@@ -38,11 +38,11 @@
   <div id="shared">
     <div class="row"><label for="avoidCountries">Exclude both</label><input type="text" id="avoidCountries" placeholder="GB, US or EU"></div>
     <p id="homeHint">Your Windows region is always excluded. Extra exclusions are optional.</p>
-    <p>Connecting replaces the persistent Obscura firewall filter. Obscura races eligible relays.</p>
+    <p>Connecting replaces the entry server rules. Obscura uses the fastest entry server they allow.</p>
   </div>
   <div id="separate">
   <div class="row"><label for="relayMode">Entry server</label><select id="relayMode">
-    <option value="inherit">Keep active filter</option><option value="filter">Set country filter</option><option value="entry">Use one entry server</option><option value="clear">Clear filter on connect</option>
+    <option value="inherit">Keep the current rules</option><option value="filter">Choose countries</option><option value="entry">Use one entry server</option><option value="clear">Allow every entry server</option>
   </select></div>
   <div id="relayFields">
     <div class="row"><label for="relayCountries">Enter through</label><input type="text" id="relayCountries" placeholder="DE, NL or blank for any"></div>

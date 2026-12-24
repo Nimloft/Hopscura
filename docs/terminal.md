@@ -50,6 +50,7 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 | `-DnsSpec` | | With `-DnsAction`: its options as JSON |
 | `-Monitor` | | Watch the connection until Ctrl+C. Add `-AutoSwitch` to switch to the fastest exit when it gets slow, at most every 10 minutes |
 | `-StatusFile` | | Write progress as JSON to this file, for other programs |
+| `-LogFile` | | Add the steps, times and numbers of a run to this file, without servers, places, addresses or names |
 | `-ResultFile` | | With a ranking: write the ranked exits as JSON to this file |
 | `-CancelFile` | | Stop the ranking or exit test when this file appears, keeping the connection as it was |
 | `-HeartbeatFile` | | With `-Monitor`: stop when this file has not been touched for 20 seconds |
@@ -58,7 +59,7 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 
 ## Timeline
 
-Connections, drops and changes are added to `%LOCALAPPDATA%\Hopscura\events.ndjson`, one JSON object per line: `k` is the kind, `t` the time in milliseconds and `why` what caused it. The file is trimmed to the last 500 events when it passes 200 KB. Turn it off on the app's **Timeline** page.
+Connections, drops and changes are added to `%LOCALAPPDATA%\Hopscura\events.ndjson`, one JSON object per line: `k` is the kind, `t` the time in milliseconds and `why` what caused it. It has no names of networks, programs or profiles, no addresses, and an error only when its text is a fixed one. The file is trimmed to the last 500 events when it passes 200 KB. Turn it off on the app's **Timeline** page.
 
 ## Connection warnings
 
@@ -85,7 +86,7 @@ Hopscura.cmd -BothHops Abroad -AvoidCountries 'DE,NL' -PrivacyMode -RankOnly
 Hopscura.cmd -BothHops Exclude -AvoidCountries 'GB,US' -PrivacyMode -RankOnly
 ```
 
-These commands preview a shortlist. Replace `-RankOnly` with `-CompareRoutes -SeparateCountries -StrictCountries` to benchmark with different countries for each hop and enforce the selected route. This changes the persistent relay filter.
+These commands preview a shortlist. Replace `-RankOnly` with `-CompareRoutes -SeparateCountries -StrictCountries` to benchmark with different countries for each hop and enforce the selected route. This changes the entry server rules.
 
 ## DNS and settings
 

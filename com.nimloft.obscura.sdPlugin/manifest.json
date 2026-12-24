@@ -166,10 +166,10 @@
       ]
     },
     {
-      "Name": "Relay firewall",
+      "Name": "Entry server firewall",
       "UUID": "com.nimloft.obscura.firewall",
       "Icon": "imgs/actions/connect",
-      "Tooltip": "Inspect the active block, refresh relay addresses or hold to restore defaults.",
+      "Tooltip": "Check blocked entry servers, update the server list or hold to restore the defaults.",
       "Controllers": [
         "Keypad"
       ],

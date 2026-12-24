@@ -113,7 +113,7 @@ function Update-NetworkGuard($Auto,[string]$Network,$State) {
     if ($Auto.guard -ceq $Network) { return }
     if ($State.State -eq 'connected') { $Auto.guard = $Network; return }
     if ($State.State -ne 'disconnected') { return }
-    if (Send-Request ((New-ConnectJob (Get-LastProfile)) + @{why='guard'; about=$Network})) {
+    if (Send-Request ((New-ConnectJob (Get-LastProfile)) + @{why='guard'})) {
         $Auto.guard = $Network
         Set-AutomationNote $Auto 'Connecting because this network is not trusted.'
     }
@@ -164,7 +164,7 @@ function Update-AppProfile($Auto,$State,$Bits,[datetime]$Now) {
         if ($answer -eq "$($p.id) no") { $Auto.pending = $null; $Auto.offer = $null; return }
         $go = $answer -eq "$($p.id) yes"
     }
-    if ($go -and (Send-Request ((New-ConnectJob $p.profile) + @{why=$(if ($p.opened) { 'program' } else { 'programend' }); about=$p.app}))) {
+    if ($go -and (Send-Request ((New-ConnectJob $p.profile) + @{why=$(if ($p.opened) { 'program' } else { 'programend' })}))) {
         Set-AutomationNote $Auto "$(if ($p.opened) { 'Switching for' } else { 'Switching back after' }) $($p.app)."
         $Auto.pending = $null; $Auto.offer = $null
     }

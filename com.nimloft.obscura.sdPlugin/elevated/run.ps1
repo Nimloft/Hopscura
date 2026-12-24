@@ -16,7 +16,9 @@ $status = Join-Path $data 'status.json'
 $null = New-Item -ItemType Directory -Force -Path $data
 $tool = [ScriptBlock]::Create([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Hopscura.cmd')))
 # From the same locked file.
-. ([ScriptBlock]::Create($tool.Ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Write-WholeFile' },$true).Extent.Text))
+foreach ($name in 'Write-WholeFile','Get-ErrorPlace') {
+    . ([ScriptBlock]::Create($tool.Ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name },$true).Extent.Text))
+}
 
 if ($Monitor) {
     # Stops by itself when the plugin stops touching heartbeat (Stream Deck closed).
@@ -38,7 +40,11 @@ Write-WholeFile $runFile (ConvertTo-Json $runInfo -Compress)
 if ([IO.File]::Exists($cancelFile) -and [IO.File]::GetLastWriteTimeUtc($cancelFile) -lt [IO.File]::GetLastWriteTimeUtc($requestFile)) {
     Remove-Item -LiteralPath $cancelFile -Force -ErrorAction SilentlyContinue
 }
-$transcribing = $false
+# Steps, times and error codes, safe to share. Write-RunLog in Hopscura.cmd says what may go in.
+$logFile = Join-Path $data 'last-run.log'
+$version = [regex]::Match([IO.File]::ReadAllText($PSCommandPath),'(?m)^# Helper version: ([0-9.]+)').Groups[1].Value
+try { [IO.File]::WriteAllText($logFile,"Hopscura $version`r`n") } catch {}
+$Error.Clear()
 try {
     if (!(Test-Path -LiteralPath $requestFile)) { throw 'No request from the Stream Deck key.' }
     $request = Get-Content -LiteralPath $requestFile -Raw | ConvertFrom-Json
@@ -46,8 +52,9 @@ try {
     $action = [string]$request.action
     # The app may not have started this one, and shows what it does.
     if ($action -match '\A[A-Za-z]{1,16}\z') { $runInfo.action = $action; Write-WholeFile $runFile (ConvertTo-Json $runInfo -Compress) }
+    if ($action -cin 'connect','connectExit','disconnect','entry','firewall','dns','killswitch','obscura','privacy','speed') { try { [IO.File]::AppendAllText($logFile,"action $action`r`n") } catch {} }
     if ($request.origin -eq 'desktop') { $env:HOPSCURA_DESKTOP='1' }
-    $common = @{StatusFile=$status; CancelFile=$cancelFile}
+    $common = @{StatusFile=$status; CancelFile=$cancelFile; LogFile=$logFile}
     if ($action -in 'connect','connectExit') {
         $profile = [string]$request.profile
         if ($profile) {
@@ -72,7 +79,7 @@ try {
             }
             foreach ($key in 'relayCountries','excludeRelays','avoidCountries') {
                 $codes = [string]$request.$key
-                if ($codes -and $codes -notmatch '^[A-Za-z]{2}(,[A-Za-z]{2}){0,99}$') { throw 'Invalid relay countries.' }
+                if ($codes -and $codes -notmatch '^[A-Za-z]{2}(,[A-Za-z]{2}){0,99}$') { throw 'Invalid entry server countries.' }
                 if ($codes) { $common[$key] = $codes }
             }
             $entry = [string]$request.entryServer
@@ -95,9 +102,6 @@ try {
     if ($action -eq 'connect' -and $request.newExit -is [bool] -and $request.newExit) { $common.NewExit=$true }
     if ($action -eq 'connect' -and $request.sameCity -is [bool] -and $request.sameCity) { $common.SameCity=$true }
     elseif ($action -eq 'connect' -and $request.method -eq 'compare') { $common.CompareRoutes=$true; if ($request.speed -is [bool] -and $request.speed) { $common.CompareSpeed=$true } }
-    if ($action -ne 'privacy') {
-        try { Start-Transcript -LiteralPath (Join-Path $data 'last-run.log') -Force | Out-Null; $transcribing=$true } catch {}
-    }
     switch ($action) {
         'firewall' {
             $mode = [string]$request.mode
@@ -125,7 +129,7 @@ try {
         'killswitch' {
             $mode = [string]$request.mode
             if ($mode -notin 'on','off') { throw 'Unknown kill switch action.' }
-            $switches = @{KillSwitch=$mode; StatusFile=$status}
+            $switches = @{KillSwitch=$mode; StatusFile=$status; LogFile=$logFile}
             if ($request.lan -is [bool] -and !$request.lan) { $switches.BlockLan = $true }
             & $tool @switches
         }
@@ -165,8 +169,17 @@ try {
     # If the tool stopped without saying how it ended, say so.
     try {
         $last = Get-Content -LiteralPath $status -Raw -ErrorAction Stop | ConvertFrom-Json
-        if ($last.stage -notin 'connected','disconnected','cancelled','error','leak','firewall','dns','killswitch','speed','obscura') { Set-Status 'error' 'The tool stopped before finishing. See last-run.log' }
-    } catch { Set-Status 'error' 'The tool stopped before finishing. See last-run.log' }
+        if ($last.stage -notin 'connected','disconnected','cancelled','error','leak','firewall','dns','killswitch','speed','obscura') { Set-Status 'error' 'The tool stopped before finishing. Try again.' }
+    } catch { Set-Status 'error' 'The tool stopped before finishing. Try again.' }
+    # What went wrong on the way, the oldest first. Something that was looked for and not there is not a problem.
+    try {
+        $last = Get-Content -LiteralPath $status -Raw | ConvertFrom-Json
+        if ($last.stage -eq 'error' -or $last.killError -or $last.dnsError) {
+            $places = @($Error | Where-Object { $_ -is [Management.Automation.ErrorRecord] -and $_.CategoryInfo.Category -ne 'ObjectNotFound' } | Select-Object -First 6 | ForEach-Object { Get-ErrorPlace $_ } | Select-Object -Unique)
+            [array]::Reverse($places)
+            [IO.File]::AppendAllText($logFile,(@($places | ForEach-Object { "error $_`r`n" }) -join ''))
+        }
+    } catch {}
     # The timeline: what this run did, and what asked for it. Checks and speed tests change nothing, so they are left out.
     try {
         $last = Get-Content -LiteralPath $status -Raw | ConvertFrom-Json
@@ -175,7 +188,14 @@ try {
             $why = [string]$request.why
             if ($why -notmatch '^[a-z]{1,12}$') { $why = switch ([string]$request.origin) { 'desktop' { 'app' } 'network' { 'auto' } default { 'deck' } } }
             $event = [ordered]@{k=[string]$last.stage; t=[DateTimeOffset]::Now.ToUnixTimeMilliseconds(); why=$why}
-            $fields = @{about=$request.about; server=$last.server; city=$last.city; text=$last.text; note="$($last.killError) $($last.dnsError)".Trim()}
+            # Nothing personal: a time or a number of hours, and of an error only a text that is in Hopscura itself, word for word.
+            # Any other error has something filled in, such as a profile, a country or an address.
+            $about = [string]$request.about; if ($about -notmatch '\A([0-9]{1,2}|[0-9]{2}:[0-9]{2})\z') { $about = '' }
+            $text = [string]$last.text
+            if ($last.stage -eq 'error' -and !$tool.Ast.Find({ param($n) $n -is [Management.Automation.Language.StringConstantExpressionAst] -and $n.Value -ceq $text },$true)) { $text = '' }
+            $note = @(if ($last.killError) { 'The kill switch did not start.' }; if ($last.dnsError) { 'Its DNS was not applied.' }) -join ' '
+            $fields = @{about=$about; server=$last.server; city=$last.city; text=$text; note=$note}
+            if ($last.stage -eq 'cancelled') { $event.kept = $last.connected -eq $true }
             # The exit stayed. What changed is the entry server.
             if ($last.entry -eq $true -and $last.stage -eq 'connected') { $event.k='entry'; $fields.server=$last.relay; $fields.city=$last.relayCity }
             foreach ($name in $fields.Keys) { $value = [string]$fields[$name]; if ($value) { $event[$name] = $value.Substring(0,[math]::Min(200,$value.Length)) } }
@@ -183,7 +203,6 @@ try {
         }
     } catch {}
     Remove-Item -LiteralPath $cancelFile -Force -ErrorAction SilentlyContinue
-    if ($transcribing) { try { Stop-Transcript | Out-Null } catch {} }
     # Say this run has ended: Windows can give its process id to another program.
     $runInfo.done = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
     try { Write-WholeFile $runFile (ConvertTo-Json $runInfo -Compress) } catch {}

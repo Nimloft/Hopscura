@@ -264,7 +264,10 @@ partial class Desktop {
   switch(S(state,"killSwitch")){case "on":return "On";case "blocking":return "Blocking";case "ready":return "Ready";case "off":return "Off";}
   return Yes(SavedKill(),"on")?"On":"Off";
  }
+ // What was chosen about printers and other devices, also while the kill switch is off.
+ static bool KeepLan {get{return !Equals(Val(SavedKill(),"lan"),false);}}
  void KillOn(bool lan){
+  MustBeFree();
   if(!Ask("Turn on the kill switch?\n\nIf the VPN drops, this PC has no internet until it reconnects, you choose Disconnect in Hopscura, or you turn the kill switch off. Restarting Windows also removes the block.","Turn on"))return;
   Send(new Map{{"action","killswitch"},{"mode","on"},{"lan",lan}});
  }
@@ -278,7 +281,7 @@ partial class Desktop {
   Text(head,"Kill switch",17,White,true);
   killName=Text(box,"",16,White,true);killName.Margin=new Thickness(0,8,0,0);
   killAbout=Text(box,"",13,Muted);killAbout.Margin=new Thickness(0,4,0,8);
-  killLan=Check(box,"Keep printers and other devices on my network working",!Equals(Val(SavedKill(),"lan"),false));
+  killLan=Check(box,"Keep printers and other devices on my network working",KeepLan);
   Hint(box,"Turn the kill switch off to change this. Virtual machines, WSL and devices sharing this PC's connection are not covered.");
   Hint(box,"When the VPN connects, Hopscura closes connections that were opened before it, so programs reconnect inside. The kill switch also stops the ones Windows cannot close, such as calls and IPv6.");
   UpdateKill();

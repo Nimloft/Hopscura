@@ -87,10 +87,15 @@ partial class Desktop {
    bool ok=process.ExitCode==0;process.Dispose();Safe(()=>done(ok));};
   timer.Start();
  }
+ // Before a question too, so nobody answers one for nothing.
+ void MustBeFree(){
+  if(preview)return;
+  if(!ready)throw new Exception("Set up the background helper first.");
+  if(busy || installing || Running() || Now-requested<2000)throw new Exception("A VPN task is already running.");
+ }
  void Send(Map req){
   if(preview)return;
-  if(!ready){Note("Set up the background helper first.",true);return;}
-  if(busy || installing || Running() || Now-requested<2000)throw new Exception("A VPN task is already running.");
+  MustBeFree();
   req["origin"]="desktop";
   var path=F("request.json");
   // A request nobody picked up would block every later one.

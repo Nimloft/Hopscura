@@ -167,6 +167,6 @@ function Invoke-ConnectExit($Row) {
     $dnsError = Use-ProfileDns
     Write-Status 'connected' @{killError=$killError; exit=$Row.Exit.ID; server=$Row.Exit.Server; city=$Row.Exit.City; country=$Row.Exit.Code; ms=$estimate; dnsError=$dnsError}
     $race = Get-LastRelayRace $start.AddSeconds(-1)
-    if ($race) { Write-Host "Obscura's relay race: $(Format-RelayRace $race)" }
+    if ($race) { Write-Host "Obscura's entry server race: $(Format-RelayRace $race)" }
 }
 

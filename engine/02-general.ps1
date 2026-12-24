@@ -24,11 +24,42 @@ function Write-WholeFile([string]$Path,[string]$Text) {
 
 # Progress for other programs (the Stream Deck plugin). Does nothing without -StatusFile.
 function Write-Status([string]$Stage,[hashtable]$Data = @{}) {
+    if ($LogFile) { Write-RunLog $Stage $Data }
     if (!$StatusFile) { return }
     if ($env:HOPSCURA_DESKTOP -eq '1') { $Data.origin = 'desktop' }
     $Data.stage = $Stage
     $Data.time = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
     try { Write-WholeFile $StatusFile (ConvertTo-Json $Data -Compress) } catch {}
+}
+
+# The log of a run (-LogFile). It must be safe to share, so it lists what may go in, not what may not: the name of the step,
+# the seconds since the start, and these numbers and yes/no values. Never text, a server, a place, an address or a name.
+function Write-RunLog([string]$Stage,[hashtable]$Data = @{}) {
+    if ($Stage -notmatch '\A[a-z]{1,14}\z') { return }
+    if (!$script:RunClock) { $script:RunClock = [Diagnostics.Stopwatch]::StartNew() }
+    $line = [string]::Format([cultureinfo]::InvariantCulture,'{0,6:0.0}  {1}',$script:RunClock.Elapsed.TotalSeconds,$Stage)
+    foreach ($name in 'round','rounds','of','visit','count','ms','down','up','ok','on','connected','entry','back','measured','enabled') {
+        $value = $Data[$name]
+        if ($value -is [bool]) { $line += " $name=$(([string]$value).ToLowerInvariant())" }
+        elseif ($value -is [int] -or $value -is [long] -or $value -is [double] -or $value -is [decimal]) { $line += " $name=" + ([IFormattable]$value).ToString('0.##',[cultureinfo]::InvariantCulture) }
+    }
+    if ([string]$Data.mode -match '\A[A-Za-z]{1,14}\z') { $line += " mode=$($Data.mode)" }
+    foreach ($name in 'killError','dnsError') { if ($Data[$name]) { $line += " $name=true" } }
+    # Some steps are reported many times while they wait.
+    if ($line.Substring(6) -ceq $script:RunLogLast) { return }
+    $script:RunLogLast = $line.Substring(6)
+    try { [IO.File]::AppendAllText($LogFile,"$line`r`n") } catch {}
+}
+
+# Where an error happened: its type, Windows' code for it and the lines of this file it came through, the innermost first.
+# Its text can hold a name, an address or a folder. With the version, the lines say which text it was.
+function Get-ErrorPlace($Problem) {
+    $x = $Problem.Exception
+    if (!$x) { return '' }
+    while ($x.InnerException -and ($x -is [Management.Automation.RuntimeException] -or $x -is [AggregateException])) { $x = $x.InnerException }
+    $code = if ($x -is [ComponentModel.Win32Exception]) { $x.NativeErrorCode } else { $x.HResult }
+    $lines = @(([string]$Problem.ScriptStackTrace) -split "`n" | ForEach-Object { if ($_ -match '([0-9]{1,6})\s*\z') { $Matches[1] } } | Select-Object -First 5)
+    return ("{0} 0x{1:x8}" -f ($x.GetType().Name -replace '[^A-Za-z]',''),$code) + $(if ($lines.Count) { " at $($lines -join '<')" })
 }
 
 # Says whether the VPN is up, so that nobody is told a connection was kept when there was none.
@@ -173,8 +204,8 @@ function New-RelayPolicy([string]$Only,[string]$Exclude,[string]$Entry) {
     $allowed = ConvertTo-CountrySet $Only 'Relay countries'
     $denied = ConvertTo-CountrySet $Exclude 'Excluded relays'
     foreach ($code in @($allowed) + @($denied)) {
-        if (!(Get-CountryRegion $code)) { throw "Unknown relay country: $code" }
-        if ($allowed.Contains($code) -and $denied.Contains($code)) { throw "Conflicting relay country: $code" }
+        if (!(Get-CountryRegion $code)) { throw "Unknown entry server country: $code" }
+        if ($allowed.Contains($code) -and $denied.Contains($code)) { throw "An entry server country is both allowed and avoided: $code" }
     }
     $made = @{only=($allowed -join ','); exclude=($denied -join ',')}
     if ($Entry) { $made.relay = $Entry }
@@ -194,7 +225,7 @@ function Use-BothHopPolicy {
     $IncludeSet = ConvertTo-CountrySet '' 'Exits'
     $ExcludeSet = $codes
     $ClearRelayFilter = $false
-    Write-Host "Both hops exclude $($Policy.exclude). Connecting replaces the persistent relay filter."
+    Write-Host "Both hops exclude $($Policy.exclude). Connecting replaces the entry server rules."
 }
 
 # The country used for separation changes with each exit. Keep the user's base
@@ -267,7 +298,7 @@ function New-RouteSample($State,$Measurements) {
         ms=$median; jitter=$jitter; attempts=$Measurements.Count; failed=($Measurements.Count-$good.Count)}
 }
 
-# The timeline: one JSON line per event, only on this PC. run.ps1 adds the jobs it runs, the monitor everything else.
+# The timeline: one JSON line per event, only on this PC. No names of networks, programs or profiles, and no addresses. run.ps1 adds the jobs it runs, the monitor everything else.
 function Write-Event([string]$Kind,[hashtable]$Data = @{}) {
     if ((Read-LocalText 'Timeline') -eq '0') { return }
     $path = Join-Path $env:LOCALAPPDATA 'Hopscura\events.ndjson'
@@ -277,6 +308,23 @@ function Write-Event([string]$Kind,[hashtable]$Data = @{}) {
         if ($file -and $file.Length -gt 200000) { [IO.File]::WriteAllLines($path,[string[]]@([IO.File]::ReadAllLines($path) | Select-Object -Last 500)) }
         [IO.File]::AppendAllText($path,(ConvertTo-Json $Data -Compress)+"`n")
     } catch {}
+}
+
+# Earlier versions wrote down the names of networks and programs, and the whole text of errors. Setup takes those out.
+function Clear-OldLogs {
+    $folder = Join-Path $env:LOCALAPPDATA 'Hopscura'
+    try { [IO.File]::Delete((Join-Path $folder 'last-run.log')) } catch {}
+    $path = Join-Path $folder 'events.ndjson'
+    if (![IO.File]::Exists($path)) { return }
+    $lines = @(foreach ($line in [IO.File]::ReadAllLines($path)) {
+        $e = try { $line | ConvertFrom-Json } catch {}
+        if (!$e -or !$e.k) { continue }
+        if ([string]$e.about -notmatch $AboutPattern) { $e.PSObject.Properties.Remove('about') }
+        if ($e.k -eq 'error') { $e.PSObject.Properties.Remove('text') }
+        $e.PSObject.Properties.Remove('note')
+        ConvertTo-Json $e -Compress
+    })
+    Write-WholeFile $path $(if ($lines.Count) { ($lines -join "`n")+"`n" } else { '' })
 }
 
 # What changed since the last monitor pass. $Expected: a Hopscura job did it, and run.ps1 has already written that down.
@@ -346,7 +394,7 @@ function Get-NetworkBinding($Network,$Bindings) {
     }
 }
 
-function Request-NetworkProfile($Name,$Network) { Send-Request @{action='connect'; profile=$Name; why='network'; about=[string]$Network} }
+function Request-NetworkProfile($Name) { Send-Request @{action='connect'; profile=$Name; why='network'} }
 
 # Queue a job for the elevated task, as the app and the keys do. False when another one is running.
 function Send-Request([hashtable]$Job) {
@@ -380,14 +428,14 @@ function Get-RelayBlocks($Policy,$List) {
     $blocked = @{}
     foreach ($r in $List) {
         $ip = [string]$r.ip_v4
-        if (!(Test-PublicAddress $ip) -or $r.country_code -notmatch '^[a-z]{2}$') { throw 'Invalid relay catalog. Firewall unchanged.' }
+        if (!(Test-PublicAddress $ip) -or $r.country_code -notmatch '^[a-z]{2}$') { throw 'The list of entry servers is not valid. Firewall unchanged.' }
         if (Test-Relay $Policy $r) { $allowed[$ip]=$true }
         else { $blocked[$ip]=$true }
     }
     if (!$allowed.Count -and $Policy.relay) { throw "Entry server $($Policy.relay) is not available, or your country rules do not allow it. Choose another. Firewall unchanged." }
     if (!$allowed.Count) { throw 'No permitted entry server. Firewall unchanged.' }
     foreach ($ip in $blocked.Keys) {
-        if ($allowed.ContainsKey($ip)) { throw 'Conflicting relay locations. Firewall unchanged.' }
+        if ($allowed.ContainsKey($ip)) { throw 'The list of entry servers contradicts itself. Firewall unchanged.' }
         $ip
     }
 }
@@ -398,7 +446,7 @@ function Set-RelayRule([string[]]$Addresses) {
         ($old | Get-NetFirewallApplicationFilter).Program -ne $RuleProgram)) { throw 'Unexpected firewall rule owner.' }
     if (!$Addresses.Count) {
         if ($old) { Remove-NetFirewallRule -Name $RuleName -PolicyStore PersistentStore -ErrorAction Stop }
-        if (Get-NetFirewallRule -Name $RuleName -PolicyStore ActiveStore -ErrorAction SilentlyContinue) { throw 'Relay block still active.' }
+        if (Get-NetFirewallRule -Name $RuleName -PolicyStore ActiveStore -ErrorAction SilentlyContinue) { throw 'The entry server block is still active.' }
         return
     }
     if (!(Test-Path -LiteralPath $RuleProgram)) { throw 'Standard Obscura executable not found.' }
@@ -414,7 +462,7 @@ function Set-RelayRule([string[]]$Addresses) {
     $ips = @(($active | Get-NetFirewallAddressFilter).RemoteAddress)
     if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block' -or $active.Direction -ne 'Outbound' -or
         ($active | Get-NetFirewallApplicationFilter).Program -ne $RuleProgram -or
-        (Compare-Object $Addresses $ips)) { throw 'Could not verify the active relay block.' }
+        (Compare-Object $Addresses $ips)) { throw 'Could not confirm that the entry servers are blocked.' }
 }
 
 # -List: the servers, when they were read already. Nothing can be read while the VPN is down and the kill switch is on.
@@ -432,7 +480,7 @@ function Set-RelayPolicy($Policy,$List,$Known) {
     $priorIPs = @()
     if ($priorRule) {
         $priorIPs = @(($priorRule | Get-NetFirewallAddressFilter).RemoteAddress)
-        if (!$priorIPs.Count -or 'Any' -in $priorIPs) { throw 'Unexpected relay rule scope.' }
+        if (!$priorIPs.Count -or 'Any' -in $priorIPs) { throw 'The entry server rule in Windows Firewall was changed by something else.' }
     }
     # What Undo-Connection goes back to: the rules before the first change.
     if (!$script:RulesBefore) { try { $script:RulesBefore = @{policy=(Read-RoutePolicy); blocks=$priorIPs} } catch {} }
@@ -443,6 +491,6 @@ function Set-RelayPolicy($Policy,$List,$Known) {
         try { Set-RelayRule $priorIPs } catch { Write-Warning "Firewall rollback failed: $_" }
         throw
     }
-    Write-Host "Obscura firewall: $($blocks.Count) blocked relay IPs. Persists until changed or cleared."
+    Write-Host "Obscura firewall: $($blocks.Count) blocked entry servers. Stays until changed or cleared."
 }
 

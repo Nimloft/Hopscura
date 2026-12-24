@@ -139,13 +139,13 @@ function Invoke-Monitor {
                 $networkError = ''
                 if (!$seen -or !$binding) { $handled = '' }
                 elseif ($seen -ceq $network -and $handled -cne "$seen|$binding") {
-                    if (Request-NetworkProfile $binding $seen) { $handled = "$seen|$binding" }
+                    if (Request-NetworkProfile $binding) { $handled = "$seen|$binding" }
                 }
                 $network = $seen
-            } catch { $networkError = $_.Exception.Message }
+            } catch { $networkError = Get-ErrorPlace $_ }
         }
-        $err = $null
-        try { $s = Get-ObscuraState } catch { $s = $null; $err = $_.Exception.Message }
+        $err = $null; $errAt = ''
+        try { $s = Get-ObscuraState } catch { $s = $null; $err = $_.Exception.Message; $errAt = Get-ErrorPlace $_ }
         if ($s -and $s.State -eq 'connected') {
             if ($HeartbeatFile -or $Monitor -or $Control) {
                 $rules = Read-RoutePolicy
@@ -165,7 +165,7 @@ function Invoke-Monitor {
                                 Start-Sleep -Milliseconds 750
                                 continue
                             }
-                        } catch { $err = $_.Exception.Message }
+                        } catch { $err = $_.Exception.Message; $errAt = Get-ErrorPlace $_ }
                     }
                 } elseif (!$violation) { $blockedReason = '' }
             }
@@ -231,7 +231,7 @@ function Invoke-Monitor {
         $data.dns=$dnsInfo; $data.dnsBlock=$dnsBlock; $data.obscura=$options
         $data.routes=$recentRoutes; $data.benchmarks=$recentBenchmarks
         if ($err) {
-            $data.text = $err
+            $data.text = $err; $data.errorAt = $errAt
             $service = Get-Service -Name 'Obscura VPN Service' -ErrorAction SilentlyContinue
             if (!$service) { $data.missing = $true }
             elseif ($service.Status -eq 'StartPending') { $data.text = "Obscura's service is starting." }
@@ -263,7 +263,7 @@ function Invoke-Monitor {
                     $recorded = $lastSample
                     Add-RouteSample (New-RouteSample $s (,$lastMs))
                     Add-LedgerSample $ledger $data.server $lastMs (Get-Date)
-                } catch { $data.historyError = $_.Exception.Message }
+                } catch { $data.historyError = Get-ErrorPlace $_ }
             }
         }
         # The port is only in Obscura's log, which can be a moment behind. Look a few times after connecting, then stop.
@@ -277,14 +277,14 @@ function Invoke-Monitor {
             try { Update-WireGuardKey -Idle } catch {}
             # Follows the PC to another network, and clears up after a connection that ended elsewhere.
             $lanOn = Get-LanAccess
-            if ($lanOn -or $lanSeen) { try { Sync-LanRoutes ($s.State -eq 'connected'); $lanSeen = $lanOn } catch { $data.lanError = $_.Exception.Message } }
+            if ($lanOn -or $lanSeen) { try { Sync-LanRoutes ($s.State -eq 'connected'); $lanSeen = $lanOn } catch { $data.lanError = Get-ErrorPlace $_ } }
         }
         if ($HeartbeatFile) {
             $clock = Get-Date
             try {
                 Add-Moment $ledger $clock $(if ($s) { $s.State } else { '' }) ([string]$data.server) ($jobRunning -or $blockedReason)
                 if (($clock-$ledger.saved).TotalSeconds -ge 60) { Save-Ledger $ledger $clock }
-            } catch { $data.historyError = $_.Exception.Message }
+            } catch { $data.historyError = Get-ErrorPlace $_ }
             $bits = $null
             if ($null -ne $data.rx) {
                 $total = $data.rx + $data.tx
@@ -299,7 +299,7 @@ function Invoke-Monitor {
                     }
                     Update-AppProfile $auto $s $bits $clock
                     Update-Rotation $auto $s $bits $clock
-                } catch { $data.autoError = $_.Exception.Message }
+                } catch { $data.autoError = Get-ErrorPlace $_ }
             }
             if ($s) { foreach ($event in @(Get-MonitorEvents $noted $s.State ([string]$data.server) ([string]$data.city) $kill $quality $blockedReason $jobRunning)) { Write-Event $event.k $event } }
             $data.rotateAt = $auto.rotateAt

@@ -36,6 +36,7 @@ partial class Desktop {
   var actions=Line(b);
   foreach(string m in new[]{"inspect","refresh","reset"}){
    Btn(actions,m=="inspect"?"Check blocked servers":m=="refresh"?"Update server list":"Restore defaults",()=>{
+    MustBeFree();
     if(m=="reset" && !Ask("Restore the defaults? This unblocks every entry server, and turns off different countries and strict mode.","Restore"))return;
     Send(new Map{{"action","firewall"},{"mode",m}});
    },m=="inspect");

@@ -136,7 +136,7 @@ function stageView(job, elapsedMs) {
   const v = { mode: 'busy', timer: clock(elapsedMs), label: 'STARTING', line1: '', line2: '', progress: 0 };
   if (job.cancelling) return { ...v, label: 'CANCELLING', labelColor: '#ffb020', line1: 'Stopping', line2: 'restoring' };
   if (job.phase === 'setup') return { ...v, label: 'SETUP', line1: 'Approve the', line2: 'Windows prompt' };
-  if (job.kind === 'firewall') return {...v,label:'FIREWALL',line1:'Relay rules',progress:0.5};
+  if (job.kind === 'firewall') return {...v,label:'FIREWALL',line1:'Entry rules',progress:0.5};
   if (job.kind === 'dns') return {...v,label:'DNS',line1:job.extra?.mode==='set'?'Switching':job.extra?.mode==='pause'?'Pausing':'Resuming',progress:0.5};
   if (job.kind === 'privacy') return {...v,label:'PRIVACY',line1:'Exit + DNS',progress:0.5};
   if (job.kind === 'disconnect') return { ...v, label: 'DISCONNECT', line1: 'Obscura', progress: 0.5 };

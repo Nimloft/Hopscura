@@ -8,7 +8,7 @@ Choose a Mullvad exit, control which countries Obscura can use for the entry ser
 
 ![Desktop overview showing Brussels as the entry server, Amsterdam as the exit server, QUIC transport and normal latency](docs/images/desktop-overview.png)
 
-*Example connection with sample data. Obscura chooses the relay from eligible servers. Hopscura ranks exits and can measure the actual routes through the VPN.*
+*Example connection with sample data. Obscura chooses the entry server from those you allow. Hopscura ranks exits and can measure the actual routes through the VPN.*
 
 ## Get started
 
@@ -68,7 +68,7 @@ The sidebar has five places. **Profiles** also holds **Networks** and **Automati
 4. Enter `DataPacket` in **Avoid hosts** if one company should not host both ends. Set **Choose by** to **Benchmark 3 routes and connect**. Turn on **Route badge** to see the country pair and transport.
 5. **Press** while disconnected to connect. **Hold for 0.7 seconds** while connected to find another route. A short press while connected disconnects. Hold during a job to cancel it.
 
-For example, if your Windows region is the UK, a route through **Brussels → Amsterdam** satisfies both rules. A London relay would violate the home-country exclusion. An Amsterdam relay with an Amsterdam exit would violate separation.
+For example, if your Windows region is the UK, a route through **Brussels → Amsterdam** satisfies both rules. A London entry server would violate the home-country exclusion. An Amsterdam entry server with an Amsterdam exit would violate separation.
 
 <details>
 <summary>See the Fastest exit settings for this example</summary>
@@ -87,7 +87,7 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 | Compare latency before a call or game | **Benchmark 3 routes and connect** | Visits up to three exits, takes five TCP measurements per visit, and connects to the winner. Each visit briefly interrupts connectivity. |
 | Compare download speeds too | **Test Top 5 through Obscura** | Revisits shortlisted exits over several rounds and includes a download test. This takes longer and uses more data. |
 
-**Privacy Mode** skips direct ranking probes and the physical-adapter IP lookup. Without recent measurements, the exits nearest your Windows region come first. You can still benchmark them through the tunnel. The winning exit is the best of the routes tested. Obscura may choose a different relay on reconnection.
+**Privacy Mode** skips direct ranking probes and the physical-adapter IP lookup. Without recent measurements, the exits nearest your Windows region come first. You can still benchmark them through the tunnel. The winning exit is the best of the routes tested. Obscura may choose a different entry server on reconnection.
 
 ## More ways to use it
 
@@ -97,7 +97,7 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 
 In **Profiles**, create `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network. A network name alone cannot establish trust. Use **Forget** to unlink it.
 
-Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A saved profile overrides the key’s route settings. Applying a profile with empty relay lists clears an existing filter.
+Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A saved profile overrides the key’s route settings. Applying a profile without entry server rules clears the existing ones.
 
 ### Keep one hosting company from seeing both ends
 
@@ -148,7 +148,7 @@ The monitor probes the tunnel about every 20 seconds and takes the first three r
 
 The limit starts at the baseline plus 50% plus 20 ms, so a 30 ms baseline warns above 65 ms. Change it under **Settings → App → Slow connection warning** in the app or **SLOW limit** in a Fastest exit key's settings. The app and all keys share it. **Overview** says whether latency is normal for this route and gives the reason for any warning. Point at the latency to see the baseline and the limit.
 
-**Slow or failing** in the key's settings chooses what each key does: show the warning, switch to the fastest exit, or do nothing. On **SLOW** it switches only when another exit should be clearly faster. On **LOSS** it moves to the best-ranked other exit, and works from a saved server list if the tunnel has stopped. Strict mode and relay filters need a live list, so they can keep it on the failing exit. It goes back if the new exit is worse, and waits ten minutes between switches.
+**Slow or failing** in the key's settings chooses what each key does: show the warning, switch to the fastest exit, or do nothing. On **SLOW** it switches only when another exit should be clearly faster. On **LOSS** it moves to the best-ranked other exit, and works from a saved server list if the tunnel has stopped. Strict mode and entry server rules need a live list, so they can keep it on the failing exit. It goes back if the new exit is worse, and waits ten minutes between switches.
 
 Exits that were slow are skipped for 30 minutes, unless every exit you allow was slow.
 
@@ -171,7 +171,7 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 
 ![Timeline with connections, a drop, a DNS change and what caused each one](docs/images/desktop-timeline.png)
 
-**Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It records while the app or Stream Deck is open, stays on this PC, and can be cleared or turned off at the bottom of the page.
+**Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It never names the network, program or profile. It records while the app or Stream Deck is open, stays on this PC, and can be cleared or turned off at the bottom of the page.
 
 ## Block traffic if the VPN drops
 
@@ -188,7 +188,7 @@ Turn on the **kill switch** under **Protection → Firewall** in the app. While 
 
 - Disconnecting in the official Obscura app counts as a drop, so traffic stays blocked.
 - It does not protect the time between starting Windows and your first connection. Virtual machines, WSL and devices sharing this PC's connection are not covered.
-- Profiles with strict mode or a relay filter need a live server list, so they cannot connect while traffic is blocked. Use one without them, or turn the kill switch off first.
+- Profiles with strict mode or entry server rules need a live server list, so they cannot connect while traffic is blocked. Use one without them, or turn the kill switch off first.
 - It cannot be used with **My network's DNS**. While it is on, ranking always uses Privacy Mode.
 
 ## Let it run by itself
@@ -252,7 +252,7 @@ Strict mode and Privacy Mode are separate settings. Strict mode disconnects you 
 
 Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. Point at the transport, such as **QUIC**, on Overview to see the port in use.
 
-Under **Protection → Firewall**, use **Check blocked servers**, **Update server list** or **Restore defaults**. On Stream Deck, assign **Relay firewall** to the reset action and hold for two seconds. This clears the active policy and keeps saved profiles.
+Under **Protection → Firewall**, use **Check blocked servers**, **Update server list** or **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
 
 Keep Stream Deck or the desktop app running for background strict checks, history and network switching. Closing both stops the helper after its heartbeat expires. The firewall rule persists. The desktop app defaults to private ranking for unprofiled connections. Saving a profile does not connect until you apply it or bind it to a network.
 
@@ -272,7 +272,7 @@ Run `Hopscura.bat` and choose **2** for VPN controls. Windows asks for administr
 | M | Toggle Privacy Mode for this menu session |
 | K | Turn the kill switch on or off |
 | R | Apply a persistent first-hop filter, by country or entry server, immediately |
-| C | Clear the Hopscura firewall rule and relay policy |
+| C | Clear the Hopscura firewall rule and entry server rules |
 | S | Save or overwrite a named connection profile |
 | P | List profiles and connect using one |
 | Y | Move to another server in the same city |
@@ -284,20 +284,20 @@ From the launcher, **4** produces a private international shortlist without elev
 
 ## What the controls verify
 
-Privacy Mode skips the physical-adapter IP lookup and direct relay and exit pings. It uses the Windows region and recent measured history. Unmeasured exits sort by distance from that region, worked out on your PC. It still fetches Obscura and Mullvad server lists through the normal network route. Obscura performs its own relay handshakes. Other keys with ordinary ranking enabled can still make direct probes.
+Privacy Mode skips the physical-adapter IP lookup and direct entry server and exit pings. It uses the Windows region and recent measured history. Unmeasured exits sort by distance from that region, worked out on your PC. It still fetches Obscura and Mullvad server lists through the normal network route. Obscura performs its own handshakes with entry servers. Other keys with ordinary ranking enabled can still make direct probes.
 
 The firewall filter blocks outbound traffic from the standard installation of `Obscura VPN\obscura.exe` to disallowed IPv4 addresses in the published relay list. The rule is named `Nimloft.Hopscura.RelayBlock`. It affects the official app too, including after disconnect or reboot. Applying a filter can interrupt an existing connection. Clear it with **C** before uninstalling. A manual recovery command in administrator PowerShell is `Remove-NetFirewallRule -Name Nimloft.Hopscura.RelayBlock`. Clear the stored policy with **C** as well to prevent reapplication.
 
-Filtered tool and plugin connections refresh the address list. Changes to relay addresses between refreshes, app-managed reconnects, and connections already in progress can evade a static IP block. This feature is experimental. It does not guarantee geographic isolation or act as a kill switch.
+Filtered tool and plugin connections refresh the address list. Changes to entry server addresses between refreshes, app-managed reconnects, and connections already in progress can evade a static IP block. This feature is experimental. It does not guarantee geographic isolation or act as a kill switch.
 
-**Match** means the service reports the requested exit ID and an allowed entry server country. **No target** means there is no recorded exit to compare, as with a connection established before installation. **Incomplete** means data is unavailable. The tool requests disconnection if a newly selected relay fails an active country filter at connect time. Later changes are warnings unless strict mode detects a country violation. This comparison uses the service report and cannot independently establish geographic location or DNS routing.
+**Match** means the service reports the requested exit ID and an allowed entry server country. **No target** means there is no recorded exit to compare, as with a connection established before installation. **Incomplete** means data is unavailable. The tool requests disconnection if a newly selected entry server fails an active country filter at connect time. Later changes are warnings unless strict mode detects a country violation. This comparison uses the service report and cannot independently establish geographic location or DNS routing.
 
 
 ## Troubleshooting and removal
 
-- If a key says **FAILED**, check `%LOCALAPPDATA%\Hopscura\last-run.log` and `status.json` in the same folder. To report a problem, use **Settings → Backup and help → Copy diagnostics**, which removes personal details, and read the result before you share it.
-- If no relays qualify, review both the shared exclusions and separation. To allow exits in a specific country while excluding others, choose separate hop settings and specify the exit list. Use **Exclude countries on both** to block only the countries you list.
-- To uninstall, choose **Settings → Backup and help → Remove from this PC** in the app. It turns off the kill switch, restores Obscura's DNS, clears the relay firewall rule and removes the background helper and its tasks. You can also delete your saved data. Then remove the plugin from Stream Deck and delete the extracted files.
+- If a key says **FAILED**, hold on to the message: it is also in `%LOCALAPPDATA%\Hopscura\status.json` until the next task. To report a problem, use **Settings → Backup and help → Copy diagnostics**. It copies only versions, states, options that are on or off, and the steps and error codes in `last-run.log` in the same folder. That log never has names, addresses, servers or countries in it, and neither does the copy. The message can, so read it before you share it.
+- If no entry server qualifies, review both the shared exclusions and separation. To allow exits in a specific country while excluding others, choose separate hop settings and specify the exit list. Use **Exclude countries on both** to block only the countries you list.
+- To uninstall, choose **Settings → Backup and help → Remove from this PC** in the app. It turns off the kill switch, restores Obscura's DNS, clears the entry server firewall rule and removes the background helper and its tasks. You can also delete your saved data. Then remove the plugin from Stream Deck and delete the extracted files.
 - Without the app, run `com.nimloft.obscura.sdPlugin\elevated\uninstall.ps1` in administrator PowerShell.
 - If nothing can reach the internet, the kill switch may be blocking it. Turn it off on Overview or in the tray, run `Hopscura.cmd -KillSwitch off` in an administrator Command Prompt, or restart Windows.
 - If DNS stops working, choose **Use Obscura DNS** under **Protection → DNS**, or open **2 → 4 → 4** in the launcher.
@@ -330,9 +330,13 @@ node --test tests/*.test.js
 ./tests/obscura.ps1
 ./tests/connection.ps1
 ./tests/files.ps1
+./tests/privacy.ps1
+./tests/ui.ps1
 ./tests/failures.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
+
+`./tests/ui.ps1` presses every button, list, search result and tray item in a copy of the app, with Windows and the internet replaced, and checks that the helper accepts what the app sends.
 
 `./tests/live.ps1` tests the installed helper and the app with your real VPN. It takes 25 to 30 minutes, connects and disconnects many times, and puts your setup back at the end. Near the start, Windows asks for permission to stop Obscura’s service, to check that connecting starts it again.
 

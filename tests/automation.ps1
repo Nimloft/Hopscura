@@ -59,6 +59,18 @@ $null=Assert-Rejected { Invoke-KillSwitch 'on' } 'DNS on the local network'
 $localDns=$false; $broken=$true; $vpn='connected'
 $null=Assert-Rejected { Invoke-KillSwitch 'on' } 'filters Windows refused'
 Assert-True (!(Get-KillSwitch).on) 'Says on after Windows refused'
+# Changing the local network choice while it is on. A refusal must not end the protection there was.
+$broken=$false; Invoke-KillSwitch 'on' $true
+function Set-KillSwitchFilters([bool]$Lan,[bool]$Rehearse) { if (!$Rehearse) { throw 'refused at the last step' }; 40 }
+$null=Assert-Rejected { Invoke-KillSwitch 'on' $false } 'a change Windows refused'
+Assert-True ((Get-KillSwitch).on -and (Get-KillSwitch).lan -and $filters) 'A refused change turned the kill switch off'
+# The same change while the VPN is down and traffic is held.
+$lanNow=$true; $vpn='connecting'
+function Set-KillSwitchFilters([bool]$Lan,[bool]$Rehearse) { $script:calls+=$(if ($Rehearse) {'try'} else {'set'}); if ($broken) { throw 'refused' }; if (!$Rehearse) { $script:filters=40; $script:lanNow=$Lan }; 40 }
+Invoke-KillSwitch 'on' $false
+Assert-True (!$lanNow -and !(Get-KillSwitch).lan) 'The local network stayed open after choosing to block it'
+Assert-True ($last.text -match 'blocks the internet') "Said while traffic is held: $($last.text)"
+Invoke-KillSwitch 'off'; $broken=$true; $vpn='connected'
 Save-KillSwitch $true $true
 Assert-True ((Use-KillSwitch) -eq 'refused') 'A refused kill switch must be reported without breaking the connection'
 Save-KillSwitch $false $true; $broken=$false

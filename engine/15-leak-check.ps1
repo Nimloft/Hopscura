@@ -55,6 +55,7 @@ function Invoke-LeakCheck {
     if ($state -and $state.State -ne 'connected') { Write-Host 'Obscura is not connected, so traffic goes out directly. That is expected.' }
     elseif (!$exitOk) { Write-Host 'Traffic is NOT going through the VPN.' -ForegroundColor Red }
     elseif ($ipv6 -eq 'leak') { Write-Host 'IPv6 traffic leaves outside the VPN. Turn IPv6 off for your network adapter, or turn on the kill switch.' -ForegroundColor Red }
+    elseif ($dnsOk -and $ipv6 -eq 'unknown') { Write-Host 'Traffic and DNS go through the VPN. IPv6 works here but could not be checked, so run the check again.' -ForegroundColor Yellow }
     elseif ($dnsOk) { Write-Host 'No leaks: traffic goes through the VPN, and DNS goes to Mullvad DNS or the DNS you chose.' -ForegroundColor Green }
     elseif ($resolvers.Count -and $custom.provider -eq 'network') { Write-Host 'Traffic goes through the VPN. DNS goes to your own network, outside the VPN, as you chose.' -ForegroundColor Yellow }
     elseif ($resolvers.Count -and $custom -and !$provider.Count) { Write-Host 'Traffic goes through the VPN. The DNS servers seen could not be matched to your custom DNS provider, so check them above.' -ForegroundColor Yellow }

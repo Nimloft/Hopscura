@@ -19,11 +19,11 @@ partial class Desktop {
   if(preview){
    long day=new DateTimeOffset(DateTime.Today.AddHours(18.4)).ToUnixTimeMilliseconds();int i=0;
    return ReadEvents(new[]{
-    "{\"k\":\"rotate\"}|1500","{\"k\":\"connected\",\"why\":\"guard\",\"about\":\"Airport\",\"server\":\"be-bru-wg-101\",\"city\":\"Brussels\"}|1460","{\"k\":\"disconnected\",\"why\":\"deck\"}|1390",
+    "{\"k\":\"rotate\"}|1500","{\"k\":\"connected\",\"why\":\"guard\",\"server\":\"be-bru-wg-101\",\"city\":\"Brussels\"}|1460","{\"k\":\"disconnected\",\"why\":\"deck\"}|1390",
     "{\"k\":\"connected\",\"why\":\"schedule\",\"about\":\"08:30\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}|594","{\"k\":\"dns\",\"why\":\"app\",\"text\":\"DNS set to Control D Free: Hagezi Normal\"}|512",
     "{\"k\":\"entry\",\"why\":\"app\",\"server\":\"BRU-001\",\"city\":\"Brussels\"}|300","{\"k\":\"drop\",\"server\":\"nl-ams-wg-006\"}|260","{\"k\":\"blocking\"}|260","{\"k\":\"back\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\"}|259",
     "{\"k\":\"slow\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\",\"ms\":82}|95","{\"k\":\"connected\",\"why\":\"rotate\",\"about\":\"4\",\"server\":\"nl-ams-wg-101\",\"city\":\"Amsterdam\"}|61",
-    "{\"k\":\"connected\",\"why\":\"program\",\"about\":\"game.exe\",\"server\":\"be-bru-wg-103\",\"city\":\"Brussels\"}|12"}
+    "{\"k\":\"connected\",\"why\":\"program\",\"server\":\"be-bru-wg-103\",\"city\":\"Brussels\"}|12"}
     .Select(x=>x.Split('|')).Select(x=>x[0].Replace("}",",\"t\":"+(day-long.Parse(x[1])*60000+i++)+"}")));
   }
 #endif
@@ -35,10 +35,11 @@ partial class Desktop {
   switch(S(e,"why")){
    case "app":return "From the app";
    case "deck":return "From Stream Deck";
-   case "network":return "This PC joined "+(about==""?"a linked network":about);
-   case "guard":return (about==""?"The network":about)+" is not a trusted network";
-   case "program":return about+" opened";
-   case "programend":return about+" closed";
+   // No names: the timeline does not keep which network or program it was.
+   case "network":return "This PC joined a linked network";
+   case "guard":return "This PC was on a network you do not trust";
+   case "program":return "A program with its own profile opened";
+   case "programend":return "A program with its own profile closed";
    case "schedule":return "Scheduled for "+about;
    case "rotate":return "Changes exit every "+(about=="1"?"hour":about+" hours");
    case "start":return "Hopscura started";
@@ -54,7 +55,7 @@ partial class Desktop {
    case "connected":return new[]{note==""?"ok":"look","Connected to "+city,and(and(Why(e),server),note)};
    case "entry":return new[]{note==""?"ok":"look","New entry server in "+city,and(and(Why(e),server),note)};
    case "disconnected":return new[]{"info","Disconnected",Why(e)};
-   case "cancelled":return new[]{"info","Cancelled",and(Why(e),"Your previous connection was kept")};
+   case "cancelled":return new[]{"info","Cancelled",and(Why(e),Yes(e,"kept")?"Your previous connection was kept":"")};
    case "error":return new[]{"look","Could not finish",and(Why(e),text)};
    case "dns":return new[]{"info",text==""?"DNS changed":text,Why(e)};
    case "killswitch":return new[]{"info",text==""?"Kill switch changed":text,Why(e)};
@@ -90,7 +91,7 @@ partial class Desktop {
    }
   }
   var end=Box(content);
-  Setting(end,"Keep a timeline","Only on this PC, up to a few hundred events. It can include network and program names from your own rules.",keep,on=>Save("Timeline",on?1:0));
+  Setting(end,"Keep a timeline","Only on this PC, up to a few hundred events. It has no network, program or profile names.",keep,on=>Save("Timeline",on?1:0));
   Btn(Line(end),"Clear timeline",()=>{if(Ask("Clear the timeline? It cannot be undone.","Clear",true)){File.Delete(EventFile);Open(ActivityPage);}}).Margin=new Thickness(0,10,0,0);
  }
  void UpdateActivity(){

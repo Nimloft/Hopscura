@@ -52,6 +52,7 @@ param(
     [switch]$AutoSwitch,                         # With -Monitor: switch to the fastest exit when the connection gets slow
     [switch]$LeakCheck,                          # Check that traffic and DNS go through the VPN, then exit
     [string]$StatusFile = '',                    # Write progress as JSON to this file (used by the Stream Deck plugin)
+    [string]$LogFile = '',                       # Write what a run did to this file: steps, times and error codes, nothing personal
     [string]$ResultFile = '',                    # Write the ranked exits as JSON to this file
     [string]$CancelFile = '',                    # Stop early, restoring the previous connection, when this file appears
     [string]$HeartbeatFile = '',                 # With -Monitor: stop when this file is not touched for 20 s
@@ -80,6 +81,7 @@ $SettingsKey = 'HKCU:\Software\Hopscura'
 $CatalogDir = Join-Path $env:LOCALAPPDATA 'Hopscura\catalog'   # Last server lists, for when the tunnel stops working
 $RouteFile = Join-Path $env:LOCALAPPDATA 'Hopscura\routes.ndjson'   # Latency samples. Too many for the registry
 $StateKey = 'HKLM:\SOFTWARE\Hopscura'         # Written by the SYSTEM DNS task
+$AboutPattern = '\A([0-9]{1,2}|[0-9]{2}:[0-9]{2})\z'   # What the timeline may say about a cause: hours or a time
 $LegacyName = 'ObscuraTool'                  # Earlier name. Only used to move existing settings
 $ServiceLog = Join-Path $env:windir 'System32\config\systemprofile\AppData\Local\Obscura\logs\rust-log.ndjson'
 $Filter = @{Owned=[bool]$OwnedOnly; RamOnly=[bool]$RamOnly; Provider=$Provider; MaxPerCity=$MaxPerCity}

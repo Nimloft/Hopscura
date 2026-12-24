@@ -29,7 +29,7 @@ const KEY = `${UUID}.connect`;
 const DIAL = `${UUID}.picker`;
 const STATS = UUID+'.stats';
 const {Sessions,idOK}=require('./session');
-const {dashboard,utilityKey,privacy,favorite,pageCount}=require('./dashboard');
+const {dashboard,utilityKey,privacy,isPrivate,favorite,pageCount}=require('./dashboard');
 const TASK = 'Hopscura';
 const MONITOR_TASK = 'Hopscura Monitor';
 const ROOT = path.join(__dirname, '..');
@@ -72,7 +72,7 @@ const LEGACY_DATA = path.join(path.dirname(DATA), 'ObscuraStreamDeck');
 if (!fs.existsSync(DATA) && fs.existsSync(LEGACY_DATA)) {
   try { fs.renameSync(LEGACY_DATA, DATA); }
   catch (e) {
-    log('Could not rename the old data folder, copying history', e.message);
+    log('Could not rename the old data folder, copying history', e.code);
     fs.mkdirSync(DATA, { recursive: true });
     try { fs.copyFileSync(path.join(LEGACY_DATA, 'sessions.json'), F('sessions.json')); } catch (_) { /* no history */ }
   }
@@ -86,7 +86,7 @@ function saveSessions(){
     fs.writeFileSync(historyFile+'.tmp',JSON.stringify(sessions.db));
     fs.renameSync(historyFile+'.tmp',historyFile);
     sessions.lastSave=Date.now();
-  } catch(e){ log('History save failed',e.message); }
+  } catch(e){ log('History save failed',e.code); }
 }
 function record(m){
   if(job || m.source!=='monitor') return;
@@ -106,6 +106,7 @@ function record(m){
   }
   if(previous!==sessions.active?.exit || sample!==sessions.sample || now-sessions.lastSave>20000) saveSessions();
 }
+// Stream Deck keeps this in its own logs, so only fixed words, codes and versions. Never a request, a name or an error's text.
 function log(...a) { console.log(new Date().toISOString(), ...a); }
 function readJson(file) {
   try {
@@ -159,7 +160,7 @@ async function runSetup() {
   const inner = `-NoProfile -ExecutionPolicy Bypass -File "${path.join(BUNDLED, 'setup.ps1')}" -Source "${BUNDLED}"`;
   const r = await ps(`try { $p = Start-Process -FilePath ([Environment]::SystemDirectory + '\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -Wait -PassThru -WindowStyle Hidden ` +
     `-ArgumentList ${q(inner)}; exit $p.ExitCode } catch { exit 1223 }`, 180000);
-  log('setup exit', r.code, r.stderr.trim());
+  log('setup exit', r.code);
   return r.code === 0;
 }
 
@@ -240,7 +241,7 @@ async function start(kind, settings, extra = {}) {
     job.phase = 'run';
     const r = await run(SCHTASKS, ['/run', '/tn', TASK]);
     if (r.code !== 0) { remove(REQUEST); throw new Error('Could not start the task: ' + (r.stderr || r.stdout).trim()); }
-    log('started', JSON.stringify(request));
+    log('started', request.action);
   } catch (e) {
     finish({ stage: 'error', text: e.message });
   }
@@ -248,7 +249,7 @@ async function start(kind, settings, extra = {}) {
 
 function cancel() {
   if (!job || job.phase !== 'run' || job.kind === 'disconnect' || job.cancelling) return;
-  try { fs.writeFileSync(CANCEL, ''); job.cancelling = true; log('cancel'); } catch (e) { log('cancel failed', e.message); }
+  try { fs.writeFileSync(CANCEL, ''); job.cancelling = true; log('cancel'); } catch (e) { log('cancel failed', e.code); }
 }
 
 function showError(label, message, color) {
@@ -269,7 +270,7 @@ function finish(status) {
     if(status.mode==='set' && status.ok) flash.view.lines=wrap(String(status.text||'').replace(/^DNS set to /,''));
   } else if(status.stage==='leak'){
     sessions.privacy=status.connected && status.exit===sessions.active?.exit ? status : null;
-    const ok=sessions.privacy && status.mullvad && status.dnsOk && status.ipv6!=='leak';
+    const ok=isPrivate(sessions.privacy);
     flash={until:Date.now()+7000,view:{mode:'error',label:ok?'CHECKED':'REVIEW',color:ok?'#55e3be':'#ffb020',lines:privacy(sessions.privacy)}};
   } else if (status.stage === 'connected') {
     pending={at:Date.now(),exit:status.exit,reason:was.extra.reason || (was.method==='test'?'Top five test':'Manual selection'),trial:was.extra.trial};
@@ -294,7 +295,7 @@ function finish(status) {
     }
     saveSessions();
     showError(was && was.kind === 'disconnect' ? 'NOT STOPPED' : 'FAILED', status.text || 'Unknown error');
-    log('error', status.text);
+    log('failed', was ? was.kind : '');
     return;
   }
   renderAll();
@@ -316,7 +317,7 @@ function pollJob() {
   if (info && info.time >= job.started - 2000) job.pid = info.pid;
   if (job.pid && !L.processAlive(job.pid)) {
     const again = readStatus();
-    finish(again && TERMINAL.includes(again.stage) ? again : { stage: 'error', text: 'The tool stopped. See last-run.log' });
+    finish(again && TERMINAL.includes(again.stage) ? again : { stage: 'error', text: 'The tool stopped before finishing. Try again' });
   } else if (!job.pid && now - job.started > 15000) {
     remove(REQUEST);
     finish({ stage: 'error', text: 'The task did not start. Press again to repeat setup' });
@@ -609,7 +610,7 @@ ws.on('open', () => {
   send({ event: 'getGlobalSettings', context: args.pluginUUID });
   log('registered');
 });
-ws.on('error', (e) => log('socket error', e.message));
+ws.on('error', (e) => log('socket error', e.code));
 ws.on('close', () => process.exit(0));
 
 ws.on('message', (text) => {
@@ -694,7 +695,7 @@ setInterval(() => {
       record(obscura);
       if(!job && !pending) automate();
     }
-  })().catch((e) => log('poll', e.message)).finally(() => { polling = false; renderAll(); });
+  })().catch((e) => log('poll', e.name, e.code)).finally(() => { polling = false; renderAll(); });
 }, 250);
 
 // Eight frames a second, only while something is moving. Stream Deck asks plugins to stay under ten.
@@ -704,7 +705,7 @@ setInterval(() => {
   renderAll();
 }, 125);
 
-setInterval(() => { keepMonitor().catch((e) => log('monitor', e.message)); }, 5000);
+setInterval(() => { keepMonitor().catch((e) => log('monitor', e.name, e.code)); }, 5000);
 
 (async () => {
   const last = readJson(STATUS);

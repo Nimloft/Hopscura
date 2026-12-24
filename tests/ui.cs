@@ -1,0 +1,177 @@
+// Part of tests/ui.ps1: presses everything in the app. Windows, the internet, dialogs and the registry are replaced by Fake.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+using Forms=System.Windows.Forms;
+
+sealed class FakeKey:IDisposable {
+ public static Dictionary<string,object> All=new Dictionary<string,object>(StringComparer.OrdinalIgnoreCase);
+ readonly string path;public FakeKey(string p){path=p;}
+ public object GetValue(string n){return GetValue(n,null);}
+ public object GetValue(string n,object other){object v;return All.TryGetValue(path+"|"+n,out v)?v:other;}
+ public object GetValue(string n,object other,RegistryValueOptions o){return GetValue(n,other);}
+ public RegistryValueKind GetValueKind(string n){return RegistryValueKind.String;}
+ public void SetValue(string n,object v){All[path+"|"+n]=v is int?v:v.ToString();}
+ public void SetValue(string n,object v,RegistryValueKind k){SetValue(n,v);}
+ public void DeleteValue(string n,bool must){All.Remove(path+"|"+n);}
+ public void DeleteValue(string n){if(!All.Remove(path+"|"+n))throw new ArgumentException("No value "+n);}
+ public string[] GetValueNames(){return All.Keys.Where(k=>k.StartsWith(path+"|",StringComparison.OrdinalIgnoreCase)).Select(k=>k.Substring(path.Length+1)).ToArray();}
+ public FakeKey OpenSubKey(string n){return OpenSubKey(n,false);}
+ public FakeKey OpenSubKey(string n,bool write){var p=path+"\\"+n;return All.Keys.Any(k=>k.StartsWith(p,StringComparison.OrdinalIgnoreCase))?new FakeKey(p):null;}
+ public string[] GetSubKeyNames(){return new string[0];}
+ public FakeKey CreateSubKey(string n){return new FakeKey(path+"\\"+n);}
+ public void DeleteSubKeyTree(string n,bool must){foreach(var k in All.Keys.Where(k=>k.StartsWith(path+"\\"+n,StringComparison.OrdinalIgnoreCase)).ToList())All.Remove(k);}
+ public void Dispose(){}
+}
+static class Fake {
+ public static string Folder=Environment.GetEnvironmentVariable("HOPSCURA_TEST");
+ public static List<string> Log=new List<string>(),Bugs=new List<string>();
+ public static int Answer=-1;
+ public static FakeKey CurrentUser=new FakeKey("HKEY_CURRENT_USER"),LocalMachine=new FakeKey("HKEY_LOCAL_MACHINE");
+ public static object GetValue(string key,string name,object other){return new FakeKey(key).GetValue(name,other);}
+ public static void SetValue(string key,string name,object value){new FakeKey(key).SetValue(name,value);}
+ public static void Did(string what){Log.Add(what);}
+ // A message for people is thrown as a plain Exception. Any other kind is a mistake in the code.
+ public static void Caught(Exception e){if(e.GetType()!=typeof(Exception) && !(e is WebException))Bugs.Add(e.GetType().Name+": "+e.Message+" "+(e.StackTrace??"").Split('\n')[0].Trim());}
+ public static Process Start(string url){Did("open "+url);return null;}
+ public static Process Start(ProcessStartInfo i){
+  Did("start "+(i.Verb=="runas"?"as administrator ":"")+Path.GetFileName(i.FileName)+(i.FileName.EndsWith("schtasks.exe")?" "+i.Arguments:""));
+  return Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/c exit 0"){UseShellExecute=false,CreateNoWindow=true});
+ }
+ public static Process[] None(string name){return new Process[0];}
+ public static bool? File(object dialog){Did("file dialog "+dialog.GetType().Name);return false;}
+ public static void Clip(string text){Did("clipboard "+text.Length+" characters");}
+ public static WebRequest Web(string url){throw new WebException("Offline");}
+ public static WebClient Client(){throw new WebException("Offline");}
+ public static IPAddress[] Lookup(string name){throw new WebException("Offline");}
+ public static int Choose(string message,string[] actions){Did("ask "+message.Replace("\n"," ")+" ["+string.Join("|",actions)+"]");return Math.Min(Answer,actions.Length-1);}
+}
+partial class Desktop {
+ const string Connected="{\"state\":\"connected\",\"exit\":\"mullvad-nl-ams-wg-006\",\"relay\":\"BRU-001\",\"relayCity\":\"Brussels\",\"relayCountry\":\"BE\",\"city\":\"Amsterdam\",\"country\":\"NL\",\"server\":\"nl-ams-wg-006\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"ok\",\"ready\":true,\"baseline\":30,\"recent\":31,\"limit\":65,\"failedProbes\":0,\"probeWindow\":5,\"samples\":12,\"port\":53,\"killSwitch\":\"off\",\"network\":\"Home\",\"relayHost\":\"DataPacket\",\"exitHost\":\"DataPacket\",\"exitOwned\":false,\"exitRam\":true,\"obscura\":{\"signedIn\":true,\"active\":true,\"until\":1999000000000,\"renews\":1999000000000,\"quantum\":true,\"padding\":false,\"tcp\":false,\"smallMtu\":false,\"autoConnect\":false,\"lan\":false,\"keyAt\":1797900000000},\"dnsBlock\":{\"ad\":true},\"dns\":{\"provider\":\"controld-p2\",\"name\":\"Control D Free\",\"encrypted\":true,\"servers\":\"76.76.2.22;76.76.10.22\",\"health\":\"ok\"}}";
+ static readonly string[] Scenes={"connected","disconnected","blocked","setup","busy"};
+ string scene;
+ void Seed(){
+  string hk="HKEY_CURRENT_USER\\"+HK,lm="HKEY_LOCAL_MACHINE\\"+HK;FakeKey.All.Clear();
+  Action<string,string> put=(n,v)=>Fake.SetValue(hk,n,v);
+  foreach(var n in new[]{"Travel","Work"})Fake.SetValue(hk+"\\Profiles",n,"{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"FR\",\"relay\":{\"only\":\"\",\"exclude\":\"FR\"},\"privacy\":true,\"test\":false}");
+  put("Favourites","[{\"id\":\"mullvad-ie-dub-wg-101\",\"server\":\"ie-dub-wg-101\",\"city\":\"Dublin\",\"country\":\"IE\"}]");
+  put("AppProfiles","[{\"app\":\"game.exe\",\"profile\":\"Travel\",\"auto\":true}]");put("Networks","[{\"network\":\"Office\",\"profile\":\"Work\"}]");
+  put("Schedules","[{\"id\":\"a1\",\"time\":\"08:30\",\"days\":\"1111100\",\"kind\":\"connect\",\"profile\":\"Work\"}]");
+  put("TrustedNetworks","[\"Home\"]");put("NetworkGuard","1");put("Welcomed","1");
+  if(scene=="hosts")put("KillTip","\"0\"");
+  put("ActiveProfile","{\"exit\":\"mullvad-nl-ams-wg-006\",\"profile\":\"Travel\",\"hosts\":\"\",\"owned\":false}");
+  // The person chose to block the local network too, and has the kill switch off.
+  Fake.SetValue(lm,"KillSwitch",scene=="blocked"?"{\"on\":true,\"lan\":false}":"{\"on\":false,\"lan\":false}");
+  Fake.SetValue(@"HKEY_CURRENT_USER\Control Panel\International\Geo","Name","GB");
+  Fake.SetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Obscura VPN Service","Start","2");
+ }
+ void Fresh(int p,int at){
+  Fake.Log.Clear();Seed();Directory.CreateDirectory(dir);File.Delete(F("request.json"));File.Delete(F("cancel"));File.Delete(F("status.json"));
+  File.WriteAllText(EventFile,"{\"k\":\"connected\",\"t\":"+Now+",\"why\":\"app\",\"city\":\"Oslo\"}\n");
+  requested=0;busy=scene=="busy";installing=waiting=expecting=cancelling=siteBusy=false;tasks=null;editor=null;step=at;ready=scene!="setup";lastAction="connect";
+  portHidden="";answered="";setup.IsEnabled=true;picked=false;
+  state=Parse(scene=="disconnected"?"{\"state\":\"disconnected\",\"killSwitch\":\"off\",\"network\":\"Home\"}":scene=="setup"?"{}":Connected);
+  if(scene=="tips" || scene=="hosts")state.Remove("port");      // Its warning takes the place of the tips.
+  if(scene=="blocked"){state["killSwitch"]="blocking";state["state"]="connecting";state["offer"]=new Map{{"id","1"},{"app","game.exe"},{"profile","Travel"},{"opened",true}};}
+  Open(p);UpdatePage();Lay();
+ }
+ void Lay(){var r=Find<Grid>("Root");r.Measure(new Size(1070,2600));r.Arrange(new Rect(0,0,1070,2600));r.UpdateLayout();}
+ static void Pump(){var f=new DispatcherFrame();Dispatcher.CurrentDispatcher.BeginInvoke(new Action(()=>f.Continue=false),DispatcherPriority.ApplicationIdle);Dispatcher.PushFrame(f);}
+ static bool Shows(FrameworkElement e){for(DependencyObject x=e;x!=null;x=VisualTreeHelper.GetParent(x)){var u=x as UIElement;if(u!=null && u.Visibility!=Visibility.Visible)return false;}return true;}
+ static string Words(FrameworkElement e){
+  string name=System.Windows.Automation.AutomationProperties.GetName(e);var c=e as ContentControl;
+  if(name=="" && c!=null)name=c.Content as string??string.Join(" ",Under(c).OfType<TextBlock>().Select(t=>t.Text));return e.GetType().Name+" '"+name+"'";
+ }
+ // Everything a person could see or that was stored.
+ string Look(){
+  var t=new StringBuilder("page "+page+" step "+step+"\n");
+  foreach(var e in Under(Find<Grid>("Root")).Where(Shows)){
+   if(e is TextBlock)t.AppendLine(((TextBlock)e).Text);else if(e is TextBox)t.AppendLine("="+((TextBox)e).Text);
+   else if(e is ToggleButton)t.AppendLine(((ToggleButton)e).IsChecked+"");else if(e is ComboBox)t.AppendLine(((ComboBox)e).SelectedIndex+" of "+((ComboBox)e).Items.Count);
+   if(e is Button)t.AppendLine(e.IsEnabled+"");
+  }
+  foreach(var v in FakeKey.All.OrderBy(v=>v.Key))t.AppendLine(v.Key+"="+v.Value);
+  if(!Directory.Exists(dir))t.AppendLine("no data");else foreach(var f in Directory.GetFiles(dir).OrderBy(f=>f))t.AppendLine(Path.GetFileName(f)+" "+new FileInfo(f).Length);
+  return t.ToString();
+ }
+ List<Control> Targets(){return Under(Find<Grid>("Root")).OfType<Control>().Where(c=>(c is Button || c is CheckBox || c is RadioButton || c is ComboBox) && c.IsEnabled && Shows(c) && c.TemplatedParent==null).ToList();}
+ StreamWriter to;HashSet<string> requests=new HashSet<string>();
+ void Report1(string where,string what,Action act,bool mayBeQuiet){
+  foreach(int answer in new[]{-1,0,1}){
+   Fake.Answer=answer;Fake.Bugs.Clear();act();
+   string sent=File.Exists(F("request.json"))?File.ReadAllText(F("request.json")):"";if(sent!="")requests.Add(sent);
+   bool changed=before!=after;
+   foreach(var bug in Fake.Bugs)to.WriteLine("BUG\t"+scene+"\t"+where+"\t"+what+"\t"+bug);
+   if(!changed && Fake.Log.Count==0 && !mayBeQuiet)to.WriteLine("DEAD\t"+scene+"\t"+where+"\t"+what);
+   to.WriteLine("DID\t"+scene+"\t"+where+"\t"+what+"\t"+(answer<0?"":"answer "+answer+": ")+string.Join("; ",Fake.Log)+(sent==""?"":"  SENT "+sent)+(changed?"  NOTE "+notice.Text:""));
+   if(!Fake.Log.Any(l=>l.StartsWith("ask ")))break;
+   if(answer==0 && !Fake.Log.Any(l=>l.StartsWith("ask ") && l.Contains("|")))break;
+  }
+ }
+ string before,after;
+ void Around(Action a){notice.Text="";before=Look();a();Pump();
+  // What follows once Windows has asked for permission.
+  for(var w=Stopwatch.StartNew();installing && w.ElapsedMilliseconds<5000;Pump())System.Threading.Thread.Sleep(20);
+  Lay();after=Look();}
+ void PressAll(string which){
+  scene=which;new Application();Directory.CreateDirectory(dir);Build();tray=new Forms.NotifyIcon();
+  to=new StreamWriter(Path.Combine(Fake.Folder,"result.txt"));int pressed=0;
+  var views=NavOrder.Select(p=>new[]{p,0}).Concat(Enumerable.Range(0,Steps.Length).Select(i=>new[]{WelcomePage,i})).ToList();
+  bool brief=scene=="tips" || scene=="hosts";if(brief)views=views.Take(1).ToList();
+  foreach(var v in views){
+   string where=Pages[v[0]]+(v[0]==WelcomePage?" "+(v[1]+1):"");Fresh(v[0],v[1]);
+   var seen=Under(Find<Grid>("Root")).Where(Shows).SelectMany(e=>new[]{e is TextBlock?((TextBlock)e).Text:e is ContentControl?((ContentControl)e).Content as string:null,e.ToolTip as string}).Where(x=>!string.IsNullOrEmpty(x)).Distinct();
+   foreach(var x in seen)to.WriteLine("TEXT\t"+scene+"\t"+where+"\t"+x.Replace("\n"," "));
+   var first=Targets();
+   // Described first: a press changes the page.
+   var plan=first.Select((c,i)=>{string what=Words(c);int options=c is ComboBox?Math.Min(4,((ComboBox)c).Items.Count):1;
+    // The place you are in already, and a choice that is made already.
+    bool quiet=what.EndsWith(", chosen'") || (v[0]==1 && what=="Button 'New profile'") || Equals(c.Tag,"on") || (c is RadioButton && ((RadioButton)c).IsChecked==true) || what.Contains("'Send to tray'") || c.Name=="Tray" || c.Name=="Mini";
+    return new{I=i,What=what,Options=options,Quiet=quiet || c is ComboBox,List=c is ComboBox};}).ToList();
+   foreach(var c in plan){int i=c.I;
+    for(int o=0;o<c.Options;o++){
+     int option=o;pressed++;
+     Report1(where,c.What+(c.List?" option "+o:""),()=>{
+      Fresh(v[0],v[1]);var all=Targets();if(i>=all.Count)throw new Exception(where+" is not the same twice");var x=all[i];
+      if(x is ComboBox && ((ComboBox)x).SelectedIndex==option){before=after="";return;}
+      Around(()=>{
+       if(x is ComboBox){((ComboBox)x).SelectedIndex=option;return;}
+       if(x is ToggleButton)((ToggleButton)x).IsChecked=x is RadioButton || ((ToggleButton)x).IsChecked!=true;
+       x.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+      });
+     },c.Quiet);
+    }
+   }
+  }
+  // The guide's own steps.
+  if(scene=="tips"){Fresh(WelcomePage,0);wantKill=true;Fake.Answer=0;Begin();var names=tasks.Select(t=>t.Name).ToList();for(int i=0;i<names.Count;i++){int n=i;Report1("Guide",names[n],()=>{Fresh(WelcomePage,0);wantKill=true;Begin();var all=tasks;Around(()=>Safe(all[n].Go));},false);}}
+  if(brief){Finish(pressed);return;}
+  // Search results, the tray menu, the mini window and shortcuts.
+  Fresh(0,0);var hits=Everything().Select(h=>h.Title).ToList();
+  foreach(var h in hits){pressed++;string title=h;Report1("Search",title,()=>{Fresh(0,0);var hit=Everything().First(x=>x.Title==title);Around(()=>Safe(hit.Go));},title=="Overview");}
+  Func<Forms.ContextMenuStrip> menu=()=>{var m=new Forms.ContextMenuStrip();FillTray(m.Items);return m;};
+  Func<Forms.ContextMenuStrip,List<Forms.ToolStripItem>> flat=m=>m.Items.Cast<Forms.ToolStripItem>().SelectMany(x=>new[]{x}.Concat(x is Forms.ToolStripMenuItem?((Forms.ToolStripMenuItem)x).DropDownItems.Cast<Forms.ToolStripItem>():new Forms.ToolStripItem[0])).Where(x=>x.Enabled && !(x is Forms.ToolStripSeparator) && !(x is Forms.ToolStripMenuItem && ((Forms.ToolStripMenuItem)x).HasDropDownItems) && !new[]{"Exit","Show Hopscura","Mini window","Set up Hopscura"}.Contains(x.Text)).ToList();
+  foreach(var text in flat(menu()).Select(x=>x.Text).ToList()){pressed++;string t=text;Report1("Tray",t,()=>{Fresh(0,0);var item=flat(menu()).First(x=>x.Text==t);Around(()=>item.PerformClick());},false);}
+  Report1("Mini window","main button",()=>{Fresh(0,0);MiniCard(()=>{},()=>{});Around(()=>miniGo.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)));},false);
+  for(int n=1;n<=ShortcutIds.Length;n++){int k=n;pressed++;Report1("Shortcut",ShortcutNames[k-1],()=>{Fresh(0,0);bool h=false;Around(()=>OnShortcut(IntPtr.Zero,0x0312,new IntPtr(k),IntPtr.Zero,ref h));},false);}
+  Finish(pressed);
+ }
+ void Finish(int pressed){
+  foreach(var r in requests)to.WriteLine("REQUEST\t"+r);
+  to.WriteLine("PRESSED\t"+pressed);to.Dispose();
+ }
+ [STAThread] static int Main(string[] args){
+  try{new Desktop().PressAll(args[0]);return 0;}catch(Exception e){Console.WriteLine(e);return 1;}
+ }
+}

@@ -7,14 +7,27 @@ Exit only at servers that Mullvad owns, and see what kind of server you are on.
 - **Only servers Mullvad owns.** Tick **Only exit at servers Mullvad owns** in a profile or **My settings**, or **Owned servers** in a Fastest exit key's settings. Mullvad rents most of its servers, so there are fewer countries to choose from. If you choose one without any, the app says so in the profile, on **Overview** and in search.
 - **What your exit server is.** **Overview** shows under the exit whether Mullvad owns or rents it, and whether it runs from RAM only. The company behind each server is there too, without pointing at it.
 
-Install the 1.5.0 helper when Hopscura asks. Both need it.
+Install the 1.5.0 helper when Hopscura asks. Both need it, and so do the changes to the logs.
+
+### Privacy
+
+- **Logs without personal data.** `last-run.log` was a full transcript, with your Windows name, PC name, country, network adapter and servers. It now has only the steps of the last task, their times, and codes for what went wrong. What the plugin writes to Stream Deck's log is cut down the same way.
+- **The timeline no longer names your networks, programs or profiles.** It says that a program with its own profile opened, not which one. An error is kept only if its text is always the same. Installing the helper takes the names and error texts out of the timeline you have, and deletes the old log.
+- **Copy diagnostics** copies a fixed list: versions, states, which options are on, and the steps and error codes of the last task. Before, it copied the messages and the log, and tried to remove what was personal. The exit server, the DNS provider's name and all messages are gone from it.
 
 ### Changed
 
+- The app, Stream Deck and the terminal all say **entry server**. Some places said relay. The **Relay firewall** key is now called **Entry server firewall**, and keys you already have keep working.
 - The terminal no longer filters on DAITA. It needs Mullvad's own app, so choosing those exits gave no extra protection through Obscura. `-Daita` now says so and changes nothing else.
 
 ### Fixed
 
+- If Windows refuses a change to a kill switch that is already on, the kill switch stays on as it was. Before, `-KillSwitch on` with another choice for the local network could turn it off.
+- Blocking your local network while the kill switch is holding traffic takes effect at once, not at the next connection.
+- **Turn on** in the kill switch tip on **Overview**, and the welcome guide, keep your choice about printers and other devices on your network. Before, they always allowed them.
+- The leak check no longer says **No leaks** when it could not check IPv6, and the Stream Deck key no longer shows **CHECKED**.
+- The timeline says that your previous connection was kept after a cancel only if you had one.
+- Questions such as **Find a new entry server?** are no longer asked when the answer could not be used, because a task is running or the helper is not set up.
 - When strict mode keeps your exit in one country and you ask for another, the message says so. Before, it only said that no exits matched.
 - **Strict mode** and **Privacy Mode** are named the same way everywhere, with what each one does. Some places described strict mode without naming it, so the two were easy to mix up.
 

@@ -55,6 +55,7 @@ partial class Desktop {
  void NewEntry(){
   if(S(state,"state")!="connected")throw new Exception("Connect first.");
   if(S(policy,"relay")!="")throw new Exception("Your rules always use entry server "+S(policy,"relay")+". Choose another one in the profile.");
+  MustBeFree();
   if(EntryWarns(state,Value("EntryWarning"))){
    int answer=Choose("Find a new entry server? This disconnects you for a few seconds and keeps your exit. The kill switch is off, so programs can use your normal connection until the VPN is back.",false,"Continue","Always continue");
    if(answer<0)return;
@@ -209,7 +210,7 @@ partial class Desktop {
   var tipRow=Add(tip,new DockPanel());
   var tipButtons=Line(tipRow);DockPanel.SetDock(tipButtons,Dock.Right);
   killTip.Padding=new Thickness(24,7,12,8);
-  Soft(Btn(tipButtons,"Turn on",()=>KillOn(true)),"Turn on the kill switch").ToolTip="Blocks the internet until the VPN is back. It also stops connections Hopscura cannot move into the VPN, such as a call that was already open.";
+  Soft(Btn(tipButtons,"Turn on",()=>KillOn(KeepLan)),"Turn on the kill switch").ToolTip="Blocks the internet until the VPN is back. It also stops connections Hopscura cannot move into the VPN, such as a call that was already open.";
   var hide=Soft(Btn(tipButtons,"",()=>{Save("KillTip","0");UpdateOverview();}),"Hide the kill switch tip");hide.Content=Glyph("\uE711");hide.ToolTip="Hide";hide.Margin=new Thickness(0);
   Text(tipRow,"The kill switch is off, so programs use your normal connection if the VPN drops.",13,Muted).VerticalAlignment=VerticalAlignment.Center;
   HostCard();

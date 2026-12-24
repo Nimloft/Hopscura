@@ -26,7 +26,7 @@ partial class Desktop {
   Btn(line,"Open the guide",()=>{step=0;tasks=null;Open(WelcomePage);});
   var help=Box(content);
   Text(help,"Diagnostics",17,White,true);
-  Hint(help,"Copies versions, status and the last log for a bug report. Names, IP addresses, IDs, networks, profiles and your entry server are removed. Read it before you share it.");
+  Hint(help,"Copies versions, status, which options are on, and the steps and error codes of the last task, for a bug report. It has no names, addresses, servers, countries or messages.");
   line=Line(help);line.Margin=new Thickness(0,8,0,0);
   Btn(line,"Copy diagnostics",()=>{Clipboard.SetText(Diagnostics());Note("Copied. Read it before you share it.");});
   var remove=Box(content);
@@ -119,48 +119,46 @@ partial class Desktop {
  }
 
  // ---- Diagnostics
- // Removes what could identify the user, their network or their first hop. "own" holds names to look for.
- static string Scrub(string text,IEnumerable<string> own){
-  // The transcript header names the user, the PC and the command line, in the language of Windows.
-  text=Regex.Replace(text,@"\A\s*\*{10,}.*?\*{10,}\s*","",RegexOptions.Singleline);
-  text=Regex.Replace(text,@"\*{10,}.*?(\*{10,}|\z)","",RegexOptions.Singleline);
-  text=Regex.Replace(text,@"(?m)^Home country.*$","Home country  [removed]");
-  text=Regex.Replace(text,@"(?m)^Obscura's relay race:.*$","Obscura's relay race: [removed]");
-  text=Regex.Replace(text,@"(?m)^(Ranking using physical IP region) \S+","$1 [removed]");
-  text=Regex.Replace(text,@"\brelay [A-Za-z0-9-]+(?: \([^)\r\n]*\))?","relay [removed]");
-  // Entry servers are named like BRU-001. Exits, which stay in, look like nl-ams-wg-006.
-  text=Regex.Replace(text,@"\b[A-Z]{3}-[0-9]{3}\b(?: \([^)\r\n]*\))?","[removed]");
-  text=Regex.Replace(text,@"(nextdns\.io|controld\.com)/[A-Za-z0-9/-]+","$1/[removed]",RegexOptions.IgnoreCase);
-  foreach(var word in own.Where(w=>w!=null && w.Length>2).Distinct().OrderByDescending(w=>w.Length))
-   text=Regex.Replace(text,@"(?<![A-Za-z0-9])"+Regex.Escape(word)+@"(?![A-Za-z0-9])","[removed]",RegexOptions.IgnoreCase);
-  text=Regex.Replace(text,@"(?i)([A-Z]:\\Users\\)[^\\\r\n""']+","$1[removed]");
-  text=Regex.Replace(text,@"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}","[email]");
-  text=Regex.Replace(text,@"(?<![\d.])\d{1,3}(\.\d{1,3}){3}(?![\d.])","[ip]");
-  return Regex.Replace(text,@"(?<![0-9A-Za-z:])(?=[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:)(?=[0-9A-Fa-f:]*(::|(:[0-9A-Fa-f]+){7}))[0-9A-Fa-f:]{3,39}(?![0-9A-Za-z:])","[ip]");
+ // Only what is listed here goes in: versions, on or off, fixed words and numbers. Never a message, a server, a place or a name.
+ static string Plain(Map m,string key,string none="-"){string v=S(m,key);return v==""?none:Regex.IsMatch(v,@"\A[A-Za-z][A-Za-z_ ]{0,29}\z")?v:"other";}
+ const string PlaceForm=@"[A-Za-z]{1,80} 0x[0-9a-f]{8}( at [0-9]{1,6}(<[0-9]{1,6}){0,4})?";
+ // Get-ErrorPlace in Hopscura.cmd. A helper from before 1.5.0 wrote the message there, which stays out.
+ static string Place(string v){return v==""?"":Regex.IsMatch(v,@"\A"+PlaceForm+@"\z")?v:"yes";}
+ // The lines that Write-RunLog in Hopscura.cmd writes. Anything else, such as the log of an older helper, is left out.
+ static List<string> LogLines(string log){
+  var form=new Regex(@"\A(Hopscura [0-9.]{1,15}|action [A-Za-z]{1,16}| *[0-9]{1,6}\.[0-9]  [a-z]{1,14}( [A-Za-z]{1,10}=(true|false|-?[0-9.]{1,14}))*( mode=[A-Za-z]{1,14})?( [A-Za-z]{1,10}=true)*|error "+PlaceForm+@")\z");
+  var all=log.Split('\n').Select(x=>x.TrimEnd('\r')).Where(x=>form.IsMatch(x)).ToList();
+  return all.Skip(Math.Max(0,all.Count-200)).ToList();
+ }
+ static string DnsSort(string provider){
+  switch(provider){case "":return "unknown";case "obscura":case "custom":case "spread":case "oblivious":return provider;case "nextdns":case "controld":return "premium account";}
+  return "listed provider";
+ }
+ static string Report(string versions,Map state,Map policy,Map dns,Map obscura,string kill,bool official,Map last,string log){
+  Func<bool,string> on=x=>x?"on":"off";
+  var t=new StringBuilder(versions);
+  t.AppendLine("Obscura: "+Plain(state,"state","no status")+", "+Plain(state,"transport")+", route "+Plain(state,"route"));
+  t.AppendLine("Latency: "+Ms(state,"ms")+", normal "+Ms(state,"baseline")+", limit "+Ms(state,"limit")+", health "+Plain(state,"health")+(S(state,"reason")==""?"":" "+Plain(state,"reason")));
+  t.AppendLine("DNS: "+DnsSort(S(dns,"provider"))+", "+Plain(dns,"health")+(Yes(dns,"encrypted")?", encrypted":""));
+  t.AppendLine("Strict mode "+on(Yes(policy,"strict"))+", different countries "+on(Yes(policy,"split"))+", entry server countries "+on(S(policy,"only")+S(policy,"exclude")!="")+", entry server "+(S(policy,"relay")==""?"automatic":"chosen"));
+  t.AppendLine("Obscura options: "+string.Join(", ",ObscuraRows.Where(x=>Yes(obscura,x[0])).Select(x=>x[1]).DefaultIfEmpty("none on"))+"; official app "+(official?"open":"closed"));
+  t.AppendLine("Kill switch: "+kill+(S(state,"killError")==""?"":", with an error"));
+  t.AppendLine("Last task: "+Plain(last,"stage","none"));
+  if(S(state,"service")!="" || Yes(state,"missing"))t.AppendLine("Obscura's service: "+(Yes(state,"missing")?"missing":"stopped"));
+  // Obscura's own error code, such as noNetwork.
+  if(S(state,"connectError")!="")t.AppendLine("connectError: "+(Regex.IsMatch(S(state,"connectError"),@"\A[A-Za-z]{1,40}\z")?S(state,"connectError"):"yes"));
+  foreach(var k in new[]{"errorAt","networkError","historyError","lanError","autoError"})if(S(state,k)!="")t.AppendLine(k+": "+Place(S(state,k)));
+  var lines=LogLines(log);
+  t.AppendLine().AppendLine("Last log").Append(lines.Count==0?"None":string.Join(Environment.NewLine,lines));
+  return t.ToString();
  }
  string Diagnostics(){
   Func<string,string> win=n=>(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion",n,"")??"").ToString();
   Version helper=null;try{helper=HelperVersion(installed);}catch{}
-  var t=new StringBuilder();var d=Dns;
-  t.AppendLine("Hopscura "+Assembly.GetExecutingAssembly().GetName().Version.ToString(3)+", helper "+(helper==null?"not installed":helper.ToString())+(ready?"":" (needs setup)"));
-  t.AppendLine("Windows build "+win("CurrentBuildNumber")+"."+win("UBR")+" "+win("DisplayVersion"));
-  t.AppendLine("Obscura: "+S(state,"state","no status")+", "+S(state,"transport","-")+", route "+S(state,"route","-")+", exit "+S(state,"server","-"));
-  t.AppendLine("Latency: "+Ms(state,"ms")+", normal "+Ms(state,"baseline")+", limit "+Ms(state,"limit")+", health "+S(state,"health","-")+" "+S(state,"reason"));
-  t.AppendLine("DNS: "+S(d,"provider","unknown")+", "+S(d,"health","-")+(Yes(d,"encrypted")?", encrypted":""));
-  t.AppendLine("Strict "+(Yes(policy,"strict")?"on":"off")+", different countries "+(Yes(policy,"split")?"on":"off")+", entry server countries "+(S(policy,"only")+S(policy,"exclude")==""?"off":"on")+", entry server "+(S(policy,"relay")==""?"automatic":"chosen"));
-  t.AppendLine("Obscura options: "+string.Join(", ",ObscuraRows.Where(x=>Yes(ObscuraNow,x[0])).Select(x=>x[1]).DefaultIfEmpty("none on"))+"; official app "+(OfficialOpen?"open":"closed"));
-  t.AppendLine("Kill switch: "+KillText()+(S(state,"killError")==""?"":", "+S(state,"killError")));
-  t.AppendLine("Last task: "+S(Read("status.json"),"stage","none")+" "+S(Read("status.json"),"text"));
-  foreach(var k in new[]{"text","networkError","historyError","connectError","autoError"})if(S(state,k)!="")t.AppendLine(k+": "+S(state,k));
   string log="";try{using(var s=new FileStream(F("last-run.log"),FileMode.Open,FileAccess.Read,FileShare.ReadWrite))using(var r=new StreamReader(s))log=r.ReadToEnd();}catch(IOException){}
-  log=Scrub(log,new string[0]);                         // Drop the header before cutting the log to size.
-  if(log.Length>12000)log="…"+log.Substring(log.Length-12000);
-  t.AppendLine().AppendLine("Last log").Append(log.Trim()==""?"None":log.Trim());
-  var own=new List<string>{Environment.UserName,Environment.MachineName,Environment.UserDomainName,S(state,"network"),S(state,"relay"),S(policy,"relay"),S(d,"id"),S(d,"device"),
-   Value("NextDnsProfile"),Value("NextDnsDevice"),Value("ControlDResolver"),Value("ControlDDevice")};
-  own.AddRange(Trusted());own.AddRange(AppRules(Value("AppProfiles")).Select(x=>S(x,"app")));
-  own.AddRange(Names());own.AddRange(Rows(Value("Networks")).Select(x=>S(x,"network")));
-  return Scrub(t.ToString(),own);
+  return Report("Hopscura "+Assembly.GetExecutingAssembly().GetName().Version.ToString(3)+", helper "+(helper==null?"not installed":helper.ToString())+(ready?"":" (needs setup)")+Environment.NewLine
+   +"Windows build "+win("CurrentBuildNumber")+"."+win("UBR")+" "+win("DisplayVersion")+Environment.NewLine,
+   state,policy,Dns,ObscuraNow,KillText(),OfficialOpen,Read("status.json"),log);
  }
 
  // ---- Notifications: one per problem, when it starts.

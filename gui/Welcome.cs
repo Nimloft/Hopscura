@@ -87,7 +87,7 @@ partial class Desktop {
   SaveMine(chosen);Remember(Mine);string profile=Mine;
   tasks=new List<Task1>{new Task1{Name="Connect",Go=()=>Connect(profile,false,false)}};
   if(S(Dns,"provider","obscura")!=(wantDns==""?"obscura":wantDns))tasks.Add(new Task1{Name="Set DNS",Go=()=>Send(new Map{{"action","dns"},{"mode","set"},{"provider",wantDns==""?"obscura":wantDns}})});
-  if(wantKill!=Yes(SavedKill(),"on"))tasks.Add(new Task1{Name=wantKill?"Turn on the kill switch":"Turn off the kill switch",Go=()=>Send(new Map{{"action","killswitch"},{"mode",wantKill?"on":"off"},{"lan",true}})});
+  if(wantKill!=Yes(SavedKill(),"on"))tasks.Add(new Task1{Name=wantKill?"Turn on the kill switch":"Turn off the kill switch",Go=()=>Send(new Map{{"action","killswitch"},{"mode",wantKill?"on":"off"},{"lan",KeepLan}})});
   tasks.Add(new Task1{Name="Check privacy",Go=()=>Send(new Map{{"action","privacy"}})});
   Open(WelcomePage);
  }

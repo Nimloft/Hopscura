@@ -46,7 +46,7 @@ if ($KillSwitch) {
     return
 }
 Move-LegacyState
-if ($Migrate) { try { Update-DnsTask; Restart-DnsRelay } catch { Write-Warning "Could not update the DNS task: $($_.Exception.Message)" }; return }
+if ($Migrate) { Clear-OldLogs; try { Update-DnsTask; Restart-DnsRelay } catch { Write-Warning "Could not update the DNS task: $($_.Exception.Message)" }; return }
 if ($Cleanup) {
     if (!$Admin) { throw 'Removing Hopscura needs administrator rights.' }
     Save-KillSwitch $false $true
@@ -61,7 +61,7 @@ if ($DnsAction) {
     if (!$Admin) { throw 'Changing DNS needs administrator rights.' }
     try { Invoke-DnsAction $DnsAction $DnsSpec }
     catch {
-        if ($_.Exception -is [OperationCanceledException]) { Write-Status 'cancelled' @{text='Cancelled.'}; exit 2 }
+        if ($_.Exception -is [OperationCanceledException]) { Write-Cancelled; exit 2 }
         Write-Status 'error' @{text=$_.Exception.Message}; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1
     }
     return
@@ -101,7 +101,7 @@ $InheritedCountry = ''
 if ($Policy.strict -and !$ClearRelayFilter -and !$BothHops -and !$ProfileName -and ($ExitId -or !$StrictCountries)) {
     # An unscoped recovery or direct selection must not silently move the strict pin.
     $InheritedCountry = $Policy.exitCountry
-    if ($InheritedCountry -notmatch '^[a-z]{2}$') { throw 'Invalid saved strict country. Reset the relay policy.' }
+    if ($InheritedCountry -notmatch '^[a-z]{2}$') { throw 'Invalid saved strict country. Restore the defaults under Protection > Firewall.' }
     $StrictCountries = $true
     if ($Policy.split) { $SeparateCountries=$true }
 }
@@ -110,7 +110,7 @@ if (!$RelayCountries -and !$ExcludeRelays -and !$EntryServer -and !$ClearRelayFi
     if ($Policy.strict) { $StrictCountries=$true }
 }
 if ($RelayCountries -or $ExcludeRelays -or $EntryServer) {
-    if ($ClearRelayFilter) { throw 'Cannot clear and apply relay filters together.' }
+    if ($ClearRelayFilter) { throw 'Cannot clear and set entry server rules together.' }
     $Policy = New-RelayPolicy $RelayCountries $ExcludeRelays $EntryServer
 } elseif ($ClearRelayFilter) {
     $Policy = New-RelayPolicy '' ''
@@ -265,8 +265,8 @@ while ($true) {
             if ($null -ne $hops.owned) { Write-Host "Exit server: $(if ($hops.owned) { 'owned by Mullvad' } else { 'rented by Mullvad' })$(if ($hops.exit) { ", hosted by $($hops.exit)" })$(if ($hops.ram) { ', RAM-only' })" }
         }
         $activePolicy = Read-RoutePolicy
-        Write-Host "Persistent relay filter | allow: $($activePolicy.only) | exclude: $($activePolicy.exclude)$(if ($activePolicy.relay) { " | entry server: $($activePolicy.relay)" })$(if ($activePolicy.skip) { " | skipped for now: $($activePolicy.skip)" })"
-        Write-Host '[R] Apply relay filter   [C] Clear firewall filter   [S] Save profile   [P] Connect profile'
+        Write-Host "Entry server rules | allow: $($activePolicy.only) | exclude: $($activePolicy.exclude)$(if ($activePolicy.relay) { " | entry server: $($activePolicy.relay)" })$(if ($activePolicy.skip) { " | skipped for now: $($activePolicy.skip)" })"
+        Write-Host '[R] Set entry server rules   [C] Clear them   [S] Save profile   [P] Connect profile'
     }
     Write-Host "[M] Privacy Mode (no direct pings): $([bool]$PrivacyMode)"
     if ($Control) { Write-Host "DNS: $(Format-DnsState)" }
@@ -282,7 +282,7 @@ while ($true) {
     }
     if ($Control) {
         Write-Host "[A] Connect both hops outside $country   [X] Connect excluding countries on both hops"
-        Write-Host '    Replaces the persistent relay filter. C clears it.'
+        Write-Host '    Replaces the entry server rules. C clears them.'
     }
     Write-Host "[D] Different countries: $([bool]$SeparateCountries)   [E] Strict mode (disconnect on a wrong country): $([bool]$StrictCountries)"
     Write-Host '[B] Benchmark top three and connect   [H] Route history   [N] Network profiles   [F] Firewall'
@@ -315,8 +315,8 @@ while ($true) {
             'F' { if ($Control) { if ((Read-Choice 'Refresh blocked IPs first? [Y/N]') -eq 'Y') { Set-RelayPolicy (Read-RoutePolicy) }; Get-FirewallReport } }
             'M' { $PrivacyMode = !$PrivacyMode }
             'R' { if ($Control) {
-                $next = New-RelayPolicy (Read-Choice 'Allow only relay countries (DE,NL or blank)') (Read-Choice 'Exclude relay countries (GB,US or blank)') (Read-Choice 'Only this entry server (e.g. BRU-001, or blank)')
-                if (!$next.only -and !$next.exclude -and !$next.relay) { throw 'Use C to clear the filter.' }
+                $next = New-RelayPolicy (Read-Choice 'Allow only entry servers in these countries (DE,NL or blank)') (Read-Choice 'Never enter through these countries (GB,US or blank)') (Read-Choice 'Only this entry server (e.g. BRU-001, or blank)')
+                if (!$next.only -and !$next.exclude -and !$next.relay) { throw 'Use C to clear the rules.' }
                 Set-RelayPolicy $next
                 $Policy = $next
                 $script:RelayReady = $false
@@ -331,7 +331,7 @@ while ($true) {
             'P' { if ($Control) {
                 if (!(Test-Path $ProfileKey)) { throw 'Save a profile with S first.' }
                 Write-Host "Profiles: $((Get-Item $ProfileKey).GetValueNames() -join ', ')"
-                $name = Read-Choice 'Connect profile (replaces the persistent relay filter)'
+                $name = Read-Choice 'Connect profile (replaces the entry server rules)'
                 if ($name) {
                     $priorPrivacy = $PrivacyMode; $priorSplit=$SeparateCountries; $priorStrict=$StrictCountries; $priorFilter=$Filter
                     try {

@@ -300,7 +300,7 @@ function Undo-Connection($Saved) {
     $Policy = if ($before) { $before.policy } else { Read-RoutePolicy }
     if ($before) {
         try { Set-RelayPolicy $Policy $null $before.blocks }
-        catch { Write-Warning "Your earlier relay rules could not be put back: $($_.Exception.Message)" }
+        catch { Write-Warning "Your earlier entry server rules could not be put back: $($_.Exception.Message)" }
     }
     $script:RelayReady = $true
     if ($Saved.Active) { Write-Status 'connecting' @{back=$true} } else { Write-Status 'disconnecting' }

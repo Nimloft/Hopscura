@@ -167,11 +167,14 @@ partial class Desktop {
   Must(Match(hits,"net")[0].Title=="Networks" && Match(hits,"net").Count==2 && Match(hits,"conn nether").Count==1 && Match(hits,"internet")[0].Title=="Kill switch" && Match(hits,"zzz").Count==0,"search");
   Must(CleanProfile(WelcomeProfile("apart"))!=null,"welcome profile");
   Must(Heading("Delete A? It goes.")[1]=="It goes." && Heading("First\n\nSecond?")[0]=="First" && Heading("Only")[1]=="","question heading");
-  string log="**********************\r\nUsername: PC\\jane\r\n**********************\r\nHome country  France (FR)\r\nconnected via relay PAR-001 (Paris) to exit nl-ams-wg-006 at 10:20:30\r\nC:\\Users\\jane\\x 203.0.113.9 2001:db8::1 fe80:1:2:3:4:5:6:7 me@example.com https://dns.nextdns.io/abcdef/pc on HomeWifi\r\n";
-  Must(Scrub("Leaving entry server BRU-001 (Brussels). The exit stays nl-ams-wg-006.",new string[0])=="Leaving entry server [removed]. The exit stays nl-ams-wg-006." && Scrub("Expected relay: AMS-002, from RTT",new string[0])=="Expected relay: [removed], from RTT","entry servers in diagnostics");
-  string clean=Scrub(log,new[]{"jane","HomeWifi"});
-  foreach(var secret in new[]{"jane","France","PAR-001","Paris","203.0","2001:","fe80","me@","abcdef","HomeWifi"})Must(!clean.Contains(secret),"diagnostics kept "+secret+": "+clean);
-  Must(clean.Contains("nl-ams-wg-006") && clean.Contains("10:20:30"),"diagnostics lost useful text: "+clean);
+  Must(Tell(Parse("{\"k\":\"cancelled\",\"t\":1,\"why\":\"app\"}"))[2]=="From the app" && Tell(Parse("{\"k\":\"cancelled\",\"t\":1,\"why\":\"app\",\"kept\":true}"))[2].EndsWith("was kept"),"a cancel without a connection");
+  // Every place that can hold something personal holds "SECRET" or an address here. None of it may come out.
+  string old="**********************\r\nUsername: PC\\SECRET\r\nHome country  SECRET\r\nRelay SECRET-001 192.0.2.7\r\n",newLog="Hopscura 1.5.0\r\naction connect\r\n   0.4  pinging round=2 of=5\r\n   3.1  obscura on=true mode=set killError=true\r\nerror WebException 0x80131509 at 120<44\r\nerror SECRET\r\n   4.0  failed name=SECRET\r\n";
+  var full=Parse("{\"state\":\"connected\",\"transport\":\"quic\",\"route\":\"Match\",\"ms\":31,\"health\":\"slow\",\"reason\":\"latency\",\"text\":\"SECRET\",\"network\":\"SECRET\",\"networkProfile\":\"SECRET\",\"server\":\"SECRET\",\"exit\":\"SECRET\",\"city\":\"SECRET\",\"country\":\"SECRET\",\"relay\":\"SECRET\",\"relayHost\":\"SECRET\",\"killError\":\"SECRET 192.0.2.7\",\"networkError\":\"SECRET 192.0.2.7\",\"errorAt\":\"IOException 0x80131620 at 12\",\"connectError\":\"C:\\\\SECRET\"}");
+  string report=Report("",full,Parse("{\"strict\":true,\"only\":\"SECRET\",\"relay\":\"SECRET\"}"),Parse("{\"provider\":\"nextdns\",\"id\":\"SECRET\",\"device\":\"SECRET\",\"name\":\"SECRET\",\"servers\":\"192.0.2.7\",\"health\":\"ok\"}"),Parse("{\"quantum\":true}"),"On",true,Parse("{\"stage\":\"error\",\"text\":\"SECRET\"}"),old+newLog);
+  Must(!report.Contains("SECRET") && !report.Contains("192.0.2.7"),"diagnostics kept something personal: "+report);
+  foreach(var word in new[]{"connected, quic, route Match","31 ms","slow latency","premium account, ok","Strict mode on","entry server chosen","Kill switch: On, with an error","Last task: error","networkError: yes","errorAt: IOException 0x80131620 at 12","connectError: yes","action connect","pinging round=2 of=5","mode=set killError=true","error WebException 0x80131509 at 120<44"})
+   Must(report.Contains(word),"diagnostics lost "+word+": "+report);
  }
  // Checks that need the window's own state.
  void WindowChecks(){

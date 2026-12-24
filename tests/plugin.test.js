@@ -10,7 +10,7 @@ const uuid='com.nimloft.obscura';
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
 test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   let socket,now=Date.now();
-  const frames=[],loops=[],files=new Map(),scripts=[],written=new Map(),asked=[];
+  const logged=[],frames=[],loops=[],files=new Map(),scripts=[],written=new Map(),asked=[];
   const helper={mine:'installed',theirs:'installed'};
   files.set('manifest.json','{"Version":"1.0.0.0"}');
   let inspector='',offline=false;
@@ -46,7 +46,7 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   }}};
   vm.runInNewContext(fs.readFileSync(path.join(dir,'plugin.js'),'utf8'),{
     process:{env:{LOCALAPPDATA:dir},argv:[]},__dirname:dir,Buffer,
-    console:{log(){}},Date:class extends Date{static now(){return now}},
+    console:{log:(...a)=>logged.push(a.join(' '))},Date:class extends Date{static now(){return now}},
     setInterval:f=>loops.push(f),setTimeout:f=>setImmediate(f),
     require:k=>imports[k]||require(k.startsWith('.')?path.join(dir,k):k)
   });
@@ -206,11 +206,14 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   helper.mine='# Helper version: 1.0.0';helper.theirs='# Helper version: 1.1.0';
   now+=16000;loops[0]();await wait();
   assert.equal((await request('privacy')).action,'privacy');assert.equal(setups(),before2);
-  await finish({stage:'error',text:'x'});
+  await finish({stage:'error',text:'SECRET 192.0.2.7'});
   helper.theirs='# Helper version: 0.9.0';send('keyUp','privacy');await wait();await wait();
   assert.equal(setups(),before2+1);
   await tick({state:'unknown',missing:true});now+=20000;await tick({state:'unknown',missing:true});
   assert.match(key(),/installed/);
+  // Stream Deck keeps what a plugin prints. That never has a server, a country, an address or a message in it.
+  assert.ok(logged.some(l=>l.includes('started connectExit'))&&logged.some(l=>l.includes('failed privacy')));
+  assert.doesNotMatch(logged.join('\n'),/SECRET|192\.0|mullvad-|[a-z]{2}-[a-z]{3}-wg|Amsterdam|[{}]/);
 });
 test('a refused connection closes the socket, so the plugin exits',{timeout:10000},async()=>{
   const {Socket}=require(path.join(dir,'ws.js')),http=require('node:http');
