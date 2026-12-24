@@ -3,6 +3,8 @@
 ## Unreleased
 
 - The menu of `Hopscura.bat` says **entry server** instead of relay, like everything else.
+- **Networks you have not trusted.** If connecting by itself fails, Hopscura tries four more times over about 18 minutes, for example until you have signed in to a hotel's network. It also connects when Obscura's service has stopped, and says so when Obscura does not answer. Disconnecting or cancelling yourself is still respected. This needs the new helper.
+- The DNS task starts Windows PowerShell by its full path. This applies the next time you choose a DNS provider.
 
 ## Hopscura 1.5.0
 

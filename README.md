@@ -202,7 +202,7 @@ Turn on the **kill switch** under **Protection → Firewall** in the app. While 
 
 These work while the app, including in the tray, or Stream Deck is open.
 
-- **Untrusted networks.** In **Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join. Networks are recognised by name, and a name can be copied.
+- **Untrusted networks.** In **Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join, and starts Obscura’s service if that has stopped. If connecting fails, it tries four more times over about 18 minutes. Networks are recognised by name, and a name can be copied.
 - **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected.
 - **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped.
 - **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
