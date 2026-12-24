@@ -268,9 +268,9 @@ while ($true) {
         Write-Host "Persistent relay filter | allow: $($activePolicy.only) | exclude: $($activePolicy.exclude)$(if ($activePolicy.relay) { " | entry server: $($activePolicy.relay)" })$(if ($activePolicy.skip) { " | skipped for now: $($activePolicy.skip)" })"
         Write-Host '[R] Apply relay filter   [C] Clear firewall filter   [S] Save profile   [P] Connect profile'
     }
-    Write-Host "[M] Privacy Mode: $([bool]$PrivacyMode)"
+    Write-Host "[M] Privacy Mode (no direct pings): $([bool]$PrivacyMode)"
     if ($Control) { Write-Host "DNS: $(Format-DnsState)" }
-    $rankLabel = if ($PrivacyMode) { 'Private shortlist' } else { 'Fastest exits' }
+    $rankLabel = if ($PrivacyMode) { 'Privacy Mode shortlist' } else { 'Fastest exits' }
     Write-Host "[1] $rankLabel in $country"
     Write-Host "[2] $rankLabel outside $country"
     Write-Host "[3] Server filters: $($filters -join ', ')"
@@ -284,7 +284,7 @@ while ($true) {
         Write-Host "[A] Connect both hops outside $country   [X] Connect excluding countries on both hops"
         Write-Host '    Replaces the persistent relay filter. C clears it.'
     }
-    Write-Host "[D] Different countries: $([bool]$SeparateCountries)   [E] Strict countries: $([bool]$StrictCountries)"
+    Write-Host "[D] Different countries: $([bool]$SeparateCountries)   [E] Strict mode (disconnect on a wrong country): $([bool]$StrictCountries)"
     Write-Host '[B] Benchmark top three and connect   [H] Route history   [N] Network profiles   [F] Firewall'
     Write-Host '[7] Leak check: do traffic and DNS go through the VPN?'
     if ($Control) { Write-Host '[8] Watch the connection: latency through the tunnel every 20 s, Ctrl+C to stop' }

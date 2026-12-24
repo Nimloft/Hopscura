@@ -18,7 +18,7 @@ Install and sign in to the official Obscura VPN app on 64-bit Windows first. Hop
 | --- | --- |
 | Desktop | Extract the entire ZIP, keep the folders together and open `Hopscura.exe`. The welcome guide sets up the helper, a route, DNS and the kill switch, then connects and tests them. Use **Find a new exit** to move to another server. Minimize to the tray to keep monitoring. |
 | Stream Deck | With Stream Deck 6.4 or later open, double-click the `.streamDeckPlugin` file. Drag **Hopscura → Fastest exit** onto a key. The plugin runs silently with the desktop app closed. |
-| Terminal | Open `Hopscura.bat` from the extracted ZIP. Option **2** opens the VPN controls. Option **4** previews a private shortlist without connecting. |
+| Terminal | Open `Hopscura.bat` from the extracted ZIP. Option **2** opens the VPN controls. Option **4** previews a Privacy Mode shortlist without connecting. |
 
 ![Second step of the welcome guide, with three routes to choose from](docs/images/desktop-welcome.png)
 
@@ -64,7 +64,7 @@ The sidebar has five places. **Profiles** also holds **Networks** and **Automati
 
 1. Select the **Fastest exit** key and leave **Saved profile** blank.
 2. Set **Route** to **Both outside my country**. This uses your Windows region, even when you travel. Add any other countries to **Exclude both**.
-3. Enable **Separation** to keep the two hops in different countries. Enable **Strict mode** to check the selected country and monitor later changes.
+3. Enable **Separation** to keep the two hops in different countries. Enable **Strict mode** to disconnect if a hop ends up in the wrong country.
 4. Enter `DataPacket` in **Avoid hosts** if one company should not host both ends. Set **Choose by** to **Benchmark 3 routes and connect**. Turn on **Route badge** to see the country pair and transport.
 5. **Press** while disconnected to connect. **Hold for 0.7 seconds** while connected to find another route. A short press while connected disconnects. Hold during a job to cancel it.
 
@@ -244,6 +244,8 @@ You still need the official app to install or update Obscura, sign in and manage
 
 ## Route controls and limits
 
+Strict mode and Privacy Mode are separate settings. Strict mode disconnects you if a hop is in the wrong country. Privacy Mode only changes how an exit is chosen: without pinging servers directly.
+
 **Strict mode** checks the exit against Obscura’s catalog before the tool connects. Direct switches and retries inherit the selected country. A new strict ranking, profile, shared two-hop route or reset can change the policy. External switches can connect briefly before the monitor detects a violation and disconnects. **Strict mode is not a kill switch.** Traffic may resume outside the VPN unless you also turn the [kill switch](#block-traffic-if-the-vpn-drops) on.
 
 **Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **Restore defaults** under **Protection → Firewall** to let Obscura pick again.
@@ -264,7 +266,7 @@ Run `Hopscura.bat` and choose **2** for VPN controls. Windows asks for administr
 | --- | --- |
 | A | Connect with both hops outside your Windows region |
 | X | Connect with both hops outside a list of countries, such as GB,US |
-| D / E | Toggle country separation or strict enforcement for the next ranked connection |
+| D / E | Toggle country separation or strict mode for the next ranked connection |
 | B / H | Benchmark eligible routes or display recent measurements |
 | F / N | Inspect and refresh the firewall or bind a profile to this network |
 | M | Toggle Privacy Mode for this menu session |

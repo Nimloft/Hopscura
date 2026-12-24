@@ -25,10 +25,10 @@
   <datalist id="profiles"></datalist>
   <p>Save profiles in Hopscura or press S in the terminal. A name overrides the connection settings below, including the persistent relay filter.</p>
   <section id="custom">
-  <div class="row"><label for="privacyMode">Privacy Mode</label><span class="check"><input type="checkbox" id="privacyMode">Skip direct ranking probes</span></div>
+  <div class="row"><label for="privacyMode">Privacy Mode</label><span class="check"><input type="checkbox" id="privacyMode">Choose exits without pinging servers</span></div>
   <p id="privacyHint">Uses past sessions, then the exits nearest your Windows region. Server lists still download. Obscura still tests relays.</p>
   <div class="row"><label for="separateCountries">Separation</label><span class="check"><input type="checkbox" id="separateCountries">Different countries for each hop</span></div>
-  <div class="row"><label for="strictCountries">Strict mode</label><span class="check"><input type="checkbox" id="strictCountries">Disconnect on country mismatch</span></div>
+  <div class="row"><label for="strictCountries">Strict mode</label><span class="check"><input type="checkbox" id="strictCountries">Disconnect if a hop is in the wrong country</span></div>
   <p>Strict mode checks exits before connecting. Keep Stream Deck or the app running to detect later country changes. External switches can connect briefly before disconnection. Other traffic can resume after disconnect.</p>
   <div class="row"><label for="bothHops">Route</label><select id="bothHops">
     <option value="Separate">Set each hop separately</option>

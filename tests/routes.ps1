@@ -214,6 +214,15 @@ foreach ($a in $constants) { . ([scriptblock]::Create($a.Extent.Text)) }
     $IncludeSet=ConvertTo-CountrySet 'NL' 'x'; $why=try { $null=Get-Ranking $false; '' } catch { $_.Exception.Message }; $IncludeSet=ConvertTo-CountrySet '' 'x'
     if ($why -notmatch 'Netherlands that match\. You allow only servers Mullvad owns\.') { throw "Unclear message: $why" }
     $HostSet=ConvertTo-HostSet ''; $Filter=@{Owned=$false}
+    # Strict mode is the reason when it leaves out the country that was asked for, and is not named without it.
+    function Get-Why([bool]$Local) { try { $null=Get-Ranking $Local; '' } catch { $_.Exception.Message } }
+    $InheritedCountry='DE'; $IncludeSet=ConvertTo-CountrySet 'NL' 'x'; $why=Get-Why $false
+    if ($why -cne 'Strict mode keeps your exit in Germany, and no exit there fits this choice. To change country, connect with a profile or My settings.') { throw "Unclear message: $why" }
+    $IncludeSet=ConvertTo-CountrySet '' 'x'; $OriginCode='NL'; if ((Get-Why $true) -notmatch '^Strict mode keeps') { throw 'Strict mode at home is not named' }
+    $OriginCode='GB'; $InheritedCountry='NL'; $HostSet=ConvertTo-HostSet 'M247,Blix,31173'; $why=Get-Why $false
+    if ($why -notmatch '^Strict mode keeps your exit in the Netherlands|^Strict mode keeps your exit in Netherlands' -or $why -notmatch 'avoid.*M247') { throw "Unclear message: $why" }
+    $InheritedCountry=''; $why=Get-Why $false; if (!$why -or $why -match 'Strict') { throw "Strict mode was blamed: $why" }
+    $HostSet=ConvertTo-HostSet ''
     function Get-ItemProperty { @{Own='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false,"owned":true}';Any='{"where":"Abroad","countries":"","exclude":"","relay":{"only":"","exclude":""},"privacy":true,"test":false}'} }
     $before=$Filter
     & { . Select-RouteProfile 'Own'; if (!$Filter.Owned) { throw 'The profile lost its choice' } }

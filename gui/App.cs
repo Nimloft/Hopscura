@@ -99,7 +99,7 @@ partial class Desktop {
    notice.Foreground=B(Muted);
    notice.Text=!ready?"Setup pending   ·   You can create profiles now.":busy?StageText():
     Held?"The kill switch is blocking the internet until the VPN is back.":
-    S(state,"blocked")!=""?"Disconnected because a hop was in the wrong country. "+S(state,"blocked"):
+    S(state,"blocked")!=""?"Disconnected by strict mode: a hop was in the wrong country. "+S(state,"blocked"):
     DnsProblem!=""?DnsProblem:
     S(state,"autoNote")!="" && Now-Num(state,"autoNoteAt")<60000?S(state,"autoNote"):
     state.Count==0?"Waiting for the background monitor…":EndsSoon(ObscuraNow,DateTime.Now)!=""?EndsSoon(ObscuraNow,DateTime.Now)+" Manage it in the Obscura app.":FooterText();

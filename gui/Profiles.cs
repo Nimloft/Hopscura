@@ -87,8 +87,8 @@ partial class Desktop {
   var options=Box(content);
   Text(options,"Route preferences",17,White,true);Gap(options,5);
   var split=Check(options,SplitTitle,Yes(p,"separate"));
-  var strict=Check(options,"Disconnect if a hop ends up in the wrong country",Yes(p,"strict"));
-  Hint(options,"Works while this app or Stream Deck is running. After disconnecting, your traffic can leave outside the VPN.");
+  var strict=Check(options,"Strict mode: disconnect if a hop ends up in the wrong country",Yes(p,"strict"));
+  Hint(options,"Strict mode works while this app or Stream Deck is running. After disconnecting, your traffic can leave outside the VPN.");
   var privacy=Check(options,"Privacy Mode: choose an exit without pinging servers directly",(name=="" && seed==null) || Yes(p,"privacy"));
   var test=Check(options,"Test the best five exits before connecting (takes a few minutes)",Yes(p,"test"));
   owned=OwnedField(options,Yes(p,"owned"),()=>gap(true));

@@ -845,10 +845,10 @@ function Save-RouteProfile {
     $hostList = ConvertTo-HostSet (Read-Choice 'Never exit at these hosting companies, e.g. DataPacket (optional)')
     $avoidHosts = @($hostList) -join ','
     $ownedOnly = (Read-Choice 'Exit only at servers Mullvad owns, not rented ones? [Y/N]') -eq 'Y'
-    $privateRank = (Read-Choice 'Privacy Mode: skip direct ranking probes? [Y/N]') -eq 'Y'
+    $privateRank = (Read-Choice 'Privacy Mode: choose an exit without pinging servers directly? [Y/N]') -eq 'Y'
     $test = (Read-Choice 'Test shortlisted exits through the tunnel before choosing? [Y/N]') -eq 'Y'
     $split = (Read-Choice 'Require different countries on each hop? [Y/N]') -eq 'Y'
-    $strict = (Read-Choice 'Disconnect on country changes while monitoring? [Y/N]') -eq 'Y'
+    $strict = (Read-Choice 'Strict mode: disconnect if a hop ends up in the wrong country? [Y/N]') -eq 'Y'
     $profile = @{separate=$split;strict=$strict;where=$mode; countries=$only; exclude=$exclude; relay=$relay; privacy=$privateRank; test=$test}
     if ($avoidHosts) { $profile.hosts = $avoidHosts }
     if ($ownedOnly) { $profile.owned = $true }
@@ -1712,6 +1712,8 @@ function Get-Ranking([bool]$WantLocal) {
     if ($ExcludeSet.Count) { $placeName += " (not $((@($ExcludeSet | Sort-Object) -join ', ')))" }
     if ($SameCity -and !$exits.Count) { throw "No other server in $($here.city_name) fits your choices. $(Format-ExitLimits) Use Find a new exit to change city." -replace '  ',' ' }
     if (!$exits.Count) {
+        # Every other country was left out above, so the reasons below would be wrong.
+        if ($InheritedCountry) { throw "Strict mode keeps your exit in $(Get-CountryName $InheritedCountry), and no exit there fits this choice. $(if ($filtered) { Format-ExitLimits }) To change country, connect with a profile or My settings." -replace '  ',' ' }
         if ($IncludeSet.Count) { throw "Obscura has no Mullvad exits in $placeName that match. $(if ($filtered) { Format-ExitLimits })".Trim() }
         if ($WantLocal -and !$filtered) { throw "Obscura has no Mullvad exits in $($Origin.EnglishName). Choose 'Fastest exits outside $($Origin.EnglishName)' instead." }
         throw "No exits $side $placeName match. $filtered removed by filters. $(Format-ExitLimits)".Trim()
@@ -4081,9 +4083,9 @@ while ($true) {
         Write-Host "Persistent relay filter | allow: $($activePolicy.only) | exclude: $($activePolicy.exclude)$(if ($activePolicy.relay) { " | entry server: $($activePolicy.relay)" })$(if ($activePolicy.skip) { " | skipped for now: $($activePolicy.skip)" })"
         Write-Host '[R] Apply relay filter   [C] Clear firewall filter   [S] Save profile   [P] Connect profile'
     }
-    Write-Host "[M] Privacy Mode: $([bool]$PrivacyMode)"
+    Write-Host "[M] Privacy Mode (no direct pings): $([bool]$PrivacyMode)"
     if ($Control) { Write-Host "DNS: $(Format-DnsState)" }
-    $rankLabel = if ($PrivacyMode) { 'Private shortlist' } else { 'Fastest exits' }
+    $rankLabel = if ($PrivacyMode) { 'Privacy Mode shortlist' } else { 'Fastest exits' }
     Write-Host "[1] $rankLabel in $country"
     Write-Host "[2] $rankLabel outside $country"
     Write-Host "[3] Server filters: $($filters -join ', ')"
@@ -4097,7 +4099,7 @@ while ($true) {
         Write-Host "[A] Connect both hops outside $country   [X] Connect excluding countries on both hops"
         Write-Host '    Replaces the persistent relay filter. C clears it.'
     }
-    Write-Host "[D] Different countries: $([bool]$SeparateCountries)   [E] Strict countries: $([bool]$StrictCountries)"
+    Write-Host "[D] Different countries: $([bool]$SeparateCountries)   [E] Strict mode (disconnect on a wrong country): $([bool]$StrictCountries)"
     Write-Host '[B] Benchmark top three and connect   [H] Route history   [N] Network profiles   [F] Firewall'
     Write-Host '[7] Leak check: do traffic and DNS go through the VPN?'
     if ($Control) { Write-Host '[8] Watch the connection: latency through the tunnel every 20 s, Ctrl+C to stop' }

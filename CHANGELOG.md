@@ -13,6 +13,11 @@ Install the 1.5.0 helper when Hopscura asks. Both need it.
 
 - The terminal no longer filters on DAITA. It needs Mullvad's own app, so choosing those exits gave no extra protection through Obscura. `-Daita` now says so and changes nothing else.
 
+### Fixed
+
+- When strict mode keeps your exit in one country and you ask for another, the message says so. Before, it only said that no exits matched.
+- **Strict mode** and **Privacy Mode** are named the same way everywhere, with what each one does. Some places described strict mode without naming it, so the two were easy to mix up.
+
 ## Hopscura 1.4.0
 
 Choose which hosting companies to avoid, a map that zooms in, and a way back when something goes wrong halfway.
