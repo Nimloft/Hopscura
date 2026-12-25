@@ -82,6 +82,9 @@ Set-Text 'Tray.cs' '"Turn off kill switch"' '"Disconnect"'
 # Hidden() in Linux.cs starts the helper itself.
 Set-Text 'App.cs' 'Hidden("schtasks.exe","/Run /TN \""+Job+" Monitor\"")' 'Hidden("","Monitor")'
 Set-Text 'Jobs.cs' 'Hidden("schtasks.exe","/Run /TN \""+Job+"\"")' 'Hidden("","")'
+# The ring around what has the keyboard only shows for this way of moving there.
+Set-Text 'Quick.cs' 'if((int)b.DataContext==next)b.Focus();' 'if((int)b.DataContext==next)b.Focus(NavigationMethod.Tab);'
+Set-Text 'Quick.cs' 'places[place].Focus();' 'places[place].Focus(NavigationMethod.Tab);'
 Set-Text 'Quick.cs' 'foreach(var p in Places)' 'foreach(var p in Places.Where(x=>!x.StartsWith("Keyboard") && !x.StartsWith("Remove")))'
 Set-Text 'Automation.cs' 'Connects with a profile or changes DNS at a set time.' 'Connects with a profile or changes DNS at a set time. Changing DNS asks for your password.'
 Set-Text 'Welcome.cs' '"Choose a route","Choose your DNS","If the VPN drops","Set up and test"' '"Choose a route","Choose your DNS","Set up and test"'

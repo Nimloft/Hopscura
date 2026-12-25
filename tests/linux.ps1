@@ -37,6 +37,34 @@ try {
         Assert-Equal '' (Get-NrptServers) 'the servers in use'
         Assert-Equal 0 @(Get-DnsClientNrptPolicy -ErrorAction SilentlyContinue | ForEach-Object { $_.NameServers } | Where-Object { $_ }).Count 'the leak check goes on'
     }
+    # Obscura leaves its adapter in place after disconnecting, without DNS servers. That is not connected.
+    & {
+        $NrptKey=$temp; function Test-Resolved { $true }; function resolvectl { $shown }
+        $shown='Link 3 (obscuravpn):'; Assert-Equal $false (Test-ObscuraDns) 'disconnected, with the adapter still there'
+        $shown='Link 3 (obscuravpn): 10.64.0.1'; Assert-Equal $true (Test-ObscuraDns) 'connected'
+        function Assert-DnsAllowed {}; function Get-DnsLines {}; function Invoke-DnsTool { $true }; function Reset-Dns { $script:undone=$true }; function Start-Sleep { throw 'waited for a service that only starts work once connected' }
+        $shown='Link 3 (obscuravpn):'; $script:undone=$false; Set-Dns @{provider='quad9';name='Quad9';relay='';tls='x';servers=@('9.9.9.9')} 6>$null
+        Assert-Equal $false $script:undone 'a provider chosen while disconnected is kept'
+    }
+    # Obscura's kill switch ends with a disconnect, so another entry server is reached through another exit, never through a disconnect.
+    & {
+        $ObscuraApi='api'; $CancelFile=''; $StrictCountries=$false; $SeparateCountries=$false; $BothHops=''; $Filter=@{}
+        $script:vpn=[pscustomobject]@{State='connected';Exit=@{id='a1';country_code='de';city_code='fra';provider_id='a1';city_name='x'};Relay=@{id='AMS-001';city_name='x';country_code='nl'};TunnelArgs=@{exit=@{exit=@{id='a1'}}};LastExit=$null}
+        $script:went=@()
+        function Get-ObscuraState { $script:vpn }
+        function Read-Catalog { [pscustomobject]@{exits=@(@{id='a1';country_code='de';city_code='fra'},@{id='x1';country_code='fr';city_code='par'},@{id='b1';country_code='de';city_code='ber'},@{id='a2';country_code='de';city_code='fra'}) | ForEach-Object { [pscustomobject]$_ }} }
+        function Set-ObscuraTunnel($Selector,[bool]$Active,[switch]$RankedExit) { $script:went+=$(if ($Active) { $Selector.exit.id } else { 'down' }) }
+        function Wait-ObscuraConnected { $script:vpn }; function Wait-ObscuraDisconnected {}; function Initialize-RelayFilter {}; function Initialize-NextStep {}; function Set-RelayPolicy {}; function Write-Status {}; function Write-Host {}
+        function Test-Cancel {}; function Complete-Connection {}; function Format-ObscuraState {}; function Read-RoutePolicy { @{only='';exclude=''} }; function Close-OutsideConnection {}
+        function Read-Json { @([pscustomobject]@{id='AMS-001';country_code='nl';ip_v4='8.8.8.8'},[pscustomobject]@{id='LON-001';country_code='gb';ip_v4='1.1.1.1'}) }
+        Invoke-NewEntry; Assert-Equal 'a2,a1' ($script:went -join ',') 'a new entry server'
+        $script:went=@(); $null=Invoke-ObscuraReconnect; Assert-Equal 'a2,a1' ($script:went -join ',') 'reconnecting'
+        $Policy=@{only='';exclude='';relay='LON-001'}
+        $script:went=@(); $null=Connect-ObscuraExit 'a1' 'DE'; Assert-Equal 'a2,a1' ($script:went -join ',') 'the same exit with other rules'
+        $script:went=@(); $null=Connect-ObscuraExit 'x1' 'FR'; Assert-Equal 'x1' ($script:went -join ',') 'another exit'
+        function Read-Catalog { throw 'offline' }
+        $script:went=@(); $null=Invoke-ObscuraReconnect 3>$null; Assert-Equal 'down,a1' ($script:went -join ',') 'no other exit known'
+    }
     # The home country, also from an older name of a time zone.
     $OldZones=[regex]::Match($text,'(?m)^\$OldZones = ''([^'']+)''').Groups[1].Value
     $same=[regex]::Match([IO.File]::ReadAllText((Join-Path $root 'linux/app/Adapter.cs')),'const string OldZones="([^"]+)"').Groups[1].Value

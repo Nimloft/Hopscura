@@ -139,6 +139,16 @@ foreach ($stage in 'cancelled','disconnected','connected') {
 $sent=@(); $auto=New-Automation; Update-NetworkGuard $auto 'Hotel' $off '' $t; End-Run 'error'
 Update-NetworkGuard $auto 'Hotel' ([pscustomobject]@{State='connecting'}) '' $t.AddMinutes(1); Update-NetworkGuard $auto 'Hotel' $off '' $t.AddHours(1)
 Assert-True ($sent.Count -eq 1) 'Connected again after Obscura was stopped while it tried by itself'
+# A network that is also linked to a profile: the link asks for the first connection, and the tries after it use that profile.
+$sent=@(); $auto=New-Automation; $clock=$t
+Update-NetworkGuard $auto 'Hotel' $off '' $clock 'Work'; End-Run 'error'
+Assert-True (!$sent.Count) 'Asked twice for the first connection of a linked network'
+foreach ($minutes in 1,2,5,10) { $clock=$clock.AddMinutes($minutes); Update-NetworkGuard $auto 'Hotel' $off '' $clock 'Work'; End-Run 'error' }
+Assert-True ($sent.Count -eq 4 -and !@($sent | Where-Object { $_.profile -ne 'Work' }).Count) "Tries on a linked network: $($sent.Count), with $($sent.profile)"
+Update-NetworkGuard $auto 'Hotel' $off '' $clock.AddMinutes(20) 'Work'
+Assert-True ($sent.Count -eq 4 -and $auto.note -match 'not protected') 'Must stop on a linked network too, and say so'
+$sent=@(); $auto=New-Automation; Update-NetworkGuard $auto 'Hotel' $off '' $t 'Work'; End-Run 'cancelled'; Update-NetworkGuard $auto 'Hotel' $off '' $t.AddHours(1) 'Work'
+Assert-True (!$sent.Count) 'Connected again after the person cancelled on a linked network'
 # Obscura's service has stopped: connecting starts it. Silent for another reason: say so.
 $sent=@(); $auto=New-Automation; Update-NetworkGuard $auto 'Hotel' $null 'stopped' $t
 Assert-True ($sent.Count -eq 1) 'Did not connect while the service was stopped'

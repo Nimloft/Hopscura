@@ -38,10 +38,16 @@ sealed class Skyline : FrameworkElement {
    x+=width+rand.Next(0,3);
   }
  }
+ static DrawingGroup picture;                           // Always the same, so it is only made once.
  protected override void OnRender(DrawingContext dc){
   if(ActualHeight<1 || ActualWidth<1)return;
   var scale=ActualHeight/64;
+  if(picture==null){picture=new DrawingGroup();using(var d=picture.Open())Draw(d);}
   dc.PushTransform(new MatrixTransform(scale,0,0,scale,ActualWidth-240*scale,0));
+  dc.DrawDrawing(picture);
+  dc.Pop();
+ }
+ static void Draw(DrawingContext dc){
   var rand=new Random(305);
   for(int i=0;i<5;i++)Fill(dc,Sky[i],0,i*9,240,64-i*9);
   for(int i=0;i<36;i++){
@@ -73,6 +79,5 @@ sealed class Skyline : FrameworkElement {
   fade.GradientStops.Add(new GradientStop(Color.FromArgb(245,0,0,0),.34));
   fade.GradientStops.Add(new GradientStop(Color.FromArgb(0,0,0,0),1));
   dc.PushOpacityMask(fade);Fill(dc,Desktop.B("#201F21"),0,0,146,64);dc.Pop();
-  dc.Pop();
  }
 }

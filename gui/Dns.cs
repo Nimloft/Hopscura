@@ -291,7 +291,7 @@ partial class Desktop {
   if(!ready)throw new Exception("Set up the background helper first.");
   if(busy || Running())throw new Exception("A VPN task is already running.");
   var ips=dnsIps.Text.Split(new[]{',',';',' '},StringSplitOptions.RemoveEmptyEntries);
-  IPAddress parsed;var wrong=ips.FirstOrDefault(x=>!IPAddress.TryParse(x,out parsed));
+  IPAddress parsed;var wrong=ips.FirstOrDefault(x=>!Regex.IsMatch(x,@"\A([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)\z") || !IPAddress.TryParse(x,out parsed));     // Windows reads 8.8.8 as 8.8.0.8.
   if(ips.Length==0 || ips.Length>4)throw new Exception("Enter one to four DNS server IP addresses.");
   if(wrong!=null)throw new Exception("Not a valid IP address: "+wrong);
   string template=dnsTemplate.Text.Trim();

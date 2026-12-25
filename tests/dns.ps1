@@ -228,6 +228,15 @@ Reset-Fake 'quic'; Invoke-Keeper 5 { param($n) if ($n -eq 2) { $reg.nrpt.Generic
 Assert-True ($reg.nrpt.GenericDNSServers -eq '127.0.0.54' -and ([Hopscura.DnsProxy]::Log -split ';').Count -eq 3) 'Not started afresh after a reconnect'
 Suspend-DnsFilter 5; Invoke-Keeper 2; Assert-True ($reg.nrpt.GenericDNSServers -eq $TunnelDns) 'Pause with dnsproxy'; Set-DnsState DnsPausedUntil 0
 $reg.Remove('nrpt'); [Hopscura.DnsProxy]::Log=''; Invoke-Keeper 2; Assert-True (!$reg.ContainsKey('nrpt') -and [Hopscura.DnsProxy]::Log -eq '') 'Started while disconnected'
+# The speed test asks the providers themselves, never Hopscura's own listener: that takes no DNS over TLS, so NextDNS would show as failed.
+Reset-Fake 'quic'; Set-Dns (Resolve-DnsChoice @{provider='nextdns';id='abcdef'}) -NoWait; $reg.nrpt.GenericDNSServers='127.0.0.54'
+& {
+    $script:asked=@{}
+    function Get-TunnelSource { '10.0.0.2' }; function Get-ObscuraState { [pscustomobject]@{Exit=[pscustomobject]@{city_name='X';provider_id='x'}} }; function Save-LocalValue {}
+    function Measure-PlainLookup($Server,$Names,$Source) { 1..6 }; function Measure-TlsLookup($Server,$TlsName,$Names,$Source) { $script:asked[$TlsName]=$Server; 1..6 }
+    $null=Invoke-DnsSpeedTest; Assert-True ($asked['dns.nextdns.io'] -eq '45.90.28.0') "The speed test asked $($asked['dns.nextdns.io']) for NextDNS"
+    $reg.nrpt.GenericDNSServers='203.0.113.7;45.90.28.0'; $null=Invoke-DnsSpeedTest; Assert-True ($asked['dns.nextdns.io'] -eq '203.0.113.7') 'The speed test skips the nearest NextDNS server'
+}
 # After an update, the task of an earlier version starts using it. An approved custom address that is not in use is left alone.
 Reset-Fake 'quic'; $reg.Remove('proxyexe'); Set-Dns (Resolve-DnsChoice @{provider='nextdns';id='abcdef';device='My PC'}) -NoWait; $reg.proxyexe=@{}
 Assert-True (!(Get-DnsTaskConfig).proxy) 'Task of an earlier version'; Restart-DnsRelay; $d=Get-DnsTaskConfig
@@ -286,7 +295,11 @@ Assert-True ([Hopscura.DnsRelay]::SealWith('52c4a758a802cd8b936eceea314432798d5b
     'f938558b5d72f1a23810b4be2ab4f84331acc02fc97babc53a52ae8218a355a96d8770ac83d07bea87e13c512a') 'Oblivious DNS encryption'
 foreach ($x in @('www.example.com','example.com'),@('a.b.news.co.uk','news.co.uk'),@('Example.COM.','example.com'),@('localhost','localhost'),@('cdn.site.de','site.de')) { Assert-True ([Hopscura.DnsRelay]::SiteOf($x[0]) -ceq $x[1]) "Site of $($x[0])" }
 $fakes=@(foreach ($n in 'a','b','c') { $u=New-Object Hopscura.DnsUpstream; $u.Key=$n; $u.Addresses=[string[]]@('127.0.0.1'); $u.Tls='provider.invalid'; $u })
-$free=[Net.Sockets.UdpClient]::new(0); $testPort=$free.Client.LocalEndPoint.Port; $free.Close()
+# Free for UDP and for TCP: Windows can have a port reserved for only one of them.
+for ($testPort=0; !$testPort) {
+    $free=[Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback,0)); $port=$free.Client.LocalEndPoint.Port
+    try { $tcp=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$port); $tcp.Start(); $tcp.Stop(); $testPort=$port } catch [Net.Sockets.SocketException] {} finally { $free.Close() }
+}
 Assert-Rejected { [Hopscura.DnsRelay]::Start('0.0.0.0',$testPort,$fakes,@(),$true,[byte[]](1,2,3)) } 'listening for the whole network'
 [Hopscura.DnsRelay]::TestSource='127.0.0.1'
 [Hopscura.DnsRelay]::Start('127.0.0.1',$testPort,$fakes,@(),$true,[byte[]](1..32))

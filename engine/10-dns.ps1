@@ -726,7 +726,8 @@ function Invoke-DnsSpeedTest {
     $state = Get-ObscuraState
     $config = Get-DnsTaskConfig
     $next = '45.90.28.0'
-    if ($config.nextdns) { $live = [string](Get-NrptServers); if ($live -match '^\d+(\.\d+){3}(;|$)' -and $live -notmatch '^1(0|00)\.64\.') { $next = $live.Split(';')[0] } }
+    # Not Hopscura's own listener, which answers for dnsproxy and takes no DNS over TLS.
+    if ($config.nextdns) { $live = [string](Get-NrptServers); if ($live -match '^\d+(\.\d+){3}(;|$)' -and $live -notmatch '^1(0|00)\.64\.' -and $live -ne $DnsRelayAddress) { $next = $live.Split(';')[0] } }
     $targets = @(
         @('obscura','Obscura DNS',$TunnelDns,''), @('cloudflare','Cloudflare','1.1.1.1','cloudflare-dns.com'), @('controld','Control D','76.76.2.11','p0.freedns.controld.com'),
         @('nextdns','NextDNS',$next,'dns.nextdns.io'), @('dnssb','DNS.SB','185.222.222.222','dot.sb'), @('adguard','AdGuard DNS','94.140.14.14','dns.adguard-dns.com'),

@@ -55,6 +55,7 @@ $changes=@(
     @("    `$saved = Get-ItemProperty -LiteralPath `$StateKey -ErrorAction SilentlyContinue`n    `$time =","    `$saved = Get-DnsServiceState`n    `$time ="),
     @("(Get-ScheduledTask -TaskName `$DnsTaskName -ErrorAction SilentlyContinue).State -ne 'Running'",'!$saved.Running'),
     @('if ([Environment]::OSVersion.Version.Build -ge 20348) { 3072 -bor 12288 } else { 3072 }','3072 -bor 12288'),
+    @("            if (Test-Path -LiteralPath `$NrptKey) {`n                `$ok = Test-DnsWorks","            if (Test-ObscuraDns) {`n                `$ok = Test-DnsWorks"),
     @('Windows default (Obscura disconnected)','the DNS of your network (Obscura disconnected)'), @('background task stopped, set it again','its service has stopped, set it again'),
     @('[3] Custom servers, optional DNS over HTTPS','[2] Custom servers, optional DNS over TLS'), @("`n                '3' {`n                    `$list = @((Read-Choice 'DNS server","`n                '2' {`n                    `$list = @((Read-Choice 'DNS server"),
     @('[4] Obscura default (Mullvad DNS)','[3] Obscura default (Mullvad DNS)'), @("'4' { Remove-CustomDns;","'3' { Remove-CustomDns;"),

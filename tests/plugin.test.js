@@ -208,6 +208,13 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   send('keyDown','firewall');now+=2100;
   assert.equal((await request('firewall')).mode,'reset');
   await finish({stage:'firewall',enabled:false,count:0});
+  // A short task that ended just before is not taken for the new one, which would look as if it had failed.
+  const failures=()=>logged.filter(l=>l.includes('failed')).length,before1=failures();
+  files.set('run.json',JSON.stringify({pid:999999,time:now-1700,done:now-1550}));
+  assert.equal((await request('privacy')).action,'privacy');now+=250;loops[0]();await wait();
+  assert.equal(failures(),before1,'the task before this one ended, not this one');
+  files.set('run.json',JSON.stringify({pid:process.pid,time:now}));
+  await finish({stage:'leak',connected:true,exit:'mullvad-nl-ams-wg-006',mullvad:true,dnsOk:true});files.delete('run.json');
   // A request that Windows never picked up does not block the next one.
   files.set('request.json','{"action":"connect"}');written.set('request.json',now);now+=25000;
   assert.equal((await request('privacy')).action,'privacy');

@@ -114,13 +114,15 @@ function Get-LastRun { try { [IO.File]::ReadAllText([IO.Path]::Combine([IO.Path]
 # On joining a network that is not trusted, connect once. Disconnecting or cancelling by hand afterwards is respected.
 # A task that failed is tried again after 1, 2, 5 and 10 minutes: a hotel's sign-in page can block everything at first.
 # -Service is 'stopped' when Obscura's service is and connecting starts it.
-function Update-NetworkGuard($Auto,[string]$Network,$State,[string]$Service,[datetime]$Now = (Get-Date)) {
+# -Binding is the profile linked to this network. The link asks for the first connection itself, and only the tries after it come from here.
+function Update-NetworkGuard($Auto,[string]$Network,$State,[string]$Service,[datetime]$Now = (Get-Date),[string]$Binding) {
     if ((Read-LocalText 'NetworkGuard') -ne '1' -or !$Network -or
         $Network -cin @(Read-LocalList 'TrustedNetworks' | ForEach-Object { [string]$_ })) { $Auto.guard = ''; $Auto.guardTry = $null; return }
     if ($Auto.guard -ceq $Network) { return }
     if (!$Auto.guardTry -or $Auto.guardTry.network -cne $Network) { $Auto.guardTry = @{network=$Network; count=0; sent=0L; next=[datetime]::MinValue; silent=0} }
     $try = $Auto.guardTry
     if ($State.State -eq 'connected') { $Auto.guard = $Network; return }
+    if (!$try.count -and $Binding) { $try.count = 1; $try.sent = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); $try.next = $Now.AddMinutes(1); return }
     if ($try.count) {
         # Obscura keeps trying by itself now, until somebody stops it.
         if ($State.State -eq 'connecting') { $Auto.guard = $Network; return }
@@ -140,7 +142,7 @@ function Update-NetworkGuard($Auto,[string]$Network,$State,[string]$Service,[dat
     }
     if ($State -and $State.State -ne 'disconnected') { return }
     $sent = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
-    if (Send-Request ((New-ConnectJob (Get-LastProfile)) + @{why='guard'})) {
+    if (Send-Request ((New-ConnectJob $(if ($Binding) { Resolve-ProfileName $Binding } else { Get-LastProfile })) + @{why='guard'})) {
         $try.sent = $sent
         $try.next = $Now.AddMinutes(@(1,2,5,10,1)[$try.count++])
         Set-AutomationNote $Auto "$(if ($try.count -gt 1) { 'Trying again to connect' } else { 'Connecting' }) because this network is not trusted."

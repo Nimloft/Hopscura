@@ -80,7 +80,7 @@ sealed class RouteMap : FrameworkElement {
  // Shared brushes, which follow the theme.
  static readonly Brush Dots=Desktop.B("#3D393C"),Ring=Desktop.B("#202022"),Here=Desktop.B("#FFF4D9"),Label=Desktop.B("#F8F7F6"),Shade=Desktop.B("#D9202022"),First=Desktop.B("#FF612B"),Second=Desktop.B("#55E3BE");
  List<Point> spots=new List<Point>();
- DrawingGroup back;string backKey="";
+ static DrawingGroup back;static string backKey="";     // The land. Kept, so Overview opens at once the next time.
  double midLon,midLat,scale,squeeze;
  Point At(Place p){return new Point(Math.Round(ActualWidth/2+(p.Lon-midLon)*scale*squeeze),Math.Round(ActualHeight/2-(p.Lat-midLat)*scale));}
  static double Near(double lon,double to){while(lon-to>180)lon-=360;while(lon-to<-180)lon+=360;return lon;}

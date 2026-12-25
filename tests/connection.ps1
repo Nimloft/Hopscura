@@ -477,6 +477,10 @@ Assert-True ($run.Contains("'StrictCountries','OwnedOnly') {")) 'run.ps1 does no
     $null=Read-RecentJson $url; Assert-True ($asked -eq 2) 'An old list counts as a new one'
     $bad=[Threading.Tasks.TaskCompletionSource[byte[]]]::new(); $bad.SetException([Exception]::new('down')); $script:Downloads=@{$url=$bad.Task}
     Assert-True (@(Read-Json $url)[0].id -eq 'asked' -and $asked -eq 3) 'A failed early download is not tried again'
+    # A list read ahead that nobody used for a while, for example while the menu waited for an answer, is not a live one either.
+    $script:DownloadClock=@{Elapsed=[timespan]::FromSeconds(121)}; $script:LiveLists=$null; $script:Downloads=@{$url=$done.Task}
+    Assert-True (@(Read-RecentJson $url)[0].id -eq 'asked' -and $asked -eq 4) 'A list that was read ahead long ago counts as a new one'
+    $script:DownloadClock=$null
     function Invoke-WebRequest { throw 'offline' }
     $script:LiveLists=$null; $null=Assert-Rejected { Read-RecentJson $url } 'a list nobody could read'
     Assert-True (!$script:LiveLists) 'A list that failed is kept'

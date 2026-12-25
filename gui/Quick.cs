@@ -11,6 +11,25 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // Two quick ways in: search (Ctrl+K) and the mini window.
 partial class Desktop {
  sealed class Hit {public string Title,About,Words="";public Action Go;}
+ // Ctrl+1 to Ctrl+5 open the places in the sidebar, Ctrl+Tab the next page of a place, and Esc leaves a profile's form.
+ // Tab is looked at before the page gets it. The others only when nothing on the page wanted them, such as an open list.
+ bool OnKey(Key key,ModifierKeys held,bool early){
+  int group=GroupOf(page);
+  if(early){
+   if(key!=Key.Tab || group<0 || Groups[group].Length<2 || (held!=ModifierKeys.Control && held!=(ModifierKeys.Control|ModifierKeys.Shift)))return false;
+   var pages=Groups[group];int next=pages[(Array.IndexOf(pages,page)+(held==ModifierKeys.Control?1:pages.Length-1))%pages.Length];
+   if(Went(next))foreach(Button b in Find<StackPanel>("Tabs").Children)if((int)b.DataContext==next)b.Focus();
+   return true;
+  }
+  if(key==Key.Escape && held==ModifierKeys.None && page==1 && editor!=null){if(Went(1))IntoPage();return true;}
+  int place=key>=Key.NumPad1 && key<=Key.NumPad9?key-Key.NumPad1:key-Key.D1;
+  if(held!=ModifierKeys.Control || place<0 || place>=Groups.Length)return false;
+  if(Went(Groups[place][0]))places[place].Focus();
+  return true;
+ }
+ bool Went(int to){bool done=false;Safe(()=>done=Open(to));return done;}
+ // Keeps the keyboard on the page when what it was on has gone.
+ void IntoPage(){content.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}
  // Where each setting lives, and other words people may type for it.
  static readonly string[] Places={
   "Start with Windows|6|startup boot","Connect when Hopscura starts|6|automatic auto launch startup boot","Close to tray|6|minimise minimize background","Look|6|appearance theme dark light text size font zoom","Show the route map|6|map","Bunny runs while connecting|6|animation hare rabbit",
@@ -149,7 +168,7 @@ partial class Desktop {
   miniName.ToolTip=miniName.Text;miniInfo.Foreground=B(slow || Held?Amber:Muted);
   miniDot.Fill=B(!ready && !preview?"#7C787A":Held || slow?Amber:on?Good:"#7C787A");
   miniGo.Content=!ready && !preview?"Set up":busy?"Cancel":VpnActive?"Disconnect":"Connect";
-  miniGo.IsEnabled=busy?!cancelling && !disconnecting && !Yes(Stage(),"back"):!installing;
+  miniGo.IsEnabled=busy?Stoppable:!installing;
  }
  void ShowMini(bool on){
   if(!on){if(mini!=null)mini.Hide();return;}

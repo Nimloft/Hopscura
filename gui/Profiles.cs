@@ -64,7 +64,7 @@ partial class Desktop {
  void ShowInUse(){string now=InUse();foreach(var t in useTags)t.Value.Visibility=now!="" && Same(t.Key,now)?Visibility.Visible:Visibility.Collapsed;}
  // "route" opens it on a route that still needs a country. "seed" fills in a new profile. "max" is for the one in Private.cs.
  void EditProfile(string name,int route=-1,Map seed=null,bool max=false){
-  extraRows=null;
+  extraRows=null;bool inside=content.IsKeyboardFocusWithin;
   content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();Find<StackPanel>("PageActions").Children.Clear();
   bool mine=IsMine(name);var p=mine?MineNow():seed??Profile(name);var r=Val(p,"relay") as Map;
   var back=Soft(Btn(Line(content),"",()=>Open(1)),"All profiles");((FrameworkElement)back.Parent).Margin=new Thickness(-9,-4,0,8);
@@ -125,6 +125,7 @@ partial class Desktop {
   dnsField=DnsPicker(advanced.Body,Val(p,"dns") as Map);
   foreach(var f in new[]{entries,exits,advanced})f.Update();
   if(max)ExtraCard();
+  if(inside)IntoPage();
 
   Action adjust=()=>{
    bool both=mode.SelectedIndex<2;
@@ -241,7 +242,7 @@ partial class Desktop {
  void Networks(){
   var box=Box(content);
   Text(box,"Current Windows network",14,Muted,true);
-  networkLabel=Text(box,S(state,"network","Waiting for a network…"),23,White,true);
+  networkLabel=Text(box,S(state,"network")==""?"Waiting for a network…":S(state,"network"),23,White,true);
   Hint(box,"Link a profile to this network and it applies each time this PC joins.");
   Gap(box);
   var row=Add(box,new DockPanel());

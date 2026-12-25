@@ -101,7 +101,7 @@ partial class Desktop {
  static string[] JobSteps(Map stage,bool tests,out int at){
   string now=S(stage,"stage");bool entry=Yes(stage,"entry");
   var steps=entry?new[]{"Find an entry","Reconnect"}:tests || now=="test"?new[]{"Find exits","Test them","Connect"}:new[]{"Find an exit","Connect"};
-  at=now=="connecting"?steps.Length-1:now=="test"?1:0;
+  at=now=="connecting" || now=="connected"?steps.Length-1:now=="test"?1:0;
   return steps;
  }
  StackPanel stepLine;string stepLook;
@@ -405,11 +405,11 @@ partial class Desktop {
   connectionDetail.Text=installingNow?"Enable live status and silent VPN controls.":on?"":phase=="disconnected"?"Ready: "+Shown(LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):"Waiting for the background monitor…";
   bool working=busy && !installingNow && !Quiet;
   if(working){
-   link.Text=cancelling?"Cancelling…":disconnecting?"Disconnecting…":Yes(Stage(),"back")?"Going back…":Yes(Stage(),"entry") || (lastAction=="entry" && Stage().Count<3)?"Changing entry…":S(Stage(),"stage")=="test"?"Testing exits…":S(Stage(),"stage")=="connecting"?"Connecting…":"Finding an exit…";
+   link.Text=cancelling?"Cancelling…":disconnecting?"Disconnecting…":Yes(Stage(),"back")?"Going back…":Yes(Stage(),"entry") || (lastAction=="entry" && Stage().Count<3)?"Changing entry…":S(Stage(),"stage")=="test"?"Testing exits…":S(Stage(),"stage")=="connecting" || S(Stage(),"stage")=="connected"?"Connecting…":Ended?"Stopping…":"Finding an exit…";
    connectionDetail.Text=StageText();
    Glide(progressFill,progress.Width*StageDone(),S(Stage(),"stage")=="connecting");
   }else ResetBar(progressFill);
-  connectionDetail.Visibility=connectionDetail.Text==""?Visibility.Collapsed:Visibility.Visible;
+  connectionDetail.Visibility=connectionDetail.Text==""?Visibility.Collapsed:Visibility.Visible;connectionDetail.ToolTip=connectionDetail.Text;
   progress.Visibility=working?Visibility.Visible:Visibility.Collapsed;ShowSteps(working);
   ((FrameworkElement)toggle.Parent).Margin=new Thickness(0,installingNow?14:0,0,0);
   chips.Visibility=working || installingNow?Visibility.Collapsed:Visibility.Visible;
@@ -439,7 +439,7 @@ partial class Desktop {
   dnsStatus.Text=dnsLook;dnsStatus.ToolTip=S(Dns,"name");dnsStatus.Foreground=B(DnsProblem!="" || dnsLook=="Filter paused"?Amber:White);
   dnsChip.Visibility=on && dnsLook!=""?Visibility.Visible:Visibility.Collapsed;
   toggle.Content=installingNow?(installing?"Setting up…":"Set up helper"):working?"Cancel":VpnActive?"Disconnect":"Connect";
-  toggle.IsEnabled=working?!cancelling && !disconnecting && !Yes(Stage(),"back"):!busy && !installing && (installingNow || phase=="disconnected" || ServiceOff(state) || VpnActive);
+  toggle.IsEnabled=working?Stoppable:!busy && !installing && (installingNow || phase=="disconnected" || ServiceOff(state) || VpnActive);
   OnBanner(toggle,toggle.Content as string!="Disconnect" && toggle.Content as string!="Cancel");
   UpdateHops(on,working,installingNow);dns.IsEnabled=on && !busy && !installingNow;
   dns.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;

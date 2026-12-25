@@ -18,7 +18,7 @@ partial class Desktop {
   if(allCountries!=null)return allCountries;
   var found=new SortedDictionary<string,string>();
   foreach(var culture in CultureInfo.GetCultures(CultureTypes.SpecificCultures)){
-   try{var r=new RegionInfo(culture.Name);if(Regex.IsMatch(r.TwoLetterISORegionName,"^[A-Z]{2}$"))found[r.TwoLetterISORegionName]=r.EnglishName;}catch(ArgumentException){}
+   try{var r=new RegionInfo(culture.Name);if(Regex.IsMatch(r.TwoLetterISORegionName,"^[A-Z]{2}$") && r.EnglishName.Length>2)found[r.TwoLetterISORegionName]=r.EnglishName;}catch(ArgumentException){}
   }
   return allCountries=found;
  }}

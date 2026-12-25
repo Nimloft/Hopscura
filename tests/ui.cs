@@ -8,6 +8,7 @@ using System.Net;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -316,6 +317,32 @@ partial class Desktop {
    var texts=Under(content).OfType<TextBlock>().Where(Shows).Select(t=>t.Text).ToList();var rows=texts.Where(t=>t.StartsWith("DNS number ")).ToList();
    want(times==c[1] && rows.SequenceEqual(Enumerable.Range(0,c[0]).Select(n=>"DNS number "+n)),c[0]+" events: "+rows.Count+" after "+times+" presses");
    var days=Enumerable.Range(0,c[0]).Select(n=>DayName(DateTimeOffset.FromUnixTimeMilliseconds(Now-n*7200000L).LocalDateTime)).Distinct().ToList();want(texts.Count(days.Contains)==days.Count,"A day has its heading twice");
+  }
+  // What the banner says at once, before the first look a second later.
+  if(scene=="connected"){
+   Fresh(0,0);press("Disconnect");want(link.Text=="Disconnecting…" && !toggle.IsEnabled,"After Disconnect the banner says "+link.Text);
+   // A job that has ended counts as running for a moment longer. It must not look like a new one.
+   foreach(var x in new[]{"disconnect|disconnected|Disconnecting…|Disconnected","connect|connected|Connecting…|Connected to Oslo","connect|error|Stopping…|"}){
+    var p=x.Split('|');Fresh(0,0);busy=true;lastAction=p[0];runNow=new Map();stageNow=new Map{{"stage",p[1]},{"time",Now},{"city","Oslo"}};disconnecting=EndsOff();UpdateOverview();
+    want(link.Text==p[2] && connectionDetail.Text==p[3],"When "+p[1]+" the banner says "+link.Text+" "+connectionDetail.Text);
+    want(!toggle.IsEnabled,"A job that has ended can be cancelled: "+p[1]);want(p[1]!="connected" || StageDone()==1,"The bar goes back after connecting");Forget();
+   }
+   Fresh(0,0);state["network"]="";Open(2);want(networkLabel.Text.StartsWith("Waiting for a network"),"Without a network, Networks says '"+networkLabel.Text+"'");
+  }
+  // An address that is not finished is refused before Windows asks for permission, not after.
+  if(scene=="connected" || scene=="disconnected")foreach(string half in new[]{"8.8.8","1","9.9.9.9, 1.1"}){
+   Fresh(DnsPage,0);Fake.Log.Clear();Fake.Answer=0;dnsIps.Text=half;Safe(ApplyCustom);want(!installing && !Fake.Log.Any(l=>l.StartsWith("start") || l.StartsWith("ask ")) && notice.Text.StartsWith("Not a valid IP address"),"DNS server "+half+": "+notice.Text+" "+string.Join("; ",Fake.Log));
+   for(var w=Stopwatch.StartNew();installing && w.ElapsedMilliseconds<5000;Pump())System.Threading.Thread.Sleep(20);Fake.Answer=-1;
+  }
+  // Keys for the window: a place, the next page in it, and out of a form without losing what was typed.
+  Func<int,Key,ModifierKeys,int> go=(p,k,m)=>{Fresh(p,0);OnKey(k,m,k==Key.Tab);return page;};
+  want(go(0,Key.D2,ModifierKeys.Control)==1 && go(0,Key.D5,ModifierKeys.Control)==6 && go(6,Key.NumPad1,ModifierKeys.Control)==0,"Ctrl and a number opens page "+page);
+  want(go(0,Key.D6,ModifierKeys.Control)==0 && go(0,Key.D2,ModifierKeys.None)==0 && go(0,Key.D2,ModifierKeys.Control|ModifierKeys.Alt)==0,"Another key opens page "+page);
+  want(go(1,Key.Tab,ModifierKeys.Control)==2 && go(AutoPage,Key.Tab,ModifierKeys.Control)==1 && go(1,Key.Tab,ModifierKeys.Control|ModifierKeys.Shift)==AutoPage && go(0,Key.Tab,ModifierKeys.Control)==0 && go(1,Key.Tab,ModifierKeys.None)==1,"Ctrl+Tab opens page "+page);
+  Fresh(1,3);OnKey(Key.Escape,ModifierKeys.None,false);want(editor==null && page==1 && named("New profile")!=null,"Esc does not leave the form");
+  foreach(var way in new[]{Key.Escape,Key.D1}){
+   Fresh(1,3);Under(content).OfType<TextBox>().First().Text="Trip";Fake.Log.Clear();Fake.Answer=-1;OnKey(way,way==Key.Escape?ModifierKeys.None:ModifierKeys.Control,false);
+   want(page==1 && editor!=null && Fake.Log.Any(l=>l.StartsWith("ask ")) && Under(content).OfType<TextBox>().First().Text=="Trip",way+" loses unsaved changes");editor=null;
   }
   // Search results, the tray menu, the mini window and shortcuts.
   Fresh(0,0);var hits=Everything().Select(h=>h.Title).ToList();

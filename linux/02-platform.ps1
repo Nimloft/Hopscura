@@ -89,6 +89,21 @@ function Test-ObscuraInstalled { [IO.File]::Exists('/usr/bin/obscura') }
 function Start-ObscuraService { $null = Get-ObscuraStatus }
 function Test-Elevated { try { $null = Get-ObscuraStatus; $true } catch { $false } }
 function Invoke-Disconnect { Set-ObscuraTunnel $null $false; Wait-ObscuraDisconnected }
+# Obscura's kill switch ends with a disconnect, and programs then use the normal connection until the VPN is back. So the way to
+# another entry server is through another exit in the same country.
+function Get-Detour($Now) {
+    if ($Now.State -eq 'disconnected' -or !$Now.Exit.id) { return '' }
+    try { $all = @((Read-Catalog "$ObscuraApi/exits2" 'exits').exits | Where-Object { $_.id -cne $Now.Exit.id -and $_.country_code -eq $Now.Exit.country_code }) }
+    catch [OperationCanceledException] { throw } catch { return '' }
+    return [string](@($all | Where-Object { $_.city_code -eq $Now.Exit.city_code })+$all | Select-Object -First 1).id
+}
+function Close-OldRoute($Now,[string]$ExitId,[string]$Detour) {
+    if ($Now.State -eq 'connected' -and $Now.Exit.id -cne $ExitId) { return }       # Going to another exit is a new connection already.
+    if ($Detour) { Set-ObscuraTunnel @{exit=@{id=$Detour}} $true -RankedExit; $null = Wait-ObscuraConnected $Detour; return }
+    Write-Warning 'The VPN has to disconnect for a moment, so programs can use your normal connection until it is back.'
+    Set-ObscuraTunnel $null $false
+    Wait-ObscuraDisconnected
+}
 
 # ---- The kill switch is Obscura's own. It is on from connecting until you disconnect, and cannot be turned off.
 # Everything outside the VPN is blocked then, so exits cannot be pinged directly.
@@ -138,6 +153,8 @@ function Get-DnsServiceState {
 # The servers in use, or nothing while Obscura is not connected or without systemd-resolved, which is only needed to choose
 # another provider. Behind the relay: the ones it asks.
 function Test-Resolved { [bool](Get-Command resolvectl -CommandType Application -ErrorAction SilentlyContinue) }
+# Obscura leaves its adapter in place after disconnecting, but without DNS servers.
+function Test-ObscuraDns { (Test-Path -LiteralPath $NrptKey) -and (Test-Resolved) -and [string](& resolvectl dns obscuravpn 2>$null) -match ':\s*\S' }
 function Get-NrptServers {
     if (!(Test-Path -LiteralPath $NrptKey) -or !(Test-Resolved)) { return }
     $now = ([string](& resolvectl dns obscuravpn 2>$null) -replace '^[^:]*:\s*','').Trim() -replace '\s+',';'
@@ -202,7 +219,7 @@ function Set-Dns($Choice,[switch]$NoWait) {
     }
     Assert-DnsAllowed $Choice.provider $Choice.servers
     if (!(Invoke-DnsTool 'set' @(Get-DnsLines $Choice))) { throw 'DNS was not changed. That needs your password.' }
-    if (!$NoWait -and (Test-Path -LiteralPath $NrptKey)) {
+    if (!$NoWait -and (Test-ObscuraDns)) {
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $encrypted = $Choice.relay -or $Choice.tls
         while ($encrypted -and [string](& resolvectl dns obscuravpn 2>$null) -notlike "*: $DnsRelayAddress*") {
@@ -218,7 +235,7 @@ function Set-Dns($Choice,[switch]$NoWait) {
 }
 function Suspend-DnsFilter([int]$Minutes = 5) {
     if ($Minutes -lt 1 -or $Minutes -gt 60) { throw 'Pause for 1 to 60 minutes.' }
-    if (!(Test-Path -LiteralPath $NrptKey)) { throw 'Connect Obscura first.' }
+    if (!(Test-ObscuraDns)) { throw 'Connect Obscura first.' }
     if (!(Get-DnsTaskConfig) -and (Get-NrptServers) -notmatch '^100\.64\.0\.') { throw 'There is no DNS filter to pause.' }
     if (!(Invoke-DnsTool @('pause',"$Minutes"))) { throw 'The DNS filter was not paused.' }
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -232,7 +249,7 @@ function Resume-DnsFilter {
     if (!(Get-DnsPause)) { return }
     if (!(Invoke-DnsTool 'resume')) { throw 'The DNS filter is still paused. Try again.' }
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    while ((Test-Path -LiteralPath $NrptKey) -and (Get-NrptServers) -eq $TunnelDns -and $clock.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 400 }
+    while ((Test-ObscuraDns) -and (Get-NrptServers) -eq $TunnelDns -and $clock.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 400 }
     if ((Get-NrptServers) -eq $TunnelDns) { throw 'The DNS filter did not come back. Lookups still use Mullvad DNS inside the VPN. Choose your DNS provider again.' }
     Write-Host 'DNS filter is back on.' -ForegroundColor Green
 }

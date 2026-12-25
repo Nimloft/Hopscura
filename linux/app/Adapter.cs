@@ -94,7 +94,7 @@ public static class Extras {
   public void SetBinding(AvaloniaProperty to,Avalonia.Data.Binding from){x.Bind(to,from);}
   public void MoveFocus(TraversalRequest to){
    var first=x.GetVisualDescendants().OfType<Control>().FirstOrDefault(c=>c.Focusable && c.IsEffectivelyVisible && c.IsEffectivelyEnabled);
-   if(first!=null)first.Focus(NavigationMethod.Tab);else Dispatcher.UIThread.Post(()=>{var c=x.GetVisualDescendants().OfType<Control>().FirstOrDefault(n=>n.Focusable && n.IsEffectivelyEnabled);if(c!=null)c.Focus(NavigationMethod.Tab);},DispatcherPriority.Loaded);
+   if(first!=null)first.Focus(PlainWindow.KeyLast?NavigationMethod.Tab:NavigationMethod.Pointer);else Dispatcher.UIThread.Post(()=>{var c=x.GetVisualDescendants().OfType<Control>().FirstOrDefault(n=>n.Focusable && n.IsEffectivelyEnabled);if(c!=null)c.Focus(PlainWindow.KeyLast?NavigationMethod.Tab:NavigationMethod.Pointer);},DispatcherPriority.Loaded);
   }
   // Only the width of a bar is ever animated.
   public void BeginAnimation(AvaloniaProperty what,DoubleAnimation how){
@@ -103,8 +103,8 @@ public static class Extras {
   }
  }
  extension(ToggleButton x){
-  public Hook<RoutedEventArgs> Checked {get{return new Hook<RoutedEventArgs>(a=>x.IsCheckedChanged+=(o,e)=>{if(x.IsChecked==true)a(o,e);});}set{}}
-  public Hook<RoutedEventArgs> Unchecked {get{return new Hook<RoutedEventArgs>(a=>x.IsCheckedChanged+=(o,e)=>{if(x.IsChecked!=true)a(o,e);});}set{}}
+  public Hook<RoutedEventArgs> Checked {get{return Turned(x,true);}set{}}
+  public Hook<RoutedEventArgs> Unchecked {get{return Turned(x,false);}set{}}
  }
  extension(ScrollViewer x){
   public double VerticalOffset {get{return x.Offset.Y;}}
@@ -131,8 +131,12 @@ public static class Extras {
  public static void BeginInvoke(this Dispatcher d,Delegate a,DispatcherPriority when){d.Post(()=>a.DynamicInvoke(),when);}
 
  internal static Hook<EventArgs> Changed(AvaloniaObject x,AvaloniaProperty what){return new Hook<EventArgs>(a=>x.PropertyChanged+=(o,e)=>{if(e.Property==what)a(o,EventArgs.Empty);});}
+ // By what it changed to, not by what it is now: an answer of no turns a switch back while the others are still being told.
+ internal static Hook<RoutedEventArgs> Turned(ToggleButton x,bool on){return new Hook<RoutedEventArgs>(a=>x.PropertyChanged+=(o,e)=>{if(e.Property==ToggleButton.IsCheckedProperty && ((bool?)e.NewValue==true)==on)a(o,new RoutedEventArgs());});}
  // Avalonia scales a control through a parent made for it.
  static void Stretch(Control x,ITransform by){
+  // A menu has a window of its own and no parent, so its text is made larger instead.
+  if(x is ContextMenu menu){menu.FontSize=14*(by==null?1:by.Value.M11);return;}
   var around=x.Parent as LayoutTransformControl;
   if(around==null){
    if(by==null)return;
@@ -170,9 +174,11 @@ public class PlainWindow:Avalonia.Controls.Window {
  protected override Type StyleKeyOverride {get{return typeof(Avalonia.Controls.Window);}}
  public new PlainWindow Owner;
  PointerPressedEventArgs pressed;
+ // The ring around what has the keyboard is only for people who use it.
+ internal static bool KeyLast;
  public PlainWindow(){
-  AddHandler(KeyDownEvent,(o,e)=>Keyboard.Modifiers=e.KeyModifiers,RoutingStrategies.Tunnel,true);
-  AddHandler(PointerPressedEvent,(o,e)=>pressed=e,RoutingStrategies.Tunnel,true);
+  AddHandler(KeyDownEvent,(o,e)=>{Keyboard.Modifiers=e.KeyModifiers;KeyLast=true;},RoutingStrategies.Tunnel,true);
+  AddHandler(PointerPressedEvent,(o,e)=>{pressed=e;KeyLast=false;},RoutingStrategies.Tunnel,true);
   PositionChanged+=(o,e)=>{if(LocationChanged!=null)LocationChanged(o,EventArgs.Empty);};
  }
  public WindowStyle WindowStyle {set{if(value==WindowStyle.None)WindowDecorations=Avalonia.Controls.WindowDecorations.None;}}

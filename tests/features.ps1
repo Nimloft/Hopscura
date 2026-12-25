@@ -138,6 +138,20 @@ Assert-True ($networkJobs.Count -eq 1 -and $networkJobs[0] -eq 'EU') 'Recurring 
     Assert-True (($networkJobs -join ',') -eq 'EU,Abroad,EU') "Moving between linked networks: $networkJobs"
     $script:bindings=$keep
 }
+# A linked network that is not trusted either: the monitor hands it to the guard with the linked profile, with and without an answer from Obscura.
+& {
+    $script:guarded=@(); $was=$state.State; $state.State='disconnected'
+    function Update-NetworkGuard($Auto,$Network,$State,$Service,$Now,$Binding) { $script:guarded+="$Network>$Binding" }
+    foreach ($silent in $false,$true) {
+        $script:ticks=0
+        if ($silent) { function Get-ObscuraState { throw 'silent' }; function Get-Service {} }
+        function Write-Status($Stage,$Data) { if (++$script:ticks -eq 3) { throw 'end monitor' } }
+        try { Invoke-Monitor }catch{if($_.Exception.Message -ne 'end monitor'){throw}}
+        Assert-True ($guarded.Count -and !@($guarded | Where-Object { $_ -ne 'Work>EU' }).Count) "A linked network that is not trusted is left alone when connecting fails: $guarded"
+        $script:guarded=@()
+    }
+    $state.State=$was
+}
 # After the rename, another profile takes the old name. The link is still the same profile, so the connection stays.
 & {
     $ProfileKey='HKCU:\fake\Profiles'; $script:named=@{EU=1}; $script:renamed=@(); $script:networkJobs=@(); $script:ticks=0; $keep=$script:bindings; $script:sent=@()

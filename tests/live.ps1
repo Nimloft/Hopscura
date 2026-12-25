@@ -100,10 +100,12 @@ if ($kill.on) { $null=Send @{action='killswitch';mode='off'} }
 Set-ItemProperty $user RotateHours 0
 $exits=(Read-Data 'catalog\exits.json').exits; $relays=Read-Data 'catalog\relays.json'
 if (!(Test-Path "$user\Profiles")) { $null=New-Item "$user\Profiles" }
+$own=$rules; if ($own.strict -or $own.split) { $rules=[pscustomobject]@{only=''; exclude=''} }
 # With separate countries, the saved list also holds the exit country. The base lists are the user's own.
 $relay=if ($rules.split) { @{only=[string]$rules.baseOnly; exclude=[string]$rules.baseExclude} } else { @{only=[string]$rules.only; exclude=[string]$rules.exclude} }
 $allowed=@($relays | Where-Object { (!$relay.only -or $_.country_code -in $relay.only.Split(',')) -and $_.country_code -notin $relay.exclude.Split(',') })
-$keep=@{relayCountries=[string]$relay.only; excludeRelays=[string]$relay.exclude}
+function Get-Kept($Relay) { @{relayCountries=[string]$Relay.only; excludeRelays=[string]$Relay.exclude} }
+$keep=Get-Kept $relay
 # Strict mode and separate countries outlast an ordinary change of filter, so clear everything before putting the rules back.
 function Reset-Rules($Connect) {
     $null=Send ($Connect+@{clearRelayFilter=$true})
@@ -116,6 +118,8 @@ function Get-RuleText($Rules) { ('only','exclude','relay','split','strict','exit
 try {
     $null=Send @{action='disconnect'}; $null=Get-Live 'disconnected'; $home1=Get-Country
     Check 'start: outside the VPN' ($home1 -ne 'none') $home1
+    # The parts below choose countries that your own strict mode would refuse, so they do without it, also after a reset. The end puts it back.
+    if ($own.strict -or $own.split) { $null=Send ($any+@{clearRelayFilter=$true}); $null=Send @{action='disconnect'}; $now=Get-Policy | ConvertFrom-Json; Check 'your own strict rules are off for the test' (!$now.strict -and !$now.split) (Get-Policy) }
     # A country with several servers in one city, away from home.
     $city=$exits | Where-Object { $_.country_code -ne $home1 } | Group-Object { "$($_.country_code) $($_.city_code)" } | Where-Object Count -GE 4 | Sort-Object { $_.Name -notmatch '^(nl|de|se) ' } | Select-Object -First 1
     $land=$city.Name.Split(' ')[0].ToUpper()
@@ -388,6 +392,7 @@ try {
     $s=Read-Data 'state.json'
     if ($s.killSwitch -ne 'off') { $null=Send @{action='killswitch';mode='off'} }
     foreach ($name in 'tcp','padding','smallMtu','quantum','autoConnect','lan') { if ([bool]$s.obscura.$name -ne [bool]$first.obscura.$name) { $null=Send @{action='obscura';name=$name;on=[bool]$first.obscura.$name} } }
+    $rules=$own; $relay=if ($rules.split) { @{only=[string]$rules.baseOnly; exclude=[string]$rules.baseExclude} } else { @{only=[string]$rules.only; exclude=[string]$rules.exclude} }; $keep=Get-Kept $relay
     # Rules can hold the country of the last exit, also while disconnected.
     $back=if ($first.exit) { $first.exit } else { @(@($exits | Where-Object country_code -EQ $rules.exitCountry)+@($exits | Where-Object country_code -NE $home1))[0].id }
     Reset-Rules @{action='connectExit';exit=$back}

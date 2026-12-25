@@ -48,7 +48,8 @@ partial class Desktop {
   foreach(var c in Shades)B("#"+c);TitleBar();                 // The window needs its colours before it is made.
   window=shared=PlainWindow.Main=new MainWindow();
   window.SizeChanged+=ResizeHero;
-  window.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.K && e.KeyModifiers==KeyModifiers.Control){e.Handled=true;Safe(Search);}};
+  window.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.K && e.KeyModifiers==KeyModifiers.Control){e.Handled=true;Safe(Search);}else if(OnKey(e.Key,e.KeyModifiers,true))e.Handled=true;};
+  window.KeyDown+=(o,e)=>{if(OnKey(e.Key,e.KeyModifiers,false))e.Handled=true;};
   Find<Button>("Search").Click+=(o,e)=>Safe(Search);
   content=Find<StackPanel>("ContentArea");notice=Find<TextBlock>("Notice");setup=Find<Button>("Setup");cancel=Find<Button>("Cancel");
   using(var stream=AssetLoader.Open(new Uri("avares://hopscura-desktop/brand.png")))Find<Image>("Brand").Source=new Bitmap(stream);
@@ -56,10 +57,10 @@ partial class Desktop {
   var nav=Find<StackPanel>("Nav");
   for(int i=0;i<Groups.Length;i++){
    int target=Groups[i][0];
-   var btn=Btn(nav,"",()=>Open(target));places[i]=btn;btn.ToolTip=PlaceHints[i];btn.Style=(Style)window.FindResource("NavItem");
+   var btn=Btn(nav,"",()=>Open(target));places[i]=btn;btn.ToolTip=PlaceHints[i]+" (Ctrl+"+(i+1)+")";btn.Style=(Style)window.FindResource("NavItem");
    btn.HorizontalAlignment=HorizontalAlignment.Stretch;btn.HorizontalContentAlignment=HorizontalAlignment.Left;btn.Padding=new Thickness(13,8,10,8);Named(btn,PlaceNames[i]);btn.Margin=new Thickness(0,0,0,4);
    var line=new StackPanel{Orientation=Orientation.Horizontal};
-   var icon=Text(line,Icons[target],16,Muted);icon.FontFamily=Glyphs;icon.Margin=new Thickness(0,0,12,0);
+   var icon=Text(line,Icons[target==DnsPage?5:target],16,Muted);icon.FontFamily=Glyphs;icon.Margin=new Thickness(0,0,12,0);
    icon.SetBinding(TextBlock.ForegroundProperty,new Avalonia.Data.Binding("Foreground"){Source=btn});
    var caption=Text(line,PlaceNames[i],14,White,true);caption.SetBinding(TextBlock.ForegroundProperty,new Avalonia.Data.Binding("Foreground"){Source=btn});
    btn.Content=line;

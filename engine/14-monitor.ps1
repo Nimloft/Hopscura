@@ -298,13 +298,13 @@ function Invoke-Monitor {
                 try {
                     if ($polled) {
                         Update-Schedule $auto $s $dnsInfo $clock
-                        if (!$binding) { Update-NetworkGuard $auto $network $s }
+                        Update-NetworkGuard $auto $network $s '' $clock $binding
                     }
                     Update-AppProfile $auto $s $bits $clock
                     Update-Rotation $auto $s $bits $clock
                 } catch { $data.autoError = Get-ErrorPlace $_ }
-            } elseif ($polled -and !$jobRunning -and !$binding) {
-                try { Update-NetworkGuard $auto $network $null ([string]$data.service) } catch { $data.autoError = Get-ErrorPlace $_ }
+            } elseif ($polled -and !$jobRunning) {
+                try { Update-NetworkGuard $auto $network $null ([string]$data.service) $clock $binding } catch { $data.autoError = Get-ErrorPlace $_ }
             }
             if ($s) { foreach ($event in @(Get-MonitorEvents $noted $s.State ([string]$data.server) ([string]$data.city) $kill $quality $blockedReason $jobRunning)) { Write-Event $event.k $event } }
             $data.rotateAt = $auto.rotateAt

@@ -1,6 +1,6 @@
 # Starts reading lists that are needed soon, all at the same time. Read-Json takes them from here.
 function Start-ListDownload([string[]]$Urls) {
-    $script:Downloads = @{}
+    $script:Downloads = @{}; $script:DownloadClock = [Diagnostics.Stopwatch]::StartNew()
     try {
         $null = [Reflection.Assembly]::Load('System.Net.Http, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a')
         $handler = [Net.Http.HttpClientHandler]::new()
@@ -24,8 +24,9 @@ function Read-Json($Url) {
     for ($attempt=1; $attempt -le $last; $attempt++) {
         try {
             $early = if ($script:Downloads) { $script:Downloads[[string]$Url] }
-            if ($early) {
-                $script:Downloads.Remove([string]$Url)
+            if ($early) { $script:Downloads.Remove([string]$Url) }
+            # One that nobody used for two minutes, such as while the menu waited for an answer, no longer counts as live.
+            if ($early -and !($script:DownloadClock.Elapsed.TotalSeconds -ge 120)) {
                 try { if (!$early.Wait($wait*1000)) { throw 'The operation has timed out.' } } catch { throw $_.Exception.GetBaseException() }
                 $bytes = $early.Result
             } else { $bytes = (Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec $wait).RawContentStream.ToArray() }

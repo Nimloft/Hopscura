@@ -315,7 +315,8 @@ function pollJob() {
   const now = Date.now();
   // Follow run.ps1's process id: language-independent, and it notices a run that dies without a word.
   const info = readJson(RUNINFO);
-  if (info && info.time >= job.started - 2000) job.pid = info.pid;
+  // Not one that started before this: a short task may have ended a moment ago.
+  if (info && info.time >= job.started - 100) job.pid = info.pid;
   if (job.pid && !L.processAlive(job.pid)) {
     const again = readStatus();
     finish(again && TERMINAL.includes(again.stage) ? again : { stage: 'error', text: 'The tool stopped before finishing. Try again' });

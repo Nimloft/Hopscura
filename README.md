@@ -44,7 +44,7 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 ### Find your way around
 
-- Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers.
+- Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers. **Ctrl+1** to **Ctrl+5** open the places in the sidebar, **Ctrl+Tab** the next page there, and **Esc** leaves a profile's form.
 - **Mini window**, beside **Minimize to tray** and in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
 - **Settings → App → Look** has a light theme and text sizes up to 150%. Both follow Windows unless you choose.
 - Point at an **i**, or press it, for more about a setting. Groups with an arrow say what is set and open when you press them.

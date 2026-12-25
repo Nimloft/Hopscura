@@ -35,7 +35,7 @@ partial class Desktop {
  static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
  static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Route history","Firewall","App","DNS","Automation","Checks","Timeline","Welcome","Obscura","Backup and help"};
  // The sidebar's places. One with several pages shows them as tabs.
- static readonly string[] PlaceNames={"Overview","Profiles","Protection","Activity","Settings"},PlaceHints={null,"Profiles, networks and automation","DNS, firewall and checks","Route history, timeline and speed","The app, Obscura, backup and help"};
+ static readonly string[] PlaceNames={"Overview","Profiles","Protection","Activity","Settings"},PlaceHints={"Your connection","Profiles, networks and automation","DNS, firewall and checks","Route history, timeline and speed","The app, Obscura, backup and help"};
  static readonly int[][] Groups={new[]{0},new[]{1,2,AutoPage},new[]{DnsPage,5,CheckPage},new[]{4,ActivityPage,3},new[]{6,ObscuraPage,BackupPage}};
  static readonly int[] NavOrder=Groups.SelectMany(g=>g).ToArray();
  static int GroupOf(int page){return Array.FindIndex(Groups,g=>g.Contains(page));}
@@ -60,7 +60,7 @@ partial class Desktop {
   if(preview)return;
   Forget();
   CheckForUpdate();
-  setup.Visibility=ready || page==0?Visibility.Collapsed:Visibility.Visible;
+  setup.Visibility=ready || page==0 || page==WelcomePage?Visibility.Collapsed:Visibility.Visible;
   if(!ready && !installing && Now-lastMonitor>15000){lastMonitor=Now;ready=Current();}
   if(ready && Now-lastMonitor>5000){
    lastMonitor=Now;File.WriteAllText(F("heartbeat"),Now.ToString());
@@ -76,8 +76,8 @@ partial class Desktop {
   if(waiting && Now-requested>15000){waiting=expecting=false;File.Delete(F("request.json"));Note("Windows did not start the VPN task. Try again, or restart the PC if it keeps happening.",true);}
   if(!busy)cancelling=false;
   ForgetKill();
-  disconnecting=busy && (S(Stage(),"stage")=="disconnecting" || (Stage().Count==0 && lastAction=="disconnect" && Now-requested<20000));
-  cancel.Visibility=busy && !disconnecting && !Yes(Stage(),"back") && page!=0?Visibility.Visible:Visibility.Collapsed;
+  disconnecting=EndsOff();
+  cancel.Visibility=busy && !disconnecting && !Ended && !Yes(Stage(),"back") && page!=0?Visibility.Visible:Visibility.Collapsed;
   var st=Read("status.json");
   if(Num(st,"time")>lastStatus && Num(st,"time")>=requested && Now-Num(st,"time")<30000){
    status=st;lastStatus=Num(st,"time");
@@ -114,6 +114,10 @@ partial class Desktop {
   UpdateTray();
   UpdateHare();
  }
+ // For a moment after its last word, a job still counts as running. That gives the monitor time to follow.
+ bool Ended {get{return busy && new[]{"connected","disconnected","cancelled","error"}.Contains(S(Stage(),"stage"));}}
+ bool Stoppable {get{return !cancelling && !disconnecting && !Ended && !Yes(Stage(),"back");}}
+ bool EndsOff(){return busy && (S(Stage(),"stage")=="disconnecting" || S(Stage(),"stage")=="disconnected" || (Stage().Count==0 && lastAction=="disconnect" && Now-requested<20000));}
  // Nobody is looking while the window is in the tray or minimised. It is brought up to date as it returns.
  bool Seen {get{return window.IsVisible && window.WindowState!=WindowState.Minimized;}}
  void UpdatePage(){
@@ -144,14 +148,16 @@ partial class Desktop {
  // False when the person chose to stay with unsaved changes.
  bool Open(int index){
   if(!MayLeave())return false;
+  bool inside=content.IsKeyboardFocusWithin;
   editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
   Find<StackPanel>("PageActions").Children.Clear();
   currentHero=null;
-  page=index;setup.Visibility=ready || preview || index==0?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
+  page=index;setup.Visibility=ready || preview || index==0 || index==WelcomePage?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
   int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
   for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].Foreground=B(i==group?Accent:Muted);}
   ShowTabs(group,index);
   switch(index){case 0:Overview();break;case 1:ProfileList();break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case ObscuraPage:ObscuraCard();break;case BackupPage:ToolCards();break;case WelcomePage:WelcomeView();break;}
+  if(inside)IntoPage();
   return true;
  }
  // Made again only for another place, so a tab keeps the keyboard focus.
@@ -188,7 +194,8 @@ partial class Desktop {
   using(var xaml=Assembly.GetExecutingAssembly().GetManifestResourceStream("Window.xaml"))window=shared=ReadWindow(xaml);
   window.SizeChanged+=ResizeHero;
   window.SourceInitialized+=(o,e)=>TitleBar();
-  window.PreviewKeyDown+=(o,e)=>{if(e.Key==System.Windows.Input.Key.K && System.Windows.Input.Keyboard.Modifiers==System.Windows.Input.ModifierKeys.Control){e.Handled=true;Safe(Search);}};
+  window.PreviewKeyDown+=(o,e)=>{if(e.Key==System.Windows.Input.Key.K && System.Windows.Input.Keyboard.Modifiers==System.Windows.Input.ModifierKeys.Control){e.Handled=true;Safe(Search);}else if(OnKey(e.Key,System.Windows.Input.Keyboard.Modifiers,true))e.Handled=true;};
+  window.KeyDown+=(o,e)=>{if(OnKey(e.Key,System.Windows.Input.Keyboard.Modifiers,false))e.Handled=true;};
   Find<Button>("Search").Click+=(o,e)=>Safe(Search);
   content=Find<StackPanel>("ContentArea");notice=Find<TextBlock>("Notice");setup=Find<Button>("Setup");cancel=Find<Button>("Cancel");
   using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("brand.png")){
@@ -198,7 +205,7 @@ partial class Desktop {
   var nav=Find<StackPanel>("Nav");
   for(int i=0;i<Groups.Length;i++){
    int target=Groups[i][0];
-   var btn=Btn(nav,"",()=>Open(target));places[i]=btn;btn.ToolTip=PlaceHints[i];btn.Style=(Style)window.FindResource("NavItem");
+   var btn=Btn(nav,"",()=>Open(target));places[i]=btn;btn.ToolTip=PlaceHints[i]+" (Ctrl+"+(i+1)+")";btn.Style=(Style)window.FindResource("NavItem");
    btn.HorizontalContentAlignment=HorizontalAlignment.Left;btn.Padding=new Thickness(13,8,10,8);Named(btn,PlaceNames[i]);btn.Margin=new Thickness(0,0,0,4);
    var line=new StackPanel{Orientation=Orientation.Horizontal};
    var icon=Text(line,Icons[target==DnsPage?5:target],16,Muted);icon.FontFamily=Glyphs;icon.Margin=new Thickness(0,0,12,0);

@@ -212,10 +212,16 @@ function Invoke-Disconnect {
     }
 }
 
+# Obscura only looks for another entry server on a new connection. Linux has its own versions of these two: disconnecting ends
+# Obscura's kill switch there. Get-Detour comes before new rules, which can stop the connection in use.
+function Get-Detour($Now) { '' }
+function Close-OldRoute($Now,[string]$ExitId,[string]$Detour) { Set-ObscuraTunnel $null $false; Wait-ObscuraDisconnected }
+
 # Same command the app sends when you press Connect, but with one specific exit server.
 function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
     # Check before updating the machine policy or interrupting a working tunnel.
     if ($StrictCountries) { Assert-StrictExit $ExitId $ExitCountry }
+    $detour = if ($BothHops -or $SeparateCountries -or $StrictCountries -or $Policy.relay -or $Policy.only -or $Policy.exclude) { Get-Detour (Get-ObscuraState) }
     if ($SeparateCountries -or $StrictCountries) {
         $Policy = New-ConnectionPolicy (Get-BasePolicy $Policy) $ExitCountry $SeparateCountries $StrictCountries
         Set-RelayPolicy $Policy
@@ -227,8 +233,7 @@ function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
         $before = Get-ObscuraState
         # Asking Obscura for the current exit can leave its old first hop in place, also one that is no longer allowed.
         if ($before.State -eq 'connected' -and (($again -and $before.Exit.id -eq $ExitId) -or !(Test-Relay $Policy $before.Relay))) {
-            Set-ObscuraTunnel $null $false
-            Wait-ObscuraDisconnected
+            Close-OldRoute $before $ExitId $detour
         }
     }
     Set-ObscuraTunnel @{exit=@{id=$ExitId}} $true -RankedExit
@@ -272,13 +277,13 @@ function Invoke-NewEntry {
     Write-Host "Leaving entry server $($before.Relay.id) ($($before.Relay.city_name)). The exit stays $($before.Exit.provider_id)."
     $selector = @{exit=@{id=$id}}
     $dropped = $false
+    $detour = Get-Detour $before
     try {
         $Policy = $next
         Set-RelayPolicy $next $list
         $script:RelayReady = $true
         $dropped = $true
-        Set-ObscuraTunnel $null $false
-        Wait-ObscuraDisconnected
+        Close-OldRoute $before $id $detour
         Set-ObscuraTunnel $selector $true -RankedExit
         $state = Wait-ObscuraConnected $id
     } catch {
@@ -291,8 +296,7 @@ function Invoke-NewEntry {
             $Policy = $rules
             Set-RelayPolicy $rules $list
             $script:RelayReady = $true
-            Set-ObscuraTunnel $null $false
-            Wait-ObscuraDisconnected
+            Close-OldRoute $before $id $detour
             Set-ObscuraTunnel $selector $true -RankedExit
             $null = Wait-ObscuraConnected $id
             $null = Complete-Connection $id
@@ -371,14 +375,15 @@ function Invoke-ObscuraReconnect {
         $script:RelayReady = $true
     }
     $Policy = $currentRules
+    $before = Get-ObscuraState
+    $detour = Get-Detour $before
     Initialize-RelayFilter
     Test-Cancel
     $CancelFile = ''                             # From here, going back and going on are the same thing.
     $s = $null
     for ($try=1; !$s; $try++) {
         try {
-            Set-ObscuraTunnel $null $false
-            Wait-ObscuraDisconnected
+            Close-OldRoute $before ([string]$before.Exit.id) $detour
             Set-ObscuraTunnel $selector $true -RankedExit:([bool]$currentRules.strict)
             $s = Wait-ObscuraConnected $null
         } catch {

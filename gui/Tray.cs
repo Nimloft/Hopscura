@@ -63,7 +63,7 @@ partial class Desktop {
   if(Offer!=null)menu.Add(OfferText(Offer).Replace("&","&&"),null,(o,e)=>FromTray(()=>Answer(true)));
   bool on=S(state,"state")=="connected",idle=ready && !busy && !installing;
   if(!ready)menu.Add("Set up Hopscura",null,(o,e)=>Restore());
-  else if(busy)menu.Add("Cancel",null,(o,e)=>FromTray(CancelJob)).Enabled=!disconnecting;
+  else if(busy)menu.Add("Cancel",null,(o,e)=>FromTray(CancelJob)).Enabled=Stoppable;
   else if(on || VpnActive){
    menu.Add("Disconnect",null,(o,e)=>FromTray(()=>Send(new Map{{"action","disconnect"}})));
    menu.Add("Find a new exit",null,(o,e)=>FromTray(NewExit)).Enabled=on;

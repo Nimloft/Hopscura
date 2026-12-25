@@ -996,7 +996,7 @@ function Select-RouteProfile([string]$Name) {
 
 # Starts reading lists that are needed soon, all at the same time. Read-Json takes them from here.
 function Start-ListDownload([string[]]$Urls) {
-    $script:Downloads = @{}
+    $script:Downloads = @{}; $script:DownloadClock = [Diagnostics.Stopwatch]::StartNew()
     try {
         $null = [Reflection.Assembly]::Load('System.Net.Http, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a')
         $handler = [Net.Http.HttpClientHandler]::new()
@@ -1020,8 +1020,9 @@ function Read-Json($Url) {
     for ($attempt=1; $attempt -le $last; $attempt++) {
         try {
             $early = if ($script:Downloads) { $script:Downloads[[string]$Url] }
-            if ($early) {
-                $script:Downloads.Remove([string]$Url)
+            if ($early) { $script:Downloads.Remove([string]$Url) }
+            # One that nobody used for two minutes, such as while the menu waited for an answer, no longer counts as live.
+            if ($early -and !($script:DownloadClock.Elapsed.TotalSeconds -ge 120)) {
                 try { if (!$early.Wait($wait*1000)) { throw 'The operation has timed out.' } } catch { throw $_.Exception.GetBaseException() }
                 $bytes = $early.Result
             } else { $bytes = (Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec $wait).RawContentStream.ToArray() }
@@ -1451,10 +1452,16 @@ function Invoke-Disconnect {
     }
 }
 
+# Obscura only looks for another entry server on a new connection. Linux has its own versions of these two: disconnecting ends
+# Obscura's kill switch there. Get-Detour comes before new rules, which can stop the connection in use.
+function Get-Detour($Now) { '' }
+function Close-OldRoute($Now,[string]$ExitId,[string]$Detour) { Set-ObscuraTunnel $null $false; Wait-ObscuraDisconnected }
+
 # Same command the app sends when you press Connect, but with one specific exit server.
 function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
     # Check before updating the machine policy or interrupting a working tunnel.
     if ($StrictCountries) { Assert-StrictExit $ExitId $ExitCountry }
+    $detour = if ($BothHops -or $SeparateCountries -or $StrictCountries -or $Policy.relay -or $Policy.only -or $Policy.exclude) { Get-Detour (Get-ObscuraState) }
     if ($SeparateCountries -or $StrictCountries) {
         $Policy = New-ConnectionPolicy (Get-BasePolicy $Policy) $ExitCountry $SeparateCountries $StrictCountries
         Set-RelayPolicy $Policy
@@ -1466,8 +1473,7 @@ function Connect-ObscuraExit([string]$ExitId,[string]$ExitCountry) {
         $before = Get-ObscuraState
         # Asking Obscura for the current exit can leave its old first hop in place, also one that is no longer allowed.
         if ($before.State -eq 'connected' -and (($again -and $before.Exit.id -eq $ExitId) -or !(Test-Relay $Policy $before.Relay))) {
-            Set-ObscuraTunnel $null $false
-            Wait-ObscuraDisconnected
+            Close-OldRoute $before $ExitId $detour
         }
     }
     Set-ObscuraTunnel @{exit=@{id=$ExitId}} $true -RankedExit
@@ -1511,13 +1517,13 @@ function Invoke-NewEntry {
     Write-Host "Leaving entry server $($before.Relay.id) ($($before.Relay.city_name)). The exit stays $($before.Exit.provider_id)."
     $selector = @{exit=@{id=$id}}
     $dropped = $false
+    $detour = Get-Detour $before
     try {
         $Policy = $next
         Set-RelayPolicy $next $list
         $script:RelayReady = $true
         $dropped = $true
-        Set-ObscuraTunnel $null $false
-        Wait-ObscuraDisconnected
+        Close-OldRoute $before $id $detour
         Set-ObscuraTunnel $selector $true -RankedExit
         $state = Wait-ObscuraConnected $id
     } catch {
@@ -1530,8 +1536,7 @@ function Invoke-NewEntry {
             $Policy = $rules
             Set-RelayPolicy $rules $list
             $script:RelayReady = $true
-            Set-ObscuraTunnel $null $false
-            Wait-ObscuraDisconnected
+            Close-OldRoute $before $id $detour
             Set-ObscuraTunnel $selector $true -RankedExit
             $null = Wait-ObscuraConnected $id
             $null = Complete-Connection $id
@@ -1610,14 +1615,15 @@ function Invoke-ObscuraReconnect {
         $script:RelayReady = $true
     }
     $Policy = $currentRules
+    $before = Get-ObscuraState
+    $detour = Get-Detour $before
     Initialize-RelayFilter
     Test-Cancel
     $CancelFile = ''                             # From here, going back and going on are the same thing.
     $s = $null
     for ($try=1; !$s; $try++) {
         try {
-            Set-ObscuraTunnel $null $false
-            Wait-ObscuraDisconnected
+            Close-OldRoute $before ([string]$before.Exit.id) $detour
             Set-ObscuraTunnel $selector $true -RankedExit:([bool]$currentRules.strict)
             $s = Wait-ObscuraConnected $null
         } catch {
@@ -2941,7 +2947,8 @@ function Invoke-DnsSpeedTest {
     $state = Get-ObscuraState
     $config = Get-DnsTaskConfig
     $next = '45.90.28.0'
-    if ($config.nextdns) { $live = [string](Get-NrptServers); if ($live -match '^\d+(\.\d+){3}(;|$)' -and $live -notmatch '^1(0|00)\.64\.') { $next = $live.Split(';')[0] } }
+    # Not Hopscura's own listener, which answers for dnsproxy and takes no DNS over TLS.
+    if ($config.nextdns) { $live = [string](Get-NrptServers); if ($live -match '^\d+(\.\d+){3}(;|$)' -and $live -notmatch '^1(0|00)\.64\.' -and $live -ne $DnsRelayAddress) { $next = $live.Split(';')[0] } }
     $targets = @(
         @('obscura','Obscura DNS',$TunnelDns,''), @('cloudflare','Cloudflare','1.1.1.1','cloudflare-dns.com'), @('controld','Control D','76.76.2.11','p0.freedns.controld.com'),
         @('nextdns','NextDNS',$next,'dns.nextdns.io'), @('dnssb','DNS.SB','185.222.222.222','dot.sb'), @('adguard','AdGuard DNS','94.140.14.14','dns.adguard-dns.com'),
@@ -3501,13 +3508,15 @@ function Get-LastRun { try { [IO.File]::ReadAllText([IO.Path]::Combine([IO.Path]
 # On joining a network that is not trusted, connect once. Disconnecting or cancelling by hand afterwards is respected.
 # A task that failed is tried again after 1, 2, 5 and 10 minutes: a hotel's sign-in page can block everything at first.
 # -Service is 'stopped' when Obscura's service is and connecting starts it.
-function Update-NetworkGuard($Auto,[string]$Network,$State,[string]$Service,[datetime]$Now = (Get-Date)) {
+# -Binding is the profile linked to this network. The link asks for the first connection itself, and only the tries after it come from here.
+function Update-NetworkGuard($Auto,[string]$Network,$State,[string]$Service,[datetime]$Now = (Get-Date),[string]$Binding) {
     if ((Read-LocalText 'NetworkGuard') -ne '1' -or !$Network -or
         $Network -cin @(Read-LocalList 'TrustedNetworks' | ForEach-Object { [string]$_ })) { $Auto.guard = ''; $Auto.guardTry = $null; return }
     if ($Auto.guard -ceq $Network) { return }
     if (!$Auto.guardTry -or $Auto.guardTry.network -cne $Network) { $Auto.guardTry = @{network=$Network; count=0; sent=0L; next=[datetime]::MinValue; silent=0} }
     $try = $Auto.guardTry
     if ($State.State -eq 'connected') { $Auto.guard = $Network; return }
+    if (!$try.count -and $Binding) { $try.count = 1; $try.sent = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); $try.next = $Now.AddMinutes(1); return }
     if ($try.count) {
         # Obscura keeps trying by itself now, until somebody stops it.
         if ($State.State -eq 'connecting') { $Auto.guard = $Network; return }
@@ -3527,7 +3536,7 @@ function Update-NetworkGuard($Auto,[string]$Network,$State,[string]$Service,[dat
     }
     if ($State -and $State.State -ne 'disconnected') { return }
     $sent = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
-    if (Send-Request ((New-ConnectJob (Get-LastProfile)) + @{why='guard'})) {
+    if (Send-Request ((New-ConnectJob $(if ($Binding) { Resolve-ProfileName $Binding } else { Get-LastProfile })) + @{why='guard'})) {
         $try.sent = $sent
         $try.next = $Now.AddMinutes(@(1,2,5,10,1)[$try.count++])
         Set-AutomationNote $Auto "$(if ($try.count -gt 1) { 'Trying again to connect' } else { 'Connecting' }) because this network is not trusted."
@@ -4030,13 +4039,13 @@ function Invoke-Monitor {
                 try {
                     if ($polled) {
                         Update-Schedule $auto $s $dnsInfo $clock
-                        if (!$binding) { Update-NetworkGuard $auto $network $s }
+                        Update-NetworkGuard $auto $network $s '' $clock $binding
                     }
                     Update-AppProfile $auto $s $bits $clock
                     Update-Rotation $auto $s $bits $clock
                 } catch { $data.autoError = Get-ErrorPlace $_ }
-            } elseif ($polled -and !$jobRunning -and !$binding) {
-                try { Update-NetworkGuard $auto $network $null ([string]$data.service) } catch { $data.autoError = Get-ErrorPlace $_ }
+            } elseif ($polled -and !$jobRunning) {
+                try { Update-NetworkGuard $auto $network $null ([string]$data.service) $clock $binding } catch { $data.autoError = Get-ErrorPlace $_ }
             }
             if ($s) { foreach ($event in @(Get-MonitorEvents $noted $s.State ([string]$data.server) ([string]$data.city) $kill $quality $blockedReason $jobRunning)) { Write-Event $event.k $event } }
             $data.rotateAt = $auto.rotateAt

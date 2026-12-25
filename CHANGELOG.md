@@ -13,10 +13,21 @@ Install the 1.6.0 helper when Hopscura asks. The new DNS needs it.
 - **ECH works more often on Windows.** Windows' DNS cache can lose the key that browsers need to hide a site's name (Encrypted Client Hello), if the site's address is an alias. With encrypted DNS through dnsproxy, **Spread across providers** and **Hide my IP address**, Hopscura now prevents that.
 - The DNS task starts Windows PowerShell by its full path. This applies the next time you choose a DNS provider.
 - **Connecting is faster.** The server lists are read at the same time, exits that are too far away to win are pinged twice instead of five times, and Hopscura notices at once that Obscura is connected. On Windows, each round of pings also takes about half the time.
+- **Keys for the window.** **Ctrl+1** to **Ctrl+5** open the places in the sidebar, **Ctrl+Tab** the next page there, and **Esc** leaves a profile's form. The keyboard stays on the page when it changes.
+- **Overview opens faster.** The map and the skyline are kept, so it opens about six times as fast.
+- The banner no longer says **Finding an exit** for a moment after connecting or disconnecting, and says **Disconnecting** at once.
+- A network that is linked to a profile and not trusted also gets the four extra tries.
+- A DNS speed test measures NextDNS correctly while NextDNS is in use.
+- A Stream Deck key no longer says **FAILED** when a short task ended just before it.
+- An unfinished DNS server address, such as `8.8.8`, is refused at once. Before, Windows asked for permission first.
+- A server list that was read ahead is only used for two minutes. After that, Hopscura reads it again.
 
 ### Linux
 
+- **New entry** no longer disconnects the VPN. It goes through another exit in the same country, so programs cannot use your normal connection in between. The same goes for reconnecting, and for connecting to the same exit with other rules. If Obscura has no other exit in that country, it still has to disconnect, and Hopscura says so.
+- You can choose a DNS provider while Obscura is disconnected. It failed after half a minute, and went back to Obscura DNS.
 - **Forget the saved NextDNS and Control D IDs** in the terminal's DNS menu now removes them. Before, it failed and they stayed.
+- **Firewall** opens with every text size. Before, it stayed empty with a size other than 100%.
 - Without `systemd-resolved`, the leak check works, and Obscura's options and content blocking show.
 - Your country is also found from older time zone names, such as `Asia/Calcutta`. With a time zone that has no country, such as UTC, **Both hops outside my country** and **Maximum privacy** ask you to set one, instead of guessing from your language.
 - The installer no longer stops because of a harmless warning. Removing Hopscura also removes its start at sign-in.

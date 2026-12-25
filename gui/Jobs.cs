@@ -107,12 +107,14 @@ partial class Desktop {
   requested=Now;busy=true;waiting=true;expecting=true;foreign=false;cancelling=false;Forget();
   lastAction=S(req,"action");
   testing=S(req,"method")=="compare" || S(req,"method")=="test" || Yes(Profile(S(req,"profile")),"test");
+  disconnecting=EndsOff();
   try{
    using(var task=Hidden("schtasks.exe","/Run /TN \""+Job+"\"")){
     if(task.WaitForExit(1500) && task.ExitCode!=0)throw new Exception("Unable to start the VPN task. Run setup again.");
    }
   }catch{busy=false;ready=false;waiting=expecting=false;File.Delete(path);throw;}
   Note(lastAction=="disconnect"?"Disconnecting…":lastAction=="privacy"?"Checking your privacy…":lastAction=="speed"?"Testing the speed of this exit…":lastAction=="entry"?"Finding a new entry server…":lastAction=="firewall"?"Checking the firewall…":lastAction=="killswitch"?"Changing the kill switch…":lastAction=="obscura"?"Changing Obscura…":lastAction=="dns"?(S(req,"mode")=="speed"?"Testing DNS providers…":"Changing DNS…"):"Connecting…");
+  if(page==0)UpdateOverview();
  }
  void CancelJob(){File.WriteAllText(F("cancel"),"");cancelling=true;Note("Cancelling. This waits for the current step.");}
 
@@ -151,7 +153,7 @@ partial class Desktop {
   var st=Stage();string city=S(st,"city",S(st,"server"));
   if(Yes(st,"back"))return "Going back to your earlier connection";
   long round=Math.Max(1,Num(st,"round")),of=Num(st,"of");
-  if(Yes(st,"entry"))return S(st,"stage")=="connecting"?"Reconnecting to "+city:"Reading the server list";
+  if(Yes(st,"entry") && S(st,"stage")!="error" && S(st,"stage")!="cancelled")return S(st,"stage").StartsWith("connect")?"Reconnecting to "+city:"Reading the server list";
   switch(S(st,"stage")){
    case "service":return "Starting Obscura's service";
    case "lists":return "Reading the server lists";
@@ -160,6 +162,9 @@ partial class Desktop {
    case "test":return "Testing "+city+", "+((round-1)*of+Num(st,"visit"))+" of "+Num(st,"rounds")*of;
    case "connecting":return "Connecting to "+city;
    case "disconnecting":return "Disconnecting";
+   case "connected":return "Connected to "+city;
+   case "disconnected":return "Disconnected";
+   case "cancelled":case "error":return "";
    case "speedtest":return "Measuring "+S(st,"step");
    case "dnstesting":return "Testing "+S(st,"name")+" DNS, "+S(st,"visit")+" of "+of;
   }
@@ -174,6 +179,7 @@ partial class Desktop {
    case "test":return .25+.65*((round-1)*of+Num(st,"visit")-1)/(Math.Max(1,Num(st,"rounds"))*of);
    case "connecting":return .92;
    case "disconnecting":return .5;
+   case "connected":case "disconnected":return 1;
    case "speedtest":return S(st,"step")=="latency"?.15:S(st,"step")=="download"?.45:.8;
   }
   return .03;
