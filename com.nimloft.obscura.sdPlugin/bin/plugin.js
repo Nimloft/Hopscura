@@ -132,6 +132,8 @@ async function setupIsCurrent() {
   for (const t of [TASK, MONITOR_TASK]) if ((await run(SCHTASKS, ['/query', '/tn', t])).code !== 0) return false;
   const files = [ENGINE, path.join(INSTALLED, 'hopscura-engine.exe')];
   try {
+    // Versions before 1.6.0 have this file. If it is back, so is their helper, and Windows runs that one.
+    if (fs.existsSync(path.join(INSTALLED, 'Hopscura.cmd'))) return false;
     // The app and the plugin share the helper. Keep one installed by a newer version of either.
     if (fs.existsSync(files[1]) && L.isNewer(fs.readFileSync(path.join(INSTALLED, 'version.txt'), 'utf8'), VERSION)) return true;
     const at = files.map((f) => fs.statSync(f));

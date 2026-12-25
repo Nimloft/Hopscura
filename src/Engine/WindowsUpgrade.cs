@@ -17,6 +17,8 @@ public static class WindowsUpgrade {
  public static readonly string[] Kept={"RelayPolicy","KillSwitch","ExpectedExit","DnsCustom","DnsSpreadKey","KeyChanged","LanAccess"};
  static readonly string[] OldFiles={"run.ps1","Hopscura.cmd","DnsRelay.cs","DnsProxy.cs","setup.ps1","uninstall.ps1"};
 
+ // An old version put its own helper back over this one. Windows runs that until setup runs again.
+ public static bool OldIsBack(){return File.Exists(Path.Combine(Places.Shared,"Hopscura.cmd"));}
  public static Dictionary<string,string> OldMachine(){
   var all=new Dictionary<string,string>();
   using(var k=Registry.LocalMachine.OpenSubKey(Machine))if(k!=null)foreach(var n in k.GetValueNames())all[n]=Convert.ToString(k.GetValue(n));

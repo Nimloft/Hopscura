@@ -46,7 +46,7 @@ cp.execFile=(file,argv,options,cb)=>{
   if(exe==='route.exe')return done(0,'');
   if(exe!=='hopscura-engine.exe'){note('unknown',[file,...argv]);return done(1)}
   if(argv[0]==='--ask-setup'){const ok=!world().refuse;note('setup',ok);
-    if(ok){const to=path.join(process.env.ProgramData,'Hopscura');fs.cpSync(process.env.DECK_HELPER,to,{recursive:true});fs.writeFileSync(process.env.DECK_WORLD,JSON.stringify({...world(),installed:true}))}
+    if(ok){const to=path.join(process.env.ProgramData,'Hopscura');fs.cpSync(process.env.DECK_HELPER,to,{recursive:true});fs.rmSync(path.join(to,'Hopscura.cmd'),{force:true});fs.writeFileSync(process.env.DECK_WORLD,JSON.stringify({...world(),installed:true}))}
     return done(ok?0:1223);}
   if(argv.includes('-RankOnly')){note('rank',argv);const to=argv[argv.indexOf('-ResultFile')+1],w=world();
     if(!w.norank)fs.writeFileSync(to,JSON.stringify({time:Date.now(),exits:['mullvad-nl-ams-wg-005','mullvad-de-fra-wg-001','mullvad-se-sto-wg-001'].map((id,i)=>({id,...place(id),ms:20+i}))}));
@@ -66,6 +66,7 @@ async function deck(name,world={},installed=true){
   const worldFile=path.join(home,'world.json'),logFile=path.join(home,'log'),program=path.join(home,'ProgramData');
   fs.mkdirSync(path.join(home,'local'),{recursive:true});fs.mkdirSync(program);fs.writeFileSync(logFile,'');
   if(installed)fs.cpSync(path.join(copy,'elevated'),path.join(program,'Hopscura'),{recursive:true});
+  if(world.old)fs.writeFileSync(path.join(program,'Hopscura','Hopscura.cmd'),'');
   const kept=path.join(home,'local','Hopscura','settings');fs.mkdirSync(path.join(kept,'profiles'),{recursive:true});for(const [n,v] of Object.entries({SlowPercent:'60',SlowExtraMs:'25',CheckUpdates:'0','profiles/Travel':'{}','profiles/Work':'{}'}))fs.writeFileSync(path.join(kept,n+'.json'),v);
   let now={installed,...world};const put=()=>{fs.writeFileSync(worldFile+'.tmp',JSON.stringify(now));replace(worldFile+'.tmp',worldFile)};put();
   const d=await open(name,['--require',hook],{LOCALAPPDATA:path.join(home,'local'),ProgramData:program,DECK_WORLD:worldFile,DECK_LOG:logFile,DECK_HELPER:path.join(copy,'elevated'),DECK_PLUGIN:copy});
@@ -161,6 +162,8 @@ const parts={
     d.world({norank:true});await sleep(200);d.dial('p','touchTap');await d.shows('p',/NO LIST/);
   }),
   'setup, and refusing it':async()=>{await Promise.all([run('setup',{},false,async d=>{await d.add('k','connect');await sleep(600);await d.asks(()=>d.press('k'),{action:'connect'});assert.deepEqual(d.log('setup'),[true]);await d.shows('k',/NL/)}),
+    // A version before 1.6.0 put its own helper back. The new program is still there, but Windows runs the old one.
+    run('old helper',{old:true},true,async d=>{await d.add('k','connect');await sleep(600);await d.asks(()=>d.press('k'),{action:'connect'});assert.deepEqual(d.log('setup'),[true])}),
     run('refuse',{refuse:true},false,async d=>{await d.add('k','connect');await sleep(600);await d.quiet(()=>d.press('k'),'a request without setup');await d.shows('k',/FAILED/);assert.deepEqual(d.log('setup'),[false])})])},
 };
 const edge=['ProgramFiles(x86)','ProgramFiles'].map(v=>path.join(process.env[v]||'','Microsoft/Edge/Application/msedge.exe')).find(f=>fs.existsSync(f));

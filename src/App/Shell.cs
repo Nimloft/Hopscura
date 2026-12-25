@@ -124,7 +124,7 @@ partial class Desktop {
   if(Os.Mac)return false;
   if(!Os.Win)return File.Exists(bundle) && HasObscura();
   try{
-   var a=new FileInfo(bundle);var b=new FileInfo(installed);if(!a.Exists || !b.Exists || !WindowsSetup.TasksExist())return false;
+   var a=new FileInfo(bundle);var b=new FileInfo(installed);if(!a.Exists || !b.Exists || !WindowsSetup.TasksExist() || WindowsUpgrade.OldIsBack())return false;
    var there=WindowsSetup.InstalledVersion();var me=Assembly.GetExecutingAssembly().GetName().Version;if(there!=null && there>new Version(me.Major,me.Minor,me.Build))return true;
    // The file is large, so it is only read again when one of them changed.
    string look=a.Length+"|"+a.LastWriteTimeUtc.Ticks+"|"+b.Length+"|"+b.LastWriteTimeUtc.Ticks;
