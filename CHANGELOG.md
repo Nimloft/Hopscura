@@ -36,6 +36,8 @@ Written anew in C#, with DNS over QUIC on Windows, a profile for maximum privacy
 - **Overview opens faster.** The map and the skyline are kept, so it opens about six times as fast.
 - The banner no longer says **Finding an exit** for a moment after connecting or disconnecting, and says **Disconnecting** at once.
 - A network that is linked to a profile and not trusted also gets the four extra tries.
+- A program with its own profile that you open or close while the VPN is connecting is no longer missed. Hopscura switches, or asks, once it is connected.
+- With **Spread across providers** and **Hide my IP address**, lookups no longer fail for up to two seconds after the VPN reconnects.
 - A DNS speed test measures NextDNS correctly while NextDNS is in use.
 - With lookups spread over providers, the leak check no longer warns about a DNS leak when a slow provider was joined by the next one you chose.
 - A Stream Deck key no longer says **FAILED** when a short task ended just before it.

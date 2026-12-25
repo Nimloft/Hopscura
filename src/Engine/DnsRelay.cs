@@ -33,7 +33,6 @@ public static class DnsRelay {
     static byte[] secret = new byte[0];
     static int relayNow, active;
     public static Func<DnsUpstream, byte[], byte[]> TestAnswer;  // Tests only: answers in place of the providers.
-    public static string TestSource;                           // Tests only: the local address to use instead of the VPN's.
 
     public static void Start(string address, int port, DnsUpstream[] servers, string[] obliviousRelays, bool spreadSites, byte[] key) {
         upstreams = servers; relays = obliviousRelays ?? new string[0]; spread = spreadSites; secret = key ?? new byte[0];
@@ -245,13 +244,17 @@ public static class DnsRelay {
     }
     static readonly Dictionary<string, Stack<Link>> idle = new Dictionary<string, Stack<Link>>();
     static IPAddress source; static DateTime sourceRead;
-    static IPAddress Source() {
-        if (TestSource != null) return IPAddress.Parse(TestSource);
+    public static Func<IPAddress> Adapter = () => NetworkInterface.GetAllNetworkInterfaces()
+        .Where(n => n.OperationalStatus == OperationalStatus.Up && (n.Name.StartsWith("Obscura", StringComparison.OrdinalIgnoreCase) || n.Description.StartsWith("Obscura", StringComparison.OrdinalIgnoreCase)))
+        .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+    // A reconnect gives the adapter another address. Nothing can be sent from the old one.
+    static bool Exists(IPAddress a) {
+        try { using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)) s.Bind(new IPEndPoint(a, 0)); return true; } catch (SocketException) { return false; }
+    }
+    public static IPAddress Source() {
         lock (idle) {
-            if (source != null && (DateTime.UtcNow - sourceRead).TotalSeconds < 2) return source;
-            source = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == OperationalStatus.Up && (n.Name.StartsWith("Obscura", StringComparison.OrdinalIgnoreCase) || n.Description.StartsWith("Obscura", StringComparison.OrdinalIgnoreCase)))
-                .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+            if (source != null && (DateTime.UtcNow - sourceRead).TotalSeconds < 2 && Exists(source)) return source;
+            source = Adapter();
             sourceRead = DateTime.UtcNow;
             if (source == null) throw new IOException("The VPN is not connected.");
             return source;

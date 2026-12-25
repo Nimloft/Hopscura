@@ -141,6 +141,13 @@ static partial class Tests {
   a=new Auto();u=a.E.User;u.Set("AppProfiles","[{\"app\":\"game"+exe+"\",\"profile\":\"Game\",\"auto\":true}]");a.E.Profiles.Set("Travel","{}");a.E.Profiles.Set("Game","{}");u.Set("ActiveProfile","{\"exit\":\"x1\",\"profile\":\"Travel\"}");a.P.Running=new List<string>{"game"};for(int i=1;i<7;i++)a.A.Programs(OnX,0,t.AddSeconds(i));
   u.Set("ActiveProfile","{\"exit\":\"x1\",\"profile\":\"Game\"}");a.E.Profiles.Delete("Travel");a.E.Profiles.Set("Trip","{}");u.Set("Renamed","[{\"from\":\"Travel\",\"to\":\"Trip\"}]");a.A.Programs(OnX,0,t.AddSeconds(10));a.E.Profiles.Set("Travel","{}");a.P.Running.Clear();for(int i=1;i<8;i++)a.A.Programs(OnX,0,t.AddSeconds(20+i));
   Same("Game,Trip",string.Join(",",a.Sent.Select(x=>x.S("profile"))),"Went back to another profile");
+  // Opened or closed while Obscura is connecting: decide once it is connected.
+  a=new Auto();u=a.E.User;u.Set("AppProfiles","[{\"app\":\"game"+exe+"\",\"profile\":\"Game\",\"auto\":true}]");a.E.Profiles.Set("Travel","{}");a.E.Profiles.Set("Game","{}");u.Set("ActiveProfile","{\"exit\":\"x1\",\"profile\":\"Travel\"}");Func<string> went=()=>string.Join(",",a.Sent.Select(x=>x.S("profile")));
+  a.P.Running=new List<string>{"game"};a.A.Programs(Trying,0,t);Same("",went(),"Switched while connecting");for(int i=1;i<8;i++)a.A.Programs(OnX,0,t.AddSeconds(i));Same("Game",went(),"Opened while connecting");
+  u.Set("ActiveProfile","{\"exit\":\"x1\",\"profile\":\"Game\"}");a.P.Running.Clear();a.A.Programs(Trying,0,t.AddSeconds(20));for(int i=1;i<8;i++)a.A.Programs(OnX,0,t.AddSeconds(20+i));Same("Game,Travel",went(),"Closed while connecting");
+  // Connecting in another way ends a wait, and is not called a busy connection. Nothing is done for a VPN that ends up off.
+  a.P.Running=new List<string>{"game"};u.Set("ActiveProfile","{\"exit\":\"x1\",\"profile\":\"Travel\"}");a.Clear();a.A.Programs(OnX,9e6,t);a.A.Programs(Trying,0,t.AddSeconds(1));a.A.Programs(OnX,0,t.AddSeconds(2));Must(!a.A.Waiting && a.A.Note=="","Went on after another choice: "+a.A.Note);
+  a.Clear();a.A.Programs(Trying,0,t);a.A.Programs(Off1,0,t.AddSeconds(1));a.A.Programs(OnX,0,t.AddSeconds(9));Must(!a.A.Waiting && a.Sent.Count==0,"Switched for a VPN that was off");
  }
  static void TestSchedule(){
   var a=new Auto();var t=a.T;var items=Js.Rows(Js.Parse("[{\"id\":\"a\",\"time\":\"20:00\",\"days\":\"1000000\",\"kind\":\"connect\",\"profile\":\"Travel\",\"on\":true},{\"id\":\"b\",\"time\":\"23:55\",\"days\":\"0000001\",\"kind\":\"dns\",\"provider\":\"quad9\",\"on\":true}]"));string stamp;
@@ -262,6 +269,9 @@ static partial class Tests {
   foreach(var x in new[]{("www.example.com","example.com"),("a.b.news.co.uk","news.co.uk"),("Example.COM.","example.com"),("localhost","localhost"),("cdn.site.de","site.de")})Same(x.Item2,DnsRelay.SiteOf(x.Item1),"Site");
   var ups=new[]{"a","b","c"}.Select(k=>new DnsUpstream{Key=k,Addresses=new[]{"127.0.0.1"},Tls="provider.invalid"}).ToArray();Refused(()=>DnsRelay.Start("0.0.0.0",5300,ups,null,true,new byte[]{1}),"listening for the whole network");
   int port;using(var free=new UdpClient(new IPEndPoint(IPAddress.Loopback,0)))port=((IPEndPoint)free.Client.LocalEndPoint).Port;string down="";var asked=new List<string>();
+  // A reconnect gives the VPN another address. The old one is gone at once, and a lookup from it fails.
+  int reads=0;string vpn="192.0.2.1";var real=DnsRelay.Adapter;DnsRelay.Adapter=()=>{reads++;return IPAddress.Parse(vpn);};
+  DnsRelay.Source();vpn="127.0.0.1";Same("127.0.0.1",DnsRelay.Source().ToString(),"The VPN's address after a reconnect");for(int i=0;i<5;i++)DnsRelay.Source();Must(reads==2,"The address was read "+reads+" times");DnsRelay.Adapter=real;
   DnsRelay.TestAnswer=(u,q)=>{lock(asked)asked.Add(u.Key);if(u.Key==down)throw new IOException();var r=(byte[])q.Clone();r[2]|=0x80;return r;};DnsRelay.Start("127.0.0.1",port,ups,null,true,new byte[]{1,2,3});
   Func<string,bool> ask=n=>{using(var c=new UdpClient()){c.Client.ReceiveTimeout=6000;c.Connect("127.0.0.1",port);var q=DnsWire.Query(n);c.Send(q,q.Length);IPEndPoint from=null;var r=c.Receive(ref from);return r[0]==q[0] && r[1]==q[1] && (r[3]&15)==0;}};
   for(int i=0;i<4;i++)Must(ask("www.example.com"),"No answer");Must(asked.Distinct().Count()==1,"One site went to several providers: "+string.Join(",",asked));down=asked[0];Must(ask("cdn.example.com") && asked.Last()!=down,"Nobody took over");DnsRelay.TestAnswer=null;

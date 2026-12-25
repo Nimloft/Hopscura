@@ -73,7 +73,8 @@ public sealed class Automation {
   var rules=user.Rows("AppProfiles");
   if(rules.Count>0 && (now-runningAt).TotalSeconds>=5){running=p.Programs();runningAt=now;}
   var rule=rules.Count>0?Rule(rules,running):null;string app=rule.S("app");
-  if(app!=App){
+  // While Obscura is connecting, it is too early to say. The same goes for a program that closes then.
+  if(app!=App && (s==null || s.State!="connecting")){
    pending=null;Offer=null;
    if(s!=null && s.On){
     if(rule!=null){if(back==null)back=e.UsedProfile(s);pending=new Pending{Profile=rule.S("profile"),App=app,Auto=rule.Is("auto"),Opened=true};}
@@ -88,7 +89,8 @@ public sealed class Automation {
    if(pending!=null){if(e.InUse(pending.Profile,s))pending=null;else{pending.At=now;pending.Id=Guid.NewGuid().ToString("N");}}
   }
   var x=pending;if(x==null){Offer=null;return;}
-  if(s==null || !s.On || (now-x.At).TotalSeconds>(x.Auto?120:300)){if(x.Auto)Say("Did not switch for "+x.App+": the connection stayed busy.");pending=null;Offer=null;return;}
+  bool late=(now-x.At).TotalSeconds>(x.Auto?120:300);
+  if(s==null || !s.On || late){if(x.Auto && late)Say("Did not switch for "+x.App+": the connection stayed busy.");pending=null;Offer=null;return;}
   bool go;
   if(x.Auto){quiet=bits!=null && bits<1e6?quiet+1:0;go=quiet>=5;}
   else{
