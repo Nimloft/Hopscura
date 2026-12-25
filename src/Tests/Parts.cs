@@ -199,6 +199,8 @@ static partial class Tests {
   }
   // Never the account number, and latency goes into the history once per reading.
   x=new FakePlatform();m=watch(x,45,(n,e)=>{});string all=File.ReadAllText(m.StatusFile);Must(!all.Contains("1234567890123456") && Status(m).O("obscura").Is("signedIn"),"The account number got out");Same(3,m.RouteSamples().Count,"Samples in 45 seconds");Must(Status(m).L("ms")==50 && Status(m).S("route")=="No target","State: "+all);
+  // The exit changes during a slow reading: the old one is not shown any more, and does not get the reading.
+  x=new FakePlatform();var shown=new List<string>();x.Site=u=>{if(x.Exit==FakePlatform.Exits[0]){x.Seconds+=2;x.Exit=FakePlatform.Exits[1];}return "loc=FR\n";};m=watch(x,4,(n,e)=>{if(File.Exists(e.StatusFile))shown.Add(Status(e).S("server"));});Must(shown.Count>0 && shown.All(z=>z=="new-exit") && m.RouteSamples().All(z=>z.S("server")!="old-exit"),"Showed "+string.Join(",",shown));
   // In the terminal: a slow connection moves once in ten minutes.
   x=new FakePlatform();var t=Make(x);int looks=0,moves=0;t.WhenSlow=()=>moves++;var began=x.Now;t.KeepWatching=()=>{if((x.Now-began).TotalMinutes>4)x.Site=u=>null;looks++;return (x.Now-began).TotalMinutes<12;};t.Monitor();Same(1,moves,"Moves in 8 slow minutes");
   // Stops when nobody is there.

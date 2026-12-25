@@ -123,8 +123,10 @@ public sealed partial class Engine {
     }else if(wrong=="")blocked="";
     if(s.ExitId!=exitId || lastEntry!=s.EntryId){lastEntry=s.EntryId;exitId=s.ExitId;port=0;portTries=10;samples.Clear();lastMs=null;lastSample=DateTime.MinValue;}
     if((now-lastSample).TotalSeconds>=interval){
-     lastSample=now;double? ms=null;pingOk=null;
+     lastSample=now;double? ms=null;pingOk=null;long began=P.Ticks;
      try{string source=P.TunnelSource();ms=TunnelSample(source);if(ms!=null)ms=Math.Round(ms.Value);pingOk=P.Ping(source,new[]{"1.1.1.1"},1200,1)[0]>=0;}catch(Exception){}
+     // The VPN can move while this waits for an answer. Then the reading is of neither server, and what was read before is old.
+     if(P.Ticks-began>300)try{var then=State();if(then.ExitId!=s.ExitId || then.EntryId!=s.EntryId){lastSample=DateTime.MinValue;continue;}}catch(Exception){}
      Health.Add(samples,ms);lastMs=ms;
     }
    }else{exitId="";samples.Clear();lastMs=null;}
