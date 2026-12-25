@@ -77,7 +77,7 @@ partial class Desktop {
  void Fresh(int p,int at){
   Fake.Log.Clear();Seed();Directory.CreateDirectory(dir);File.Delete(F("request.json"));File.Delete(F("cancel"));File.Delete(F("status.json"));
   File.WriteAllText(EventFile,"{\"k\":\"connected\",\"t\":"+Now+",\"why\":\"app\",\"city\":\"Oslo\"}\n");
-  requested=0;busy=scene=="busy";installing=waiting=expecting=cancelling=siteBusy=false;tasks=null;editor=null;step=p==WelcomePage?at:0;ready=scene!="setup";lastAction="connect";
+  obscuraWaiting.Clear();requested=0;busy=scene=="busy";installing=waiting=expecting=cancelling=siteBusy=false;tasks=null;editor=null;step=p==WelcomePage?at:0;ready=scene!="setup";lastAction="connect";
   portHidden="";answered="";setup.IsEnabled=true;picked=false;activityKind=0;
   state=Parse(scene=="disconnected"?"{\"state\":\"disconnected\",\"killSwitch\":\"off\",\"network\":\"Home\"}":scene=="setup"?"{}":Connected);
   if(!Os.Win && S(state,"killSwitch")=="off")state["killSwitch"]="on";
@@ -108,6 +108,14 @@ partial class Desktop {
   return t.ToString();
  }
  List<Control> Targets(){return Under(Find<Grid>("Root")).OfType<Control>().Where(c=>(c is Button || c is CheckBox || c is RadioButton || c is ComboBox) && c.IsEnabled && Shows(c) && c.TemplatedParent==null).ToList();}
+ // The lists the helper keeps, with a few places.
+ void Catalog(){
+  string to2=Path.Combine(dir,"catalog");Directory.CreateDirectory(to2);
+  var all="be-bru Belgium Brussels 50.83 4.33|nl-ams Netherlands Amsterdam 52.35 4.92|ie-dub Ireland Dublin 53.35 -6.26|fr-par France Paris 48.86 2.35|de-fra Germany Frankfurt 50.11 8.68|gb-lon UK London 51.51 -0.09".Split('|').Select(x=>x.Split(' ')).ToList();
+  Func<string,double> number=x=>double.Parse(x,System.Globalization.CultureInfo.InvariantCulture);
+  File.WriteAllText(Path.Combine(to2,"mullvad.json"),Json.Serialize(new Map{{"locations",all.ToDictionary(x=>x[0],x=>(object)new Map{{"country",x[1]},{"city",x[2]},{"latitude",number(x[3])},{"longitude",number(x[4])}})}}));
+  File.WriteAllText(Path.Combine(to2,"relays.json"),Json.Serialize(new[]{"BRU-001 be bru","PAR-002 fr par"}.Select(x=>x.Split(' ')).Select(x=>new Map{{"id",x[0]},{"country_code",x[1]},{"city_code",x[2]}}).ToArray()));
+ }
  StreamWriter to;HashSet<string> requests=new HashSet<string>();
  void Report1(string where,string what,Action act,bool mayBeQuiet){
   foreach(int answer in new[]{-1,0,1}){
@@ -181,6 +189,30 @@ partial class Desktop {
    Fresh(0,0);Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"Benchmarks",Json.Serialize(Enumerable.Range(0,n).Select(i=>new Map{{"time",Now-i*60000},{"relay","R"+i},{"exit","x"},{"ms",30},{"jitter",1},{"failed",0},{"attempts",5}}).ToArray()));Open(3);Lay();
    Func<int> lines=()=>Under(content).OfType<TextBlock>().Where(Shows).Count(t=>t.Text.EndsWith(" → x"));int few=lines();if(n>5)press("Show more");
    want(few==5 && lines()==Math.Min(n,30) && named("Show more")==null,n+" results: "+few+" and then "+lines());
+  }
+  // The table names cities, with a number where the list has two exits in one. The servers show when pointing at them.
+  Catalog();Fresh(0,0);Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"Benchmarks",Json.Serialize(new[]{"BRU-001 nl-ams-wg-006","PAR-002 nl-ams-wg-101","BRU-001 ie-dub-wg-101","XXX-001 zz-abc-wg-001"}.Select(r=>new Map{{"time",Now},{"relay",r.Split(' ')[0]},{"exit",r.Split(' ')[1]},{"ms",30},{"failed",0},{"attempts",5}}).ToArray()));Open(3);Lay();
+  var named2=Under(content).OfType<TextBlock>().Where(Shows).Where(t=>t.Text.Contains(" → ") && t.ToolTip!=null).ToList();
+  want(string.Join("|",named2.Select(t=>t.Text))=="Brussels → Amsterdam 006|Paris → Amsterdam 101|Brussels → Dublin|XXX-001 → zz-abc-wg-001","The cities in the speed table: "+string.Join("|",named2.Select(t=>t.Text)));
+  want(named2.Count>0 && (named2[0].ToolTip as string)=="Entry server BRU-001\nExit nl-ams-wg-006","The servers behind the cities");
+  Directory.Delete(Path.Combine(dir,"catalog"),true);cities=null;relayCity.Clear();
+  want(Find<TextBlock>("VersionText").Text.EndsWith("v"+System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3)),"The version is not in the corner");
+  // Reconnecting is offered while a change waits for it, and not before or after.
+  if(scene=="connected"){
+   Fresh(ObscuraPage,0);want(named("Reconnect to apply")==null,"Reconnecting is offered without a change");
+   Action<string,string> done=(stage,mode)=>{ObscuraDone(new Map{{"stage",stage},{"mode",mode}});UpdateObscura();Lay();};
+   done("obscura","quantum");want(named("Reconnect to apply")!=null,"A change does not offer to reconnect");done("obscura","quantum");want(named("Reconnect to apply")==null,"It is still offered after changing it back");
+   done("obscura","lan");want(named("Reconnect to apply")==null,"Local networks need no reconnect");
+   done("obscura","padding");press("Reconnect to apply");want(File.Exists(F("request.json")) && S(Parse(File.ReadAllText(F("request.json"))),"name")=="reconnect","Reconnecting to apply a change");
+   busy=false;done("obscura","tcp");done("connected","");want(named("Reconnect to apply")==null,"It is still offered after connecting");
+   // How protected the connection is: only from a check of this exit and these DNS servers, in the last day.
+   string dns1=S(Dns,"provider");Func<Map> passed=()=>new Map{{"time",Now},{"server","nl-ams-wg-006"},{"dns",dns1},{"mullvad",true},{"dnsOk",true},{"checked",2},{"ipv6","none"}};
+   Func<Action<Map>,string,string> glance=(change,kill)=>{Fresh(0,0);var r=passed();change(r);Save("PrivacyReport",r);state["killSwitch"]=kill;UpdateOverview();return checkText.Text;};
+   want(glance(r=>{},"on")=="Protected: 4 of 4 checks","All checks passed: "+checkText.Text);want(glance(r=>{},"off")=="3 of 4 checks passed","Without the kill switch: "+checkText.Text);
+   want(glance(r=>r["ipv6"]="leak","on")=="One thing to look at","With an IPv6 leak: "+checkText.Text);want(glance(r=>{r["dnsOk"]=false;r["mullvad"]=false;},"on")=="2 things to look at","With two problems: "+checkText.Text);
+   foreach(var (k,v) in new (string,object)[]{("server","ie-dub-wg-101"),("dns","quad9"),("time",Now-90000000L),("dns","")})want(glance(r=>r[k]=v,"on")=="Not checked on this exit yet","An old check still counts, by its "+k+": "+checkText.Text);
+   KeepPrivacy(new Map{{"time",Now},{"exit","mullvad-nl-ams-wg-006"},{"mullvad",true},{"dnsOk",true},{"checked",2},{"ipv6","vpn"}});state["killSwitch"]="on";UpdateOverview();want(checkText.Text=="Protected: 4 of 4 checks","A check that has just ended: "+checkText.Text);
+   foreach(var (rules,says) in new[]{("{}","Entry in any country"),("{\"only\":\"CZ,PL\",\"exclude\":\"CH\",\"strict\":true}","Entry in Czechia or Poland  ·  Strict mode"),("{\"exclude\":\"FR\"}","Entry not in France"),("{\"only\":\"BE,CZ,PL\"}","Entry in 3 countries"),("{\"relay\":\"BRU-001\",\"only\":\"BE\"}","Entry server BRU-001")})want(RulesText(Parse(rules))==says,"The entry rules "+rules+": "+RulesText(Parse(rules)));
   }
   // A favourite that was removed can be put back in its place, until the list changes or the page is left.
   string hkcu="HKEY_CURRENT_USER\\"+HK;Func<string> kept4=()=>string.Join(" ",Favourites().Select(f=>S(f,"server")));
@@ -354,5 +386,5 @@ partial class Desktop {
   foreach(var r in requests)to.WriteLine("REQUEST\t"+r);
   to.WriteLine("PRESSED\t"+pressed);to.Dispose();
  }
- internal int Pressed(string which){try{if(which.StartsWith("pictures="))return Pictures(which.Substring(9));PressAll(which);return 0;}catch(Exception e){Console.WriteLine(e);return 1;}}
+ internal int Pressed(string which){try{if(which.StartsWith("pictures="))return Pictures(which.Substring(9));if(which.StartsWith("docs="))return ForDocs(which.Substring(5));PressAll(which);return 0;}catch(Exception e){Console.WriteLine(e);return 1;}}
 }

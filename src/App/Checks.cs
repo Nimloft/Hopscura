@@ -27,14 +27,14 @@ partial class Desktop {
  StackPanel privacyRows;Button privacyRun,siteRun;
  static Map PrivacyReport(){
 #if PREVIEW
-  return new Map{{"time",Now},{"mullvad",true},{"dnsOk",true},{"checked",2},{"ipv6","none"},{"server","nl-ams-wg-006"}};
+  return new Map{{"time",Now},{"mullvad",true},{"dnsOk",true},{"checked",2},{"ipv6","none"},{"server","nl-ams-wg-006"},{"dns",S(Dns,"provider")}};
 #else
   return Parse(Value("PrivacyReport"));
 #endif
  }
  // The helper leaves out addresses, so none are kept.
  void KeepPrivacy(Map st){
-  var report=new Map{{"time",Num(st,"time")},{"server",Regex.Replace(S(st,"exit"),"^mullvad-","")}};
+  var report=new Map{{"time",Num(st,"time")},{"server",Regex.Replace(S(st,"exit"),"^mullvad-","")},{"dns",S(Dns,"provider")}};
   foreach(var k in new[]{"mullvad","dnsOk","checked","ipv6"})report[k]=Val(st,k);
   Save("PrivacyReport",report);
  }

@@ -50,7 +50,6 @@ partial class Desktop {
   foreach(var c in Shades)B("#"+c);TitleBar();                 // The window needs its colours before it is made.
   window=shared=PlainWindow.Main=new MainWindow();
   if(Os.Win)window.FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");
-  window.SizeChanged+=ResizeHero;
   window.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.K && e.KeyModifiers==(Os.Mac?KeyModifiers.Meta:KeyModifiers.Control)){e.Handled=true;Safe(Search);}else if(OnKey(e.Key,e.KeyModifiers,true))e.Handled=true;};
   window.KeyDown+=(o,e)=>{if(OnKey(e.Key,Os.Mac?e.KeyModifiers^(e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control)?KeyModifiers.Meta|KeyModifiers.Control:0):e.KeyModifiers,false))e.Handled=true;};
   Find<Button>("Search").Click+=(o,e)=>Safe(Search);
@@ -70,6 +69,7 @@ partial class Desktop {
   }
   setup.Click+=(o,e)=>Safe(Install);
   Find<Button>("Update").Click+=(o,e)=>Safe(()=>Browse("https://github.com/"+Releases));
+  Find<TextBlock>("VersionText").Text="   ·   v"+Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
   Find<Button>("Website").Click+=(o,e)=>Safe(()=>Browse("https://nimloft.com/"));
   cancel.Click+=(o,e)=>Safe(CancelJob);
  }

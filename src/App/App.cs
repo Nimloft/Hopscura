@@ -135,7 +135,6 @@ partial class Desktop {
   bool inside=content.IsKeyboardFocusWithin;
   editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
   Find<StackPanel>("PageActions").Children.Clear();
-  currentHero=null;
   page=index;setup.Visibility=ready || preview || index==0 || index==WelcomePage?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
   int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
   for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].Foreground=B(i==group?Accent:Muted);}

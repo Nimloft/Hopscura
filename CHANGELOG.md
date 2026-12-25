@@ -4,11 +4,19 @@
 
 Written anew in C#, with DNS over QUIC on Windows, a profile for maximum privacy, and faster connections.
 
-- **No more PowerShell.** The app, the background helper and the terminal version are now one C# program with everything they need inside. They start faster, and the same source makes the versions for Windows and Linux. The app looks and works the same.
+- **No more PowerShell.** The app, the background helper and the terminal version are now one C# program with everything they need inside. They start faster, and the same source makes the versions for Windows and Linux.
 - **Updating from an earlier version.** Extract the ZIP into a new folder, open Hopscura and install the helper when it asks. Your settings, profiles, entry server rules, DNS provider and kill switch come along, and the old helper's scripts and tasks are removed. Afterwards you can delete the old folder. If you use the Stream Deck plugin, update it too. On Linux, run the new installer.
 - **Where settings are.** On Windows they are now files in `%LOCALAPPDATA%\Hopscura\settings`. The old ones in the registry stay as a backup until you remove Hopscura and choose to delete your saved data.
 - **The terminal** opens with `hopscura-engine.exe` instead of `Hopscura.bat` and `Hopscura.cmd`. The options have the same names. New are `-Status`, `-NewExit` and `-ProfileName` on Windows, and `-AutoSwitch` on Linux. In the menu, strict mode is now **G**, and **E** gives a new entry server.
 - The downloads are larger, because .NET is inside.
+
+### A clearer app
+
+- **Favourites sooner.** The banner on **Overview** is lower, so your favourites and the connection settings are there without scrolling.
+- **How protected you are, at a glance.** **Overview** says how many privacy checks passed, such as **Protected: 4 of 4 checks**, and which entry servers your rules allow. Press either for the details. A check counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Not checked on this exit yet**.
+- **One orange button.** Orange is now only for the main thing to do on a page. Other buttons are grey, and **New entry**, **New exit** and **Same city** look like buttons.
+- **Cities in the speed table.** It says **Brussels → Amsterdam** instead of the names of the servers. Point at it to see those. Two exits in one city also show their number.
+- **Reconnect to apply** is under **Settings → Obscura** only while this connection does not use a change yet.
 
 ### What else is new
 

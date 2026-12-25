@@ -37,10 +37,13 @@ sealed class Spark : Drawn {
 partial class Desktop {
  // ---- One entry server or the other
  Button newEntry;
- static void OnCard(Button b,bool primary){b.Background=primary?B("#FF6025"):Brushes.Transparent;b.Foreground=B(primary?"#180E0B":Accent);}
+ // Orange is only for the one thing a page is for. Everything else that can be pressed is grey.
+ static void OnCard(Button b,bool primary){b.Background=B(primary?"#FF6025":"#303033");b.Foreground=B(primary?"#180E0B":"#F7F6F5");}
  static Button HopButton(Button b,string says){b.MinHeight=34;b.Padding=new Thickness(13,6,13,7);b.FontSize=13;ToolTipService.SetShowOnDisabled(b,true);return Named(b,says);}
- // For things that are there when wanted: only the words, until pointed at.
- static Button Soft(Button b,string says){HopButton(b,says);b.Padding=new Thickness(9,5,9,6);b.Margin=new Thickness(0,0,4,0);OnCard(b,false);return b;}
+ // Smaller, for what is there when wanted.
+ static Button Soft(Button b,string says){HopButton(b,says);b.MinHeight=30;b.Padding=new Thickness(11,4,11,5);b.Margin=new Thickness(0,0,8,0);OnCard(b,false);return b;}
+ // Only a sign or a word, until pointed at.
+ static Button Bare(Button b,string says){HopButton(b,says);b.Padding=new Thickness(9,5,9,6);b.Margin=new Thickness(0);b.Background=Brushes.Transparent;return b;}
  // Obscura has to disconnect to change its first hop. With the kill switch on, nothing gets out in between.
  static bool EntryWarns(Map state,string answer){return answer.Trim('"')!="0" && S(state,"killSwitch")!="on";}
  void NewEntry(){
@@ -142,10 +145,6 @@ partial class Desktop {
  }
 
  // ---- The page itself
- void ResizeHero(object sender,SizeChangedEventArgs args){
-  if(currentHero!=null)currentHero.Height=HeroHeight(window.ActualHeight);
- }
- static double HeroHeight(double room){return room<730?162:186;}
  // On the banner, which looks the same in both themes. Orange is for the button that needs pressing.
  static void OnBanner(Button b,bool primary){b.Background=B(primary?"#FF6025":"#3A3638");b.Foreground=B(primary?"#180E0B":White);}
  TextBlock Chip(Panel p,string glyph,string name,int target,out Button chip){
@@ -159,27 +158,23 @@ partial class Desktop {
   return value;
  }
  void Overview(){
-  var hero=Add(content,new Grid{Height=186,Background=B("#201F21"),Margin=new Thickness(0,0,0,16)});
+  var hero=Add(content,new Grid{Height=128,Background=B("#201F21"),Margin=new Thickness(0,0,0,16)});
   hero.SizeChanged+=(o,e)=>{hero.Clip=new RectangleGeometry(new Rect(0,0,hero.ActualWidth,hero.ActualHeight),14,14);};
-  hero.Loaded+=(o,e)=>hero.Height=HeroHeight(window.ActualHeight);
-  currentHero=hero;
   var skyline=Add(hero,new Skyline{IsHitTestVisible=false});
   RenderOptions.SetEdgeMode(skyline,EdgeMode.Aliased);
-  hareRun=Add(hero,new HareRun{IsHitTestVisible=false,Margin=new Thickness(350,0,0,0)});
+  hareRun=Add(hero,new HareRun{IsHitTestVisible=false,Margin=new Thickness(350,0,176,0)});
   RenderOptions.SetEdgeMode(hareRun,EdgeMode.Aliased);
   var summary=Add(hero,new StackPanel{Margin=new Thickness(24,0,0,0),VerticalAlignment=VerticalAlignment.Center,Width=400,HorizontalAlignment=HorizontalAlignment.Left});
-  link=Text(summary,"",29,White,true);
+  link=Text(summary,"",26,White,true);
   connectionDetail=Text(summary,"",14,"#D6CDCA");connectionDetail.Margin=new Thickness(0,2,0,0);
   connectionDetail.TextWrapping=TextWrapping.NoWrap;connectionDetail.TextTrimming=TextTrimming.CharacterEllipsis;
-  progress=Bar(summary,285,out progressFill);progress.HorizontalAlignment=HorizontalAlignment.Left;progress.Margin=new Thickness(0,12,0,9);
-  stepLine=Line(summary);stepLine.Margin=new Thickness(0,0,0,12);stepLook=null;
-  chips=Line(summary);chips.Margin=new Thickness(0,9,0,11);Button killChip;
+  progress=Bar(summary,285,out progressFill);progress.HorizontalAlignment=HorizontalAlignment.Left;progress.Margin=new Thickness(0,10,0,8);
+  stepLine=Line(summary);stepLook=null;
+  chips=Line(summary);chips.Margin=new Thickness(0,9,0,0);Button killChip;
   dnsStatus=Chip(chips,"\U000F0254","",DnsPage,out dnsChip);
   killStatus=Chip(chips,"\U000F10E0","Kill switch",5,out killChip);
   Named(dnsChip,"DNS settings");Named(killChip,"Kill switch settings");killChip.ToolTip="Open the kill switch settings";
-  var press=Line(summary);
-  toggle=Btn(press,"Connect",ToggleVpn,true);toggle.MinWidth=132;
-  toggle.Margin=new Thickness(0);
+  toggle=Btn(hero,"Connect",ToggleVpn,true);toggle.MinWidth=132;toggle.HorizontalAlignment=HorizontalAlignment.Right;toggle.Margin=new Thickness(0,0,24,0);
   var held=Box(content,"#3A2A17");killCard=(Border)held.Parent;
   var heldRow=Add(held,new DockPanel());
   var heldButtons=Line(heldRow);DockPanel.SetDock(heldButtons,Dock.Right);
@@ -204,7 +199,7 @@ partial class Desktop {
   var tipButtons=Line(tipRow);DockPanel.SetDock(tipButtons,Dock.Right);
   killTip.Padding=new Thickness(24,7,12,8);
   Soft(Btn(tipButtons,"Turn on",()=>KillOn(KeepLan)),"Turn on the kill switch").ToolTip="Blocks the internet until the VPN is back. It also stops connections Hopscura cannot move into the VPN, such as a call that was already open.";
-  var hide=Soft(Btn(tipButtons,"",()=>{Save("KillTip","0");UpdateOverview();}),"Hide the kill switch tip");hide.Content=Glyph("\U000F01C0");hide.ToolTip="Hide";hide.Margin=new Thickness(0);
+  var hide=Bare(Btn(tipButtons,"",()=>{Save("KillTip","0");UpdateOverview();}),"Hide the kill switch tip");hide.Content=Glyph("\U000F01C0");hide.ToolTip="Hide";
   Text(tipRow,"The kill switch is off, so programs use your normal connection if the VPN drops.",13,Muted).VerticalAlignment=VerticalAlignment.Center;
   HostCard();
   var first=Box(content);
@@ -226,7 +221,7 @@ partial class Desktop {
   exit=Endpoint(b,"Exit server","Mullvad",out exitCode,out exitId);
   relayMore=Text(a,"",13,Muted);exitMore=Text(b,"",13,Muted);
   // Each hop's buttons sit under it.
-  var forEntry=Line(a);var forExit=Line(b);forEntry.Margin=forExit.Margin=new Thickness(-9,5,0,0);
+  var forEntry=Line(a);var forExit=Line(b);forEntry.Margin=forExit.Margin=new Thickness(0,9,0,0);
   newEntry=Soft(Btn(forEntry,"New entry",NewEntry),"Find a new entry");
   switchRoute=Soft(Btn(forExit,"New exit",NewExit),"Find a new exit");
   switchCity=Soft(Btn(forExit,"Same city",SwitchCity),"Another server in the same city");
@@ -242,6 +237,9 @@ partial class Desktop {
   var carrier=fact("\U000F10E0","Transport");transport=Text(carrier,"—",13,Muted,true);portNote=Text(carrier,"",13,Muted,true);portNote.Margin=new Thickness(9,0,0,0);
   verdict=Text(fact("\U000F04E8","Route check"),"—",13,Muted,true);
   advice=Add(routeStats,new DockPanel{Margin=new Thickness(0,12,0,0)});
+  var glance=Add(routeStats,new WrapPanel{Margin=new Thickness(0,8,0,-6)});
+  checkText=Glance(glance,"Privacy checks",CheckPage,out checkIcon);rulesText=Glance(glance,"Entry server rules",5,out rulesIcon);
+  rulesIcon.Text="\U000F15E0";((FrameworkElement)rulesText.Parent.Parent).ToolTip="Opens the entry server rules, under "+PathOf(5)+".";
   healthReason=Text(advice,"",13,Muted);
   // Two ways to choose the next connection, side by side in one card.
   var pair=Add(Box(content),new Grid());
@@ -256,7 +254,7 @@ partial class Desktop {
    rows.Add(new Map{{"id",S(state,"exit")},{"server",S(state,"server")},{"city",S(state,"city")},{"country",S(state,"country")}});
    Save("Favourites",rows);removed=null;UpdateFavourites();
   });
-  Soft(addFavourite,"Add this exit to favourites").Margin=new Thickness(0,0,-9,0);DockPanel.SetDock((UIElement)addFavourite.Parent,Dock.Right);
+  Soft(addFavourite,"Add this exit to favourites").Margin=new Thickness(0);DockPanel.SetDock((UIElement)addFavourite.Parent,Dock.Right);
   Text(heading,"Favourites",17,White,true).VerticalAlignment=VerticalAlignment.Center;
   favouriteList=Add(saved,new StackPanel{Margin=new Thickness(0,2,0,0)});favouriteLook=null;removed=null;
   if(Value("RouteMap")!="0"){
@@ -284,14 +282,18 @@ partial class Desktop {
     var last=RouteData().FirstOrDefault(x=>Val(x,"ms")!=null);
     lastFacts.Visibility=last==null?Visibility.Collapsed:Visibility.Visible;
     if(last!=null){
-     LoadPlaces();string first;relayCity.TryGetValue(S(last,"relay"),out first);var m=Regex.Match(S(last,"exit"),"^([a-z]{2}-[a-z]{3})-");
-     var from=PlaceOf(first);var to=m.Success?PlaceOf(m.Groups[1].Value):null;
-     lastRoute.Text=(from==null?S(last,"relay"):from.Name)+" → "+(to==null?S(last,"exit"):to.Name);lastRoute.ToolTip=S(last,"relay")+" → "+S(last,"exit");
+     LoadPlaces();lastRoute.Text=RouteName(last,new string[0]);lastRoute.ToolTip=S(last,"relay")+" → "+S(last,"exit");
      lastMs.Text=Ms(last,"ms");lastWhen.Text=Stamp(last,"time");
     }
    }
   }
   nextShown=show;
+ }
+ // The cities of a route. The number is there when the list has another exit in the same city.
+ string RouteName(Map x,IEnumerable<string> exits){
+  string first,relay=S(x,"relay"),exit=S(x,"exit");relayCity.TryGetValue(relay,out first);var m=Regex.Match(exit,"^([a-z]{2}-[a-z]{3})-(.*?)([0-9]+)$");
+  var from=PlaceOf(first);var to=m.Success?PlaceOf(m.Groups[1].Value):null;
+  return (from==null?relay:from.Name)+" → "+(to==null?exit:to.Name+(exits.Any(e=>e!=exit && e.StartsWith(m.Groups[1].Value+"-"))?" "+m.Groups[3].Value:""));
  }
  // The number tells two servers in one city apart.
  static string FavouriteTitle(Map f,List<Map> all){
@@ -343,6 +345,39 @@ partial class Desktop {
   }
   if(removed!=null && undoRemove==null)UndoRow();
  }
+ // ---- How protected this connection is, and which entry servers it may use. Each opens the page behind it.
+ TextBlock checkText,checkIcon,rulesText,rulesIcon;
+ TextBlock Glance(Panel p,string says,int target,out TextBlock icon){
+  var line=new StackPanel{Orientation=Orientation.Horizontal};
+  icon=Icon(line,"",Peach,14);icon.Margin=new Thickness(0,1,8,0);
+  var t=Text(line,"",13,White,true);t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;t.MaxWidth=330;
+  Icon(line,"\U000F0154",Muted,9).Margin=new Thickness(9,1,0,0);
+  var b=Named(Btn(p,"",()=>Open(target)),says);b.Content=line;b.Background=B("#19191B");b.MinHeight=30;b.Padding=new Thickness(11,4,11,5);b.Margin=new Thickness(0,0,8,6);return t;
+ }
+ // A check says something about this exit and these DNS servers, for a day.
+ static bool CheckedHere(Map report,Map state,long now){
+  string server=S(state,"server");long age=now-Num(report,"time");
+  return server!="" && S(report,"server")==server && S(report,"dns")==S(Val(state,"dns") as Map??new Map(),"provider") && age<86400000 && age>-60000;
+ }
+ // Text, and ok, look or info.
+ static string[] Glanced(List<Finding> all,bool here){
+  int good=all.Count(f=>f.Level=="ok");
+  return !here?new[]{"Not checked on this exit yet","info"}:all.Any(f=>f.Level=="look")?new[]{Verdict(all),"look"}
+   :good==all.Count?new[]{"Protected: "+good+" of "+all.Count+" checks","ok"}:new[]{good+" of "+all.Count+" checks passed","info"};
+ }
+ static string RulesText(Map policy){
+  Func<string,string,string> few=(codes,joint)=>{var n=codes.Split(',').Where(c=>c!="").ToArray();return n.Length>2?n.Length+" countries":CountryNames(codes,"").Replace(", ",joint);};
+  string only=S(policy,"only"),not=S(policy,"exclude");
+  return (S(policy,"relay")!=""?"Entry server "+S(policy,"relay"):only!=""?"Entry in "+few(only," or "):not!=""?"Entry not in "+few(not," or "):"Entry in any country")+(Yes(policy,"strict")?"  ·  Strict mode":"");
+ }
+ void UpdateGlance(bool on){
+  if(!on)return;
+  var report=PrivacyReport();var all=Privacy(report);var says=Checking?new[]{"Checking…","info"}:Glanced(all,CheckedHere(report,state,Now));bool look=says[1]=="look",ok=says[1]=="ok";
+  checkText.Text=says[0];checkText.Foreground=B(ok?Good:look?Amber:White);
+  checkIcon.Text=ok?"\U000F0144":look?"\U000F04E8":"\U000F0288";checkIcon.Foreground=B(ok?Good:look?Amber:Muted);
+  ((FrameworkElement)checkText.Parent.Parent).ToolTip=says[0].StartsWith("Not") || Checking?"Choose Check privacy to see what sites can see. A check counts for one exit and DNS provider, for a day.":"Checked "+Stamp(report,"time")+"\n"+string.Join("\n",all.Select(f=>f.Title));
+  rulesText.Text=RulesText(policy);
+ }
  // The last check, or while the connection is slow the typical time that the warning is about. The keys do the same.
  static string Latency(Map state){
   string of=S(state,"health")=="slow" && S(state,"reason")!="loss" && Val(state,"recent")!=null?"recent":"ms";
@@ -366,7 +401,7 @@ partial class Desktop {
   // The figures behind the verdict, for anyone who wants them.
   latencyColumn.ToolTip=!known?null:blind || learning?healthReason.Text:"Normally "+Ms(state,"baseline")+". Warns above "+Ms(state,"limit")+". "+healthReason.Text;
   // One orange button at a time.
-  bool main=warned && offerCard.Visibility!=Visibility.Visible;OnCard(switchRoute,main);switchRoute.Margin=new Thickness(main?9:0,0,4,0);
+  bool main=warned && offerCard.Visibility!=Visibility.Visible;OnCard(switchRoute,main);
  }
  // Hidden for this network and relay only. It is asked again somewhere else.
  string portHidden="";
@@ -402,7 +437,6 @@ partial class Desktop {
   }else ResetBar(progressFill);
   connectionDetail.Visibility=connectionDetail.Text==""?Visibility.Collapsed:Visibility.Visible;connectionDetail.ToolTip=connectionDetail.Text;
   progress.Visibility=working?Visibility.Visible:Visibility.Collapsed;ShowSteps(working);
-  ((FrameworkElement)toggle.Parent).Margin=new Thickness(0,installingNow?14:0,0,0);
   chips.Visibility=working || installingNow?Visibility.Collapsed:Visibility.Visible;
   relay.Text=on?S(state,"relayCity",S(state,"relay")):phase=="disconnected"?"No entry":"Unavailable";
   exit.Text=on?S(state,"city"):phase=="disconnected"?"No exit":"Unavailable";
@@ -420,7 +454,7 @@ partial class Desktop {
   bool wrong=on && verdict.Text!="Match" && verdict.Text!="—";
   ((FrameworkElement)verdict.Parent).Visibility=wrong?Visibility.Visible:Visibility.Collapsed;
   routeStats.Visibility=on?Visibility.Visible:Visibility.Collapsed;
-  UpdateHealth(on);UpdateSpark(on);
+  UpdateHealth(on);UpdateSpark(on);UpdateGlance(on);
   networkStatus.Text=S(state,"networkProfile")==""?"":"This network uses the profile "+S(state,"networkProfile")+".";
   networkStatus.Visibility=networkStatus.Text==""?Visibility.Collapsed:Visibility.Visible;
   applyNow.Visibility=on && picked && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;

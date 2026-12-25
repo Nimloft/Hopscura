@@ -91,7 +91,7 @@ partial class Desktop {
    int left=all.Count-shown.Count;string says=open?"Show less":"+"+left+" more";
    if(!canOpen){if(left>0)Pill(row,says,string.Join("\n",all.Except(shown).Select(t=>t.Full)));return;}
    if(left==0)return;
-   more=Add(row,Soft(new Button{Content=says},open?"Show less":left+" more options that are set"));more.MinHeight=0;more.Padding=new Thickness(7,2,7,3);more.Margin=new Thickness(-7,0,0,6);
+   more=Add(row,Bare(new Button{Content=says},open?"Show less":left+" more options that are set"));more.MinHeight=0;more.Padding=new Thickness(7,2,7,3);more.Margin=new Thickness(-7,0,0,6);
    more.ToolTip=open?null:string.Join("\n",all.Except(shown).Select(t=>t.Full));
    more.Click+=(o,e)=>fill(!open,true);if(pressed)more.Focus();
   };

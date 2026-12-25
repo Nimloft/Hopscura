@@ -18,6 +18,8 @@ namespace Hopscura {
 //   dnsproxy                      fetches dnsproxy for Windows into build/
 //   ui [scene ...]                presses every button, list, search result and tray item in a copy of the app that reaches nothing. On Linux
 //                                 it needs Xvfb
+//   copy <system> <folder>        that copy of the app, to run on another computer: Hopscura <scene>, pictures=<folder> or docs=<folder>
+//   notes                         what CHANGELOG.md says about this version, for the release
 //   hosts [--all]                 checks the list of companies behind entry servers against the servers Obscura has now
 static class Tools {
  const string Plugin="com.nimloft.obscura.sdPlugin";
@@ -34,9 +36,11 @@ static class Tools {
     case "publish" when args.Length==3:Publish(args[1],Path.GetFullPath(args[2]));return 0;
     case "dnsproxy":Console.WriteLine(DnsProxyFile());return 0;
     case "ui":return Press(args.Skip(1).ToArray());
+    case "copy" when args.Length==3:Copy(args[1],Path.GetFullPath(args[2]));return 0;
+    case "notes":Console.Write(Notes(File.ReadAllText(At("CHANGELOG.md")),Version("src/Directory.Build.props",@"<Version>(\d+\.\d+\.\d+)</Version>")));return 0;
     case "hosts":CheckHosts(args.Contains("--all"));return 0;
    }
-   Console.Error.WriteLine("package | publish <win-x64|linux-x64|osx-arm64|osx-x64> <folder> | dnsproxy | ui | hosts [--all]");return 1;
+   Console.Error.WriteLine("package | publish <win-x64|linux-x64|osx-arm64|osx-x64> <folder> | dnsproxy | ui | copy <system> <folder> | notes | hosts [--all]");return 1;
   }catch(Exception e){Console.Error.WriteLine(e.Message);return 1;}
  }
 
@@ -148,16 +152,27 @@ static class Tools {
   foreach(var (a,b) in changes)if(!used.Contains(a))throw new Exception("The app no longer has: "+a);
   foreach(var f in Directory.GetFiles(At("src","Tests","Ui")))File.Copy(f,Path.Combine(to,Path.GetFileName(f)));
  }
+ // Beside the engine, as in the source folder.
+ static string PressableApp(string work){
+  foreach(var f in Tree(At("src","Engine"),""))if(!Regex.IsMatch(f.Key,"^(bin|obj)/")){string to=Path.Combine(work,"src","Engine",f.Key);Directory.CreateDirectory(Path.GetDirectoryName(to));File.Copy(f.Value,to);}
+  string app=Path.Combine(work,"src","App");File.Copy(At("src","Directory.Build.props"),Path.Combine(work,"src","Directory.Build.props"));Pressable(app);return Path.Combine(app,"App.csproj");
+ }
+ static void Copy(string system,string to){
+  string work=Path.Combine(Path.GetTempPath(),"hopscura-copy-"+Guid.NewGuid().ToString("N"));
+  try{Run("dotnet","publish",PressableApp(work),"-c","Release","-r",system,"--self-contained","-v","q","-p:DebugType=none","-o",to);}finally{if(Directory.Exists(work))Directory.Delete(work,true);}
+ }
+ // Links to other files of the project work on the release's page too.
+ static string Notes(string all,string version){
+  all=all.Replace("\r\n","\n");var m=Regex.Match(all,@"(?ms)^## Hopscura "+Regex.Escape(version)+@"\n(.*?)(?=^## |\z)");if(!m.Success || m.Groups[1].Value.Trim()=="")throw new Exception("CHANGELOG.md says nothing about "+version);
+  return Regex.Replace(m.Groups[1].Value.Trim(),@"\]\((?!https?:|#)([^)]+)\)","](https://github.com/Nimloft/Hopscura/blob/main/$1)")+"\n";
+ }
  static int Press(string[] scenes){
-  if(scenes.Length==0)scenes=new[]{"connected","disconnected","blocked","setup","busy","tips","hosts"};
-  string work=Path.Combine(Path.GetTempPath(),"hopscura-ui-"+Guid.NewGuid().ToString("N")),app=Path.Combine(work,"src","App");var all=new List<(string,Process,Process,string)>();
+  scenes=scenes.Select(s=>s.Contains('=')?s.Split('=',2)[0]+"="+Path.GetFullPath(s.Split('=',2)[1]):s).ToArray();if(scenes.Length==0)scenes=new[]{"connected","disconnected","blocked","setup","busy","tips","hosts"};
+  string work=Path.Combine(Path.GetTempPath(),"hopscura-ui-"+Guid.NewGuid().ToString("N"));var all=new List<(string,Process,Process,string)>();
   try{
-   // Beside the engine, as in the source folder.
-   foreach(var f in Tree(At("src","Engine"),""))if(!Regex.IsMatch(f.Key,"^(bin|obj)/")){string to=Path.Combine(work,"src","Engine",f.Key);Directory.CreateDirectory(Path.GetDirectoryName(to));File.Copy(f.Value,to);}
-   File.Copy(At("src","Directory.Build.props"),Path.Combine(work,"src","Directory.Build.props"));Pressable(app);
-   string built=Path.Combine(work,"built");Run("dotnet","build",Path.Combine(app,"App.csproj"),"-c","Release","-v","q","-o",built);int screen=70;
+   string built=Path.Combine(work,"built");Run("dotnet","build",PressableApp(work),"-c","Release","-v","q","-o",built);int screen=70;
    foreach(var scene in scenes){
-    string folder=Path.Combine(work,scene);foreach(var d in new[]{"test","config","state"})Directory.CreateDirectory(Path.Combine(folder,d));
+    string folder=Path.Combine(work,scene.Split('=')[0]);foreach(var d in new[]{"test","config","state"})Directory.CreateDirectory(Path.Combine(folder,d));
     var how=new ProcessStartInfo("dotnet"){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true};how.ArgumentList.Add(Path.Combine(built,"Hopscura.dll"));how.ArgumentList.Add(scene);
     how.Environment["HOPSCURA_TEST"]=Path.Combine(folder,"test");how.Environment["HOPSCURA_HOME"]=folder;Process x=null;
     if(!Os.Win){
@@ -170,7 +185,7 @@ static class Tools {
    foreach(var (scene,p,x,folder) in all){
     var o=p.StandardOutput.ReadToEndAsync();var e=p.StandardError.ReadToEndAsync();if(!p.WaitForExit(600000)){p.Kill(true);p.WaitForExit();}
     string result=Files.TryRead(Path.Combine(folder,"test","result.txt"));var wrong=result.Split('\n').Where(l=>Regex.IsMatch(l,"^(BUG|DEAD)")).ToList();
-    if(p.ExitCode!=0 || wrong.Count>0 || result==""){bad++;Console.WriteLine(scene+": exit code "+p.ExitCode+"\n"+string.Join("\n",wrong)+"\n"+string.Join("\n",(o.Result+e.Result).Split('\n').Take(12)));}
+    if(p.ExitCode!=0 || wrong.Count>0 || (result=="" && !scene.Contains('='))){bad++;Console.WriteLine(scene+": exit code "+p.ExitCode+"\n"+string.Join("\n",wrong)+"\n"+string.Join("\n",(o.Result+e.Result).Split('\n').Take(12)));}
     foreach(Match m in Regex.Matches(result,@"(?m)^PRESSED\s+(\d+)"))presses+=int.Parse(m.Groups[1].Value);
    }
    Console.WriteLine(bad==0?"UI checks passed: "+presses+" presses in "+scenes.Length+" scenes":bad+" of "+scenes.Length+" scenes went wrong");return bad==0?0:1;

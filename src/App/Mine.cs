@@ -139,12 +139,12 @@ partial class Desktop {
   if(!mine){var line=Text(routeFields,RouteLine(now),14);line.Margin=new Thickness(0,12,0,0);line.TextWrapping=TextWrapping.NoWrap;line.TextTrimming=TextTrimming.CharacterEllipsis;line.ToolTip=line.Text;}
   Tags(routeFields,Traits(now,mine),true);
   Warn(Warning(routeFields),RouteGap(now));
-  var row=Add(routeFields,new WrapPanel{Margin=new Thickness(-9,8,0,-4)});
-  applyNow=HopButton(Btn(row,"Apply now",()=>Connect(LastProfile(),false,false),true),"Apply now");applyNow.Margin=new Thickness(9,0,6,0);
+  var row=Add(routeFields,new WrapPanel{Margin=new Thickness(0,10,0,-6)});
+  applyNow=HopButton(Btn(row,"Apply now",()=>Connect(LastProfile(),false,false),true),"Apply now");applyNow.Margin=new Thickness(0,0,8,6);
   applyNow.ToolTip="Reconnects with these settings. The connection drops for a few seconds.";
-  Soft(Btn(row,mine?"More options":"Edit profile",()=>{if(Open(1))EditProfile(mine?Mine:name);}),mine?"More connection options":"Edit profile "+name);
-  if(!mine)Soft(Btn(row,"Use as My settings",()=>UseAsMine(name)),"Use "+name+" as My settings").ToolTip="Copies this profile's options to My settings, where you can change them without changing the profile.";
-  if(mine)Soft(Btn(row,"Save as profile",()=>{if(Open(1))EditProfile("",-1,MineNow());}),"Save as profile");
+  Soft(Btn(row,mine?"More options":"Edit profile",()=>{if(Open(1))EditProfile(mine?Mine:name);}),mine?"More connection options":"Edit profile "+name).Margin=new Thickness(0,0,8,6);
+  if(!mine){var take=Soft(Btn(row,"Use as My settings",()=>UseAsMine(name)),"Use "+name+" as My settings");take.Margin=new Thickness(0,0,0,6);take.ToolTip="Copies this profile's options to My settings, where you can change them without changing the profile.";}
+  if(mine)Soft(Btn(row,"Save as profile",()=>{if(Open(1))EditProfile("",-1,MineNow());}),"Save as profile").Margin=new Thickness(0,0,0,6);
  }
 
  // The profile stays as it is.

@@ -90,7 +90,6 @@ partial class Desktop {
   var line=Line(p);Icon(line,glyph,Muted,15).Margin=new Thickness(0,0,8,0);
   Text(line,title,13,Muted);var t=Text(line,"",13,White,true);t.Margin=new Thickness(7,0,0,0);return t;
  }
- Grid currentHero;
  Border routeCard,setupCard,offerCard,portCard,killTip;
  TextBlock offerText;
  static void SetupStep(Panel p,string n,string title,string hint){

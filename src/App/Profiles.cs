@@ -59,8 +59,8 @@ partial class Desktop {
   extraRows=null;bool inside=content.IsKeyboardFocusWithin;
   content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();Find<StackPanel>("PageActions").Children.Clear();
   bool mine=IsMine(name);var p=mine?MineNow():seed??Profile(name);var r=Val(p,"relay") as Map;
-  var back=Soft(Btn(Line(content),"",()=>Open(1)),"All profiles");((FrameworkElement)back.Parent).Margin=new Thickness(-9,-4,0,8);
-  var backWords=new StackPanel{Orientation=Orientation.Horizontal};Icon(backWords,"\U000F0048",Accent,12).Margin=new Thickness(0,1,8,0);var allOf=Text(backWords,"All profiles",13,Accent,true);allOf.VerticalAlignment=VerticalAlignment.Center;back.Content=backWords;
+  var back=Bare(Btn(Line(content),"",()=>Open(1)),"All profiles");((FrameworkElement)back.Parent).Margin=new Thickness(-9,-4,0,8);
+  var backWords=new StackPanel{Orientation=Orientation.Horizontal};Icon(backWords,"\U000F0048",White,12).Margin=new Thickness(0,1,8,0);var allOf=Text(backWords,"All profiles",13,White,true);allOf.VerticalAlignment=VerticalAlignment.Center;back.Content=backWords;
   if(max){
    var about=Box(content);Text(about,PrivateTitle,17,White,true);
    Hint(about,"Two servers in two countries, hosted by two companies, with an exit that Mullvad owns. The countries it starts with are outside the Fourteen Eyes intelligence alliance, and yours is left out. Which ones to trust is your choice, so change them if you like.");

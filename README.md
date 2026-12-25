@@ -53,7 +53,9 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 **Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. If Obscura’s service did not start with Windows, connecting starts it. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, find a new exit, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
 
-**Overview** has a map with your country, the entry server and the exit. It zooms in on short routes. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
+**Overview** says how protected this connection is, such as **Protected: 4 of 4 checks**, and which entry servers your rules allow. Press either to see more. A [privacy check](#check-your-privacy) counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Not checked on this exit yet**.
+
+**Overview** also has a map with your country, the entry server and the exit. It zooms in on short routes. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
 
 The sidebar has five places. **Profiles** also holds **Networks** and **Automation**. **Protection** holds **DNS**, **Firewall** and **Checks**. **Activity** holds **Route history**, **Timeline** and **Speed**. Each is a tab at the top.
 
@@ -161,7 +163,7 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 
 ![Speed page with download, upload and latency for the current exit and a table of recent measurements](docs/images/desktop-benchmarks.png)
 
-In **Speed**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. To compare exits, turn on **Also test download and upload** before **Compare routes**. That uses about 105 MB for three exits and stays on the one with the fastest download.
+In **Speed**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. The table names the cities of each route. Point at them to see the servers. To compare exits, turn on **Also test download and upload** before **Compare routes**. That uses about 105 MB for three exits and stays on the one with the fastest download.
 
 ### Know why a connection gets a warning
 
@@ -260,7 +262,7 @@ Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another prov
 
 ## Change Obscura’s own settings
 
-**Settings → Obscura** has the same switches as the official app: **Post-quantum tunnel**, **Packet padding**, **TCP/TLS tunnel** for networks that block the usual connection, and **Small MTU compatibility** for sites that never finish loading. They apply from the next connection, so choose **Reconnect now** to use them straight away.
+**Settings → Obscura** has the same switches as the official app: **Post-quantum tunnel**, **Packet padding**, **TCP/TLS tunnel** for networks that block the usual connection, and **Small MTU compatibility** for sites that never finish loading. They apply from the next connection. After a change, **Reconnect to apply** uses it straight away.
 
 **WireGuard key** gives you a new key once a day or every time Hopscura connects. Obscura does it every 30 days by itself. The exit server sees this key, so changing it makes your connections harder to link. A new key is used from the next connection. **Change it now** makes one straight away.
 
@@ -365,14 +367,22 @@ Hopscura is written in C#. The Stream Deck plugin is JavaScript, because Stream 
 dotnet run --project src/Tools -- package
 dotnet run --project src/Tests
 dotnet run --project src/Tools -- ui
+dotnet run --project src/Tools -- ui docs=<folder>
 node --test tests/*.test.js
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
 
 `package` builds the programs for Windows and Linux, fetches dnsproxy and checks it against a fixed SHA-256, checks that every file has the same version, and creates the Windows ZIP, the `.streamDeckPlugin` file and the Linux archive. It prints their SHA-256 fingerprints.
 
-`src/Tests` runs the engine on a stand-in for the system, the internet and Obscura. `ui` presses every button, list, search result and tray item in a copy of the app that reaches nothing. On Linux it needs `Xvfb`. `tests/deck.test.js` runs the plugin as Stream Deck does, presses its keys and dials and changes its settings pages in Edge. `tests/linux-install.sh` installs, tries and removes the Linux download, on a computer you can throw away.
+`src/Tests` runs the engine on a stand-in for the system, the internet and Obscura. `ui` presses every button, list, search result and tray item in a copy of the app that reaches nothing. On Linux it needs `Xvfb`. With `docs=<folder>` it makes this page's pictures of the app instead. `copy <system> <folder>` makes that copy for another computer. `tests/deck.test.js` runs the plugin as Stream Deck does, presses its keys and dials and changes its settings pages in Edge. `tests/linux-install.sh` installs, tries and removes the Linux download, on a computer you can throw away.
 
 `dotnet run --project src/Live` tests the installed Hopscura with your real VPN. It connects and disconnects many times for about 20 minutes, and puts your setup back at the end. Close Hopscura and Stream Deck first.
+
+### Make a release
+
+1. Put the new version in `src/Directory.Build.props`, the plugin's `manifest.json` and `CHANGELOG.md`, and push it to `main`.
+2. Run `src/Live` on Windows and Linux. GitHub cannot test a real VPN.
+3. On GitHub, open **Actions → Draft release → Run workflow**. It runs the other tests on Windows and Linux, builds every download from that commit, and puts them in a draft release with the notes from `CHANGELOG.md`.
+4. Read the draft under **Releases**, try the downloads, and choose **Publish release**. Nobody else sees it before that. To start again, run the workflow once more. It replaces the draft, and never touches a version that is out.
 
 [MIT license](LICENSE). dnsproxy is made by AdGuard and comes under the [Apache 2.0 license](com.nimloft.obscura.sdPlugin/elevated/dnsproxy-LICENSE.txt). The ideas of spreading and hiding DNS lookups come from [tarzanDNS](https://github.com/doelio/tarzan-dns), also under the MIT license.

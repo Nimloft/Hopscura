@@ -1,0 +1,42 @@
+# Makes a release ready, for a person to look at and publish. Start it under Actions > Draft release > Run workflow.
+# It runs every test, builds the downloads for Windows, Linux and Stream Deck from this commit, and puts them in a draft with the
+# notes from CHANGELOG.md. Only people who can edit this repository see a draft. The tag is made when it is published.
+name: Draft release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: draft-release
+jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+  draft:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check the version
+        run: |
+          version=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' src/Directory.Build.props)
+          echo "version=$version" >> "$GITHUB_ENV"
+          # A published version stays as it is. A draft is replaced.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then echo "::error::$version is already released. Raise the version first."; exit 1; fi
+      - name: Make the downloads
+        run: |
+          dotnet run --project src/Tools -- package
+          dotnet run --project src/Tools -- notes > build/notes.md
+      - name: Prepare the draft
+        run: |
+          if [ "$(gh release view "v$version" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then gh release delete "v$version" --yes; fi
+          gh release create "v$version" --draft --target "$GITHUB_SHA" --title "Hopscura $version" --notes-file build/notes.md \
+            "Hopscura-$version-Windows-x64.zip" "Hopscura-$version-Linux-x64.tar.gz" "Hopscura-$version-Linux-x64.tar.gz.sha256" com.nimloft.obscura.streamDeckPlugin
+          { echo "**Hopscura $version is ready to look at:** https://github.com/$GITHUB_REPOSITORY/releases"; echo; echo '```'; sha256sum Hopscura-"$version"-*.zip Hopscura-"$version"-*.tar.gz com.nimloft.obscura.streamDeckPlugin; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

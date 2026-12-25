@@ -33,7 +33,7 @@ partial class Desktop {
   foreach(var row in ObscuraRows.Where(r=>r[0]!="lan"))ObscuraRow(box,row);
   obscuraNote=Text(box,"",13,Amber);obscuraNote.Margin=new Thickness(0,8,0,0);
   var line=Line(box);line.Margin=new Thickness(0,12,0,0);
-  obscuraReconnect=Btn(line,"Reconnect now",Reconnect);
+  obscuraReconnect=Btn(line,"Reconnect to apply",Reconnect,true);              // Only there while something waits for it.
   obscuraReconnect.ToolTip="Drops the VPN for a few seconds and connects to the same place again.";
 
   var keys=Box(content);
@@ -84,11 +84,11 @@ partial class Desktop {
    b.Value.IsEnabled=known && idle;
   }
   obscuraSync=false;
-  obscuraNote.Text=now.Count==0?"Waiting for the background monitor…":changed?"Reconnect to use your changes.":"";
+  obscuraNote.Text=now.Count==0?"Waiting for the background monitor…":changed?"This connection does not use your changes yet.":"";
   obscuraNote.Foreground=B(now.Count==0?Muted:Amber);
   obscuraNote.Visibility=obscuraNote.Text==""?Visibility.Collapsed:Visibility.Visible;
   obscuraReconnect.IsEnabled=on && idle;obscuraRotate.IsEnabled=idle && now.Count>0;
-  obscuraReconnect.Background=B(changed?"#FF6025":"#303033");obscuraReconnect.Foreground=B(changed?"#180E0B":"#F7F6F5");
+  ((FrameworkElement)obscuraReconnect.Parent).Visibility=changed?Visibility.Visible:Visibility.Collapsed;
   keyText.Text=Num(now,"keyAt")>0?"Hopscura last changed it on "+Day(now,"keyAt").ToString("d MMM, HH:mm")+".":"";
   keyText.Visibility=keyText.Text==""?Visibility.Collapsed:Visibility.Visible;
   bool open=OfficialOpen;

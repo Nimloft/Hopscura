@@ -202,7 +202,7 @@ partial class Desktop {
   Hint(speed,"Looks up example.com with each provider through the VPN. Your DNS and connection do not change.");
   // Closed until a test is run. The last results are a press away.
   speedRows=Add(speed,new StackPanel{Visibility=Visibility.Collapsed});speedRows.Tag=new Action(ShowSpeedRows);
-  speedLine=Line(speed);speedLine.Margin=new Thickness(-9,6,0,-6);Soft(Btn(speedLine,"Show last results",ShowSpeedRows),"Show the last DNS speed results");
+  speedLine=Line(speed);speedLine.Margin=new Thickness(0,8,0,0);Soft(Btn(speedLine,"Show last results",ShowSpeedRows),"Show the last DNS speed results");
   FillSpeed();speedLine.Visibility=speedRows.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
 
   // Only for Obscura's own DNS, in use or chosen above. Search can still show it, with a line that says so.

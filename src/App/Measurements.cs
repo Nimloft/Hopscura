@@ -22,7 +22,7 @@ partial class Desktop {
   if(preview && S(state,"server")!="")rows=Enumerable.Range(0,5).Select(i=>new Map{{"time",Now-i*(i<2?9000000L:70000000L)},{"relay",i%2==0?"BRU-001":"PAR-002"},{"exit",new[]{"nl-ams-wg-006","be-bru-wg-101","de-fra-wg-402","nl-ams-wg-006","ie-dub-wg-101"}[i]},{"ms",31+i*4},{"jitter",1.2+i*.4},{"failed",0},{"attempts",5},{"down",i==4?null:(object)(412-i*57)},{"up",i==4?null:(object)(96-i*9)}}).ToList();
 #endif
   var one=Box(content);var head=Add(one,new DockPanel());
-  runSpeed=Btn(Line(head),"Test speed",SpeedTest);runSpeed.Margin=new Thickness(0);DockPanel.SetDock((UIElement)runSpeed.Parent,Dock.Right);
+  runSpeed=Btn(Line(head),"Test speed",SpeedTest,true);runSpeed.Margin=new Thickness(0);DockPanel.SetDock((UIElement)runSpeed.Parent,Dock.Right);
   Text(head,"Speed of this exit",17,White,true);
   Hint(one,"Measures latency, download and upload without reconnecting. Uses about 35 MB and Cloudflare's speed test servers.");Gap(one,6);
   var speeds=Columns(one,3);
@@ -33,7 +33,7 @@ partial class Desktop {
   Gap(b);
   CheckBox withSpeed=null;
   var d=Add(b,new DockPanel());var right=Line(d);DockPanel.SetDock(right,Dock.Right);
-  runBenchmark=Btn(right,"Compare routes",()=>{MustBeFree();if(Ask("Compare three routes? This interrupts your connection a few times and can change your exit."+(withSpeed.IsChecked==true?" The speed tests use about 105 MB.":""),"Compare routes"))Connect(LastProfile(),true,false,withSpeed.IsChecked==true);},true);runBenchmark.Margin=new Thickness(0);
+  runBenchmark=Btn(right,"Compare routes",()=>{MustBeFree();if(Ask("Compare three routes? This interrupts your connection a few times and can change your exit."+(withSpeed.IsChecked==true?" The speed tests use about 105 MB.":""),"Compare routes"))Connect(LastProfile(),true,false,withSpeed.IsChecked==true);});runBenchmark.Margin=new Thickness(0);
   selected=ProfileChoice(d);
   withSpeed=Check(b,"Also test download and upload, and stay on the fastest download",Value("SpeedCompare")=="1");withSpeed.Margin=new Thickness(0,14,0,0);
   withSpeed.Checked+=(o,e)=>Save("SpeedCompare",1);withSpeed.Unchecked+=(o,e)=>Save("SpeedCompare",0);
@@ -43,8 +43,10 @@ partial class Desktop {
   var table=Box(content);
   Text(table,"Recent measurements",17,White,true);Gap(table,8);
   Header(table,new[]{"When","Entry → exit","Latency","Jitter","↓ Mbps","↑ Mbps","Failed"});
-  Action<IEnumerable<Map>> show=some=>{foreach(var x in some)
-   Header(table,new[]{Stamp(x,"time"),S(x,"relay")+" → "+S(x,"exit"),Ms(x,"ms"),Ms(x,"jitter"),Rate(x,"down",false),Rate(x,"up",false),S(x,"failed")+"/"+S(x,"attempts")},false);};
+  LoadPlaces();var exits=rows.Take(30).Select(x=>S(x,"exit")).Distinct().ToArray();
+  Action<IEnumerable<Map>> show=some=>{foreach(var x in some){
+   var line=Header(table,new[]{Stamp(x,"time"),RouteName(x,exits),Ms(x,"ms"),Ms(x,"jitter"),Rate(x,"down",false),Rate(x,"up",false),S(x,"failed")+"/"+S(x,"attempts")},false);
+   ((FrameworkElement)line.Children[1]).ToolTip="Entry server "+S(x,"relay")+"\nExit "+S(x,"exit");}};
   show(rows.Take(SpeedShown));
   if(rows.Count<=SpeedShown)return;
   var more=Line(content);more.HorizontalAlignment=HorizontalAlignment.Center;more.Margin=new Thickness(0,0,0,14);

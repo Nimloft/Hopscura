@@ -95,7 +95,7 @@ partial class Desktop {
   var tip=Box(content);hostTip=(Border)tip.Parent;hostTip.Padding=new Thickness(24,7,12,8);
   var row=Add(tip,new DockPanel());var buttons=Line(row);DockPanel.SetDock(buttons,Dock.Right);
   Soft(Btn(buttons,"Avoid it",AvoidHost),"Avoid this hosting company").ToolTip="Leaves out this company's exits from the next connection on. Saved in the settings chosen under Connection.";
-  var hide=Soft(Btn(buttons,"",()=>{Save("HostTip","0");UpdateOverview();}),"Hide the hosting company tip");hide.Content=Glyph("\U000F01C0");hide.ToolTip="Hide";hide.Margin=new Thickness(0);
+  var hide=Bare(Btn(buttons,"",()=>{Save("HostTip","0");UpdateOverview();}),"Hide the hosting company tip");hide.Content=Glyph("\U000F01C0");hide.ToolTip="Hide";
   hostText=Text(row,"",13,Muted);hostText.VerticalAlignment=VerticalAlignment.Center;
  }
  void AvoidHost(){

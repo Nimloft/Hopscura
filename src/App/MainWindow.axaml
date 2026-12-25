@@ -21,6 +21,7 @@
      <Button Name="Update" IsVisible="False" Padding="10,7" Margin="0,0,0,8" Background="{DynamicResource c_FF6025}" Foreground="{DynamicResource c_180E0B}" HorizontalAlignment="Stretch"/>
      <StackPanel Orientation="Horizontal">
       <Button Name="Website" Content="Nimloft" Background="Transparent" MinHeight="0" Padding="0" FontSize="11" Foreground="{DynamicResource c_A7A4A1}" ToolTip.Tip="Open nimloft.com"/>
+      <TextBlock Name="VersionText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource c_A7A4A1}" VerticalAlignment="Center"/>
      </StackPanel>
     </StackPanel>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-11,8" Padding="0,0,11,0"><StackPanel Name="Nav" MaxWidth="184"/></ScrollViewer>
