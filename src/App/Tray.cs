@@ -9,7 +9,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // The tray icon: connection status at a glance, and the everyday actions without opening the window.
 partial class Desktop {
  string TrayStatus(){
-  if(!ready)return "Setup needed";
+  if(!ready)return Outdated?"Helper update needed":"Setup needed";
   if(busy)return StageText();
   if(Held)return "Kill switch is blocking the internet";
   if(S(state,"state")!="connected")return S(state,"state")=="disconnected"?"Disconnected":Yes(state,"missing")?"Obscura not found":ServiceOff(state)?"Obscura is not running":"Waiting for status";
@@ -22,7 +22,7 @@ partial class Desktop {
   if(Held)menu.Add(Os.Win?"Turn off kill switch":"Disconnect",null,(o,e)=>FromTray(KillOff));
   if(Offer!=null)menu.Add(OfferText(Offer).Replace("&","&&"),null,(o,e)=>FromTray(()=>Answer(true)));
   bool on=S(state,"state")=="connected",idle=ready && !busy && !installing;
-  if(!ready)menu.Add("Set up Hopscura",null,(o,e)=>Restore());
+  if(!ready)menu.Add(Outdated?"Update the helper":"Set up Hopscura",null,(o,e)=>Restore());
   else if(busy)menu.Add("Cancel",null,(o,e)=>FromTray(CancelJob)).Enabled=Stoppable;
   else if(on || VpnActive){
    menu.Add("Disconnect",null,(o,e)=>FromTray(()=>Send(new Map{{"action","disconnect"}})));

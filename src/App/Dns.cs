@@ -286,7 +286,7 @@ partial class Desktop {
  // The helper only accepts custom servers an administrator approved, so other programs cannot redirect this PC's DNS.
  void ApplyCustom(){
   if(preview)return;
-  if(!ready)throw new Exception("Set up the background helper first.");
+  if(!ready)throw new Exception(HelperFirst);
   if(busy || Running())throw new Exception("A VPN task is already running.");
   var ips=dnsIps.Text.Split(new[]{',',';',' '},StringSplitOptions.RemoveEmptyEntries);
   IPAddress parsed;var wrong=ips.FirstOrDefault(x=>!Regex.IsMatch(x,@"\A([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)\z") || !IPAddress.TryParse(x,out parsed));     // 8.8.8 would be read as 8.8.0.8.

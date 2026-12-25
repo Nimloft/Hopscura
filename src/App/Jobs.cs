@@ -46,7 +46,7 @@ partial class Desktop {
  // Before a question too, so nobody answers one for nothing.
  void MustBeFree(){
   if(preview)return;
-  if(!ready)throw new Exception("Set up the background helper first.");
+  if(!ready)throw new Exception(HelperFirst);
   if(busy || installing || Running() || Now-requested<2000)throw new Exception("A VPN task is already running.");
  }
  void Send(Map req){

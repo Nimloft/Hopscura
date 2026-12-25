@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text;
+using Avalonia.VisualTree;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 using Forms=System.Windows.Forms;
@@ -226,6 +227,24 @@ partial class Desktop {
    again();drop2();Open(0);Open(at);Lay();want(named("Undo")==null && Value(key)==less,"Undo in "+key+" stays after leaving the page");
    again();drop2();Save(key,new object[0]);Open(at);Lay();want(named("Undo")==null,"Undo in "+key+" stays after the list changed");
   }
+  // One country at a time: a double-click or a second Enter adds nothing else, and an empty field has no country ready.
+  Fresh(1,3);{
+   var search=content.GetVisualDescendants().OfType<TextBox>().First(x=>AutomationProperties.GetName(x)=="Never use on either hop");var spot=search.GetVisualAncestors().OfType<StackPanel>().First(x=>x.Children.OfType<Popup>().Any());
+   var list1=spot.Children.OfType<Popup>().First();Func<StackPanel> rows1=()=>(StackPanel)((ScrollViewer)((Border)list1.Child).Child).Content;
+   Func<string> has=()=>string.Join(",",spot.GetVisualDescendants().OfType<Button>().Select(b=>(AutomationProperties.GetName(b)??"").Replace("Remove ","")));
+   Action<Key> key1=k=>{pressed++;search.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=k,Source=search});Pump();Lay();};
+   Func<Control,bool> push=on=>{pressed++;var e=new PointerPressedEventArgs(on,new Pointer(1,PointerType.Mouse,true),on,new Point(5,5),0,new PointerPointProperties(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None);on.RaiseEvent(e);Pump();Lay();return e.Handled;};
+   Action hit=()=>push(rows1().Children[0]);
+   string none=has();search.Focus();Pump();key1(Key.Down);key1(Key.Escape);search.Text="";Pump();
+   key1(Key.Enter);want(has()==none,"Enter in an empty field adds "+has());
+   search.Text="germ";Pump();Lay();if(!list1.IsOpen){key1(Key.Down);}want(rows1().Children.Count==1,"Countries for germ: "+rows1().Children.Count);
+   key1(Key.Enter);string one1=has();want(one1!=none && one1.Contains("Germany") && !list1.IsOpen,"Enter on Germany: "+one1+(list1.IsOpen?", and the list is still open":""));
+   key1(Key.Enter);key1(Key.Enter);want(has()==one1,"A second Enter also adds: "+has());
+   search.Text="swed";Pump();Lay();if(!list1.IsOpen)key1(Key.Down);hit();string two1=has();want(two1.Contains("Sweden") && !list1.IsOpen,"A press on Sweden: "+two1);
+   var under=content.GetVisualDescendants().OfType<CheckBox>().First();bool was1=under.IsChecked==true;want(push(under) && under.IsChecked==was1 && has()==two1,"The second press of a double-click does something: "+has());
+   key1(Key.Enter);want(has()==two1,"Enter after a press also adds: "+has());
+   key1(Key.Down);want(list1.IsOpen,"The list does not open again");key1(Key.Escape);
+  }
   // Asking for a check from Overview starts it. The active profile reconnects.
   if(scene=="connected"){
    Fresh(0,0);var ask1=(Button)checkText.Parent.Parent;want(checkText.Text==CheckNow,"The check is not offered: "+checkText.Text);pressed++;ask1.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();
@@ -272,6 +291,15 @@ partial class Desktop {
    Fresh(5,0);installing=true;Open(5);want(killBox.IsChecked==true,"The kill switch looks off while something is installed");installing=false;
    Fresh(5,0);busy=true;lastAction="killswitch";Open(5);want(killBox.IsChecked==true,"The kill switch looks off while a key changes it");
    Fresh(5,0);killBox.IsChecked=false;want(installing || busy,"Turning it off was not asked for");want(killBox.IsChecked==false,"The kill switch jumps back while it is being turned off");Around(()=>{});
+  }
+  // A helper from another version: it asks for an update, not to set up everything again. Only in a folder of the test's own.
+  if(Os.Win && scene=="setup" && Environment.GetEnvironmentVariable("HOPSCURA_HOME")!=null && !File.Exists(installed)){
+   Fresh(0,0);want(link.Text=="Set up Hopscura" && toggle.Content as string=="Set up helper" && Shows(setupCard),"Setting up: "+link.Text);
+   Directory.CreateDirectory(Path.GetDirectoryName(installed));File.WriteAllText(installed,"old");
+   try{
+    Fresh(0,0);want(link.Text=="Update the helper" && toggle.Content as string=="Update helper" && toggle.IsEnabled && !Shows(setupCard) && TrayStatus()=="Helper update needed","Updating: "+link.Text+", "+toggle.Content+", "+TrayStatus());
+    Fresh(5,0);want(Shows(setup) && setup.Content as string=="Update helper" && HelperFirst.StartsWith("Update"),"Updating from another page: "+setup.Content);
+   }finally{File.Delete(installed);}
   }
   if(Os.Win && scene=="setup"){Fresh(5,0);var i=killBox.Tag as Button;want(!killBox.IsEnabled && ToolTip.GetShowOnDisabled(i),"The explanation of the kill switch cannot be read before setup");}
   Fake.Answer=-1;

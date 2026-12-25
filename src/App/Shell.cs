@@ -139,6 +139,9 @@ partial class Desktop {
    return checkedSame;
   }catch(Exception){return false;}
  }
+ // There is a helper, but from another version. Everything that was set up is still there.
+ bool Outdated {get{return !ready && Os.Win && File.Exists(installed);}}
+ string HelperFirst {get{return (Outdated?"Update":"Set up")+" the background helper first.";}}
  static Version HelperVersion(){return Os.Win?WindowsSetup.InstalledVersion():File.Exists(installed)?Assembly.GetExecutingAssembly().GetName().Version:null;}
  // It goes on by itself, so a change that is under way is finished when this window closes.
  static void StartHelper(bool monitor){
@@ -156,7 +159,7 @@ partial class Desktop {
   if(!Os.Win)throw new Exception(HasObscura()?"hopscura-engine is missing. Unpack the whole download again.":"Install Obscura first. It is at obscura.net.");
   if(installing || busy)return;
   if(!File.Exists(bundle))throw new Exception("Keep "+Places.EngineFile+" beside Hopscura.exe.");
-  Elevate(new[]{"--setup"},ok=>{ready=ok && Current();Note(ready?"Background helper ready.":"Setup did not finish.",!ready);});
+  Elevate(new[]{"--setup"},ok=>{ready=ok && Current();Note(ready?"Background helper ready.":(File.Exists(installed)?"The helper was not updated.":"Setup did not finish."),!ready);});
  }
  // One Windows prompt. Throws when the person declines it. "done" gets true when it succeeded.
  void Elevate(string[] arguments,Action<bool> done){

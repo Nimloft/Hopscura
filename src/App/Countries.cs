@@ -106,7 +106,7 @@ partial class Desktop {
   popup.Child=new Border{CornerRadius=new CornerRadius(8),BorderBrush=B("#484344"),BorderThickness=new Thickness(1),Background=B("#242426"),Padding=new Thickness(4),
    Child=new ScrollViewer{MaxHeight=240,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false,Content=rows}};
   popup.Child.MouseLeftButtonDown+=(o,e)=>e.Handled=true;      // Between the rows. The page behind would take the keyboard.
-  int at=0;
+  int at=-1;long chosenAt=0,goneAt=0;       // No row is marked until something is typed, so Enter in an empty field picks nothing.
   var matches=new List<string>();
   Action<string> choose=null;
   Action mark=()=>{for(int i=0;i<matches.Count;i++){var row=(Border)rows.Children[i];row.Background=B(i==at?"#503025":"#242426");if(i==at)row.BringIntoView();}};
@@ -117,12 +117,13 @@ partial class Desktop {
    string find=search.Text.Trim();
    matches=served.Where(c=>!field.Chosen.Contains(c) && (c.Equals(find,StringComparison.OrdinalIgnoreCase) || title(c).IndexOf(find,StringComparison.OrdinalIgnoreCase)>=0))
     .OrderBy(c=>find=="" || c.Equals(find,StringComparison.OrdinalIgnoreCase)?0:title(c).StartsWith(find,StringComparison.OrdinalIgnoreCase)?1:2).ThenBy(title).ToList();
-   rows.Children.Clear();at=0;
+   rows.Children.Clear();at=find=="" || matches.Count==0?-1:0;
    foreach(var code in matches){
     var pick=code;
     var line=new DockPanel();if(title(code)!=code){Mono(line,code,Muted,12);DockPanel.SetDock(line.Children[0],Dock.Right);}Text(line,title(code));
     var row=Add(rows,new Border{Padding=new Thickness(10,7,10,7),CornerRadius=new CornerRadius(5),Cursor=Cursors.Hand,Child=line});
-    row.MouseEnter+=(o,e)=>{at=rows.Children.IndexOf((Border)o);foreach(Border r in rows.Children)r.Background=B(r==o?"#503025":"#242426");};
+    // Only when the mouse moves. A row that appears under a mouse at rest is not a choice.
+    row.MouseMove+=(o,e)=>{int n=rows.Children.IndexOf((Border)o);if(n==at || n<0)return;at=n;foreach(Border r in rows.Children)r.Background=B(r==o?"#503025":"#242426");};
     // Handled on the way down, so the search box keeps the keyboard.
     row.PreviewMouseLeftButtonDown+=(o,e)=>{e.Handled=true;choose(pick);};
    }
@@ -136,13 +137,14 @@ partial class Desktop {
     var gone=code;
     var chip=new Button{Content=title(code)+"   ×",Padding=new Thickness(9,3,9,4),MinHeight=0,Margin=new Thickness(2),FontSize=13,ToolTip="Remove "+title(code)};
     AutomationProperties.SetName(chip,"Remove "+title(code));
-    chip.Click+=(o,e)=>{field.Chosen.Remove(gone);draw();search.Focus();if(popup.IsOpen)list();};
+    chip.Click+=(o,e)=>{goneAt=Now;field.Chosen.Remove(gone);draw();search.Focus();if(popup.IsOpen)list();};
     wrap.Children.Insert(wrap.Children.Count-1,chip);
    }
    hint.Text=search.Text!=""?"":field.Chosen.Count==0?"Search "+many:"Add another";
    if(field.Changed!=null)field.Changed();
   };
-  choose=code=>{field.Chosen.Add(code);search.Text="";draw();if(popup.IsOpen)list();};
+  // The list closes. It used to start again from A, so the second press of a double-click also added the first country, such as Albania.
+  choose=code=>{chosenAt=Now;if(!field.Chosen.Contains(code))field.Chosen.Add(code);close();search.Text="";draw();};
   // Accepts names, codes and pasted lists such as "NL, BE".
   field.Commit=()=>{
    var left=new List<string>();
@@ -163,19 +165,19 @@ partial class Desktop {
   search.TextChanged+=(o,e)=>{
    if(search.Text.EndsWith(",") && field.Commit())return;
    hint.Text=search.Text!=""?"":field.Chosen.Count==0?"Search "+many:"Add another";
-   if(search.IsKeyboardFocused){list();show();}
+   if(search.Text!=""?search.IsKeyboardFocused:popup.IsOpen){list();show();}
   };
   search.PreviewKeyDown+=(o,e)=>{
    if(e.Key==Key.Down || e.Key==Key.Up){
-    if(!popup.IsOpen){list();show();}else if(matches.Count>0){at=(at+(e.Key==Key.Down?1:matches.Count-1))%matches.Count;mark();}
+    if(!popup.IsOpen){list();show();}else if(matches.Count>0){at=e.Key==Key.Down?(at+1)%matches.Count:at<1?matches.Count-1:at-1;mark();}
     e.Handled=true;
    }else if(e.Key==Key.Enter){
-    if(search.Text.Contains(",") || !popup.IsOpen)field.Commit();else if(matches.Count>0)choose(matches[at]);
+    if(search.Text.Contains(",") || !popup.IsOpen)field.Commit();else if(at>=0 && at<matches.Count)choose(matches[at]);
     e.Handled=true;
    }else if(e.Key==Key.Escape && popup.IsOpen){close();e.Handled=true;}
    else if(e.Key==Key.Back && search.Text=="" && field.Chosen.Count>0){field.Chosen.RemoveAt(field.Chosen.Count-1);draw();list();e.Handled=true;}
   };
-  box.MouseLeftButtonDown+=(o,e)=>{search.Focus();e.Handled=true;};
+  box.MouseLeftButtonDown+=(o,e)=>{search.Focus();if(!popup.IsOpen){list();show();}e.Handled=true;};
   // A popup does not follow its field when the page or window moves.
   // Scrolling the list itself reaches the page's handler as well, and must not close it.
   ScrollChangedEventHandler scrolled=(o,e)=>{
@@ -187,6 +189,8 @@ partial class Desktop {
   var page=Find<ScrollViewer>("Scroll");
   // Empty parts of the window do not take the keyboard, so a click there would leave the list open and the field lit.
   MouseButtonEventHandler elsewhere=(o,e)=>{
+   // The rest of a double-click on a country belongs to nothing that is now under it.
+   if((!popup.IsOpen && Now-chosenAt<500) || (Now-goneAt<500 && e.ClickCount>1)){e.Handled=true;return;}
    if(!popup.IsOpen && !search.IsKeyboardFocused)return;
    for(var x=e.OriginalSource as DependencyObject;x!=null;x=x is Visual?VisualTreeHelper.GetParent(x):LogicalTreeHelper.GetParent(x))if(x==box || x==popup.Child)return;
    close();page.Focus();

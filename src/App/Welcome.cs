@@ -72,7 +72,7 @@ partial class Desktop {
  }
  void Begin(){
   if(preview)return;
-  if(!ready)throw new Exception("Set up the background helper first.");
+  if(!ready)throw new Exception(HelperFirst);
   var chosen=WelcomeProfile(wantRoute);
   if(Own()!="" && Json.Serialize(MineNow())!=Json.Serialize(chosen) && !Ask("Replace the route in My settings?","Replace"))return;
   SaveMine(chosen);Remember(Mine);string profile=Mine;

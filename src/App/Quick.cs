@@ -158,11 +158,11 @@ partial class Desktop {
  void UpdateMini(){
   if(miniName==null)return;
   bool on=S(state,"state")=="connected",slow=S(state,"health")=="slow",working=busy && !Quiet;
-  miniName.Text=!ready && !preview?"Setup needed":working?StageText():Held?"Internet blocked":on?S(state,"city"):S(state,"state")=="disconnected"?"Disconnected":S(state,"state")=="connecting"?"Connecting…":"Checking…";
-  miniInfo.Text=!ready && !preview?"Approve the background helper":working?"Working":Held?"Kill switch is on":!on?Shown(LastProfile()):(slow?(S(state,"reason")=="loss"?"LOSS  ·  ":"SLOW  ·  "):"")+(Latency(state)==""?"":Latency(state)+"  ·  ")+"via "+S(state,"relayCity",S(state,"relay"));
+  miniName.Text=!ready && !preview?(Outdated?"Update the helper":"Setup needed"):working?StageText():Held?"Internet blocked":on?S(state,"city"):S(state,"state")=="disconnected"?"Disconnected":S(state,"state")=="connecting"?"Connecting…":"Checking…";
+  miniInfo.Text=!ready && !preview?(Outdated?"This version needs it":"Approve the background helper"):working?"Working":Held?"Kill switch is on":!on?Shown(LastProfile()):(slow?(S(state,"reason")=="loss"?"LOSS  ·  ":"SLOW  ·  "):"")+(Latency(state)==""?"":Latency(state)+"  ·  ")+"via "+S(state,"relayCity",S(state,"relay"));
   miniName.ToolTip=miniName.Text;miniInfo.Foreground=B(slow || Held?Amber:Muted);
   miniDot.Fill=B(!ready && !preview?"#7C787A":Held || slow?Amber:on?Good:"#7C787A");
-  miniGo.Content=!ready && !preview?"Set up":busy?"Cancel":VpnActive?"Disconnect":"Connect";
+  miniGo.Content=!ready && !preview?(Outdated?"Update":"Set up"):busy?"Cancel":VpnActive?"Disconnect":"Connect";
   miniGo.IsEnabled=busy?Stoppable:!installing;
  }
  void ShowMini(bool on){

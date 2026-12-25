@@ -23,7 +23,7 @@ sealed class Skyline : Drawn {
   Fill(dc,Ink,x,tip-6,1,7); Fill(dc,Star,x,tip-7,1,1);
  }
  static void Buildings(DrawingContext dc,Random rand,Brush wall,int baseline,int min,int max,int start){
-  for(int x=start;x<240;){
+  for(int x=start;x<Wide;){
    int width=rand.Next(5,14),h=rand.Next(min,max),y=baseline-h;
    Fill(dc,wall,x,y,width,h+4);
    if(rand.Next(3)==0)Fill(dc,wall,x+2,y-2,3,2);
@@ -36,21 +36,21 @@ sealed class Skyline : Drawn {
    x+=width+rand.Next(0,3);
   }
  }
- const int Clear=44;                                    // Room at the right for the button, which is as orange as the sunset.
+ const int Wide=284;                                    // The sun is left of the button, which is as orange as the sunset. Behind the button it is evening.
  static DrawingGroup picture;                           // Always the same, so it is only made once.
  protected override void OnRender(DrawingContext dc){
   if(ActualHeight<1 || ActualWidth<1)return;
   var scale=ActualHeight/64;
   if(picture==null){picture=new DrawingGroup();using(var d=picture.Open())Draw(d);}
-  dc.PushTransform(new MatrixTransform(scale,0,0,scale,ActualWidth-(240+Clear)*scale,0));
+  dc.PushTransform(new MatrixTransform(scale,0,0,scale,ActualWidth-Wide*scale,0));
   dc.DrawDrawing(picture);
   dc.Pop();
  }
  static void Draw(DrawingContext dc){
   var rand=new Random(305);
-  for(int i=0;i<5;i++)Fill(dc,Sky[i],0,i*9,240,64-i*9);
-  for(int i=0;i<36;i++){
-   int x=rand.Next(56,239),y=rand.Next(1,24);
+  for(int i=0;i<5;i++)Fill(dc,Sky[i],0,i*9,Wide,64-i*9);
+  for(int i=0;i<42;i++){
+   int x=rand.Next(56,Wide-1),y=rand.Next(1,24);
    Fill(dc,i%3==0?Star:Glow,x,y,1,1);
    if(i%11==0){Fill(dc,Star,x-1,y,3,1);Fill(dc,Star,x,y-1,1,3);}
   }
@@ -64,20 +64,19 @@ sealed class Skyline : Drawn {
    Fill(dc,i%2==0?Cloud:Haze,x,y,rand.Next(6,23),1);
   }
   Buildings(dc,rand,Far,54,9,23,30);
-  Fill(dc,Near,0,51,240,13);
+  var dusk=new LinearGradientBrush();
+  dusk.StartPoint=new RelativePoint(0,0,RelativeUnit.Relative); dusk.EndPoint=new RelativePoint(1,0,RelativeUnit.Relative);
+  dusk.GradientStops.Add(new GradientStop(Color.FromArgb(0,0,0,0),0));
+  dusk.GradientStops.Add(new GradientStop(Color.FromArgb(150,0,0,0),.4));
+  dusk.GradientStops.Add(new GradientStop(Color.FromArgb(225,0,0,0),1));
+  dc.PushOpacityMask(dusk,new Rect(186,0,Wide-186,64));Fill(dc,Desktop.B("#201F21"),186,0,Wide-186,64);dc.Pop();
+  Fill(dc,Near,0,51,Wide,13);
   Buildings(dc,rand,Near,56,6,17,48);
   Tower(dc,126,21,32);
-  Tower(dc,214,11,45);
   Buildings(dc,rand,Ink,64,5,19,45);
   Fill(dc,Ink,205,44,19,20);
   Fill(dc,Ink,207,41,14,4);
   for(int x=207;x<=221;x+=3)Fill(dc,Lights[1],x,46,2,1);
-  var end=new LinearGradientBrush();
-  end.StartPoint=new RelativePoint(0,0,RelativeUnit.Relative); end.EndPoint=new RelativePoint(1,0,RelativeUnit.Relative);
-  end.GradientStops.Add(new GradientStop(Color.FromArgb(0,0,0,0),0));
-  end.GradientStops.Add(new GradientStop(Color.FromArgb(255,0,0,0),1));
-  dc.PushOpacityMask(end,new Rect(188,0,16,64));Fill(dc,Desktop.B("#201F21"),188,0,16,64);dc.Pop();
-  Fill(dc,Desktop.B("#201F21"),204,0,36+Clear,64);
   var fade=new LinearGradientBrush();
   fade.StartPoint=new RelativePoint(0,0,RelativeUnit.Relative); fade.EndPoint=new RelativePoint(1,0,RelativeUnit.Relative);
   fade.GradientStops.Add(new GradientStop(Color.FromArgb(255,0,0,0),0));

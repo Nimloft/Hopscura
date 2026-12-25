@@ -44,7 +44,7 @@ partial class Desktop {
   if(preview)return;
   Forget();
   CheckForUpdate();
-  setup.Visibility=ready || page==0 || page==WelcomePage?Visibility.Collapsed:Visibility.Visible;
+  setup.Content=Outdated?"Update helper":"Set up helper";setup.Visibility=ready || page==0 || page==WelcomePage?Visibility.Collapsed:Visibility.Visible;
   if(!ready && !installing && Now-lastMonitor>15000){lastMonitor=Now;ready=Current();}
   if(ready && Now-lastMonitor>5000){
    lastMonitor=Now;File.WriteAllText(F("heartbeat"),Now.ToString());
@@ -82,7 +82,7 @@ partial class Desktop {
   }
   if(Now>feedbackUntil){
    notice.Foreground=B(Muted);
-   notice.Text=!ready?"Setup pending   ·   You can create profiles now.":busy?StageText():
+   notice.Text=Outdated?"Helper update pending   ·   Your settings and profiles are still here.":!ready?"Setup pending   ·   You can create profiles now.":busy?StageText():
     Held?"The kill switch is blocking the internet until the VPN is back.":
     S(state,"blocked")!=""?"Disconnected by strict mode: a hop was in the wrong country. "+S(state,"blocked"):
     DnsProblem!=""?DnsProblem:
@@ -136,7 +136,7 @@ partial class Desktop {
   if(dropped!=null && (index!=page || Value(dropped.Key)!=dropped.After))dropped=null;
   undoDrop=null;editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
   Find<StackPanel>("PageActions").Children.Clear();
-  page=index;setup.Visibility=ready || preview || index==0 || index==WelcomePage?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
+  page=index;setup.Content=Outdated?"Update helper":"Set up helper";setup.Visibility=ready || preview || index==0 || index==WelcomePage?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
   int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
   for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].Foreground=B(i==group?Accent:Muted);}
   ShowTabs(group,index);
