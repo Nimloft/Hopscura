@@ -18,6 +18,7 @@ Written anew in C#, with DNS over QUIC on Windows, a profile for maximum privacy
 - **Undo when you remove something.** A program, a schedule, a linked network or a trusted network can be put back until you leave the page, as favourites could already.
 - **Delete profile** is at the end of the form, away from **Save & connect**. The profile you are connected with says **Reconnect**.
 - **Smaller things.** The notice about port 53 is one line. **Minimize to tray** is a small button beside **Mini window**. Tabs line up with the page in a wide window.
+- **Set up helper** and **Connect** are easier to see. The sunset in the banner no longer runs behind them.
 - **One orange button.** Orange is now only for the main thing to do on a page. Other buttons are grey, and **New entry**, **New exit** and **Same city** look like buttons.
 - **Cities in the speed table.** It says **Brussels → Amsterdam** instead of the names of the servers. Point at it to see those. Two exits in one city also show their number.
 - **Reconnect to apply** is under **Settings → Obscura** only while this connection does not use a change yet.

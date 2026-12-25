@@ -36,12 +36,13 @@ sealed class Skyline : Drawn {
    x+=width+rand.Next(0,3);
   }
  }
+ const int Clear=44;                                    // Room at the right for the button, which is as orange as the sunset.
  static DrawingGroup picture;                           // Always the same, so it is only made once.
  protected override void OnRender(DrawingContext dc){
   if(ActualHeight<1 || ActualWidth<1)return;
   var scale=ActualHeight/64;
   if(picture==null){picture=new DrawingGroup();using(var d=picture.Open())Draw(d);}
-  dc.PushTransform(new MatrixTransform(scale,0,0,scale,ActualWidth-240*scale,0));
+  dc.PushTransform(new MatrixTransform(scale,0,0,scale,ActualWidth-(240+Clear)*scale,0));
   dc.DrawDrawing(picture);
   dc.Pop();
  }
@@ -71,6 +72,12 @@ sealed class Skyline : Drawn {
   Fill(dc,Ink,205,44,19,20);
   Fill(dc,Ink,207,41,14,4);
   for(int x=207;x<=221;x+=3)Fill(dc,Lights[1],x,46,2,1);
+  var end=new LinearGradientBrush();
+  end.StartPoint=new RelativePoint(0,0,RelativeUnit.Relative); end.EndPoint=new RelativePoint(1,0,RelativeUnit.Relative);
+  end.GradientStops.Add(new GradientStop(Color.FromArgb(0,0,0,0),0));
+  end.GradientStops.Add(new GradientStop(Color.FromArgb(255,0,0,0),1));
+  dc.PushOpacityMask(end,new Rect(188,0,16,64));Fill(dc,Desktop.B("#201F21"),188,0,16,64);dc.Pop();
+  Fill(dc,Desktop.B("#201F21"),204,0,36+Clear,64);
   var fade=new LinearGradientBrush();
   fade.StartPoint=new RelativePoint(0,0,RelativeUnit.Relative); fade.EndPoint=new RelativePoint(1,0,RelativeUnit.Relative);
   fade.GradientStops.Add(new GradientStop(Color.FromArgb(255,0,0,0),0));
