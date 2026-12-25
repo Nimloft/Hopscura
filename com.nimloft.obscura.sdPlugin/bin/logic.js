@@ -27,7 +27,7 @@ function normalizeHosts(input) {
   return parts.filter((h, i) => parts.findIndex((x) => x.toLowerCase() === h.toLowerCase()) === i).join(',');
 }
 
-// Settings -> the request run.ps1 accepts. Throws a short message for the key when a setting is wrong.
+// Settings -> the request the helper accepts. Throws a short message for the key when a setting is wrong.
 function buildRequest(kind, settings = {}, extra = {}) {
   if (kind === 'firewall') {
     const mode = settings.firewallMode || 'inspect';

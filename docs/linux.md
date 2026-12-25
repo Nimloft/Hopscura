@@ -33,7 +33,7 @@ sudo obscura add-operator $USER
 
 To update, do the same with the newer download. Your settings stay, and so do your entry server rules and DNS provider. Close the app first and open it again afterwards.
 
-The installer puts its files in `/usr/lib/hopscura`, with two commands in `/usr/local/bin`. It takes about 140 MB, because it brings its own .NET and PowerShell. You do not have to install either, and a PowerShell you already have is neither used nor changed.
+The installer puts its files in `/usr/lib/hopscura`, with two commands in `/usr/local/bin`. It takes about 180 MB, because it brings its own .NET. You do not have to install anything else.
 
 ## Remove it
 
@@ -71,9 +71,8 @@ If the provider or the relay stops, lookups fail until it is back. They never go
 
 `hopscura` opens a menu, and `hopscura --help` lists the most used commands. The [command-line options](terminal.md) are the same as on Windows, with these differences:
 
-- `-Status` shows the connection.
-- `-NewExit` moves to another exit, and `-ProfileName` connects with a saved profile.
-- `-KillSwitch`, `-BlockLan`, `-History` and `-AutoSwitch` are not there.
+- The command is `hopscura`.
+- `-KillSwitch` and `-BlockLan` do nothing, because the kill switch is Obscura's own. `-History` is empty, because the Stream Deck plugin fills it.
 
 ```sh
 hopscura -Status
@@ -94,21 +93,12 @@ The providers are `obscura`, `cloudflare`, `quad9`, `dnssb`, `adguard`, `control
 
 ## Build it
 
-The first two commands run in Windows PowerShell, in the source folder. They put the shared code and the Linux parts together in `backup`:
-
-```powershell
-.\tools\linux.ps1
-.\tools\linux-app.ps1
-```
-
-Copy the source folder with `backup/linux` and `backup/linux-app` to a Linux computer with the .NET 10 SDK, and run:
+It is built from the same source as the Windows version, on either system, with the .NET 10 SDK:
 
 ```sh
-sh tools/linux-package.sh
+dotnet run --project src/Tools -- package
 ```
 
-That makes the `.tar.gz` and its `.sha256`. `tests/linux.ps1` checks the Linux version on Windows. `tests/linux-install.sh` installs, tries and removes the package, on a Linux computer you can throw away. `tools/linux-vm.ps1` makes a Hyper-V machine with Ubuntu to try it in.
+That makes the `.tar.gz` and its `.sha256`, beside the downloads for Windows. The [README](../README.md#build-and-test) says more about the source and its tests. `tests/linux-install.sh` installs, tries and removes the package, on a Linux computer you can throw away.
 
-The scripts run in `hopscura-engine`, a small program with PowerShell 7 inside (`linux/engine`). It has PowerShell's reports to Microsoft turned off.
-
-Hopscura for Linux uses .NET, PowerShell, [Avalonia](https://avaloniaui.net/), SkiaSharp, HarfBuzz, FluentIcons and the Inter font. Their licences are in the `licenses` folder of the download.
+Hopscura for Linux uses .NET, [Avalonia](https://avaloniaui.net/), SkiaSharp, HarfBuzz, FluentIcons and the Inter font. Their licences are in the `licenses` folder of the download.

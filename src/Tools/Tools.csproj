@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <!-- Builds the downloads. See Program.cs. -->
+ <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>hopscura-tools</AssemblyName><RootNamespace>Hopscura</RootNamespace></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../Engine/Engine.csproj"/></ItemGroup>
+</Project>

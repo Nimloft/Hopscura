@@ -1,0 +1,327 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Hopscura {
+
+public sealed partial class Engine {
+ const string IdPattern="^[a-z0-9][a-z0-9-]{2,63}$";
+ static JsonObject Exit(string id){return Js.Make(("exit",Js.Make(("id",id))));}
+ // The exit id in what Obscura was told to use, or "" for its own choice.
+ static string IdIn(JsonNode selector){return selector.O("exit").S("id");}
+
+ // Strict mode only goes to an exit that a live list has in the right country.
+ void CheckStrict(string id,string country){
+  if(!Regex.IsMatch(id??"",IdPattern) || !Regex.IsMatch(country??"","^[A-Za-z]{2}$"))throw new Exception("Strict mode requires a specific exit and country.");
+  var found=ReadRecent(Api+"/exits2").Rows("exits").Where(x=>x.S("id")==id).ToList();
+  if(found.Count!=1 || !found[0].S("country_code").Equals(country,StringComparison.OrdinalIgnoreCase))throw new Exception("Strict mode blocked exit outside "+country+" or unavailable in the catalog.");
+ }
+ // "ranked": this exit was checked just now. Reconnecting and going back can carry an old or automatic choice.
+ void SetTunnel(JsonNode selector,bool on,bool ranked=false){
+  if(on && !ranked){
+   var rules=SavedRules();
+   if(rules.Strict){
+    string id=IdIn(selector);CheckStrict(id,rules.ExitCountry);selector=Exit(id);R.Rules=rules;SetRules(rules);rulesReady=true;
+   }
+  }
+  if(on){ReadyRules();ChangeKey(false);}
+  P.Ask(Js.Make(("setTunnelArgs",Js.Make(("args",selector==null?null:Js.Make(("exit",selector))),("active",on)))));
+  Machine.Set("ExpectedExit",on?IdIn(selector):"");
+ }
+ // Waits until Obscura's status is another one than this version, or the time is up. Obscura says so at once.
+ void WaitChange(string version,int ms){
+  long from=P.Ticks;IWatch watch=null;
+  if(version!="")try{watch=P.Watch(version);}catch(Exception){}
+  if(watch==null){P.Sleep(Math.Min(250,ms));return;}
+  using(watch)watch.Wait(ms);
+  P.Sleep((int)(50-(P.Ticks-from)));                      // It can have a lot to say while it connects.
+ }
+ ObscuraState WaitOn(string id,int seconds=45){
+  long from=P.Ticks;string last="";var now=State();
+  // Right after asking, this can still be the connection from before. Give Obscura time to start on the new one.
+  if(now.On){P.Sleep(500);now=null;}
+  do{
+   if(now!=null)WaitChange(now.Version,500);
+   now=State();
+   if(now.On && (id==null || now.ExitId==id)){
+    if((R.Rules.Split || R.Rules.Strict) && R.Rules.Violation(now)!=""){SetTunnel(null,false);throw new Exception("Country policy mismatch. Disconnect requested.");}
+    // Keeping countries apart adds the exit's country to the entry server rules only. The exit counts against the shared rules without it.
+    if(R.BothHops!="" && id!=null && !R.Rules.Base().AllowsCountry(now.ExitCountry)){SetTunnel(null,false);throw new Exception("Unapproved or unknown exit country. Disconnect requested.");}
+    if(R.Rules.Limits && !R.Rules.Allows(now.EntryId,now.EntryCountry)){SetTunnel(null,false);throw new Exception("Obscura chose an unapproved or unknown entry server. Disconnect requested.");}
+    return now;
+   }
+   if(now.ConnectError!="")last=now.ConnectError;
+   CheckCancel();
+  }while(P.Ticks-from<seconds*1000);
+  string hint="";try{if(!ObscuraStatus().O("featureFlags").Is("tcpTlsTunnel"))hint=" If this network restricts VPNs, turn on the TCP/TLS tunnel in Settings.";}catch(Exception){}
+  throw new Exception("Obscura did not connect"+(id==null?"":" to "+id)+" within "+seconds+" s."+(last==""?"":" Last error: "+last+".")+hint);
+ }
+ void WaitOff(int seconds=20){
+  long from=P.Ticks;ObscuraState now=null;
+  do{
+   if(now!=null)WaitChange(now.Version,400);
+   now=State();
+   if(now.State=="disconnected"){
+    // Its routes go a moment later. Anything sent before that goes into the closed tunnel and hangs, up to 10 seconds.
+    P.Sleep(400);for(int i=0;i<40 && P.TunnelRoute();i++)P.Sleep(50);return;
+   }
+  }while(P.Ticks-from<seconds*1000);
+  throw new Exception("Obscura did not disconnect within "+seconds+" s.");
+ }
+ // Obscura only looks for another entry server on a new connection. Where the kill switch is Obscura's own, it ends with a disconnect,
+ // so there the way is through another exit in the same country. Look that one up first: new rules can stop the connection in use.
+ string Detour(ObscuraState now){
+  if(!P.OwnKillSwitch || now.State=="disconnected" || now.ExitId=="")return "";
+  try{
+   var all=Catalog(Api+"/exits2","exits").Rows("exits").Where(x=>x.S("id")!=now.ExitId && x.S("country_code").Equals(now.ExitCountry,StringComparison.OrdinalIgnoreCase)).ToList();
+   return (all.FirstOrDefault(x=>x.S("city_code")==now.ExitCityCode)??all.FirstOrDefault()).S("id");
+  }catch(Exception e) when(!(e is OperationCanceledException)){return "";}
+ }
+ void Leave(string detour){
+  if(detour!=""){SetTunnel(Js.Make(("id",detour)).AsSelector(),true,true);WaitOn(detour);return;}
+  if(P.OwnKillSwitch)Warn("The VPN has to disconnect for a moment, so programs can use your normal connection until it is back.");
+  SetTunnel(null,false);WaitOff();
+ }
+ public void Disconnect(){
+  Status("disconnecting");
+  try{SetTunnel(null,false);WaitOff();}
+  catch(Exception e){
+   // Without its service there is no tunnel, so that is disconnected too. Otherwise nobody knows, and the block stays.
+   if(P.Service()!="stopped" && P.Service()!="missing")throw new Exception(e.Message+(!P.OwnKillSwitch && KillWanted().On?" The kill switch may still block the internet. Turn it off if you cannot get online.":""));
+  }
+  try{P.SyncLan(false,Machine);}catch(Exception e){Warn(e.Message);}
+  // You asked to disconnect, so normal traffic may flow again. The kill switch returns with the next connection.
+  if(!P.OwnKillSwitch && KillWanted().On)try{P.KillClear();}catch(Exception e){throw new Exception("Disconnected, but the kill switch still blocks the internet. Turn it off, or restart Windows. "+e.Message);}
+  Say("Disconnected.","good");Status("disconnected");
+ }
+ // The same command the official app sends, but with one specific exit server.
+ ObscuraState ConnectTo(string id,string country){
+  // Check before changing the rules or interrupting a working tunnel.
+  if(R.Strict)CheckStrict(id,country);
+  bool again=R.BothHops!="" || R.Separate || R.Strict || R.Rules.Entry!="";
+  var before=again || R.Rules.Only!="" || R.Rules.Exclude!=""?State():null;
+  string detour=before!=null && before.On && before.ExitId==id?Detour(before):"";
+  if(R.Separate || R.Strict){R.Rules=Rules.For(R.Rules.Base(),country,R.Separate,R.Strict);SetRules(R.Rules);rulesReady=true;}
+  if(before!=null){
+   ReadyRules();before=State();
+   // Asking Obscura for the current exit can leave its old entry server in place, also one that is no longer allowed.
+   if(before.On && ((again && before.ExitId==id) || !R.Rules.Allows(before.EntryId,before.EntryCountry))){
+    // Going to another exit is a new connection already.
+    if(!P.OwnKillSwitch || before.ExitId==id)Leave(detour);
+   }
+  }
+  SetTunnel(Js.Make(("id",id)).AsSelector(),true,true);
+  // With country rules, the entry server and exit are checked as soon as it is connected, so nothing may delay that.
+  if(!(R.Rules.Split || R.Rules.Strict || R.Rules.Limits))try{P.PrepareNext(!P.OwnKillSwitch && KillWanted().On);}catch(Exception){}
+  return WaitOn(id);
+ }
+
+ // ---- Going back
+ public sealed class Kept {public bool Active;public JsonNode Selector;public string ExitId="";}
+ Kept Keep(){var s=State();return new Kept{Active=s.State!="disconnected",Selector=(s.TunnelExit??s.LastExit)?.DeepClone(),ExitId=s.On?s.ExitId:""};}
+ void PutBack(Kept was){
+  try{
+   if(was.Active){
+    // Strict mode looks an exit up first, which fails without the internet. This one passed before, and the route is checked below.
+    bool known=R.Rules.Strict && was.ExitId!="";
+    SetTunnel(known?Js.Make(("id",was.ExitId)).AsSelector():was.Selector,true,known);var s=WaitOn(null);P.CloseOutside(Say1);Say("Restored: "+s,"good");
+   }else{SetTunnel(null,false);Say("Restored: disconnected, as before.","good");}
+  }catch(Exception e){Warn("Could not restore the previous connection: "+e.Message+" Check Obscura.");}
+ }
+ void Say1(string text){Say(text);}
+ // Back to the rules and the connection from before. Needs no internet, and a problem with the rules must not keep the VPN down.
+ void Undo(Kept was){
+  string cancel=CancelFile;CancelFile="";var route=R;R=R.Copy();
+  try{
+   var before=rulesBefore;R.Rules=before!=null?before.Rules:SavedRules();
+   // The connection from before was made with other choices. Only its own rules count for it.
+   R.BothHops="";
+   if(before!=null)try{SetRules(R.Rules,null,before.Blocks);}catch(Exception e){Warn("Your earlier entry server rules could not be put back: "+e.Message);}
+   rulesReady=true;
+   if(was.Active)Status("connecting",("back",true));else Status("disconnecting");
+   PutBack(was);
+  }finally{CancelFile=cancel;R=route;}
+ }
+ // After Undo: "" when everything is as it was, otherwise what to tell the person.
+ string UndoProblem(Kept was){
+  if(was.Active && was.ExitId=="")return "";              // It was still connecting, so there is nothing to compare with.
+  for(int i=0;i<6;i++){
+   var now=TryState();
+   if(was.ExitId!=""){if(now!=null && now.On && now.ExitId==was.ExitId)return "";}else if(now!=null && now.State=="disconnected")return "";
+   P.Sleep(400);
+  }
+  return was.ExitId!=""?"Your earlier connection could not be put back. Connect again.":"Hopscura could not disconnect again. Check Obscura.";
+ }
+
+ // ---- After every successful connection. Returns a kill switch problem, or "".
+ bool keyFresh;
+ string Finish(string id){
+  keyFresh=false;
+  try{P.SyncLan(true,Machine);}catch(Exception e){Warn("Local network access: "+e.Message);}
+  P.CloseOutside(Say1);
+  try{User.Set("ActiveProfile",Js.Make(("exit",id),("profile",ProfileNow(R.ProfileName)),("hosts",string.Join(",",R.Hosts)),("owned",R.Owned)));}catch(Exception){}
+  return UseKill();
+ }
+ public void ConnectExit(Route r,Ranked row){
+  R=r;var x=row.Exit;Say("Connecting to "+x.Name+" ("+x.City+")...");
+  Status("connecting",("server",x.Name),("city",x.City),("ms",row.Total));
+  var start=P.Now;rulesBefore=null;var was=Keep();ObscuraState s;
+  try{s=ConnectTo(x.Id,x.Code);}
+  catch(OperationCanceledException){
+   Say("Cancelled. Going back to how it was...");Undo(was);string left=UndoProblem(was);
+   if(left!="")throw new Exception("Cancelled. "+left);throw;
+  }catch(Exception e){
+   // Without an earlier connection there is nothing to go back to. Obscura may still get through by itself.
+   if(was.ExitId=="")throw;
+   var now=TryState();bool kept=now!=null && now.On && now.ExitId==was.ExitId;
+   if(kept && rulesBefore==null)throw;                     // It failed before anything was changed.
+   Warn(e.Message+" Going back to your earlier connection...");
+   if(now!=null && now.On && !kept)try{WaitOff();}catch(Exception){}         // A refused route may still be closing.
+   Undo(was);string left=UndoProblem(was);
+   throw new Exception(e.Message+" "+(left!=""?left:"Your earlier connection is back."),e);
+  }
+  Say("Connected and verified  |  "+s,"good");
+  string kill=Finish(x.Id),dns=UseProfileDns();
+  Status("connected",("killError",kill),("exit",x.Id),("server",x.Name),("city",x.City),("country",x.Code),("ms",row.Total),("dnsError",dns));
+  var race=Race.Last(P.LogFile,start.AddSeconds(-1));if(race!=null)Say("Obscura's entry server race: "+race);
+ }
+ // One exit by its id: a favourite, or the Stream Deck dial.
+ public void ConnectById(Route from,string id){
+  if(!Regex.IsMatch(id??"",IdPattern))throw new Exception("'"+id+"' is not an Obscura exit id, e.g. mullvad-nl-ams-wg-005.");
+  var r=from;bool companies=r.Hosts.Count>0 || r.Owned;
+  if(companies)ReadAhead(Api+"/exits2",MullvadApi);else ReadAhead(Api+"/exits2");
+  var x=Catalog(Api+"/exits2","exits").Rows("exits").FirstOrDefault(e=>e.S("id")==id);if(x==null)throw new Exception("Obscura has no exit "+id+".");
+  string code=x.S("country_code").ToUpperInvariant();
+  if(r.InheritedCountry!="" && code!=r.InheritedCountry.ToUpperInvariant())throw new Exception("Strict mode blocked exit outside "+r.InheritedCountry+". Choose a new route first.");
+  if(!Regex.IsMatch(code,"^[A-Z]{2}$") || (r.Include.Count>0 && !r.Include.Contains(code)) || r.Exclude.Contains(code)
+   || ((r.ProfileName!="" || r.Where!="") && r.BothHops=="" && r.Include.Count==0 && (code==r.HomeCode.ToUpperInvariant())!=(r.Where=="Local")))throw new Exception("Selected exit does not match the route. Refresh the picker.");
+  if(companies){
+   var servers=Catalog(MullvadApi,"mullvad").O("wireguard").Rows("relays");Net.KnownHosts(r.Hosts,servers);
+   var m=servers.FirstOrDefault(s=>s.S("hostname")==x.S("provider_id"));string host=m.S("provider");
+   if(r.Owned && !m.Is("owned"))throw new Exception("Mullvad does not own the server of that exit, and your settings allow only servers it owns.");
+   if(r.Hosts.Count>0 && (host=="" || r.Hosts.Contains(host,StringComparer.OrdinalIgnoreCase)))throw new Exception("That exit is at "+(host==""?"an unknown hosting company":host)+", and your settings avoid "+string.Join(", ",r.Hosts)+".");
+  }
+  ConnectExit(r,new Ranked{Exit=new Server{Id=x.S("id"),Name=x.S("provider_id"),City=x.S("city_name"),Code=code}});
+ }
+ // Keeps the exit. Obscura only looks for another entry server after a disconnect. If it finds none, the old one is put back.
+ public void NewEntry(){
+  var before=State();if(!before.On)throw new Exception("Connect first. Then Hopscura can move to another entry server.");
+  string id=before.ExitId;var rules=SavedRules();Status("lists",("entry",true));
+  // Everything that needs the internet comes first.
+  var list=Js.Rows(ReadJson(Api+"/relays"));var next=rules.WithNewEntry(before.EntryId,list);
+  if(rules.Strict)CheckStrict(id,rules.ExitCountry);
+  var made=User.Object("ActiveProfile");R=new Route();
+  if(made!=null && made.S("exit")==id){R.ProfileName=made.S("profile");R.Hosts=Net.Hosts(made.S("hosts"));R.Owned=made.Is("owned");}      // Kept for the next move.
+  CheckCancel();
+  Status("connecting",("entry",true),("server",before.Server),("city",before.ExitCity));
+  string detour=Detour(before);
+  Say("Leaving entry server "+before.EntryId+" ("+before.EntryCity+"). The exit stays "+before.Server+".");
+  bool dropped=false;ObscuraState s;
+  Func<Rules,ObscuraState> move=to=>{
+   R.Rules=to;SetRules(to,list);rulesReady=true;dropped=true;Leave(detour);SetTunnel(Js.Make(("id",id)).AsSelector(),true,true);return WaitOn(id);
+  };
+  try{s=move(next);}
+  catch(Exception e){
+   if(!dropped)throw;
+   string cancel=CancelFile;CancelFile="";
+   try{Status("connecting",("back",true));move(rules);Finish(id);}
+   catch(Exception){throw new Exception("Could not move to another entry server, or go back to the old one. Connect again. "+e.Message);}
+   finally{CancelFile=cancel;}
+   if(e is OperationCanceledException)throw;
+   throw new Exception("Could not move to another entry server, so the old rules are back. "+e.Message);
+  }
+  Say("Connected and verified  |  "+s,"good");string kill=Finish(id);
+  Status("connected",("entry",true),("killError",kill),("exit",id),("server",s.Server),("city",s.ExitCity),("country",s.ExitCountry.ToUpperInvariant()),("ms",null),("relay",s.EntryId),("relayCity",s.EntryCity));
+ }
+ public ObscuraState Reconnect(){
+  var was=Keep();if(!was.Active){Say("Obscura is disconnected. Changes apply on the next connect.");return null;}
+  Say("Reconnecting Obscura...");var rules=SavedRules();var selector=was.Selector;R=new Route{Rules=rules};
+  if(rules.Strict){
+   // Every check comes first: with the kill switch on, nothing can be looked up while the VPN is down.
+   string id=IdIn(selector);CheckStrict(id,rules.ExitCountry);selector=Js.Make(("id",id)).AsSelector();SetRules(rules);rulesReady=true;
+  }
+  string detour=Detour(State());ReadyRules();CheckCancel();
+  string cancel=CancelFile;CancelFile="";                 // From here, going back and going on are the same thing.
+  try{
+   for(int attempt=1;;attempt++){
+    try{
+     Leave(detour);SetTunnel(selector?.DeepClone(),true,rules.Strict);var s=WaitOn(null);
+     P.CloseOutside(Say1);Say("Reconnected: "+s,"good");return s;
+    }catch(Exception e){if(attempt>=2)throw new Exception("Obscura could not reconnect. Connect again. "+e.Message);Warn(e.Message+" Trying once more...");}
+   }
+  }finally{CancelFile=cancel;}
+ }
+ // Obscura's own last exit, as its app connects.
+ public void ConnectLast(){StartService();var s=State();R=new Route{Rules=NextRules()};SetTunnel(s.LastExit?.DeepClone(),true);var now=WaitOn(null);Finish(now.ExitId);Say("Connected: "+now,"good");}
+
+ // ---- What a connection was made for
+ public string LastProfile(){string n=ProfileNow(User.Text("LastProfile"));return Regex.IsMatch(n,ProfilePattern) && Profiles.Has(n)?n:"";}
+ // The profile this connection was made with. The one chosen last if it was made without, or somewhere else.
+ public string UsedProfile(ObscuraState s){
+  var a=User.Object("ActiveProfile");string n=a==null?"":ProfileNow(a.S("profile"));
+  return a!=null && a.S("exit")==s.ExitId && Regex.IsMatch(n,ProfilePattern) && Profiles.Has(n)?n:LastProfile();
+ }
+ public bool InUse(string name,ObscuraState s){
+  var a=User.Object("ActiveProfile");return a!=null && s!=null && s.On && a.S("exit")==s.ExitId && ProfileNow(a.S("profile")).Equals(ProfileNow(name),StringComparison.OrdinalIgnoreCase);
+ }
+
+ // ---- An exit test: visits in a changing order, so short-lived changes of the network affect all exits equally
+ sealed class Visit {public Server Exit;public List<double> Ms=new List<double>(),Jitter=new List<double>();public int Attempts,Fails;public double? Speed,Median,Swing;public double Loss;}
+ public void TestExits(Route r,List<Ranked> rows){
+  R=r;int rounds=r.Rounds,mb=r.SpeedMB,per=r.PerVisit;double? best=null;string bestServer=null;
+  if(r.Compare){rounds=1;mb=r.CompareSpeed?25:0;per=5;rows=rows.Take(3).ToList();}
+  int n=rows.Count;Say("");Say("TEST  |  "+n+" exits x "+rounds+" rounds  |  "+per+" new connections to Cloudflare per visit"+(mb>0?", plus a "+mb+" MB download each in the last round":""),"head");
+  Say("Obscura reconnects for every visit, so your connection drops briefly each time. Ctrl+C restores your previous connection.");
+  var was=Keep();rulesBefore=null;bool done=false;var stats=rows.ToDictionary(x=>x.Exit.Id,x=>new Visit{Exit=x.Exit});
+  try{
+   for(int round=1;round<=rounds;round++)for(int i=0;i<n;i++){
+    CheckCancel();var row=rows[(i+round-1)%n];var st=stats[row.Exit.Id];
+    Say("[Round "+round+"/"+rounds+", "+(i+1)+"/"+n+"] "+row.Exit.Name+" ("+row.Exit.City+")","warn");
+    Status("test",("round",round),("rounds",rounds),("visit",i+1),("of",n),("server",row.Exit.Name),("city",row.Exit.City),("best",best),("bestServer",bestServer));
+    ObscuraState s;string source;
+    try{
+     s=ConnectTo(row.Exit.Id,row.Exit.Code);source=P.TunnelSource();double? warm=null;
+     for(int w=0;w<3 && warm==null;w++){warm=TunnelSample(source);if(warm==null)P.Sleep(700);}
+     if(warm==null)throw new Exception("no traffic got through after connecting");
+    }catch(Exception e) when(!(e is OperationCanceledException)){Warn("  visit failed: "+e.Message);st.Attempts+=per;st.Fails+=per;continue;}
+    double? prev=null;var got=new List<double?>();
+    for(int k=0;k<per;k++){
+     st.Attempts++;var ms=TunnelSample(source);got.Add(ms);
+     if(ms!=null){st.Ms.Add(ms.Value);if(prev!=null)st.Jitter.Add(Math.Abs(ms.Value-prev.Value));prev=ms;}else st.Fails++;
+     P.Sleep(200);
+    }
+    var after=State();if(!after.On || after.ExitId!=row.Exit.Id || after.EntryId!=s.EntryId)throw new Exception("The Obscura connection changed during the test. Stopping.");
+    var sample=Sample(s,got);string speed="";
+    if(round==rounds && mb>0){
+     st.Speed=P.Download(source,mb);double? up=r.CompareSpeed?P.Upload(source,10):null;sample["down"]=Js.Of(st.Speed);sample["up"]=Js.Of(up);
+     speed=st.Speed==null?"  |  speed test failed":"  |  "+st.Speed+" Mbps"+(up==null?"":" down, "+up+" up");
+    }
+    AddBenchmark(sample);Say("  "+string.Join(" ",got.Select(x=>x==null?"fail":x.Value.ToString("F0")))+" ms  |  relay "+s.EntryId+speed);
+    if(st.Ms.Count>0){double m=Math.Round(Net.Median(st.Ms));if(best==null || m<best){best=m;bestServer=row.Exit.Name;}}
+   }
+   CheckCancel();                                          // Cancelled during the last visit. Otherwise the last exit would be kept if it won.
+   foreach(var v in stats.Values){v.Median=v.Ms.Count>0?Math.Round(Net.Median(v.Ms),1):(double?)null;v.Swing=v.Jitter.Count>0?Math.Round(v.Jitter.Average(),1):(double?)null;v.Loss=v.Attempts>0?Math.Round(100.0*v.Fails/v.Attempts):100;}
+   var usable=stats.Values.Where(v=>v.Median!=null && v.Loss<=10).ToList();if(usable.Count==0)usable=stats.Values.Where(v=>v.Median!=null).ToList();
+   if(usable.Count==0)throw new Exception("No exit could be measured.");
+   // The lowest median wins. Within 2 ms are ties: then the faster download, then lower jitter. When speed was asked for, speed decides.
+   double low=usable.Min(v=>v.Median.Value);var ties=r.CompareSpeed && usable.Any(v=>v.Speed!=null)?usable:usable.Where(v=>v.Median<=low+2).ToList();
+   var win=ties.OrderBy(v=>v.Speed==null?0:-v.Speed.Value).ThenBy(v=>v.Median).ThenBy(v=>v.Swing??double.NegativeInfinity).First();
+   Say("");Say("Measured through Obscura  ("+rounds+" rounds x "+per+" samples per exit)","head");
+   foreach(var v in stats.Values.OrderBy(v=>v.Median??1e9).ThenBy(v=>v.Swing??double.NegativeInfinity))Say("  "+(v.Median==null?"-":v.Median+" ms").PadRight(10)+("±"+(v.Swing==null?"-":v.Swing.ToString())).PadRight(8)+(v.Loss+"% failed").PadRight(13)+(v.Speed==null?"":v.Speed+" Mbps").PadRight(11)+v.Exit.Name+"  "+v.Exit.City+(v==win?"  <<":""));
+   var now=State();
+   if(!now.On || now.ExitId!=win.Exit.Id){
+    Say("Connecting to the winner: "+win.Exit.Name+"...");Status("connecting",("server",win.Exit.Name),("city",win.Exit.City),("ms",Math.Round(win.Median.Value)));now=ConnectTo(win.Exit.Id,win.Exit.Code);
+   }
+   done=true;string kill=Finish(win.Exit.Id),dns=UseProfileDns();Say("Connected and verified  |  "+now,"good");
+   Status("connected",("killError",kill),("exit",win.Exit.Id),("server",win.Exit.Name),("city",win.Exit.City),("country",win.Exit.Code),("ms",Math.Round(win.Median.Value)),("measured",true),("dnsError",dns));
+  }catch(Exception e){
+   if(done)throw;
+   Warn("Test stopped before finishing. Restoring your previous Obscura connection...");Undo(was);string left=UndoProblem(was);
+   if(left!="")throw new Exception(e.Message+" "+left);throw;
+  }
+ }
+}
+static class Selectors {public static JsonNode AsSelector(this JsonObject id){return Js.Make(("exit",id));}}
+}

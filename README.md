@@ -18,22 +18,22 @@ Install and sign in to the official Obscura VPN app on 64-bit Windows first. Hop
 
 | Interface | How to start |
 | --- | --- |
-| Desktop | Extract the entire ZIP, keep the folders together and open `Hopscura.exe`. The welcome guide sets up the helper, a route, DNS and the kill switch, then connects and tests them. Use **Find a new exit** to move to another server. Minimize to the tray to keep monitoring. |
+| Desktop | Extract the entire ZIP, keep the files together and open `Hopscura.exe`. The welcome guide sets up the helper, a route, DNS and the kill switch, then connects and tests them. Use **Find a new exit** to move to another server. Minimize to the tray to keep monitoring. |
 | Stream Deck | With Stream Deck 6.4 or later open, double-click the `.streamDeckPlugin` file. Drag **Hopscura → Fastest exit** onto a key. The plugin runs silently with the desktop app closed. |
-| Terminal | Open `Hopscura.bat` from the extracted ZIP. Option **2** opens the VPN controls. Option **4** previews a Privacy Mode shortlist without connecting. |
+| Terminal | Open `hopscura-engine.exe` from the extracted ZIP for a menu. `hopscura-engine -Help` lists the commands. |
 
 ![Second step of the welcome guide, with three routes to choose from](docs/images/desktop-welcome.png)
 
 You can skip the guide and open it again under **Settings → Backup and help**.
 
-The app has no installer and runs from whichever folder you extract it to. It adds nothing to the Start menu and doesn't copy itself anywhere. Only the background helper is set up in Windows: three script files in `C:\ProgramData\Hopscura` and two scheduled tasks. Your history and logs are kept in `%LOCALAPPDATA%\Hopscura`, and your settings in the registry.
+The app has no installer and runs from whichever folder you extract it to. It adds nothing to the Start menu and doesn't copy itself anywhere. Only the background helper is set up in Windows: a program in `C:\ProgramData\Hopscura` and two scheduled tasks. Your settings, history and logs are kept in `%LOCALAPPDATA%\Hopscura`. Hopscura brings everything it needs, so you do not have to install .NET, and it does not use PowerShell.
 
 ### If Windows shows a warning
 
 Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
 
-```powershell
-(Get-FileHash .\Hopscura-1.6.0-Windows-x64.zip -Algorithm SHA256).Hash
+```bat
+certutil -hashfile Hopscura-1.6.0-Windows-x64.zip SHA256
 ```
 
 If they match, choose **More info → Run anyway**.
@@ -286,17 +286,21 @@ Under **Protection → Firewall**, use **Check blocked servers**, or **More** fo
 
 Keep Stream Deck or the desktop app running for background strict checks, history and network switching. Closing both stops the helper after its heartbeat expires. The firewall rule persists. The desktop app defaults to private ranking for unprofiled connections. Saving a profile does not connect until you apply it or bind it to a network.
 
-The last 720 tunnel samples are in `%LOCALAPPDATA%\Hopscura\routes.ndjson`. The last 100 speed measurements, plus any network bindings, rules, 35 days of summaries and exit times, are local to the Windows user under `HKCU\Software\Hopscura`. The timeline is `%LOCALAPPDATA%\Hopscura\events.ndjson`, and has its own **Clear timeline** button. **Clear route data** removes the measurements, summaries and exit times without removing bindings or Stream Deck session history.
+The last 720 tunnel samples are in `%LOCALAPPDATA%\Hopscura\routes.ndjson`. The last 100 speed measurements, plus any network bindings, rules, 35 days of summaries and exit times, are in `%LOCALAPPDATA%\Hopscura\settings`. The timeline is `%LOCALAPPDATA%\Hopscura\events.ndjson`, and has its own **Clear timeline** button. **Clear route data** removes the measurements, summaries and exit times without removing bindings or Stream Deck session history.
 
 ## Terminal shortcuts
 
-Run `Hopscura.bat` and choose **2** for VPN controls. Windows asks for administrator rights to use the Obscura service and Windows Firewall.
+Open `hopscura-engine.exe`. Windows asks for administrator rights to use the Obscura service and Windows Firewall.
 
 | Key | Action |
 | --- | --- |
 | A | Connect with both hops outside your Windows region |
 | X | Connect with both hops outside a list of countries, such as GB,US |
-| D / E | Toggle country separation or strict mode for the next ranked connection |
+| 1 / 2 | Rank the fastest exits in your country, or outside it |
+| 3 | Filter servers by owner or hosting company |
+| 4 / 5 | DNS, or Obscura's settings |
+| 6 | Connect or disconnect |
+| D / G | Toggle country separation or strict mode for the next ranked connection |
 | B / H | Compare three routes and connect to the best, or show recent measurements |
 | F / N | Inspect and refresh the firewall or bind a profile to this network |
 | M | Toggle Privacy Mode for this menu session |
@@ -305,18 +309,19 @@ Run `Hopscura.bat` and choose **2** for VPN controls. Windows asks for administr
 | C | Clear the Hopscura firewall rule and entry server rules |
 | S | Save or overwrite a named connection profile. Answer `Private` for one with [maximum privacy](#start-from-maximum-privacy) |
 | P | List profiles and connect using one |
-| Y | Move to another server in the same city |
+| Y / E | Move to another server in the same city, or to a new entry server with the same exit |
+| T | Speed test |
 | 8 | Watch actual hops, transport, route status and tunnel latency |
 | 7 | Run a separate exit, DNS and IPv6 check |
 
-From the launcher, **4** produces a private international shortlist without elevation or connecting. Option **3** uses direct network probes.
+If you do not give administrator rights, the menu still ranks exits, without connecting.
 
 
 ## What the controls verify
 
 Privacy Mode skips the physical-adapter IP lookup and direct entry server and exit pings. It uses the Windows region and recent measured history. Unmeasured exits sort by distance from that region, worked out on your PC. It still fetches Obscura and Mullvad server lists through the normal network route. Obscura performs its own handshakes with entry servers. Other keys with ordinary ranking enabled can still make direct probes.
 
-The firewall filter blocks outbound traffic from the standard installation of `Obscura VPN\obscura.exe` to disallowed IPv4 addresses in Obscura's list of entry servers. The rule is named `Nimloft.Hopscura.RelayBlock`. It affects the official app too, including after disconnect or reboot. Applying a filter can interrupt an existing connection. Clear it with **C** before uninstalling. A manual recovery command in administrator PowerShell is `Remove-NetFirewallRule -Name Nimloft.Hopscura.RelayBlock`. Clear the stored policy with **C** as well to prevent reapplication.
+The firewall filter blocks outbound traffic from the standard installation of `Obscura VPN\obscura.exe` to disallowed IPv4 addresses in Obscura's list of entry servers. The rule is named `Nimloft.Hopscura.RelayBlock`. It affects the official app too, including after disconnect or reboot. Applying a filter can interrupt an existing connection. Clear it with **C** before uninstalling. A manual recovery command, in a Command Prompt with administrator rights, is `netsh advfirewall firewall delete rule name="Hopscura - blocked relays"`. Clear the stored policy with **C** as well to prevent reapplication.
 
 Filtered tool and plugin connections refresh the address list. Changes to entry server addresses between refreshes, app-managed reconnects, and connections already in progress can evade a static IP block. This feature is experimental. It does not guarantee geographic isolation or act as a kill switch.
 
@@ -328,10 +333,10 @@ Filtered tool and plugin connections refresh the address list. Changes to entry 
 - If a key says **FAILED**, hold on to the message: it is also in `%LOCALAPPDATA%\Hopscura\status.json` until the next task. To report a problem, use **Settings → Backup and help → Show diagnostics**. You see the whole report before you copy it. It has only versions, states, options that are on or off, and the steps and error codes in `last-run.log` in the same folder. That log never has names, addresses, servers or countries in it, and neither does the copy. The message can, so read it before you share it.
 - If no entry server qualifies, review both the shared exclusions and separation. To allow exits in a specific country while excluding others, choose separate hop settings and specify the exit list. Use **Exclude countries on both** to block only the countries you list.
 - To uninstall, choose **Settings → Backup and help → Remove from this PC** in the app. It turns off the kill switch, restores Obscura's DNS, clears the entry server firewall rule and removes the background helper and its tasks. You can also delete your saved data. Then remove the plugin from Stream Deck and delete the extracted files.
-- Without the app, run `com.nimloft.obscura.sdPlugin\elevated\uninstall.ps1` in administrator PowerShell.
-- If nothing can reach the internet, the kill switch may be blocking it. Turn it off on Overview or in the tray, run `Hopscura.cmd -KillSwitch off` in an administrator Command Prompt, or restart Windows.
-- If DNS stops working, choose **Use Obscura DNS** under **Protection → DNS**, or open **2 → 4 → 4** in the launcher.
-- Profiles and measurements stay under `HKCU\Software\Hopscura`. The machine policy lives under `HKLM\SOFTWARE\Hopscura`. Session history, latency samples and the timeline stay in `%LOCALAPPDATA%\Hopscura`.
+- Without the app, run `hopscura-engine --remove` in a Command Prompt with administrator rights, in the folder you extracted.
+- If nothing can reach the internet, the kill switch may be blocking it. Turn it off on Overview or in the tray, run `hopscura-engine -KillSwitch off` in the folder you extracted, or restart Windows.
+- If DNS stops working, choose **Use Obscura DNS** under **Protection → DNS**, or press **4**, then **7**, in the terminal menu.
+- Settings and profiles are files in `%LOCALAPPDATA%\Hopscura\settings`. Session history, latency samples and the timeline are in `%LOCALAPPDATA%\Hopscura`. What belongs to the whole PC, such as the entry server rules, is in `C:\ProgramData\Hopscura\state`, which only administrators can change. Versions before 1.6.0 kept settings in the registry, under `HKCU\Software\Hopscura`. That copy stays as a backup until you remove Hopscura and choose to delete your saved data.
 
 See the [terminal and DNS guide](docs/terminal.md) for command-line options, DNS commands and the services Hopscura contacts.
 
@@ -345,35 +350,29 @@ AI tools write most of Nimloft's code. We decide what each app should do and tes
 
 ## Build and test
 
-On x64 Windows with .NET Framework 4.8, run `./gui/build.ps1` in PowerShell. The optional `-Preview` build produces `backup/Preview.exe`, which renders the desktop pages using a sample connection. The plugin requires Node.js 20 or later for tests and, if you want to validate it, Elgato’s CLI.
+Hopscura is written in C#. The Stream Deck plugin is JavaScript, because Stream Deck runs it with Node.js. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) on Windows or Linux, and either builds for both. The plugin's tests need Node.js 22 or later.
 
-`Hopscura.cmd` is joined from the files in `engine`, because it has to be a single file. Change those files, then run `./tools/engine.ps1`.
+| Folder | What it is |
+| --- | --- |
+| `src/Engine` | Everything Hopscura does, with the parts for Windows and Linux |
+| `src/Terminal` | `hopscura-engine`: the terminal version, which is also the background helper |
+| `src/App` | The desktop app, with [Avalonia](https://avaloniaui.net/) |
+| `src/Linux` | The installer and services for Linux |
+| `src/Tools` | Makes the downloads |
+| `src/Tests`, `src/Live` | The tests |
 
-```powershell
+```sh
+dotnet run --project src/Tools -- package
+dotnet run --project src/Tests
+dotnet run --project src/Tools -- ui
 node --test tests/*.test.js
-./tests/Hopscura.Tests.ps1
-./tests/tool.ps1
-./tests/routes.ps1
-./tests/features.ps1
-./tests/terminal.ps1
-./tests/dns.ps1
-./tests/automation.ps1
-./tests/obscura.ps1
-./tests/connection.ps1
-./tests/files.ps1
-./tests/privacy.ps1
-./tests/ui.ps1
-./tests/failures.ps1
-./tests/linux.ps1
 streamdeck validate com.nimloft.obscura.sdPlugin
 ```
 
-`tests/deck.test.js` runs the plugin as Stream Deck does, presses its keys and dials and changes its settings pages in Edge. `./tests/terminal.ps1` presses every key of the terminal menu. Both replace everything they would start.
+`package` builds the programs for Windows and Linux, fetches dnsproxy and checks it against a fixed SHA-256, checks that every file has the same version, and creates the Windows ZIP, the `.streamDeckPlugin` file and the Linux archive. It prints their SHA-256 fingerprints.
 
-`./tests/ui.ps1` presses every button, list, search result and tray item in a copy of the app, with Windows and the internet replaced, and checks that the helper accepts what the app sends.
+`src/Tests` runs the engine on a stand-in for the system, the internet and Obscura. `ui` presses every button, list, search result and tray item in a copy of the app that reaches nothing. On Linux it needs `Xvfb`. `tests/deck.test.js` runs the plugin as Stream Deck does, presses its keys and dials and changes its settings pages in Edge. `tests/linux-install.sh` installs, tries and removes the Linux download, on a computer you can throw away.
 
-`./tests/live.ps1` tests the installed helper and the app with your real VPN. It takes about 35 minutes, runs the plugin with a stand-in for Stream Deck, renames a profile in the app, connects and disconnects many times, and puts your setup back at the end. Near the start, Windows asks for permission to stop Obscura’s service, to check that connecting starts it again.
-
-`./tools/package.ps1` downloads dnsproxy, checks it against a fixed SHA-256, builds the app, checks that every file has the same version, and creates the ZIP and the `.streamDeckPlugin` file. It prints their SHA-256 fingerprints. The download for Linux is built [on Linux](docs/linux.md#build-it).
+`dotnet run --project src/Live` tests the installed Hopscura with your real VPN. It connects and disconnects many times for about 20 minutes, and puts your setup back at the end. Close Hopscura and Stream Deck first.
 
 [MIT license](LICENSE). dnsproxy is made by AdGuard and comes under the [Apache 2.0 license](com.nimloft.obscura.sdPlugin/elevated/dnsproxy-LICENSE.txt). The ideas of spreading and hiding DNS lookups come from [tarzanDNS](https://github.com/doelio/tarzan-dns), also under the MIT license.

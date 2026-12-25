@@ -1,4 +1,4 @@
-# The tests that need no VPN. tests/live.ps1 and tests/live-deck.js act on a real connection, so they never run here.
+# The tests that need no VPN. src/Live acts on a real connection, so it never runs here.
 name: Tests
 on:
   push:
@@ -6,66 +6,44 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Hopscura.cmd matches engine
-        shell: powershell
-        run: .\tools\engine.ps1 -Check
-      - name: PowerShell tests
-        shell: powershell
-        run: |
-          $failed=@()
-          foreach ($name in 'Hopscura.Tests','automation','connection','dns','failures','features','files','linux','obscura','privacy','routes','terminal','tool') {
-            Write-Host "::group::$name"
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -File "tests\$name.ps1"
-            if ($LASTEXITCODE -ne 0) { $failed+=$name }
-            Write-Host '::endgroup::'
-          }
-          if ($failed.Count) { throw "Failed: $($failed -join ', ')" }
-      - name: Plugin tests
-        shell: powershell
-        run: |
-          $failed=@()
-          foreach ($name in 'logic','plugin','session','inspector','deck') {
-            node "tests\$name.test.js"
-            if ($LASTEXITCODE -ne 0) { $failed+=$name }
-          }
-          if ($failed.Count) { throw "Failed: $($failed -join ', ')" }
-      - name: Desktop app
-        shell: powershell
-        run: .\tests\ui.ps1
-      - name: Make the Linux version
-        shell: powershell
-        run: |
-          .\tools\linux.ps1
-          .\tools\linux-app.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-source
-          path: backup/
-          retention-days: 3
-  linux:
-    needs: windows
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: linux-source
-          path: backup/
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Shell scripts
-        run: shellcheck -S warning linux/install.sh linux/dns-rules linux/entry-rules tools/linux-package.sh tests/linux-install.sh
-      - name: Build the package
-        run: sh tools/linux-package.sh
-      - name: Install, try and remove
-        run: sh tests/linux-install.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Engine
+        run: dotnet run --project src/Tests -c Release
+      - name: Live test compiles
+        run: dotnet build src/Live -c Release
+      - name: Make the downloads
+        run: dotnet run --project src/Tools -- package
+      - name: App
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q && sudo apt-get install -yq xvfb; fi
+          dotnet run --project src/Tools -- ui
+      - name: Plugin
+        run: |
+          for name in logic plugin session inspector; do node "tests/$name.test.js"; done
+          if [ "$RUNNER_OS" = Windows ]; then
+            export HOPSCURA_ENGINE="$PWD/build/win-x64/hopscura-engine.exe" DECK_SENT="$PWD/build/sent.txt"
+            node tests/deck.test.js
+            dotnet run --project src/Tests -c Release -- --sent build/sent.txt
+          fi
+      - name: Linux scripts
+        if: runner.os == 'Linux'
+        run: |
+          shellcheck -S warning src/Linux/install.sh src/Linux/dns-rules src/Linux/entry-rules tests/linux-install.sh
+          sh tests/linux-install.sh

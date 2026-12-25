@@ -10,19 +10,22 @@ const uuid='com.nimloft.obscura';
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
 test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   let socket,now=Date.now();
-  const logged=[],frames=[],loops=[],files=new Map(),scripts=[],written=new Map(),asked=[];
-  const helper={mine:'installed',theirs:'installed'};
+  const logged=[],frames=[],loops=[],files=new Map(),runs=[],written=new Map(),asked=[];
+  // The helper that is installed: its version, and its contents next to those of the plugin's own.
+  const helper={version:'1.0.0',same:true};
   files.set('manifest.json','{"Version":"1.0.0.0"}');
-  let inspector='',offline=false;
+  let offline=false;
   class Socket extends EventEmitter{
     constructor(){super();socket=this}
     send(s){frames.push(JSON.parse(s))}
   }
   const name=f=>path.basename(f);
   const fakeFs={
-    mkdirSync(){},existsSync(){return false},
+    mkdirSync(){},existsSync(f){return f.endsWith('hopscura-engine.exe')||files.has(name(f))},
+    readdirSync(){return [...files.keys()].filter(f=>f==='Travel.json')},
+    createReadStream(f){const s=new EventEmitter();setImmediate(()=>{s.emit('data',helper.same||f.includes('sdPlugin')?'installed':'other');s.emit('end')});return s},
     readFileSync(f){
-      if(f.endsWith('.cmd')||f.endsWith('.ps1')||f.endsWith('.cs'))return Buffer.from(f.endsWith('run.ps1')?helper[f.includes('sdPlugin')?'mine':'theirs']:'installed');
+      if(name(f)==='version.txt')return 'Helper version: '+helper.version+'\n';
       if(!files.has(name(f))) throw Error('missing');
       return files.get(name(f));
     },
@@ -30,7 +33,7 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
       if(opts?.flag==='wx' && files.has(name(f))) throw Error('A VPN job is pending');
       files.set(name(f),data);written.set(name(f),now)
     },
-    statSync(f){if(!files.has(name(f)))throw Error('missing');return {mtimeMs:written.get(name(f))??now}},
+    statSync(f){if(f.endsWith('hopscura-engine.exe'))return {size:9,mtimeMs:helper.same?1:2};if(!files.has(name(f)))throw Error('missing');return {mtimeMs:written.get(name(f))??now}},
     renameSync(f,to){files.set(name(to),files.get(name(f)));files.delete(name(f))},
     unlinkSync(f){files.delete(name(f))}
   };
@@ -40,9 +43,8 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
     setImmediate(()=>{cb(res);res.emit('data','{"tag_name":"v9.0.0"}');res.emit('end')});
     return req;
   }},child_process:{execFile:(file,argv,options,cb)=>{
-    const at=argv.indexOf('-EncodedCommand');
-    if(at>=0)scripts.push(Buffer.from(argv[at+1],'base64').toString('utf16le'));
-    cb(null,at>=0?inspector:'','');
+    runs.push(path.basename(file)+' '+argv.join(' '));if(argv[0]==='--ask-setup'){helper.version='1.0.0';helper.same=true}
+    cb(null,'','');
   }}};
   vm.runInNewContext(fs.readFileSync(path.join(dir,'plugin.js'),'utf8'),{
     process:{env:{LOCALAPPDATA:dir},argv:[]},__dirname:dir,Buffer,
@@ -168,12 +170,12 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   assert.equal((await claim()).exit,undefined,'connected again after a manual disconnect');
   await tick();
   settings('off');
-  // The shared limit: only valid numbers reach the registry.
-  inspector='limits=100,40\r\nupdates=\r\nTravel\r\n';scripts.length=0;
+  // The shared limit: only valid numbers reach the settings.
+  files.set('Travel.json','{}');
   send('sendToPlugin','connect',{slowLimits:{percent:"1'; calc",extra:40}});await wait();
-  assert.ok(!scripts.some(s=>s.includes('calc')));
+  assert.ok(![...files.values()].some(s=>s.includes('calc')));assert.equal(files.has('SlowPercent.json'),false);
   send('sendToPlugin','connect',{slowLimits:{percent:100,extra:40}});await wait();
-  assert.ok(scripts.some(s=>/SlowPercent '100'.*SlowExtraMs '40'/.test(s)));
+  assert.equal(files.get('SlowPercent.json'),'100');assert.equal(files.get('SlowExtraMs.json'),'40');
   await wait();await wait();
   const replies=()=>frames.filter(f=>f.event==='sendToPropertyInspector').map(f=>f.payload);
   const reply=replies().filter(p=>p.profiles).at(-1);
@@ -186,7 +188,7 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   now+=2*86400000;offline=true;await list();assert.equal(asked.length,2);assert.equal(replies().at(-1).update,'9.0.0');
   offline=false;now+=1800000;await list();assert.equal(asked.length,2);
   now+=1800001;await list();assert.equal(asked.length,3);
-  now+=2*86400000;inspector=inspector.replace('updates=','updates=0');
+  now+=2*86400000;files.set('CheckUpdates.json','0');
   send('sendToPlugin','connect',{listProfiles:true});await wait();await wait();
   assert.equal(asked.length,3);assert.equal(replies().at(-1).update,undefined);
   assert.deepEqual({...reply.slowLimits},{percent:100,extra:40});assert.deepEqual([...reply.profiles],['Travel']);
@@ -221,15 +223,16 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   now+=16000;files.set('request.json','unclaimed');loops[0]();await wait();
   assert.equal(files.has('request.json'),false,'an unclaimed request is removed');
   // A helper from a newer app is kept, an older one is replaced.
-  const setups=()=>scripts.filter(s=>s.includes('setup.ps1')).length,before2=setups();
-  helper.mine='# Helper version: 1.0.0';helper.theirs='# Helper version: 1.1.0';
+  const setups=()=>runs.filter(s=>s==='hopscura-engine.exe --ask-setup').length,before2=setups();
+  helper.version='1.1.0';helper.same=false;
   now+=16000;loops[0]();await wait();
   assert.equal((await request('privacy')).action,'privacy');assert.equal(setups(),before2);
   await finish({stage:'error',text:'SECRET 192.0.2.7'});
-  helper.theirs='# Helper version: 0.9.0';send('keyUp','privacy');await wait();await wait();
+  helper.version='0.9.0';send('keyUp','privacy');for(let i=0;i<9;i++)await wait();
   assert.equal(setups(),before2+1);
   await tick({state:'unknown',missing:true});now+=20000;await tick({state:'unknown',missing:true});
   assert.match(key(),/installed/);
+  assert.ok(!runs.some(s=>/powershell|cmd\.exe/i.test(s)));
   // Stream Deck keeps what a plugin prints. That never has a server, a country, an address or a message in it.
   assert.ok(logged.some(l=>l.includes('started connectExit'))&&logged.some(l=>l.includes('failed privacy')));
   assert.doesNotMatch(logged.join('\n'),/SECRET|192\.0|mullvad-|[a-z]{2}-[a-z]{3}-wg|Amsterdam|[{}]/);

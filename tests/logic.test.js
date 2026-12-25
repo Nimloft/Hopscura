@@ -17,7 +17,7 @@ test('versions: helper lines, tags, and which is newer', () => {
   // A release that changes the helper has to carry its own number, or the app and plugin replace each other's.
   const read = (f) => fs.readFileSync(path.join(bin, '..', f), 'utf8');
   // The fourth part is the plugin's own build number: Stream Deck only installs a file with a higher version.
-  assert.equal(L.parseVersion(read('elevated/run.ps1')).join('.'), JSON.parse(read('manifest.json')).Version.split('.').slice(0, 3).join('.'));
+  assert.equal(/<Version>([\d.]+)</.exec(read('../src/Directory.Build.props'))[1], JSON.parse(read('manifest.json')).Version.split('.').slice(0, 3).join('.'));
 });
 
 test('normalizeCountries: codes, separators, UK, regions, junk', () => {
@@ -41,7 +41,7 @@ test('buildRequest: defaults to the fastest exit abroad', () => {
   assert.deepEqual(L.buildRequest('connect', {}), { action: 'connect', where: 'International', method: 'fastest', samples: 5, countries: '', exclude: '' });
 });
 
-test('buildRequest: settings map onto the request run.ps1 accepts', () => {
+test('buildRequest: settings map onto the request the helper accepts', () => {
   const r = L.buildRequest('connect', { where: 'Countries', countries: 'de nl', exclude: 'us', method: 'test', speed: 'quick' });
   assert.deepEqual(r, { action: 'connect', where: 'International', method: 'test', samples: 3, countries: 'DE,NL', exclude: 'US' });
   assert.equal(L.buildRequest('connect', { where: 'Local' }).where, 'Local');

@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <!-- Everything Hopscura does, without an interface. No packages. -->
+ <PropertyGroup><AssemblyName>Hopscura.Engine</AssemblyName><RootNamespace>Hopscura</RootNamespace></PropertyGroup>
+</Project>

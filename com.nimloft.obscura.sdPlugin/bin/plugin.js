@@ -2,13 +2,9 @@
 /*
  * Hopscura for Stream Deck.
  *
- * Obscura's service only takes commands from an Administrator, so the plugin does not run Hopscura itself.
- * A one-time setup (one Windows prompt) copies the tool into C:\ProgramData\Hopscura, which only
- * Administrators can change, and registers two scheduled tasks that run it elevated:
- *   "Hopscura"          one run: connect, connect to one exit, or disconnect, as request.json asks
- *   "Hopscura Monitor"  while Stream Deck runs: Obscura's state, exit and latency, written to state.json
- * Ranking for the dial's list needs no rights: the plugin runs its own copy of the tool with -RankOnly.
- * Without the monitor (before setup), connected or not is read from the routing table.
+ * Obscura's service only takes commands from an Administrator, so the plugin asks its helper, hopscura-engine.exe.
+ * A one-time setup (one Windows prompt) copies it into C:\ProgramData\Hopscura, which only Administrators can change,
+ * and registers two scheduled tasks: "Hopscura" does what request.json asks, "Hopscura Monitor" writes state.json.
  *
  * Actions: the key (com.nimloft.obscura.connect) and the Stream Deck + dial (com.nimloft.obscura.picker).
  * The plugin id keeps its original name: Stream Deck ties every placed key and dial to it.
@@ -18,6 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const https = require('https');
+const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { Socket } = require('./ws');
 const { renderKey, renderStrip, wrap, dataUrl } = require('./render');
@@ -40,9 +37,9 @@ const F = (n) => path.join(DATA, n);
 const STATUS = F('status.json'), REQUEST = F('request.json'), CANCEL = F('cancel'), RUNINFO = F('run.json');
 const STATE = F('state.json'), HEARTBEAT = F('heartbeat');
 const PICKER = F('picker.json'), PICKER_STATUS = F('picker-status.json'), PICKER_CANCEL = F('picker-cancel');
-const ELEVATED_FILES = ['run.ps1', 'Hopscura.cmd', 'DnsRelay.cs', 'DnsProxy.cs'];
+const ENGINE = path.join(BUNDLED, 'hopscura-engine.exe');
+const SETTINGS = F('settings');
 const SYS = process.env.SystemRoot || 'C:\\Windows';
-const POWERSHELL = path.join(SYS, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const SCHTASKS = path.join(SYS, 'System32', 'schtasks.exe');
 const ROUTE = path.join(SYS, 'System32', 'ROUTE.EXE');
 const LONG_PRESS_MS = 700;
@@ -124,27 +121,29 @@ function run(file, argv, timeout = 15000) {
     });
   });
 }
-const ps = (script, timeout) => run(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-  '-EncodedCommand', Buffer.from(`$ProgressPreference = 'SilentlyContinue'; ${script}`, 'utf16le').toString('base64')], timeout);
-const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 /* ------------------------------------------------------------------ setup */
+let compared = { look: '', same: false };
+const hash = (f) => new Promise((resolve, reject) => {
+  const h = crypto.createHash('sha256');
+  fs.createReadStream(f).on('error', reject).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex')));
+});
 async function setupIsCurrent() {
   for (const t of [TASK, MONITOR_TASK]) if ((await run(SCHTASKS, ['/query', '/tn', t])).code !== 0) return false;
-  // The app and the plugin share the helper. Keep one installed by a newer version of either.
+  const files = [ENGINE, path.join(INSTALLED, 'hopscura-engine.exe')];
   try {
-    const [mine, theirs] = [BUNDLED, INSTALLED].map((d) => fs.readFileSync(path.join(d, 'run.ps1')).toString('utf8'));
-    if (L.isNewer(theirs, mine)) return true;
+    // The app and the plugin share the helper. Keep one installed by a newer version of either.
+    if (fs.existsSync(files[1]) && L.isNewer(fs.readFileSync(path.join(INSTALLED, 'version.txt'), 'utf8'), VERSION)) return true;
+    const at = files.map((f) => fs.statSync(f));
+    if (at[0].size !== at[1].size) return false;
+    // The file is large, so it is only read again when one of them changed.
+    const look = at.map((s) => s.size + ' ' + s.mtimeMs).join(' ');
+    if (look !== compared.look) compared = { look, same: await hash(files[0]) === await hash(files[1]) };
+    return compared.same;
   } catch (_) { return false; }
-  for (const f of ELEVATED_FILES) {
-    try {
-      if (!fs.readFileSync(path.join(BUNDLED, f)).equals(fs.readFileSync(path.join(INSTALLED, f)))) return false;
-    } catch (_) { return false; }
-  }
-  return true;
 }
 
-// Runs setup.ps1 elevated: one Windows prompt. Windows itself says where PowerShell is, not a variable another program can set.
+// The helper installs itself after one Windows prompt.
 // Resolves true if it finished without error.
 let installing=false;
 async function refreshSetup(){
@@ -157,9 +156,7 @@ async function refreshSetup(){
   } finally { installing=false; }
 }
 async function runSetup() {
-  const inner = `-NoProfile -ExecutionPolicy Bypass -File "${path.join(BUNDLED, 'setup.ps1')}" -Source "${BUNDLED}"`;
-  const r = await ps(`try { $p = Start-Process -FilePath ([Environment]::SystemDirectory + '\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -Wait -PassThru -WindowStyle Hidden ` +
-    `-ArgumentList ${q(inner)}; exit $p.ExitCode } catch { exit 1223 }`, 180000);
+  const r = await run(ENGINE, ['--ask-setup'], 180000);
   log('setup exit', r.code);
   return r.code === 0;
 }
@@ -313,7 +310,7 @@ function pollJob() {
   if (s) job.status = s;
   if (s && TERMINAL.includes(s.stage)) { finish(s); return; }
   const now = Date.now();
-  // Follow run.ps1's process id: language-independent, and it notices a run that dies without a word.
+  // Follow the helper's process id: language-independent, and it notices a run that dies without a word.
   const info = readJson(RUNINFO);
   // Not one that started before this: a short task may have ended a moment ago.
   if (info && info.time >= job.started - 100) job.pid = info.pid;
@@ -372,25 +369,20 @@ function startRanking(settings,onRanked) {
   if (picker.ranking) return;
   let req;
   try { req = L.buildRequest('connect', settings); } catch (e) { picker.error = e.message; return; }
-  const options = (req.separateCountries ? '-SeparateCountries ' : '') +
-    (req.strictCountries ? '-StrictCountries ' : '') + (req.privacyMode ? '-PrivacyMode ' : '') +
-    (req.bothHops ? '-BothHops ' + q(req.bothHops) + ' -AvoidCountries ' + q(req.avoidCountries) + ' ' : '') +
-    (req.profile ? '-ProfileName ' + q(req.profile) + ' ' : '') +
-    (req.clearRelayFilter ? '-ClearRelayFilter ' : '') +
-    (req.entryServer ? '-EntryServer ' + q(req.entryServer) + ' ' : '') +
-    (req.excludeHosts ? '-ExcludeProvider ' + q(req.excludeHosts) + ' ' : '') +
-    (req.ownedOnly ? '-OwnedOnly ' : '') +
-    '-RelayCountries ' + q(req.relayCountries || '') + ' -ExcludeRelays ' + q(req.excludeRelays || '') + ' ';
+  const options = ['-Where', req.where, '-RankOnly', '-Learned', '-Top', '10', '-Samples', String(req.samples)];
+  const give = (name, value) => { if (value === true) options.push(name); else if (value) options.push(name, String(value)); };
+  give('-SeparateCountries', req.separateCountries); give('-StrictCountries', req.strictCountries); give('-PrivacyMode', req.privacyMode);
+  if (req.bothHops) { give('-BothHops', req.bothHops); give('-AvoidCountries', req.avoidCountries); }
+  give('-ProfileName', req.profile); give('-ClearRelayFilter', req.clearRelayFilter); give('-EntryServer', req.entryServer);
+  give('-ExcludeProvider', req.excludeHosts); give('-OwnedOnly', req.ownedOnly); give('-RelayCountries', req.relayCountries); give('-ExcludeRelays', req.excludeRelays);
+  give('-ExitCountries', req.countries); give('-ExcludeCountries', req.exclude);
   const signature = JSON.stringify(settings);
   remove(PICKER_STATUS); remove(PICKER_CANCEL);
-  const tool = path.join(BUNDLED, 'Hopscura.cmd');
   const resultFile=onRanked?F('automatic.json'):PICKER;
   const started = Date.now();
   picker.ranking = { started, status: null };
   picker.error = null;
-  ps(`& ([ScriptBlock]::Create([IO.File]::ReadAllText(${q(tool)}))) -Where ${req.where} -RankOnly -Learned -Top 10 -Samples ${req.samples} ` +
-    options + `-ExitCountries ${q(req.countries)} -ExcludeCountries ${q(req.exclude)} -ResultFile ${q(resultFile)} ` +
-    `-StatusFile ${q(PICKER_STATUS)} -CancelFile ${q(PICKER_CANCEL)} *> $null`, 180000).then(() => {
+  run(ENGINE, [...options, '-ResultFile', resultFile, '-StatusFile', PICKER_STATUS, '-CancelFile', PICKER_CANCEL], 180000).then(() => {
     picker.ranking = null;
     const r = readJson(resultFile);
     const s = readJson(PICKER_STATUS);
@@ -590,21 +582,19 @@ function latestVersion() {
 }
 
 // What the settings page shows besides the key's own settings: saved profile names and the shared latency limit.
-const SETTINGS_KEY = 'HKCU:\\Software\\Hopscura';
-const LEGACY_KEY = 'HKCU:\\Software\\ObscuraTool';   // until the helper has moved it
+const saved1 = (name) => { try { return fs.readFileSync(path.join(SETTINGS, name + '.json'), 'utf8').trim().replace(/^"|"$/g, ''); } catch (_) { return ''; } };
+function keep(name, value) {
+  const file = path.join(SETTINGS, name + '.json'), next = file + '.' + process.pid + '.tmp';
+  fs.mkdirSync(SETTINGS, { recursive: true }); fs.writeFileSync(next, String(value)); fs.renameSync(next, file);
+}
 function sendInspectorData(action, context) {
-  return ps(`$k='${SETTINGS_KEY}'; $p="$k\\Profiles"; if(!(Test-Path $p)){$p='${LEGACY_KEY}\\Profiles'}; ` +
-    '$v=Get-ItemProperty $k -ErrorAction SilentlyContinue; "limits=$($v.SlowPercent),$($v.SlowExtraMs)"; "updates=$($v.CheckUpdates)"; ' +
-    '(Get-Item -LiteralPath $p -ErrorAction SilentlyContinue).Property').then(({ stdout }) => {
-    const lines = stdout.split(/\r?\n/);
-    const saved = /^limits=(\d+),(\d+)$/.exec(lines[0] || '');
-    const slowLimits = (saved && L.slowLimits({ percent: saved[1], extra: saved[2] })) || { percent: 50, extra: 20 };
-    const profiles = lines.slice(2).filter(name => /^[a-z0-9_-]{1,32}$/i.test(name)).sort();
+    const slowLimits = L.slowLimits({ percent: saved1('SlowPercent'), extra: saved1('SlowExtraMs') }) || { percent: 50, extra: 20 };
+    let profiles = [];
+    try { profiles = fs.readdirSync(path.join(SETTINGS, 'profiles')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter((n) => /^[a-z0-9_-]{1,32}$/i.test(n)).sort(); } catch (_) { /* none yet */ }
     const baseline = obscura.source === 'monitor' && obscura.state === 'connected' ? obscura.baseline ?? null : null;
     send({ event: 'sendToPropertyInspector', action, context, payload: { profiles, slowLimits, baseline } });
-    if (lines[1] === 'updates=0') return;           // Turned off in the app.
+    if (saved1('CheckUpdates') === '0') return;           // Turned off in the app.
     latestVersion().then((update) => { if (update) send({ event: 'sendToPropertyInspector', action, context, payload: { update } }); });
-  });
 }
 
 ws.on('open', () => {
@@ -628,9 +618,8 @@ ws.on('message', (text) => {
       if (action === KEY && payload.slowLimits) {
         const limits = L.slowLimits(payload.slowLimits);
         if (limits) {
-          ps(`$k='${SETTINGS_KEY}'; if(!(Test-Path $k)){$null=New-Item $k -Force}; ` +
-            `Set-ItemProperty $k SlowPercent '${limits.percent}'; Set-ItemProperty $k SlowExtraMs '${limits.extra}'`)
-            .then(() => sendInspectorData(action, context));
+          try { keep('SlowPercent', limits.percent); keep('SlowExtraMs', limits.extra); } catch (e) { log('limits', e.code); }
+          sendInspectorData(action, context);
         } else sendInspectorData(action, context);
       }
       break;

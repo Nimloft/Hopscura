@@ -1,6 +1,6 @@
 'use strict';
-// Runs the real plugin for tests/live.ps1, with the installed helper and the real VPN. Only Stream Deck itself is a stand-in.
-// Each line in is a command, and gets one line back: {"do":"add","id":"k","type":"connect","settings":{}}.
+// Runs the real plugin with the installed helper and the real VPN. Only Stream Deck itself is a stand-in.
+// DECK_PLUGIN is the unpacked plugin. Each line in is a command, and gets one line back: {"do":"add","id":"k","type":"connect","settings":{}}.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{open,until}=require('./streamdeck');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'hopscura-live-deck-')),hook=path.join(temp,'hook.js');
 // The history of your own keys stays as it is: this copy of the plugin keeps its sessions elsewhere.

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <!-- The terminal version, which is also the helper. One file. -->
+ <PropertyGroup>
+  <OutputType>Exe</OutputType>
+  <AssemblyName>hopscura-engine</AssemblyName>
+  <RootNamespace>Hopscura</RootNamespace>
+  <!-- The helper runs with rights, so nothing the person's settings name may be loaded into it. -->
+  <StartupHookSupport>false</StartupHookSupport>
+  <EventSourceSupport>false</EventSourceSupport>
+ </PropertyGroup>
+ <ItemGroup><ProjectReference Include="../Engine/Engine.csproj"/></ItemGroup>
+</Project>

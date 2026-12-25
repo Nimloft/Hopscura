@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <!-- Tests the installed helper with the real VPN. -->
+ <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>hopscura-live</AssemblyName><RootNamespace>Hopscura</RootNamespace></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../Engine/Engine.csproj"/></ItemGroup>
+</Project>

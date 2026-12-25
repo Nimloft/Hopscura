@@ -3,6 +3,8 @@
 // Every program the plugin would start is replaced, so nothing here reaches Obscura, Windows' tasks, the registry or the internet.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawn,execFile}=require('node:child_process'),{open,sleep,until,plugin,ID}=require('./streamdeck');
+// The real engine, built for this system. DECK_SENT names a file for everything the plugin asked the helper, for hopscura-tests --sent.
+const engine=process.env.HOPSCURA_ENGINE||path.join(plugin,'elevated','hopscura-engine.exe');
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'hopscura-deck-'));
 // Windows refuses to replace a file while another program reads it.
 const replace=(from,to)=>{for(let i=0;;i++){try{return fs.renameSync(from,to)}catch(e){if(i>200)throw e;Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5)}}};
@@ -42,29 +44,31 @@ cp.execFile=(file,argv,options,cb)=>{
     return done(0);
   }
   if(exe==='route.exe')return done(0,'');
-  const at=argv.indexOf('-EncodedCommand');if(exe!=='powershell.exe'||at<0){note('unknown',[file,...argv]);return done(1)}
-  const script=Buffer.from(argv[at+1],'base64').toString('utf16le');
-  if(script.includes('setup.ps1')){const ok=!world().refuse;note('setup',ok);
+  if(exe!=='hopscura-engine.exe'){note('unknown',[file,...argv]);return done(1)}
+  if(argv[0]==='--ask-setup'){const ok=!world().refuse;note('setup',ok);
     if(ok){const to=path.join(process.env.ProgramData,'Hopscura');fs.cpSync(process.env.DECK_HELPER,to,{recursive:true});fs.writeFileSync(process.env.DECK_WORLD,JSON.stringify({...world(),installed:true}))}
     return done(ok?0:1223);}
-  if(script.includes('-RankOnly')){note('rank',script);const to=/-ResultFile '([^']+)'/.exec(script)[1],w=world();
+  if(argv.includes('-RankOnly')){note('rank',argv);const to=argv[argv.indexOf('-ResultFile')+1],w=world();
     if(!w.norank)fs.writeFileSync(to,JSON.stringify({time:Date.now(),exits:['mullvad-nl-ams-wg-005','mullvad-de-fra-wg-001','mullvad-se-sto-wg-001'].map((id,i)=>({id,...place(id),ms:20+i}))}));
     return setTimeout(()=>done(0),200);}
-  if(script.includes('SlowPercent')){note('registry',script);return done(0,'limits=60,25\\r\\nupdates=0\\r\\nTravel\\r\\nWork\\r\\n')}
-  note('unknown',script);done(1);
+  note('unknown',argv);done(1);
 };
 cp.spawn=cp.exec=cp.fork=(...a)=>{note('unknown',a.map(String));throw Error('not allowed')};
 https.get=()=>{const r=new EventEmitter();r.destroy=()=>{};note('web',1);setImmediate(()=>{r.emit('error',Error('offline'));r.emit('close')});return r};
 `;
+// A copy of the plugin with a stand-in for the helper's program, which is only in the packed one.
+const copy=path.join(temp,'plugin');fs.cpSync(plugin,copy,{recursive:true});fs.rmSync(path.join(copy,'elevated'),{recursive:true});fs.mkdirSync(path.join(copy,'elevated'));
+fs.writeFileSync(path.join(copy,'elevated','hopscura-engine.exe'),'engine');fs.writeFileSync(path.join(copy,'elevated','version.txt'),'Helper version: 0.0.1\n');
 const hook=path.join(temp,'hook.js');fs.writeFileSync(hook,HOOK);
 
 async function deck(name,world={},installed=true){
   const home=path.join(temp,name);
   const worldFile=path.join(home,'world.json'),logFile=path.join(home,'log'),program=path.join(home,'ProgramData');
   fs.mkdirSync(path.join(home,'local'),{recursive:true});fs.mkdirSync(program);fs.writeFileSync(logFile,'');
-  if(installed)fs.cpSync(path.join(plugin,'elevated'),path.join(program,'Hopscura'),{recursive:true});
+  if(installed)fs.cpSync(path.join(copy,'elevated'),path.join(program,'Hopscura'),{recursive:true});
+  const kept=path.join(home,'local','Hopscura','settings');fs.mkdirSync(path.join(kept,'profiles'),{recursive:true});for(const [n,v] of Object.entries({SlowPercent:'60',SlowExtraMs:'25',CheckUpdates:'0','profiles/Travel':'{}','profiles/Work':'{}'}))fs.writeFileSync(path.join(kept,n+'.json'),v);
   let now={installed,...world};const put=()=>{fs.writeFileSync(worldFile+'.tmp',JSON.stringify(now));replace(worldFile+'.tmp',worldFile)};put();
-  const d=await open(name,['--require',hook],{LOCALAPPDATA:path.join(home,'local'),ProgramData:program,DECK_WORLD:worldFile,DECK_LOG:logFile,DECK_HELPER:path.join(plugin,'elevated')});
+  const d=await open(name,['--require',hook],{LOCALAPPDATA:path.join(home,'local'),ProgramData:program,DECK_WORLD:worldFile,DECK_LOG:logFile,DECK_HELPER:path.join(copy,'elevated'),DECK_PLUGIN:copy});
   d.world=w=>{now={...now,installed:true,...w};put()};
   d.log=k=>fs.readFileSync(logFile,'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l)).filter(l=>!k||l.k===k).map(l=>l.v);
   // What the helper is asked, then the result has to be on the key.
@@ -189,7 +193,7 @@ if(edge&&typeof WebSocket==='function')parts['the settings pages in Edge']=()=>r
     await page.set('profile','Travel');await until(()=>d.keys.get('k').settings.profile==='Travel','the profile is saved');
     d.world({monitor:{renamed:[{from:'Travel',to:'Trip'}]}});await until(()=>page('document.getElementById("profile").value==="Trip"'),'the open page shows the new name');
     await page.set('showExit',true);await until(()=>d.keys.get('k').settings.showExit===true,'a later change');assert.equal(d.keys.get('k').settings.profile,'Trip');
-    await page.set('slowPercent','80');await until(()=>d.log('registry').some(s=>/SlowPercent '80'/.test(s)),'the shared limit');
+    await page.set('slowPercent','80');await until(()=>fs.readFileSync(path.join(temp,d.name,'local','Hopscura','settings','SlowPercent.json'),'utf8')==='80','the shared limit');
     await until(()=>page('!animate.disabled'),'the animation box');await page.set('animate',false);await until(()=>d.shared.animate===false,'animation off');
     await page.open(d,'p','pi.html');await page.set('where','Local');await until(()=>d.keys.get('p').settings.where==='Local','the dial saves');assert.ok(await page('[...document.querySelectorAll(".keyOnly")].every(e=>e.classList.contains("hidden"))'));
     for(const [id,want] of Object.entries({favorite:{server:'de-fra-wg-001'},timer:{mode:'pause',minutes:'45'},firewall:{firewallMode:'refresh'},dns:{dnsAction:'set',dnsProvider:'adguard',dnsMinutes:'9'}})){
@@ -199,27 +203,15 @@ if(edge&&typeof WebSocket==='function')parts['the settings pages in Edge']=()=>r
   });
 });
 
-// ---- The real run.ps1 has to accept everything the plugin sent, with the engine replaced by one that only takes its options.
-const ACCEPT=`$ErrorActionPreference='Stop'; $here=$env:DECK_HELPER; $data="$env:LOCALAPPDATA\\Hopscura"; $null=New-Item -ItemType Directory -Force $data
-$engine=[scriptblock]::Create([IO.File]::ReadAllText("$here\\Hopscura.cmd"))
-$stub=[scriptblock]::Create($engine.Ast.ParamBlock.Extent.Text+"\`r\`n[IO.File]::WriteAllText(\`$StatusFile,'{\`"stage\`":\`"connected\`"}')")
-$run=[IO.File]::ReadAllText("$here\\run.ps1").Replace('& $tool','& $stub').Replace('exit 1','return').Replace('$PSScriptRoot',"'$here'").Replace('$PSCommandPath',"'$here\\run.ps1'").Replace("'HKCU:\\Software\\Hopscura'","'HKCU:\\Software\\HopscuraNone'")
-$run=[scriptblock]::Create($run); $n=0
-$all=[IO.File]::ReadAllText("$env:LOCALAPPDATA\\all.json") | ConvertFrom-Json
-foreach ($r in $all.requests) { [IO.File]::WriteAllText("$data\\request.json",$r); [IO.File]::Delete("$data\\status.json"); & $run *> $null
-  $end=[IO.File]::ReadAllText("$data\\status.json") | ConvertFrom-Json; if ($end.stage -ne 'connected') { "REFUSED $r $($end.text)" }; $n++ }
-foreach ($r in $all.ranks) { $s=$r -replace '\\(\\[ScriptBlock\\]::Create\\(\\[IO\\.File\\]::ReadAllText\\(.*?\\)\\)\\)','$stub'; $f=[regex]::Match($r,"-StatusFile '([^']+)'").Groups[1].Value; [IO.File]::Delete($f)
-  try { & ([scriptblock]::Create($s)) } catch { "RANKING $_" }; if (![IO.File]::Exists($f)) { "RANKING did not run: $s" }; $n++ }
-"DONE $n"`;
 test('the plugin as a real process',{timeout:170000,concurrency:true},async t=>{
   try{
     await Promise.all(Object.entries(parts).map(([name,act])=>t.test(name,act)));
-    await t.test('the helper accepts all of it',async()=>{
-      const home=path.join(temp,'accept');fs.mkdirSync(home);const all={requests:[...new Set(requests.map(r=>JSON.stringify(r)))],ranks:[...new Set(ranks)]};
-      assert.ok(all.requests.length>=20&&all.ranks.length>=2,`${all.requests.length} requests, ${all.ranks.length} rankings`);
-      fs.writeFileSync(path.join(home,'all.json'),JSON.stringify(all));fs.writeFileSync(path.join(home,'accept.ps1'),ACCEPT);
-      const out=await new Promise(r=>execFile('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(home,'accept.ps1')],{env:{...process.env,LOCALAPPDATA:home,DECK_HELPER:path.join(plugin,'elevated')}},(e,a,b)=>r(a+b)));
-      assert.equal(out.trim(),'DONE '+(all.requests.length+all.ranks.length));
+    await t.test('the engine takes every ranking',{skip:!fs.existsSync(engine)&&'hopscura-engine is not built'},async()=>{
+      const all=[...new Set(ranks.map(r=>JSON.stringify(r)))].map(r=>JSON.parse(r));fs.writeFileSync(process.env.DECK_SENT||path.join(temp,'sent.txt'),[...new Set(requests.map(r=>JSON.stringify(r)))].join('\n'));
+      assert.ok(requests.length>=20&&all.length>=2,requests.length+' requests, '+all.length+' rankings');
+      await Promise.all(all.map((r,i)=>new Promise((good,bad)=>{const home=path.join(temp,'rank'+i);fs.mkdirSync(path.join(home,'settings','profiles'),{recursive:true});for(const n of ['Travel','Work'])fs.writeFileSync(path.join(home,'settings','profiles',n+'.json'),'{"where":"Abroad","countries":"","exclude":"FR","relay":{"only":"","exclude":"FR"},"privacy":true}');const a=r.map(x=>/\.json$|picker-cancel$/.test(x)?path.join(home,path.basename(x)):x);
+        execFile(engine,a,{timeout:60000,env:{...process.env,HOPSCURA_HOME:home,HOPSCURA_NOIMPORT:'1'}},(e,out,err)=>{let st={};try{st=JSON.parse(fs.readFileSync(path.join(home,'picker-status.json')))}catch{}
+          const said=out+err+(st.text||'');/unknown|needs a value|must be one of|takes a number/i.test(said)||!st.stage?bad(Error(a.join(' ')+': '+said.slice(0,300))):good()})})));
     });
   }finally{for(let i=0;i<20;i++){try{fs.rmSync(temp,{recursive:true,force:true});break}catch{await sleep(250)}}}
 });

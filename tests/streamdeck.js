@@ -33,7 +33,7 @@ async function open(name,flags,env){
     sock.on('close',()=>{socks.delete(sock);if(page&&d.pages.get(page)===sock)d.pages.delete(page)});
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));d.port=server.address().port;
-  d.process=spawn(process.env.DECK_NODE||process.execPath,[...flags,path.join(plugin,'bin','plugin.js'),'-port',d.port,'-pluginUUID','PLUGIN','-registerEvent','registerPlugin','-info','{}'],{env:{...process.env,...env},stdio:['ignore','pipe','pipe']});
+  d.process=spawn(process.env.DECK_NODE||process.execPath,[...flags,path.join(env.DECK_PLUGIN||process.env.DECK_PLUGIN||plugin,'bin','plugin.js'),'-port',d.port,'-pluginUUID','PLUGIN','-registerEvent','registerPlugin','-info','{}'],{env:{...process.env,...env},stdio:['ignore','pipe','pipe']});
   d.printed='';for(const s of [d.process.stdout,d.process.stderr])s.on('data',b=>d.printed+=b);
   const over=new Promise(r=>d.process.on('exit',code=>{d.ended=true;r(code)}));
   await until(()=>d.plugin,()=>name+': the plugin registers. It printed: '+d.printed);

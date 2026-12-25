@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Hopscura
-Comment=Choose, test and watch your Obscura VPN route
-Exec=hopscura-desktop
-Icon=hopscura
-Categories=Network;
-StartupWMClass=hopscura-desktop

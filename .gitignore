@@ -7,5 +7,8 @@ backup/
 /*.streamDeckPlugin
 /promo/
 /Preview.html
-# dnsproxy for Windows. tools/dnsproxy.ps1 fetches it.
-/com.nimloft.obscura.sdPlugin/elevated/dnsproxy-*.exe
+/build/
+/src/*/bin/
+/src/*/obj/
+# Only in the packed plugin
+/com.nimloft.obscura.sdPlugin/elevated/*.exe

@@ -2,16 +2,20 @@
 
 ## Hopscura 1.6.0
 
-DNS over QUIC on Windows, a profile for maximum privacy, and faster connections.
+Written anew in C#, with DNS over QUIC on Windows, a profile for maximum privacy, and faster connections.
 
-Install the 1.6.0 helper when Hopscura asks. The new DNS needs it.
+- **No more PowerShell.** The app, the background helper and the terminal version are now one C# program with everything they need inside. They start faster, and the same source makes the versions for Windows and Linux. The app looks and works the same.
+- **Updating from an earlier version.** Extract the ZIP into a new folder, open Hopscura and install the helper when it asks. Your settings, profiles, entry server rules, DNS provider and kill switch come along, and the old helper's scripts and tasks are removed. Afterwards you can delete the old folder. If you use the Stream Deck plugin, update it too. On Linux, run the new installer.
+- **Where settings are.** On Windows they are now files in `%LOCALAPPDATA%\Hopscura\settings`. The old ones in the registry stay as a backup until you remove Hopscura and choose to delete your saved data.
+- **The terminal** opens with `hopscura-engine.exe` instead of `Hopscura.bat` and `Hopscura.cmd`. The options have the same names. New are `-Status`, `-NewExit` and `-ProfileName` on Windows, and `-AutoSwitch` on Linux. In the menu, strict mode is now **G**, and **E** gives a new entry server.
+- The downloads are larger, because .NET is inside.
+
+### What else is new
 
 - **Maximum privacy.** A button on **Profiles** opens a new profile that is filled in already: two hops in different countries outside the Fourteen Eyes and outside your own, exits that Mullvad owns, no hosting company with both ends, strict mode, Privacy Mode and Obscura DNS. You can change all of it before you save. Under it, **Also for this PC** shows whether the kill switch, the post-quantum tunnel, packet padding and a new WireGuard key for every connection are on, and whether local networks behind your router are reached outside the VPN, with a button to change each. In the terminal, answer `Private` when you save a profile.
-- The menu of `Hopscura.bat` says **entry server** instead of relay, like everything else.
 - **Networks you have not trusted.** If connecting by itself fails, Hopscura tries four more times over about 18 minutes, for example until you have signed in to a hotel's network. It also connects when Obscura's service has stopped, and says so when Obscura does not answer. Disconnecting or cancelling yourself is still respected. This needs the new helper.
 - **DNS over QUIC and HTTP/3 on Windows.** Encrypted DNS now goes through dnsproxy, made by AdGuard, which comes with Hopscura. The first lookup of a new connection is a little quicker with Control D, NextDNS, AdGuard and Quad9. It can only send through the VPN. If it cannot reach your provider, Windows' own DNS over HTTPS takes over. **DNS** shows which one is in use. Install the new helper to use it.
 - **ECH works more often on Windows.** Windows' DNS cache can lose the key that browsers need to hide a site's name (Encrypted Client Hello), if the site's address is an alias. With encrypted DNS through dnsproxy, **Spread across providers** and **Hide my IP address**, Hopscura now prevents that.
-- The DNS task starts Windows PowerShell by its full path. This applies the next time you choose a DNS provider.
 - **Connecting is faster.** The server lists are read at the same time, exits that are too far away to win are pinged twice instead of five times, and Hopscura notices at once that Obscura is connected. On Windows, each round of pings also takes about half the time.
 - **Keys for the window.** **Ctrl+1** to **Ctrl+5** open the places in the sidebar, **Ctrl+Tab** the next page there, and **Esc** leaves a profile's form. The keyboard stays on the page when it changes.
 - **Overview opens faster.** The map and the skyline are kept, so it opens about six times as fast.
@@ -33,7 +37,7 @@ Install the 1.6.0 helper when Hopscura asks. The new DNS needs it.
 - The installer no longer stops because of a harmless warning. Removing Hopscura also removes its start at sign-in.
 - After disconnecting, Hopscura waits until the tunnel is really gone. Connecting again right away hangs less often because of that.
 
-Thank you to Pine ([devendra-ry](https://github.com/devendra-ry)) for reviewing 1.5.0 and fixing what they found: untrusted networks, the DNS task and the Linux version. The automatic tests on GitHub are theirs too.
+Thank you to Pine ([devendra-ry](https://github.com/devendra-ry)) for reviewing 1.5.0 and fixing what they found: untrusted networks and the Linux version. The automatic tests on GitHub are theirs too.
 
 ## Hopscura 1.5.0
 

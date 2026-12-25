@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <!-- The desktop app for Windows, Linux and Mac. -->
+ <PropertyGroup>
+  <OutputType>WinExe</OutputType>
+  <AssemblyName>Hopscura</AssemblyName>
+  <RootNamespace>Hopscura</RootNamespace>
+  <ApplicationIcon>Hopscura.ico</ApplicationIcon>
+  <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+ </PropertyGroup>
+ <ItemGroup>
+  <PackageReference Include="Avalonia" Version="12.2.2"/>
+  <PackageReference Include="Avalonia.Desktop" Version="12.2.2"/>
+  <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2"/>
+  <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2"/>
+  <PackageReference Include="FluentIcons.Resources.Avalonia" Version="2.1.348"/>
+  <ProjectReference Include="../Engine/Engine.csproj"/>
+  <AvaloniaResource Include="brand.png"/>
+ </ItemGroup>
+</Project>

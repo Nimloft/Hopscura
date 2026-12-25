@@ -1,18 +1,18 @@
 # Command-line options
 
-Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extracted ZIP. Examples that connect or apply a filter can interrupt the current connection.
+Open Command Prompt in the folder of the extracted ZIP. On Linux, the command is `hopscura`. Most commands need administrator rights on Windows. It asks for them and shows the result in a new window, or you can open Command Prompt as administrator. Examples that connect or apply a filter can interrupt the current connection.
 
 ```bat
-.\Hopscura.cmd -Where Local
-.\Hopscura.cmd -Where International -Action T
-.\Hopscura.cmd -Where Local -Action 1
-.\Hopscura.cmd -CountryCode US
-.\Hopscura.cmd -Where Local -RankOnly
-.\Hopscura.cmd -Where International -ExitCountries 'DE,NL' -Action 1
-.\Hopscura.cmd -Where International -ExcludeCountries US -Samples 3
-.\Hopscura.cmd -ExitId mullvad-nl-ams-wg-005
-.\Hopscura.cmd -LeakCheck
-.\Hopscura.cmd -Monitor -AutoSwitch
+hopscura-engine -Where Local
+hopscura-engine -Where International -Action T
+hopscura-engine -Where Local -Action 1
+hopscura-engine -CountryCode US
+hopscura-engine -Where Local -RankOnly
+hopscura-engine -Where International -ExitCountries DE,NL -Action 1
+hopscura-engine -Where International -ExcludeCountries US -Samples 3
+hopscura-engine -ExitId mullvad-nl-ams-wg-005
+hopscura-engine -LeakCheck
+hopscura-engine -Monitor -AutoSwitch
 ```
 
 | Option | Default | Meaning |
@@ -34,7 +34,10 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 | `-ExitCountries` | | Only exits in these countries, e.g. `DE,NL`. With `-Where International`, these may include your own |
 | `-ExcludeCountries` | | Never exits in these countries, e.g. `US,GB` |
 | `-ExitId` | | Connect to this exit, as Obscura names it (e.g. `mullvad-nl-ams-wg-005`), and exit |
-| `-SameCity` | | With `-Where` and `-Action 1`: move to another server in the city you are connected to |
+| `-Status` | | Show the connection now |
+| `-ProfileName` | | Connect with a saved profile |
+| `-NewExit` | | Move to another exit |
+| `-SameCity` | | Move to another server in the city you are connected to |
 | `-NewEntry` | | Keep the exit and move to another entry server. Skips the ones just used until the next normal connection. Needs administrator rights |
 | `-EntryServer` | | Only this entry server, e.g. `BRU-001`. Stays until you choose another or use `-ClearRelayFilter` |
 | `-Disconnect` | | Disconnect Obscura and exit |
@@ -52,7 +55,6 @@ Open Command Prompt in `com.nimloft.obscura.sdPlugin\elevated` inside the extrac
 | `-LogFile` | | Add the steps, times and numbers of a run to this file, without servers, places, addresses or names |
 | `-ResultFile` | | With a ranking: write the ranked exits as JSON to this file |
 | `-CancelFile` | | Stop the ranking or exit test when this file appears, keeping the connection as it was |
-| `-HeartbeatFile` | | With `-Monitor`: stop when this file has not been touched for 20 seconds |
 
 
 
@@ -62,55 +64,55 @@ Connections, drops and changes are added to `%LOCALAPPDATA%\Hopscura\events.ndjs
 
 ## Connection warnings
 
-`-Monitor` prints `LOSS` when three of the last five probes fail and `SLOW` when their median passes the limit. The limit is stored as `SlowPercent` (0 to 300, default 50) and `SlowExtraMs` (5 to 500, default 20) under `HKCU\Software\Hopscura`.
+`-Monitor` prints `LOSS` when three of the last five probes fail and `SLOW` when their median passes the limit. The limit is stored as `SlowPercent` (0 to 300, default 50) and `SlowExtraMs` (5 to 500, default 20) in `%LOCALAPPDATA%\Hopscura\settings`.
 
 ## Kill switch
 
 These commands need administrator rights.
 
 ```bat
-.\Hopscura.cmd -KillSwitch on
-.\Hopscura.cmd -KillSwitch status
-.\Hopscura.cmd -KillSwitch off
+hopscura-engine -KillSwitch on
+hopscura-engine -KillSwitch status
+hopscura-engine -KillSwitch off
 ```
 
 `-KillSwitch test` asks Windows whether it would accept the filters, then discards them without blocking anything.
 
-The filters go straight into the Windows Filtering Platform, so they do not appear in the Windows Firewall list. They allow Obscura, its tunnel, traffic inside this PC and what Windows needs to join a network. DNS to devices on your network stays blocked. Windows drops the filters when it restarts. The choice is stored as `KillSwitch` under `HKLM\SOFTWARE\Hopscura`.
+The filters go straight into the Windows Filtering Platform, so they do not appear in the Windows Firewall list. They allow Obscura, its tunnel, traffic inside this PC and what Windows needs to join a network. DNS to devices on your network stays blocked. Windows drops the filters when it restarts. The choice is stored as `KillSwitch.json` in `C:\ProgramData\Hopscura\state`.
 
 ## Shared route filters
 
 ```bat
-Hopscura.cmd -BothHops Abroad -AvoidCountries 'DE,NL' -PrivacyMode -RankOnly
-Hopscura.cmd -BothHops Exclude -AvoidCountries 'GB,US' -PrivacyMode -RankOnly
+hopscura-engine -BothHops Abroad -AvoidCountries DE,NL -PrivacyMode -RankOnly
+hopscura-engine -BothHops Exclude -AvoidCountries GB,US -PrivacyMode -RankOnly
 ```
 
 These commands preview a shortlist. Replace `-RankOnly` with `-CompareRoutes -SeparateCountries -StrictCountries` to compare three routes with different countries for each hop, connect to the best and enforce the selected route. This changes the entry server rules.
 
 ## DNS and settings
 
-From the ZIP, start `Hopscura.bat`, select **2** for VPN controls, then **4** for DNS or **5** for Obscura settings.
+Open `hopscura-engine.exe` and press **4** for DNS or **5** for Obscura settings.
 
-Obscura settings can also be changed directly, from an administrator PowerShell. Leave out `-TurnOn` to turn one off:
+Obscura settings can also be changed directly. Leave out `-TurnOn` to turn one off:
 
-```powershell
-.\Hopscura.cmd -ObscuraSetting tcp -TurnOn
-.\Hopscura.cmd -ObscuraSetting reconnect
+```bat
+hopscura-engine -ObscuraSetting tcp -TurnOn
+hopscura-engine -ObscuraSetting reconnect
 ```
 
 The settings are `quantum`, `padding`, `tcp`, `smallMtu` and `autoConnect`. `rotateKey` replaces the WireGuard key. `lan` reaches local networks behind your router, and applies at once. It adds routes for `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16` through the router while connected, and removes them when you disconnect.
 
-How often the key changes is stored as `KeyChange` (`daily` or `connect`) under `HKCU\Software\Hopscura`. Leave it empty for Obscura's own 30 days.
+How often the key changes is stored as `KeyChange` (`daily` or `connect`) in `%LOCALAPPDATA%\Hopscura\settings`. Leave it empty for Obscura's own 30 days.
 
-The DNS menu offers the same providers as the app. These commands need administrator rights and use PowerShell:
+The DNS menu offers the same providers as the app. These commands need administrator rights:
 
-```powershell
-.\Hopscura.cmd -DnsAction speed
-.\Hopscura.cmd -DnsAction pause
-.\Hopscura.cmd -DnsAction resume
+```bat
+hopscura-engine -DnsAction speed
+hopscura-engine -DnsAction pause
+hopscura-engine -DnsAction resume
 ```
 
-Any DNS other than Obscura's uses a scheduled task named **Obscura Custom DNS** running as SYSTEM. It updates Obscura's Windows name resolution policy while connected and checks that the provider answers. For encrypted DNS, the task answers at `127.0.0.54` and runs dnsproxy behind that as Local Service, with Windows filters that only let it reach this PC and VPN adapters. Hopscura's own listener passes lookups on to it. In answers for HTTPS records it sets the lifetime of aliases to 0, because Windows' cache would otherwise return the alias without the record. It tries DNS over QUIC first where the provider has it, then DNS over HTTPS, then DNS over TLS. If none works or dnsproxy stops, Windows' own DNS over HTTPS answers, and dnsproxy gets another chance every minute. Encrypted DNS needs Windows 11. Hopscura registers each server with fallback to unencrypted DNS turned off. For NextDNS, the task checks nearby servers through the tunnel and selects two, with anycast as a fallback. Returning to Obscura DNS removes the task and restores the DNS over HTTPS settings it changed.
+Any DNS other than Obscura's uses a scheduled task named **Hopscura DNS** running as SYSTEM. It updates Obscura's Windows name resolution policy while connected and checks that the provider answers. For encrypted DNS, the task answers at `127.0.0.54` and runs dnsproxy behind that as Local Service, with Windows filters that only let it reach this PC and VPN adapters. Hopscura's own listener passes lookups on to it. In answers for HTTPS records it sets the lifetime of aliases to 0, because Windows' cache would otherwise return the alias without the record. It tries DNS over QUIC first where the provider has it, then DNS over HTTPS, then DNS over TLS. If none works or dnsproxy stops, Windows' own DNS over HTTPS answers, and dnsproxy gets another chance every minute. Encrypted DNS needs Windows 11. Hopscura registers each server with fallback to unencrypted DNS turned off. For NextDNS, the task checks nearby servers through the tunnel and selects two, with anycast as a fallback. Returning to Obscura DNS removes the task and restores the DNS over HTTPS settings it changed.
 
 ## External services
 

@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Net;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+using Forms=System.Windows.Forms;
+
+// Profiles and the networks that use them.
+partial class Desktop {
+ // The open profile page: whether it differs from what is stored, and how to store it.
+ sealed class Editor {public bool Auto,Tried;public string Seen;public Func<string> Look;public string Name;public Func<bool> Changed;public Func<string> Save;}
+ bool MayLeave(){
+  if(editor==null || !editor.Changed())return true;
+  if(editor.Auto){
+   string why;try{editor.Save();return true;}catch(Exception e){why=e.Message;}
+   return Choose("Leave without saving your last change? "+why,false,"Leave")==0;
+  }
+  int answer=Choose("Save your changes to "+(editor.Name==""?"the new profile":editor.Name)+"?",false,"Save","Don't save");
+  return answer==1 || (answer==0 && editor.Save()!=null);
+ }
+ // Every profile with what it does. The form opens for one of them, or a new one.
+ void ProfileList(){
+  content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();var actions=Find<StackPanel>("PageActions");actions.Children.Clear();useTags.Clear();
+  Btn(actions,PrivateTitle,NewPrivate).ToolTip="A new profile that is filled in for maximum privacy. You can change it before you save.";
+  Btn(actions,"New profile",()=>EditProfile(""),true).Margin=new Thickness(0);
+  var box=Box(content);Text(box,"Your profiles",17,White,true);
+  Hint(box,"A profile keeps a route and its options under a name, for a network, "+("a program or a schedule."));
+  foreach(var item in new[]{Mine}.Concat(Names())){
+   string name=item;bool mine=IsMine(name);var p=mine?MineNow():Profile(name);
+   var line=Item(box);var right=Line(line);DockPanel.SetDock(right,Dock.Right);right.VerticalAlignment=VerticalAlignment.Center;
+   Named(HopButton(Btn(right,"Connect",()=>{string n=mine?Own():name;Remember(n);Connect(n,false,false);}),""),"Connect with "+Shown(name)).Margin=new Thickness(0,0,8,0);
+   Named(HopButton(Btn(right,"Edit",()=>EditProfile(name)),""),"Edit "+Shown(name)).Margin=new Thickness(0);
+   var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)});
+   var top=Add(words,new WrapPanel());Text(top,Shown(name),15,White,true).Margin=new Thickness(0,0,9,0);
+   var tag=Pill(top,"In use","You are connected with this profile.");tag.Margin=new Thickness(0);((TextBlock)tag.Child).Foreground=B(Good);useTags[name]=tag;
+   var route=Text(words,RouteLine(p),13,Muted);route.Margin=new Thickness(0,2,0,2);
+   if(mine)route.ToolTip="Used when no profile is chosen.";
+   Tags(words,Traits(p,false),false);
+  }
+  if(Names().Length==0)Hint(box,"No profiles of your own yet. My settings is used until you choose one.");
+  ShowInUse();
+ }
+ // Which profile the connection was made with. None for a favourite, or an exit chosen in another app.
+ readonly Dictionary<string,Border> useTags=new Dictionary<string,Border>();
+ string InUse(){
+  var made=Parse(Value("ActiveProfile"));string exit=S(state,"exit");
+  return S(state,"state")=="connected" && exit!="" && S(made,"exit")==exit?Called(S(made,"profile")):"";
+ }
+ void ShowInUse(){string now=InUse();foreach(var t in useTags)t.Value.Visibility=now!="" && Same(t.Key,now)?Visibility.Visible:Visibility.Collapsed;}
+ // "route" opens it on a route that still needs a country. "seed" fills in a new profile. "max" is for the one in Private.cs.
+ void EditProfile(string name,int route=-1,Map seed=null,bool max=false){
+  extraRows=null;bool inside=content.IsKeyboardFocusWithin;
+  content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();Find<StackPanel>("PageActions").Children.Clear();
+  bool mine=IsMine(name);var p=mine?MineNow():seed??Profile(name);var r=Val(p,"relay") as Map;
+  var back=Soft(Btn(Line(content),"",()=>Open(1)),"All profiles");((FrameworkElement)back.Parent).Margin=new Thickness(-9,-4,0,8);
+  var backWords=new StackPanel{Orientation=Orientation.Horizontal};Icon(backWords,"\U000F0048",Accent,12).Margin=new Thickness(0,1,8,0);var allOf=Text(backWords,"All profiles",13,Accent,true);allOf.VerticalAlignment=VerticalAlignment.Center;back.Content=backWords;
+  if(max){
+   var about=Box(content);Text(about,PrivateTitle,17,White,true);
+   Hint(about,"Two servers in two countries, hosted by two companies, with an exit that Mullvad owns. The countries it starts with are outside the Fourteen Eyes intelligence alliance, and yours is left out. Which ones to trust is your choice, so change them if you like.");
+   Hint(about,"Few servers fit, so it can be slower. If none is available, Hopscura does not connect.");
+  }
+  var box=Box(content);
+  var pair=Columns(box,2);var a=Add(pair,new StackPanel());var b=Add(pair,new StackPanel());
+  var title=Input(a,"Profile name",max?PrivateName:name);
+  var renames=Text(a,"",13,Muted);renames.Margin=new Thickness(0,6,0,0);renames.Visibility=Visibility.Collapsed;
+  title.TextChanged+=(o,e)=>{string to=title.Text.Trim();bool other=name!="" && to!="" && to!=name;renames.Text=other?"Renames "+name+" everywhere it is used"+("."):"";renames.Visibility=other?Visibility.Visible:Visibility.Collapsed;};
+  if(mine){a.Children.Clear();Text(a,MineTitle,17,White,true).Margin=new Thickness(0,9,0,0);Hint(a,"Used when no profile is chosen. Saves as you change it.");}
+  else if(name=="")title.Loaded+=(o,e)=>title.Focus();
+  Label(b,"Route");
+  var mode=Choice(b,RouteNames,route>=0?route:RouteOf(p));Named(mode,"Route");
+  var shared=Add(box,new StackPanel());
+  var avoid=Countries(shared,"Never use on either hop",S(p,"exclude"),"exits","relays");
+  var guidance=Text(shared,"",13,Muted);guidance.Margin=new Thickness(0,6,0,5);
+  var individual=Add(box,new StackPanel());
+  var countries=Countries(individual,"Exit in one of these countries",S(p,"countries"),"exits");
+  var countryGap=Warning(individual);
+  var excluded=Countries(individual,"Never exit in",S(p,"exclude"),"exits");
+  var split=Check(box,SplitTitle,Yes(p,"separate"));split.Margin=new Thickness(0,14,0,2);
+
+  // The rest is closed, and says what is set.
+  Fold entries=null,exits=null,advanced=null;
+  EntryPick entry=null;PickField only=null,deny=null,hosts=null;CheckBox owned=null,strict=null,privacy=null,test=null;DnsField dnsField=null;
+  Func<string> first=()=>entry.Id();
+  entries=Group(content,"Entry server",()=>{
+   if(entry==null)return "";
+   var parts=new List<string>{first()==""?"Fastest":first()};
+   if(mode.SelectedIndex>1){if(only.Chosen.Count>0)parts.Add("only in "+Lands(string.Join(",",only.Chosen)));if(deny.Chosen.Count>0)parts.Add("never in "+Lands(string.Join(",",deny.Chosen)));}
+   return string.Join(", ",parts);});
+  entry=EntryField(entries.Body,S(r,"id"),false,"Connecting with a profile replaces the entry server rules under "+PathOf(5)+".");
+  var cols=Columns(entries.Body,2);
+  only=Countries(Add(cols,new StackPanel()),"Entry server only in (optional)",S(r,"only"),"relays");
+  deny=Countries(Add(cols,new StackPanel()),"Entry server never in (optional)",S(r,"exclude"),"relays");
+
+  exits=Group(content,"Exit servers",()=>{
+   if(hosts==null)return "";
+   var parts=new List<string>();if(owned.IsChecked==true)parts.Add("Mullvad-owned");
+   if(hosts.Chosen.Count>0)parts.Add((parts.Count==0?"Not ":"not ")+(hosts.Chosen.Count>3?"at "+hosts.Chosen.Count+" companies":Listed(hosts.Chosen).Replace(" and "," or ")));
+   return parts.Count==0?"Any":string.Join(", ",parts);});
+  owned=Explain(Check(exits.Body,OwnedTitle,Yes(p,"owned")),exits.Body,OwnedAbout);
+  hosts=HostField(exits.Body,S(p,"hosts"));var hostGap=Warning(exits.Body);
+
+  advanced=Group(content,"Advanced",()=>{
+   if(dnsField==null)return "";
+   var parts=new List<string>();if(strict.IsChecked==true)parts.Add("Strict mode");if(privacy.IsChecked==true)parts.Add("Privacy Mode");if(test.IsChecked==true)parts.Add("tests exits first");
+   if(dnsField.Pick.Id!="")parts.Add("DNS: "+NameOf(dnsField.Pick.Id));return parts.Count==0?"Standard":string.Join(", ",parts);});
+  strict=Check(advanced.Body,"Strict mode: disconnect if a hop ends up in the wrong country",Yes(p,"strict"));
+  Hint(advanced.Body,"After disconnecting, your traffic can leave outside the VPN. It works "+("while this app is running, also in the tray")+".");
+  privacy=Check(advanced.Body,"Privacy Mode: choose an exit without pinging servers directly",(name=="" && seed==null) || Yes(p,"privacy"));
+  test=Check(advanced.Body,"Test the best five exits before connecting (takes a few minutes)",Yes(p,"test"));
+  dnsField=DnsPicker(advanced.Body,Val(p,"dns") as Map);
+  foreach(var f in new[]{entries,exits,advanced})f.Update();
+  if(max)ExtraCard();
+  if(inside)IntoPage();
+
+  Action adjust=()=>{
+   bool both=mode.SelectedIndex<2;
+   shared.Visibility=both?Visibility.Visible:Visibility.Collapsed;
+   individual.Visibility=cols.Visibility=both?Visibility.Collapsed:Visibility.Visible;
+   countries.Root.Visibility=mode.SelectedIndex==4?Visibility.Visible:Visibility.Collapsed;
+   guidance.Text=mode.SelectedIndex==0?(Os.Win?"The country set in Windows":"Your own country")+" is avoided automatically. Adding more is optional.":"Choose at least one country to avoid.";
+   entries.Update();
+  };
+  // Shown beside what was changed last, because the two are far apart in a small window. In a closed group nobody would see it.
+  Action<bool> gap=byHost=>{
+   string words=RouteGap(Modes[mode.SelectedIndex],string.Join(",",countries.Chosen),string.Join(",",excluded.Chosen),string.Join(",",hosts.Chosen),owned.IsChecked==true);
+   byHost=byHost && exits.Shown;Warn(countryGap,byHost?"":words);Warn(hostGap,byHost?words:"");
+  };
+  countries.Changed=excluded.Changed=()=>gap(false);hosts.Changed=()=>gap(true);
+  exits.Changed=()=>{if(!exits.Shown)gap(false);};
+  RoutedEventHandler ticked=(o,e)=>gap(true);owned.Checked+=ticked;owned.Unchecked+=ticked;
+  mode.SelectionChanged+=(o,e)=>{adjust();gap(false);};adjust();gap(false);
+
+  var actions=Find<StackPanel>("PageActions");
+  string stored="";Func<string> fields=null;
+  // Opens the group with the mistake in it.
+  Action<Fold,Action> within=(f,check)=>{try{check();}catch{f.Show(true);throw;}};
+  Func<string> save=()=>{
+   string n=mine?Mine:title.Text.Trim();
+   if(!Regex.IsMatch(n,@"^[a-zA-Z0-9_-]{1,32}$"))throw new Exception("Use 1–32 letters, digits, hyphens or underscores for the profile name.");
+   if(!mine && IsMine(n))throw new Exception("That name is taken by My settings. Choose another.");
+   int i=mode.SelectedIndex;
+   var include=i==4?countries.Codes():"";
+   var skip=i<2?avoid.Codes():excluded.Codes();
+   if((i==4 && include=="") || (i==1 && skip==""))throw new Exception("Choose at least one country.");
+   string allow="",block=skip,companies="";Map profileDns=null;
+   within(entries,()=>{
+    if(i>1){allow=only.Codes();block=deny.Codes();}
+    if(first()!="" && !EntryAllowed(entry.Country(),allow,block))throw new Exception("Entry server "+first()+" is in a country this profile does not allow.");
+    CheckHome(first(),entry.Country(),Modes[i],Home());
+    if(allow.Split(',').Intersect(block.Split(',')).Any(x=>x!=""))throw new Exception("The entry server cannot be both only in and never in the same country.");
+   });
+   within(exits,()=>companies=hosts.Codes());
+   within(advanced,()=>profileDns=dnsField.Read());
+   if(!mine && !n.Equals(name,StringComparison.OrdinalIgnoreCase) && Names().Contains(n,StringComparer.OrdinalIgnoreCase) && !Ask("Replace profile "+n+"?"+(name==""?"":" "+name+" takes its name and its place, and what "+n+" does now is lost."),"Replace"))return null;
+   var data=new Map{{"where",Modes[i]},{"countries",include},{"exclude",skip},{"relay",new Map{{"only",allow},{"exclude",block}}},
+    {"privacy",privacy.IsChecked==true},{"test",test.IsChecked==true},{"strict",strict.IsChecked==true},{"separate",split.IsChecked==true}};
+   if(first()!="")((Map)data["relay"])["id"]=first();
+   if(companies!="")data["hosts"]=companies;
+   if(owned.IsChecked==true)data["owned"]=true;
+   if(profileDns!=null)data["dns"]=profileDns;
+   if(mine){SaveMine(data);stored=fields();return Mine;}
+   bool rename=name!="" && n!=name;
+   if(rename)Rename(name,n,Json.Serialize(data));else{Put(n,Json.Serialize(data));KeepRenames(n,"");}
+   editor=null;ProfileList();Note(rename?"Renamed "+name+" to "+n:"Saved "+n);return n;
+  };
+  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,first(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts.Raw,owned.IsChecked,dnsField.Raw});
+  stored=fields();
+  editor=new Editor{Auto=mine,Look=fields,Name=name,Changed=()=>fields()!=stored,Save=save};
+  if(mine){
+   Btn(actions,"Save as profile",()=>{if(MayLeave())EditProfile("",-1,MineNow());});
+   Btn(actions,"Connect",()=>{save();Remember(Mine);Connect(Mine,false,false);},true).Margin=new Thickness(0);
+   return;
+  }
+  Btn(actions,"Save profile",()=>save(),true);
+  Btn(actions,"Save & connect",()=>{var n=save();if(n!=null){Remember(n);Connect(n,false,false);}});
+  if(name!="")Btn(actions,"Delete",()=>{
+   if(!Ask("Delete "+name+"? Networks, programs and schedules that use it no longer will.","Delete",true))return;
+   foreach(var rules in new[]{"Networks","AppProfiles","Schedules"})if(Value(rules)!="")Save(rules,Without(Value(rules),name));
+   using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true)){key.DeleteValue(name);}
+   KeepRenames(name,name);
+   if(Value("LastProfile").Trim('"')==name)Remember(Own());
+   editor=null;ProfileList();Note("Deleted "+name);
+  });
+  ((Button)actions.Children[actions.Children.Count-1]).Margin=new Thickness(0);
+ }
+ // ---- Another name for a profile
+ // Stream Deck keys, scripts and a task that is running may still have the old name. The helper and the plugin look it up here.
+ static List<Map> Renames(){return Rows(Value("Renamed")).Where(x=>x!=null && Regex.IsMatch(S(x,"from"),NamePattern) && Regex.IsMatch(S(x,"to"),NamePattern)).ToList();}
+ static bool Same(string a,string b){return a.Equals(b,StringComparison.OrdinalIgnoreCase);}
+ // A name that is taken again is no old name, and one that led to a deleted profile leads nowhere.
+ static void KeepRenames(string taken,string gone){
+  var all=Renames();var left=all.Where(x=>!Same(S(x,"from"),taken) && !Same(S(x,"to"),gone)).ToList();
+  if(left.Count<all.Count)Save("Renamed",left);
+ }
+ // Windows keeps the capitals a value was first saved with. A name typed differently replaces them.
+ static void Put(string name,string data){
+  using(var key=Registry.CurrentUser.CreateSubKey(Profiles)){
+   var old=key.GetValueNames().FirstOrDefault(n=>Same(n,name));
+   if(old!=null && old!=name)key.DeleteValue(old,false);
+   key.SetValue(name,data);
+  }
+ }
+ // What a profile is called now.
+ static string Called(string name){
+  var known=Names().FirstOrDefault(n=>Same(n,name));if(known!=null)return known;
+  var now=Renames().FirstOrDefault(x=>Same(S(x,"from"),name));return now==null?name:S(now,"to");
+ }
+ // The old name must be gone before a rule changes. Otherwise the monitor sees another profile for this network, and reconnects.
+ static void Rename(string from,string to,string data){
+  Put(to,data);
+  if(!Same(from,to)){
+   var old=Renames().Where(x=>!Same(S(x,"from"),to) && !Same(S(x,"from"),from)).ToList();
+   foreach(var x in old)if(Same(S(x,"to"),from))x["to"]=to;
+   old.Add(new Map{{"from",from},{"to",to}});Save("Renamed",old.Skip(Math.Max(0,old.Count-50)).ToList());
+   using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true))key.DeleteValue(from,false);
+  }
+  foreach(var rules in new[]{"Networks","AppProfiles","Schedules"}){
+   var all=Rows(Value(rules));var uses=all.Where(x=>Same(S(x,"profile"),from)).ToList();
+   foreach(var x in uses)x["profile"]=to;
+   if(uses.Count>0)Save(rules,all);
+  }
+  if(Same(Value("LastProfile").Trim('"'),from))Remember(to);
+  var made=Parse(Value("ActiveProfile"));if(Same(S(made,"profile"),from)){made["profile"]=to;Registry.SetValue(@"HKEY_CURRENT_USER\"+HK,"ActiveProfile",Json.Serialize(made));}
+ }
+ // Rules for networks, programs and times, without those that use a profile.
+ static List<Map> Without(string rules,string profile){return Rows(rules).Where(x=>!S(x,"profile").Equals(profile,StringComparison.OrdinalIgnoreCase)).ToList();}
+ void Networks(){
+  var box=Box(content);
+  Text(box,(Os.Win?"Current Windows network":"Current network"),14,Muted,true);
+  networkLabel=Text(box,S(state,"network")==""?"Waiting for a network…":S(state,"network"),23,White,true);
+  Hint(box,"Link a profile to this network and it applies each time this PC joins.");
+  Gap(box);
+  var row=Add(box,new DockPanel());
+  var right=Line(row);DockPanel.SetDock(right,Dock.Right);
+  var select=Named(Choice(row,Names()),"Profile for this network");
+  var bind=Btn(right,"Link profile",()=>{
+   var network=S(state,"network");if(network=="" || select.SelectedIndex<0)throw new Exception("Wait for a network and choose a saved profile.");
+   var n=select.SelectedItem.ToString();
+   if(!Ask("Link "+n+" to "+network+"? It applies now, and each time this PC joins that network. This can reconnect the VPN.","Link profile"))return;
+   var list=Rows(Value("Networks"));list.RemoveAll(x=>S(x,"network")==network);
+   list.Add(new Map{{"network",network},{"profile",n}});Save("Networks",list);Open(2);
+  },true);bind.Margin=new Thickness(0);
+  if(select.Items.Count==0){bind.IsEnabled=false;select.Items.Add("No profiles saved");select.SelectedIndex=0;select.IsEnabled=false;Btn(Line(box),"Create profile",()=>{if(Open(1))EditProfile("");}).Margin=new Thickness(0,12,0,0);}
+  var bindings=Rows(Value("Networks"));
+  if(bindings.Count>0)Label(box,"Linked networks");
+  foreach(var entry in bindings){
+   var item=entry;string network=S(item,"network");
+   var forget=Btn(Entry(box,network+"  →  "+S(item,"profile"),network==S(state,"network")?"This network":"Applies when this PC joins"),"Forget",()=>{bindings.Remove(item);Save("Networks",bindings);Open(2);});
+   forget.Margin=new Thickness(0);Named(forget,"Forget "+network);
+  }
+  GuardCard();
+ }
+}

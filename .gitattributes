@@ -1,7 +1,3 @@
-# Preserve Windows launchers and byte-for-byte helper comparisons.
-*.cmd -text
-*.bat -text
-*.ps1 -text
 *.png binary
 *.ico binary
 *.js text eol=lf
@@ -10,7 +6,8 @@
 *.json text eol=lf
 # These run or are built on Linux.
 *.sh text eol=lf
-linux/app/** text eol=lf
-linux/engine/** text eol=lf
-linux/*.txt text eol=lf
+src/** text eol=lf
+src/App/brand.png binary
+src/App/Hopscura.ico binary
+tests/*.cs text eol=lf
 *.yml text eol=lf

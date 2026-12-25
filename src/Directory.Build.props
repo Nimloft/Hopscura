@@ -1,0 +1,17 @@
+<Project>
+ <PropertyGroup>
+  <TargetFramework>net10.0</TargetFramework>
+  <LangVersion>14</LangVersion>
+  <Nullable>disable</Nullable>
+  <ImplicitUsings>disable</ImplicitUsings>
+  <Version>1.6.0</Version>
+  <InformationalVersion>1.6.0</InformationalVersion>
+  <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  <Product>Hopscura</Product>
+  <Company>Nimloft</Company>
+  <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  <DebugType>none</DebugType>
+  <NoWarn>$(NoWarn);CA1416;CS0436;SYSLIB0014;CS0618;CS0649;CS0169;CS0414;CS0162</NoWarn>
+ </PropertyGroup>
+</Project>

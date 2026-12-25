@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <!-- Tests without a framework. They run on a stand-in for the system. -->
+ <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>hopscura-tests</AssemblyName><RootNamespace>Hopscura</RootNamespace></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../Engine/Engine.csproj"/></ItemGroup>
+ <ItemGroup><Compile Remove="Ui/**"/></ItemGroup>
+</Project>
