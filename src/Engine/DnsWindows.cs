@@ -137,7 +137,8 @@ public sealed class WindowsDns:DnsBackend {
   try{
    bool temp;var c=Current(out temp);if(c==null || w.Rule()==Places.Mullvad)return new List<JsonObject>();
    string mine=token.Substring(0,23)+(token[23]=='0'?"1":"0"),name=mine+".dnsleak.am.i.mullvad.net";     // A name of its own, for the same test page
-   if(c.Relay!="")e.MeasureDns(Places.Listener,"",name,2,"127.0.0.1");
+   if(AskEach(e,c,name)){}
+   else if(c.Relay!="")e.MeasureDns(Places.Listener,"",name,2,"127.0.0.1");
    else{if(c.Tls=="")return new List<JsonObject>();e.MeasureDns(InUse().First(),c.Next?"dns.nextdns.io":c.Tls,name,2,"");}
    e.P.Sleep(1000);return Js.Rows(e.ReadJson("https://am.i.mullvad.net/dnsleak/"+mine));
   }catch(Exception){return new List<JsonObject>();}

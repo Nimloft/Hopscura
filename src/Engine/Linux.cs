@@ -199,7 +199,8 @@ public sealed class LinuxDns:DnsBackend {
   try{
    bool temp;var c=Current(out temp);if(c==null || Now()==Places.Mullvad)return new List<JsonObject>();
    string mine=token.Substring(0,23)+(token[23]=='0'?"1":"0"),name=mine+".dnsleak.am.i.mullvad.net";
-   e.MeasureDns(Now().Split(';')[0],"",name,2,"");e.P.Sleep(1000);return Js.Rows(e.ReadJson("https://am.i.mullvad.net/dnsleak/"+mine));
+   if(!AskEach(e,c,name))e.MeasureDns(Now().Split(';')[0],"",name,2,"");
+   e.P.Sleep(1000);return Js.Rows(e.ReadJson("https://am.i.mullvad.net/dnsleak/"+mine));
   }catch(Exception){return new List<JsonObject>();}
  }
 

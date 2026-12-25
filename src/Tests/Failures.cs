@@ -71,6 +71,8 @@ static partial class Tests {
  // ---- Where the kill switch is Obscura's own, it ends with a disconnect. Then programs use the normal connection until the VPN is back.
  static void TestNoGap(){
   Action<Engine> strict=e=>{var x=Row("old-exit");x.Exit.Code="DE";e.ConnectExit(new Route{Strict=true,Separate=true},x);};
+  // Obscura is slow to leave the exit on the way. That one is not the end.
+  foreach(bool strict1 in new[]{false,true}){var x=new FakePlatform{Own=true,Linger=6};var e=Make(x);e.StatusFile=Path.Combine(e.Data,"status.json");if(strict1)e.Machine.Set("RelayPolicy",StrictRules);e.Setting("reconnect",false);Same("old-exit",x.Exit.S("id"),"Ended on the exit on the way");Same("old-exit",Status(e).S("exit"),"Reported the exit on the way");}
   var all=new (string,Action<Engine>)[]{("New entry",e=>e.NewEntry()),("Reconnect",e=>e.Setting("reconnect",false)),("The same exit with other rules",strict)};
   foreach(var c in all){
    var p=new FakePlatform{Own=true};var e=Make(p);c.Item2(e);

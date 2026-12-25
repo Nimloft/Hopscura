@@ -13,7 +13,7 @@ public sealed class FakePlatform:Platform {
  public static JsonObject S(string id,string country,string ip="",string city="x"){return Js.Make(("id",id),("country_code",country),("ip_v4",ip),("city_name",city),("city_code",city.ToLowerInvariant()));}
  public static readonly JsonObject[] Entries={S("AMS-001","nl","8.8.8.8","Amsterdam"),S("AMS-002","nl","8.8.4.4","Amsterdam"),S("LON-001","gb","1.1.1.1","London"),S("LON-002","gb","1.0.0.1","London")};
  public static readonly JsonObject[] Exits={S("old-exit","de"),S("new-exit","fr"),S("other-exit","fr"),S("old-spare","de")};
- public double Seconds;public int Steps,At,Wait,LastWork;public string Mode="none",Kind="",Fast="",Cancel;
+ public double Seconds;public int Steps,At,Wait,LastWork,Linger;public string Mode="none",Kind="",Fast="",Cancel;
  public int Drops;public string ServiceNow="running",Vpn="connected",Asked="";public JsonObject Exit=Exits[0],Entry=Entries[0];Action next;
  public List<string> Blocks=new List<string>();public List<string> Sent=new List<string>(),Wanted=new List<string>();
  public Dictionary<string,string> Pages=new Dictionary<string,string>();public JsonObject Flags=new JsonObject();
@@ -26,7 +26,7 @@ public sealed class FakePlatform:Platform {
   if(Steps==At){Kind=kind;if(Mode.StartsWith("cancel"))File.WriteAllText(Cancel,"");}
   if((Mode=="once" && Steps==At) || (Mode=="lasting" && At>0 && Steps>=At && kind==Kind) || (Mode=="cancel, then stuck" && Steps>At && kind=="send"))throw new Exception("Simulated: "+kind+" failed.");
  }
- public void Settle(){if(next!=null){next();next=null;}}
+ public void Settle(){var now=next;next=null;if(now!=null)now();}
  public override DateTime Now {get{return Start.AddSeconds(Seconds);}}
  public override long Ticks {get{return (long)(Seconds*1000);}}
  public override void Sleep(int ms){if(ms>0)Seconds+=ms/1000.0;}
@@ -58,7 +58,10 @@ public sealed class FakePlatform:Platform {
   // As Obscura does: asked for the exit in use, it keeps the entry server it has.
   if(Vpn=="connected" && Exit.S("id")==id && next==null)return new JsonObject();
   var entry=Entries.FirstOrDefault(x=>Blocks.Contains(x.S("ip_v4"))==(Mode=="refused" && id!="old-exit"));
-  Vpn="connecting";Exit=null;Entry=null;Asked=id;Wanted.Add(id);
+  Action leave=()=>{Vpn="connecting";Exit=null;Entry=null;Asked=id;};Wanted.Add(id);
+  // Obscura can stay on the exit from before for a while.
+  if(Linger>0 && Vpn=="connected"){next=()=>{leave();Entry=entry;Exit=Exits.First(x=>x.S("id")==id);Vpn="connected";};Wait=Linger;return new JsonObject();}
+  leave();
   if(entry==null || (Mode=="dead" && id!="old-exit"))next=null;else next=()=>{Vpn="connected";Exit=Exits.FirstOrDefault(x=>x.S("id")==id)??Js.Make(("id",id),("provider_id",id),("country_code","nl"),("city_name","x"),("city_code","x"));Entry=entry;};
   Wait=2;return new JsonObject();
  }

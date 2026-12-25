@@ -11,6 +11,7 @@ public sealed partial class Engine {
  static JsonObject Exit(string id){return Js.Make(("exit",Js.Make(("id",id))));}
  // The exit id in what Obscura was told to use, or "" for its own choice.
  static string IdIn(JsonNode selector){return selector.O("exit").S("id");}
+ static string Chosen(JsonNode selector){string id=IdIn(selector);return id==""?null:id;}
 
  // Strict mode only goes to an exit that a live list has in the right country.
  void CheckStrict(string id,string country){
@@ -38,14 +39,16 @@ public sealed partial class Engine {
   using(watch)watch.Wait(ms);
   P.Sleep((int)(50-(P.Ticks-from)));                      // It can have a lot to say while it connects.
  }
- ObscuraState WaitOn(string id,int seconds=45){
+ // id: the exit asked for, or null when Obscura chooses. passing: the exit on the way there. Obscura can still be on it for a moment, or
+ // choose it, so that one only counts after five seconds.
+ ObscuraState WaitOn(string id,int seconds=45,string passing=""){
   long from=P.Ticks;string last="";var now=State();
   // Right after asking, this can still be the connection from before. Give Obscura time to start on the new one.
   if(now.On){P.Sleep(500);now=null;}
   do{
    if(now!=null)WaitChange(now.Version,500);
    now=State();
-   if(now.On && (id==null || now.ExitId==id)){
+   if(now.On && (id==null?passing=="" || now.ExitId!=passing || P.Ticks-from>5000:now.ExitId==id)){
     if((R.Rules.Split || R.Rules.Strict) && R.Rules.Violation(now)!=""){SetTunnel(null,false);throw new Exception("Country policy mismatch. Disconnect requested.");}
     // Keeping countries apart adds the exit's country to the entry server rules only. The exit counts against the shared rules without it.
     if(R.BothHops!="" && id!=null && !R.Rules.Base().AllowsCountry(now.ExitCountry)){SetTunnel(null,false);throw new Exception("Unapproved or unknown exit country. Disconnect requested.");}
@@ -126,7 +129,7 @@ public sealed partial class Engine {
    if(was.Active){
     // Strict mode looks an exit up first, which fails without the internet. This one passed before, and the route is checked below.
     bool known=R.Rules.Strict && was.ExitId!="";
-    SetTunnel(known?Js.Make(("id",was.ExitId)).AsSelector():was.Selector,true,known);var s=WaitOn(null);P.CloseOutside(Say1);Say("Restored: "+s,"good");
+    SetTunnel(known?Js.Make(("id",was.ExitId)).AsSelector():was.Selector,true,known);var s=WaitOn(known?was.ExitId:Chosen(was.Selector));P.CloseOutside(Say1);Say("Restored: "+s,"good");
    }else{SetTunnel(null,false);Say("Restored: disconnected, as before.","good");}
   }catch(Exception e){Warn("Could not restore the previous connection: "+e.Message+" Check Obscura.");}
  }
@@ -247,7 +250,7 @@ public sealed partial class Engine {
   try{
    for(int attempt=1;;attempt++){
     try{
-     Leave(detour);SetTunnel(selector?.DeepClone(),true,rules.Strict);var s=WaitOn(null);
+     Leave(detour);SetTunnel(selector?.DeepClone(),true,rules.Strict);var s=WaitOn(Chosen(selector),45,detour);
      P.CloseOutside(Say1);Say("Reconnected: "+s,"good");return s;
     }catch(Exception e){if(attempt>=2)throw new Exception("Obscura could not reconnect. Connect again. "+e.Message);Warn(e.Message+" Trying once more...");}
    }

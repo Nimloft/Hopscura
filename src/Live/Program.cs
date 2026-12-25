@@ -177,12 +177,12 @@ static class Live {
    var city=Js.Rows(Js.Object(Files.TryRead(In(Path.Combine("catalog","exits.json"))))["exits"]).Where(x=>"nl de se".Contains(x.S("country_code"))).GroupBy(x=>x.S("country_code")+x.S("city_code")).First(g=>g.Count()>=5).First();
    r=Send("connectExit",("exit",city.S("id")));s=State();Check("one chosen exit",Ok(r) && s.S("exit")==city.S("id"),Say(r));
    var w=s;r=Go(("sameCity",true));s=State();Check("another server in the same city",Ok(r) && s.S("city")==w.S("city") && s.S("server")!=w.S("server"),w.S("server")+", then "+Say(r));
-   w=s;r=Send("entry");s=State();Check("new entry server, same exit",Ok(r) && s.S("server")==w.S("server") && s.S("relay")!=w.S("relay"),w.S("relay")+", then "+s.S("relay")+" "+Say(r));
+   w=s;r=Send("entry");s=State();Check("new entry server, same exit",Ok(r) && s.S("server")==w.S("server") && s.S("relay")!=w.S("relay"),w.S("server")+" "+w.S("relay")+", then "+s.S("server")+" "+s.S("relay")+" "+Say(r));
    r=Send("connect",("where","International"));s=State();Check("connect by ranking, with pings",Ok(r) && s.S("state")=="connected",Say(r));
    r=Send("obscura",("name","reconnect"));Check("reconnect",Ok(r) && Inside(Country()),Say(r));
    s=State("connected",y=>y.L("port")>0);Check("the port is shown after connecting",new long[]{53,443,50000}.Contains(s.L("port")),"port "+s.S("port")+", "+s.S("transport"));
    was=s.S("server");r=Go(("countries","D1"));Check("a bad country is refused, still connected",Ok(r,"error") && State().S("server")==was,Say(r));
-   bool told=false;Start(Ask("connect",("where","International"),("privacyMode",true),("method","compare")));r=Wait(150,()=>{if(!told && Now-asked>9000){File.WriteAllText(In("cancel"),"");told=true;}});
+   bool told=false;Start(Ask("connect",("where","International"),("privacyMode",true),("method","compare")));r=Wait(150,()=>{if(!told && Now-asked>4000){File.WriteAllText(In("cancel"),"");told=true;}});
    Check("a cancelled comparison goes back",Ok(r,"cancelled") && State().S("server")==was,Say(r));
   });
   Part("Checks",()=>{
@@ -213,7 +213,7 @@ static class Live {
    bool on;var r=Go(("countries","SE"),("relayCountries","NL,DE"),("separateCountries",true),("strictCountries",true));var s=State("connected",x=>x.S("route")=="Match");
    Check("entry NL or DE, exit SE, strict",Ok(r) && Has(s,"SE") && new[]{"NL","DE"}.Contains(s.S("relayCountry").ToUpperInvariant()) && s.S("route")=="Match",s.S("relayCountry")+" to "+s.S("country")+", "+s.S("route")+", "+Say(r));
    int n=P.ActiveBlocks(out on).Count;Check("the others are blocked in the firewall",on && n>5,n+" servers");
-   r=Send("firewall",("mode","inspect"));Check("inspect",Ok(r,"firewall") && r.Is("enabled"),r.S("count")+" servers");
+   r=Send("firewall",("mode","inspect"));Check("inspect",Ok(r,"firewall") && r.Is("enabled"),r.S("count")+" servers, "+Say(r));
    r=Go(("newExit",true));s=State();Check("strict mode keeps the country",Has(s,"SE") || Ok(r,"error"),s.S("country")+", "+Say(r));
    r=Go(("bothHops","Abroad"),("separateCountries",true));s=State();Check("both hops abroad",Ok(r) && s.S("relayCountry").ToUpperInvariant()!=home && !Has(s,home) && s.S("relayCountry").ToUpperInvariant()!=s.S("country"),s.S("relayCountry")+" to "+s.S("country")+", "+Say(r));
    string pin=s.S("relay");Send("firewall",("mode","reset"));r=Go(("entryServer",pin));s=State();Check("only one entry server",Ok(r) && s.S("relay")==pin,Say(r));

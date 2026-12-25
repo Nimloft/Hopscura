@@ -22,6 +22,7 @@ Written anew in C#, with DNS over QUIC on Windows, a profile for maximum privacy
 - The banner no longer says **Finding an exit** for a moment after connecting or disconnecting, and says **Disconnecting** at once.
 - A network that is linked to a profile and not trusted also gets the four extra tries.
 - A DNS speed test measures NextDNS correctly while NextDNS is in use.
+- With lookups spread over providers, the leak check no longer warns about a DNS leak when a slow provider was joined by the next one you chose.
 - A Stream Deck key no longer says **FAILED** when a short task ended just before it.
 - An unfinished DNS server address, such as `8.8.8`, is refused at once. Before, Windows asked for permission first.
 - A server list that was read ahead is only used for two minutes. After that, Hopscura reads it again.

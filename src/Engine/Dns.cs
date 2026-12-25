@@ -140,6 +140,11 @@ public abstract class DnsBackend {
  public bool IsLocal(){bool temp;var c=Current(out temp);return c!=null && !temp && (c.Provider=="network" || DnsList.IsLocal(c.Servers.Where(s=>s!=Places.Listener)));}
  // Which servers does the chosen provider really look names up from? They differ from the addresses you configure.
  public virtual List<JsonObject> ProviderServers(string token){return new List<JsonObject>();}
+ // When a provider is slow, the relay asks the next one too. So with several, every one of them says which servers it uses.
+ protected static bool AskEach(Engine e,DnsChoice c,string name){
+  if(c.Relay!="spread")return false;
+  System.Threading.Tasks.Parallel.ForEach(c.Upstreams(),u=>{try{e.MeasureDns(u.Addresses[0],u.Tls,name,2,"");}catch(Exception){}});return true;
+ }
  // Obscura's own DNS, with a second try. Says what went wrong when neither worked.
  public string Reset(){string why="";for(int i=0;i<2;i++)try{Remove();return "";}catch(Exception e){why=e.Message;}return why;}
 }
