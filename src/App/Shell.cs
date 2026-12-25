@@ -31,7 +31,14 @@ partial class Desktop {
  static Uri Brand {get{return new Uri("avares://Hopscura/brand.png");}}
 
  // ---- Starting
+ // On Linux, an error that nobody catches makes the system report a crash. Before there is a window, it is about the session or the folder.
  [STAThread] static int Main(string[] args){
+  try{return Start(args);}
+  catch(Exception x) when(!Os.Win && shared==null){
+   Console.Error.WriteLine(x.Message.Contains("XOpenDisplay")?"Hopscura needs a desktop, and this session has none that it can open. For the terminal version, run hopscura.":"Hopscura could not start. "+x.Message);return 1;
+  }
+ }
+ static int Start(string[] args){
   Arguments=args;RegistryKey.Hold(Places.Data);
   // One at a time. A second one asks the first to show its window. The lock goes when the process ends.
   string ask=Path.Combine(Places.Data,"show");

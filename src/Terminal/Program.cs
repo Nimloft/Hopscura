@@ -51,6 +51,11 @@ static class Program {
   catch(System.ComponentModel.Win32Exception){return 1223;}                   // The person said no.
  }
  static int Main(string[] args){
+  try{return Start(args);}
+  catch(Exception x) when(x is IOException || x is UnauthorizedAccessException){Console.Error.WriteLine("Hopscura cannot use its files. "+x.Message);return 1;}
+  catch(Exception x){Console.Error.WriteLine("Hopscura stopped: "+Engine.PlaceOf(x));return 1;}
+ }
+ static int Start(string[] args){
   try{Console.OutputEncoding=new UTF8Encoding(false);}catch(Exception){}
   colours=!Console.IsOutputRedirected;string first=args.Length>0?args[0]:"";
   // ---- What the app, the tasks and the services start

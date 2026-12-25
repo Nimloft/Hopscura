@@ -48,6 +48,7 @@ Written anew in C#, with DNS over QUIC on Windows, a profile for maximum privacy
 - Without `systemd-resolved`, the leak check works, and Obscura's options and content blocking show.
 - Your country is also found from older time zone names, such as `Asia/Calcutta`. With a time zone that has no country, such as UTC, **Both hops outside my country** and **New private profile** ask you to set one, instead of guessing from your language.
 - The installer no longer stops because of a harmless warning. Removing Hopscura also removes its start at sign-in.
+- Without a desktop to open, or when it cannot use its own folder, Hopscura says so and ends. Before, Ubuntu showed "Sorry, Ubuntu has experienced an internal error".
 - After disconnecting, Hopscura waits until the tunnel is really gone. Connecting again right away hangs less often because of that.
 
 Thank you to Pine ([devendra-ry](https://github.com/devendra-ry)) for reviewing 1.5.0 and fixing what they found: untrusted networks and the Linux version. The automatic tests on GitHub are theirs too.

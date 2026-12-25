@@ -20,6 +20,7 @@ static partial class Tests {
 
  static int Main(string[] args){
   if(args.Length>0 && args[0]=="--look"){Look();return 0;}
+  if(args.Length>0 && args[0]=="--sent" && (args.Length<2 || !File.Exists(args[1]))){Console.WriteLine("No list of requests there. tests/deck.test.js makes one when DECK_SENT is set.");return 1;}
   if(args.Length>1 && args[0]=="--sent"){root=Path.Combine(Path.GetTempPath(),"hopscura-tests-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);try{return Sent(File.ReadAllLines(args[1]));}finally{Directory.Delete(root,true);}}
   root=Path.Combine(Path.GetTempPath(),"hopscura-tests-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);int bad=0;
   try{

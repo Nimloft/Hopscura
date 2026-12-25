@@ -46,5 +46,6 @@ jobs:
       - name: Linux scripts
         if: runner.os == 'Linux'
         run: |
-          shellcheck -S warning src/Linux/install.sh src/Linux/dns-rules src/Linux/entry-rules tests/linux-install.sh
+          shellcheck -S warning src/Linux/install.sh src/Linux/dns-rules src/Linux/entry-rules tests/linux-install.sh tests/linux-start.sh
           sh tests/linux-install.sh
+          sh tests/linux-start.sh build/linux-x64

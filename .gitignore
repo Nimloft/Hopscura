@@ -1,7 +1,11 @@
 *.log
 *.tmp
 backup/
+# The Windows app, to use from this folder
 /Hopscura.exe
+/hopscura-engine.exe
+/dnsproxy-*.exe
+/*.dll
 /Hopscura-*-Windows-x64.zip
 /Hopscura-*-Linux-x64.tar.gz*
 /*.streamDeckPlugin
