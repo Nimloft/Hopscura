@@ -177,7 +177,7 @@ partial class Desktop {
   // What a second press reaches: the report is copied exactly as it is shown, and the whole timeline can be opened.
   Action<bool,string> want=(ok,what)=>{if(!ok)to.WriteLine("BUG\t"+scene+"\t"+what);};
   Func<string,Button> named=n=>Targets().OfType<Button>().FirstOrDefault(b=>b.Content as string==n);
-  Action<string> press=n=>{pressed++;named(n).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();};
+  Action<string> press=n=>{pressed++;var it=named(n);if(it==null){want(false,"No button "+n+" on "+Pages[page]);return;}it.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();};
   // A named profile on Overview: its tags open and close, and its options can be taken over, after asking when that replaces something.
   string hk="HKEY_CURRENT_USER\\"+HK,travel="{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"FR\",\"relay\":{\"only\":\"\",\"exclude\":\"FR\"},\"privacy\":true,\"test\":true,\"strict\":true,\"separate\":true,\"owned\":true}";
   Action<string> chosen=mine=>{Fresh(0,0);Fake.SetValue(hk+"\\Profiles","Travel",travel);if(mine!="")Fake.SetValue(hk+"\\Profiles",Mine,mine);Fake.SetValue(hk,"LastProfile","\"Travel\"");Open(0);Lay();};
@@ -210,9 +210,27 @@ partial class Desktop {
    Func<Action<Map>,string,string> glance=(change,kill)=>{Fresh(0,0);var r=passed();change(r);Save("PrivacyReport",r);state["killSwitch"]=kill;UpdateOverview();return checkText.Text;};
    want(glance(r=>{},"on")=="Protected: 4 of 4 checks","All checks passed: "+checkText.Text);want(glance(r=>{},"off")=="3 of 4 checks passed","Without the kill switch: "+checkText.Text);
    want(glance(r=>r["ipv6"]="leak","on")=="One thing to look at","With an IPv6 leak: "+checkText.Text);want(glance(r=>{r["dnsOk"]=false;r["mullvad"]=false;},"on")=="2 things to look at","With two problems: "+checkText.Text);
-   foreach(var (k,v) in new (string,object)[]{("server","ie-dub-wg-101"),("dns","quad9"),("time",Now-90000000L),("dns","")})want(glance(r=>r[k]=v,"on")=="Not checked on this exit yet","An old check still counts, by its "+k+": "+checkText.Text);
+   foreach(var (k,v) in new (string,object)[]{("server","ie-dub-wg-101"),("dns","quad9"),("time",Now-90000000L),("dns","")})want(glance(r=>r[k]=v,"on")==CheckNow,"An old check still counts, by its "+k+": "+checkText.Text);
    KeepPrivacy(new Map{{"time",Now},{"exit","mullvad-nl-ams-wg-006"},{"mullvad",true},{"dnsOk",true},{"checked",2},{"ipv6","vpn"}});state["killSwitch"]="on";UpdateOverview();want(checkText.Text=="Protected: 4 of 4 checks","A check that has just ended: "+checkText.Text);
    foreach(var (rules,says) in new[]{("{}","Entry in any country"),("{\"only\":\"CZ,PL\",\"exclude\":\"CH\",\"strict\":true}","Entry in Czechia or Poland  ·  Strict mode"),("{\"exclude\":\"FR\"}","Entry not in France"),("{\"only\":\"BE,CZ,PL\"}","Entry in 3 countries"),("{\"relay\":\"BRU-001\",\"only\":\"BE\"}","Entry server BRU-001")})want(RulesText(Parse(rules))==says,"The entry rules "+rules+": "+RulesText(Parse(rules)));
+  }
+  // So can an entry of every other list, in its place, until the list changes or the page is left.
+  foreach(var (key,at,raw,label) in new[]{("AppProfiles",AutoPage,"[{\"app\":\"a.exe\",\"profile\":\"Work\",\"auto\":true},{\"app\":\"b.exe\",\"profile\":\"Work\",\"auto\":false},{\"app\":\"c.exe\",\"profile\":\"Travel\",\"auto\":true}]","Remove b.exe"),
+   ("Schedules",AutoPage,"[{\"id\":\"a1\",\"time\":\"09:00\",\"days\":\"1100000\",\"kind\":\"connect\",\"profile\":\"Work\",\"on\":true},{\"id\":\"a2\",\"time\":\"07:00\",\"days\":\"0010000\",\"kind\":\"connect\",\"profile\":\"\",\"on\":false}]","Remove 07:00"),
+   ("Networks",2,"[{\"network\":\"Home\",\"profile\":\"Work\"},{\"network\":\"Office\",\"profile\":\"Travel\"}]","Remove Office"),("TrustedNetworks",2,"[\"One\",\"Two\",\"Three\"]","Remove trusted Two")}){
+   Action again=()=>{Fresh(at,0);Save(key,Json.Deserialize<object>(raw));Open(at);Lay();};
+   Action drop2=()=>{pressed++;var b=Targets().OfType<Button>().FirstOrDefault(x=>(AutomationProperties.GetName(x)??"")==label);want(b!=null,"No button "+label);if(b==null)return;b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();};
+   again();string full=Value(key),page0=Look();drop2();string less=Value(key);want(less!=full && named("Undo")!=null,"Removing from "+key+" offers no Undo");
+   Open(at);Lay();want(named("Undo")!=null,"Undo in "+key+" goes away by itself");
+   press("Undo");want(Value(key)==full && Look()==page0 && named("Undo")==null,"Undo in "+key+" gives something else back: "+Value(key));
+   again();drop2();Open(0);Open(at);Lay();want(named("Undo")==null && Value(key)==less,"Undo in "+key+" stays after leaving the page");
+   again();drop2();Save(key,new object[0]);Open(at);Lay();want(named("Undo")==null,"Undo in "+key+" stays after the list changed");
+  }
+  // Asking for a check from Overview starts it. The active profile reconnects.
+  if(scene=="connected"){
+   Fresh(0,0);var ask1=(Button)checkText.Parent.Parent;want(checkText.Text==CheckNow,"The check is not offered: "+checkText.Text);pressed++;ask1.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();
+   want(page==CheckPage && File.Exists(F("request.json")) && S(Parse(File.ReadAllText(F("request.json"))),"action")=="privacy","Check now does not check");
+   Fresh(1,0);want(Targets().OfType<Button>().Count(b=>b.Content as string=="Reconnect")==(InUse()==""?0:1),"The active profile does not say Reconnect");
   }
   // A favourite that was removed can be put back in its place, until the list changes or the page is left.
   string hkcu="HKEY_CURRENT_USER\\"+HK;Func<string> kept4=()=>string.Join(" ",Favourites().Select(f=>S(f,"server")));
@@ -284,7 +302,7 @@ partial class Desktop {
    rename("Travel","travel",-1);want(string.Join(" ",Names())=="travel Work" && LastProfile()=="travel" && uses()=="Work travel travel travel  -","Only capitals: "+string.Join(" ",Names())+" "+uses());
    start();rename("Travel","Work",-1);want(string.Join(" ",Names())=="Travel Work" && uses()=="Work travel Travel Travel  -" && olds()=="" && Fake.Log.Any(l=>l.Contains("Replace profile Work?")),"Saying no to a name that is taken: "+uses());editor=null;
    rename("Travel","Work",0);want(string.Join(" ",Names())=="Work" && Yes(Profile("Work"),"strict") && uses()=="Work Work Work Work  -" && olds()=="Travel>Work","Taking the name of another profile: "+uses()+" "+olds());
-   EditProfile("Work");Lay();Fake.Answer=0;press("Delete");Fake.Answer=-1;want(olds()=="" && Names().Length==0,"An old name outlives its profile: "+olds());
+   EditProfile("Work");Lay();Fake.Answer=0;press("Delete profile");Fake.Answer=-1;want(olds()=="" && Names().Length==0,"An old name outlives its profile: "+olds());
    start();rename("Travel","Trip",-1);rename("","Travel",-1);want(olds()=="" && string.Join(" ",Names())=="Travel Trip Work" && uses()=="Work Trip Trip Trip  -","A new profile with the old name: "+olds()+" "+uses());
    start();rename("Travel","Travel",-1);want(olds()=="" && uses()=="Work travel Travel Travel  -","Saving without another name: "+uses());
    // Capitals: Windows finds a profile whatever they are, so the app has to as well.
@@ -295,7 +313,7 @@ partial class Desktop {
    start();EditProfile("Travel");Lay();Under(content).OfType<TextBox>().First().Text="Trip";Lay();new FakeKey(root).DeleteValue("Travel");press("Save profile");
    want(string.Join(" ",Names())=="Trip Work" && uses()=="Work Trip Trip Trip  -","Renaming one that is gone: "+string.Join(" ",Names())+" "+uses()+" "+notice.Text);editor=null;
    // Made with the terminal under an old name, then deleted here. The old name is not brought back to life.
-   start();rename("Travel","Trip",-1);Fake.SetValue(root,"Travel",travel);EditProfile("Travel");Lay();Fake.Answer=0;press("Delete");Fake.Answer=-1;want(olds()=="","Deleting a profile leaves its name for another: "+olds());editor=null;
+   start();rename("Travel","Trip",-1);Fake.SetValue(root,"Travel",travel);EditProfile("Travel");Lay();Fake.Answer=0;press("Delete profile");Fake.Answer=-1;want(olds()=="","Deleting a profile leaves its name for another: "+olds());editor=null;
    start();rename("Travel","no good",-1);want(string.Join(" ",Names())=="Travel Work" && editor!=null,"A name that is not allowed");editor=null;
   }
   // Maximum privacy: saved as it is shown, and its list follows the settings of the PC without touching the form.

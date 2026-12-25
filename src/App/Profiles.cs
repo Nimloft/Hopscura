@@ -27,15 +27,15 @@ partial class Desktop {
  }
  // Every profile with what it does. The form opens for one of them, or a new one.
  void ProfileList(){
-  content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();var actions=Find<StackPanel>("PageActions");actions.Children.Clear();useTags.Clear();
-  Btn(actions,PrivateTitle,NewPrivate).ToolTip="A new profile that is filled in for maximum privacy. You can change it before you save.";
+  content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();var actions=Find<StackPanel>("PageActions");actions.Children.Clear();useTags.Clear();useButtons.Clear();
+  Btn(actions,"New private profile",NewPrivate).ToolTip="A new profile that is filled in for the most privacy. You can change it before you save.";
   Btn(actions,"New profile",()=>EditProfile(""),true).Margin=new Thickness(0);
   var box=Box(content);Text(box,"Your profiles",17,White,true);
   Hint(box,"A profile keeps a route and its options under a name, for a network, "+("a program or a schedule."));
   foreach(var item in new[]{Mine}.Concat(Names())){
    string name=item;bool mine=IsMine(name);var p=mine?MineNow():Profile(name);
    var line=Item(box);var right=Line(line);DockPanel.SetDock(right,Dock.Right);right.VerticalAlignment=VerticalAlignment.Center;
-   Named(HopButton(Btn(right,"Connect",()=>{string n=mine?Own():name;Remember(n);Connect(n,false,false);}),""),"Connect with "+Shown(name)).Margin=new Thickness(0,0,8,0);
+   var go=HopButton(Btn(right,"Connect",()=>{string n=mine?Own():name;Remember(n);Connect(n,false,false);}),"");go.MinWidth=98;go.Margin=new Thickness(0,0,8,0);useButtons[name]=go;
    Named(HopButton(Btn(right,"Edit",()=>EditProfile(name)),""),"Edit "+Shown(name)).Margin=new Thickness(0);
    var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)});
    var top=Add(words,new WrapPanel());Text(top,Shown(name),15,White,true).Margin=new Thickness(0,0,9,0);
@@ -48,12 +48,12 @@ partial class Desktop {
   ShowInUse();
  }
  // Which profile the connection was made with. None for a favourite, or an exit chosen in another app.
- readonly Dictionary<string,Border> useTags=new Dictionary<string,Border>();
+ readonly Dictionary<string,Border> useTags=new Dictionary<string,Border>();readonly Dictionary<string,Button> useButtons=new Dictionary<string,Button>();
  string InUse(){
   var made=Parse(Value("ActiveProfile"));string exit=S(state,"exit");
   return S(state,"state")=="connected" && exit!="" && S(made,"exit")==exit?Called(S(made,"profile")):"";
  }
- void ShowInUse(){string now=InUse();foreach(var t in useTags)t.Value.Visibility=now!="" && Same(t.Key,now)?Visibility.Visible:Visibility.Collapsed;}
+ void ShowInUse(){string now=InUse();foreach(var t in useTags){bool here=now!="" && Same(t.Key,now);t.Value.Visibility=here?Visibility.Visible:Visibility.Collapsed;var go=useButtons[t.Key];string does=here?"Reconnect":"Connect";go.Content=does;Named(go,does+" with "+Shown(t.Key));}}
  // "route" opens it on a route that still needs a country. "seed" fills in a new profile. "max" is for the one in Private.cs.
  void EditProfile(string name,int route=-1,Map seed=null,bool max=false){
   extraRows=null;bool inside=content.IsKeyboardFocusWithin;
@@ -180,14 +180,15 @@ partial class Desktop {
   }
   Btn(actions,"Save profile",()=>save(),true);
   Btn(actions,"Save & connect",()=>{var n=save();if(n!=null){Remember(n);Connect(n,false,false);}});
-  if(name!="")Btn(actions,"Delete",()=>{
+  Button drop=null;if(name!="")drop=Bare(Btn(Line(content),"Delete profile",()=>{
    if(!Ask("Delete "+name+"? Networks, programs and schedules that use it no longer will.","Delete",true))return;
    foreach(var rules in new[]{"Networks","AppProfiles","Schedules"})if(Value(rules)!="")Save(rules,Without(Value(rules),name));
    using(var key=Registry.CurrentUser.OpenSubKey(Profiles,true)){key.DeleteValue(name);}
    KeepRenames(name,name);
    if(Value("LastProfile").Trim('"')==name)Remember(Own());
    editor=null;ProfileList();Note("Deleted "+name);
-  });
+  }),"Delete "+name);
+  if(drop!=null){drop.Foreground=B(Amber);drop.Margin=new Thickness(-9,0,0,14);}
   ((Button)actions.Children[actions.Children.Count-1]).Margin=new Thickness(0);
  }
  // ---- Another name for a profile
@@ -249,12 +250,13 @@ partial class Desktop {
   },true);bind.Margin=new Thickness(0);
   if(select.Items.Count==0){bind.IsEnabled=false;select.Items.Add("No profiles saved");select.SelectedIndex=0;select.IsEnabled=false;Btn(Line(box),"Create profile",()=>{if(Open(1))EditProfile("");}).Margin=new Thickness(0,12,0,0);}
   var bindings=Rows(Value("Networks"));
-  if(bindings.Count>0)Label(box,"Linked networks");
+  if(bindings.Count>0 || (dropped!=null && dropped.Key=="Networks"))Label(box,"Linked networks");
   foreach(var entry in bindings){
-   var item=entry;string network=S(item,"network");
-   var forget=Btn(Entry(box,network+"  →  "+S(item,"profile"),network==S(state,"network")?"This network":"Applies when this PC joins"),"Forget",()=>{bindings.Remove(item);Save("Networks",bindings);Open(2);});
-   forget.Margin=new Thickness(0);Named(forget,"Forget "+network);
+   var item=entry;string network=S(item,"network");UndoDrop(box,"Networks",bindings.IndexOf(item));
+   var remove=Btn(Entry(box,network+"  →  "+S(item,"profile"),network==S(state,"network")?"This network":"Applies when this PC joins"),"Remove",()=>Drop("Networks","Removed "+network+(network==S(state,"network")?". Undo can reconnect the VPN.":""),bindings.IndexOf(item),()=>{bindings.Remove(item);Save("Networks",bindings);}));
+   remove.Margin=new Thickness(0);Named(remove,"Remove "+network);
   }
+  UndoDrop(box,"Networks",-1);
   GuardCard();
  }
 }

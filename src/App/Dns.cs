@@ -398,7 +398,7 @@ partial class Desktop {
   if(!saved)Label(accountCard,next?"API key":"API token");
   var row=Add(accountCard,new DockPanel{Margin=new Thickness(0,saved?6:0,0,0)});var right=Line(row);DockPanel.SetDock(right,Dock.Right);
   if(saved){
-   Btn(right,"Forget key",()=>{ForgetKey(provider);Account();Note("Forgot the "+brand+" key.");}).Margin=new Thickness(0);
+   Btn(right,"Remove key",()=>{ForgetKey(provider);Account();Note("Removed the "+brand+" key.");}).Margin=new Thickness(0);
    Btn(Line(row),next?"Show my profiles":"Show my endpoints",()=>LoadAccount(provider,ReadKey(provider),false));
   }else{
    Btn(right,"Connect",()=>{

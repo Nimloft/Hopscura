@@ -14,15 +14,15 @@
       <TextBlock Classes="sign" FontSize="13" Text="&#xF03F4;" VerticalAlignment="Center" Margin="0,1,10,0" Foreground="{DynamicResource c_B6B3B1}"/>
       <TextBlock Text="Search" FontWeight="Normal" VerticalAlignment="Center" Foreground="{DynamicResource c_B6B3B1}"/></DockPanel></Button>
     <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-     <DockPanel Margin="-6,0,-6,12">
-      <Button Name="Mini" DockPanel.Dock="Right" Width="42" Padding="0" Margin="6,0,0,0" Background="{DynamicResource c_252528}" ToolTip.Tip="Mini window" AutomationProperties.Name="Mini window"><TextBlock Classes="sign" FontSize="14" Text="&#xF14D0;" Foreground="{DynamicResource c_B6B3B1}"/></Button>
-      <Button Name="Tray" Content="Minimize to tray" Padding="6,8" Background="{DynamicResource c_252528}" HorizontalAlignment="Stretch"/>
-     </DockPanel>
      <Button Name="Update" IsVisible="False" Padding="10,7" Margin="0,0,0,8" Background="{DynamicResource c_FF6025}" Foreground="{DynamicResource c_180E0B}" HorizontalAlignment="Stretch"/>
-     <StackPanel Orientation="Horizontal">
+     <DockPanel Margin="-3,0,-6,0">
+      <Button Name="Mini" DockPanel.Dock="Right" Width="34" MinHeight="34" Padding="0" Margin="5,0,0,0" Background="{DynamicResource c_252528}" ToolTip.Tip="Mini window" AutomationProperties.Name="Mini window"><TextBlock Classes="sign" FontSize="14" Text="&#xF14D0;" Foreground="{DynamicResource c_B6B3B1}"/></Button>
+      <Button Name="Tray" DockPanel.Dock="Right" Width="34" MinHeight="34" Padding="0" Margin="0" Background="{DynamicResource c_252528}" ToolTip.Tip="Minimize to tray" AutomationProperties.Name="Minimize to tray"><TextBlock Classes="sign" FontSize="14" Text="&#xF18F8;" Foreground="{DynamicResource c_B6B3B1}"/></Button>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
       <Button Name="Website" Content="Nimloft" Background="Transparent" MinHeight="0" Padding="0" FontSize="11" Foreground="{DynamicResource c_A7A4A1}" ToolTip.Tip="Open nimloft.com"/>
       <TextBlock Name="VersionText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource c_A7A4A1}" VerticalAlignment="Center"/>
-     </StackPanel>
+      </StackPanel>
+     </DockPanel>
     </StackPanel>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-11,8" Padding="0,0,11,0"><StackPanel Name="Nav" MaxWidth="184"/></ScrollViewer>
    </DockPanel>
@@ -41,7 +41,7 @@
      <Button Name="Setup" DockPanel.Dock="Right" Content="Set up helper" Background="{DynamicResource c_FF6025}" Foreground="{DynamicResource c_190D09}" IsVisible="False" VerticalAlignment="Center" Margin="0,0,9,0"/>
      <TextBlock Name="TitleText" FontWeight="SemiBold" FontSize="28" VerticalAlignment="Center"/>
     </DockPanel></Grid>
-   <Grid DockPanel.Dock="Top" Margin="32,-6,32,16"><StackPanel Name="Tabs" Orientation="Horizontal" MaxWidth="1180" HorizontalAlignment="Left"/></Grid>
+   <Border DockPanel.Dock="Top" Margin="32,-6,32,16"><Grid MaxWidth="1180"><StackPanel Name="Tabs" Orientation="Horizontal" HorizontalAlignment="Left"/></Grid></Border>
    <ScrollViewer Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True" IsTabStop="False" FocusAdorner="{x:Null}">
     <Grid Margin="32,0,32,15"><StackPanel Name="ContentArea" MaxWidth="1180"/></Grid>
    </ScrollViewer>

@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-// "Maximum privacy": a new profile that is filled in already, and the settings of this PC that belong with it.
+// "New private profile": a new profile that is filled in already, and the settings of this PC that belong with it.
 // It is an ordinary profile, so networks, schedules and Stream Deck keys can use it, and everything in it can be changed.
 partial class Desktop {
  // Outside the Fourteen Eyes, in Europe. For exits, also where Mullvad owns servers that are not at the company behind
  // Obscura's entry servers. The terminal has the same lists (PrivateProfile in src/Engine/Route.cs).
- const string PrivateName="Max-privacy",PrivateTitle="Maximum privacy",PrivateExits="CH,EE,FI,PL",PrivateEntries="CH,CZ,PL",PrivateHosts="DataPacket";
+ const string PrivateName="Private",PrivateTitle="Private profile",PrivateExits="CH,EE,FI,PL",PrivateEntries="CH,CZ,PL",PrivateHosts="DataPacket";
  // Neither server is ever in the home country.
  static Map PrivateProfile(string home){
   Func<string,string> abroad=codes=>string.Join(",",codes.Split(',').Where(c=>c!=home));

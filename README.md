@@ -45,7 +45,7 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 ### Find your way around
 
 - Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers. **Ctrl+1** to **Ctrl+5** open the places in the sidebar, **Ctrl+Tab** the next page there, and **Esc** leaves a profile's form.
-- **Mini window**, beside **Minimize to tray** and in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
+- The two small buttons in the bottom left corner are **Minimize to tray** and **Mini window**. The **Mini window**, also in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
 - **Settings → App → Look** has a light theme and text sizes up to 150%. Both follow Windows unless you choose.
 - Point at an **i**, or press it, for more about a setting. Groups with an arrow say what is set and open when you press them.
 
@@ -53,9 +53,9 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 **Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. If Obscura’s service did not start with Windows, connecting starts it. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, find a new exit, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
 
-**Overview** says how protected this connection is, such as **Protected: 4 of 4 checks**, and which entry servers your rules allow. Press either to see more. A [privacy check](#check-your-privacy) counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Not checked on this exit yet**.
+**Overview** says how protected this connection is, such as **Protected: 4 of 4 checks**, and which entry servers your rules allow. Press either to see more. **Check now** runs a check when this exit has none. A [privacy check](#check-your-privacy) counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Not checked on this exit**.
 
-**Overview** also has a map with your country, the entry server and the exit. It zooms in on short routes. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
+**Overview** also has a map with your country, the entry server and the exit, between the two servers. In a small window it is at the bottom of the page. It zooms in on short routes. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
 
 The sidebar has five places. **Profiles** also holds **Networks** and **Automation**. **Protection** holds **DNS**, **Firewall** and **Checks**. **Activity** holds **Route history**, **Timeline** and **Speed**. Each is a tab at the top.
 
@@ -100,7 +100,7 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 
 ![Profiles page listing My settings, Gaming, Travel and Work with what each one does, and Travel marked In use](docs/images/desktop-profiles.png)
 
-**Profiles** lists what you have, with **Connect** and **Edit** for each. **In use** marks the one you are connected with. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network. A network name alone cannot establish trust. Use **Forget** to unlink it.
+**Profiles** lists what you have, with **Connect** and **Edit** for each. **In use** marks the one you are connected with, and its button says **Reconnect**. **Delete profile** is at the end of a profile's form. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network. A network name alone cannot establish trust. Use **Forget** to unlink it.
 
 ![The form of a profile with its route, countries chosen by name, a switch for different countries, and closed groups for the entry server, exit servers and advanced options](docs/images/desktop-profile.png)
 
@@ -110,7 +110,7 @@ Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A s
 
 ### Start from maximum privacy
 
-Choose **Maximum privacy** on **Profiles**. It opens a new profile that is filled in already. Look it over, change what you like and save it. Nothing is saved or connected before that. It works like any other profile, also on a Stream Deck key.
+Choose **New private profile** on **Profiles**. It opens a new profile that is filled in already. Look it over, change what you like and save it. Nothing is saved or connected before that. It works like any other profile, also on a Stream Deck key.
 
 | It sets | Why |
 | --- | --- |

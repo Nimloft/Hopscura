@@ -13,14 +13,18 @@ Written anew in C#, with DNS over QUIC on Windows, a profile for maximum privacy
 ### A clearer app
 
 - **Favourites sooner.** The banner on **Overview** is lower, so your favourites and the connection settings are there without scrolling.
-- **How protected you are, at a glance.** **Overview** says how many privacy checks passed, such as **Protected: 4 of 4 checks**, and which entry servers your rules allow. Press either for the details. A check counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Not checked on this exit yet**.
+- **How protected you are, at a glance.** **Overview** says how many privacy checks passed, such as **Protected: 4 of 4 checks**, and which entry servers your rules allow. Press either for the details. A check counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Not checked on this exit**, and **Check now** runs one.
+- **The map is between your two servers,** where you see it without scrolling. In a small window it stays at the bottom.
+- **Undo when you remove something.** A program, a schedule, a linked network or a trusted network can be put back until you leave the page, as favourites could already.
+- **Delete profile** is at the end of the form, away from **Save & connect**. The profile you are connected with says **Reconnect**.
+- **Smaller things.** The notice about port 53 is one line. **Minimize to tray** is a small button beside **Mini window**. Tabs line up with the page in a wide window.
 - **One orange button.** Orange is now only for the main thing to do on a page. Other buttons are grey, and **New entry**, **New exit** and **Same city** look like buttons.
 - **Cities in the speed table.** It says **Brussels → Amsterdam** instead of the names of the servers. Point at it to see those. Two exits in one city also show their number.
 - **Reconnect to apply** is under **Settings → Obscura** only while this connection does not use a change yet.
 
 ### What else is new
 
-- **Maximum privacy.** A button on **Profiles** opens a new profile that is filled in already: two hops in different countries outside the Fourteen Eyes and outside your own, exits that Mullvad owns, no hosting company with both ends, strict mode, Privacy Mode and Obscura DNS. You can change all of it before you save. Under it, **Also for this PC** shows whether the kill switch, the post-quantum tunnel, packet padding and a new WireGuard key for every connection are on, and whether local networks behind your router are reached outside the VPN, with a button to change each. In the terminal, answer `Private` when you save a profile.
+- **New private profile.** A button on **Profiles** opens a new profile that is filled in already: two hops in different countries outside the Fourteen Eyes and outside your own, exits that Mullvad owns, no hosting company with both ends, strict mode, Privacy Mode and Obscura DNS. You can change all of it before you save. Under it, **Also for this PC** shows whether the kill switch, the post-quantum tunnel, packet padding and a new WireGuard key for every connection are on, and whether local networks behind your router are reached outside the VPN, with a button to change each. In the terminal, answer `Private` when you save a profile.
 - **Networks you have not trusted.** If connecting by itself fails, Hopscura tries four more times over about 18 minutes, for example until you have signed in to a hotel's network. It also connects when Obscura's service has stopped, and says so when Obscura does not answer. Disconnecting or cancelling yourself is still respected. This needs the new helper.
 - **DNS over QUIC and HTTP/3 on Windows.** Encrypted DNS now goes through dnsproxy, made by AdGuard, which comes with Hopscura. The first lookup of a new connection is a little quicker with Control D, NextDNS, AdGuard and Quad9. It can only send through the VPN. If it cannot reach your provider, Windows' own DNS over HTTPS takes over. **DNS** shows which one is in use. Install the new helper to use it.
 - **ECH works more often on Windows.** Windows' DNS cache can lose the key that browsers need to hide a site's name (Encrypted Client Hello), if the site's address is an alias. With encrypted DNS through dnsproxy, **Spread across providers** and **Hide my IP address**, Hopscura now prevents that.
@@ -42,7 +46,7 @@ Written anew in C#, with DNS over QUIC on Windows, a profile for maximum privacy
 - **Forget the saved NextDNS and Control D IDs** in the terminal's DNS menu now removes them. Before, it failed and they stayed.
 - **Firewall** opens with every text size. Before, it stayed empty with a size other than 100%.
 - Without `systemd-resolved`, the leak check works, and Obscura's options and content blocking show.
-- Your country is also found from older time zone names, such as `Asia/Calcutta`. With a time zone that has no country, such as UTC, **Both hops outside my country** and **Maximum privacy** ask you to set one, instead of guessing from your language.
+- Your country is also found from older time zone names, such as `Asia/Calcutta`. With a time zone that has no country, such as UTC, **Both hops outside my country** and **New private profile** ask you to set one, instead of guessing from your language.
 - The installer no longer stops because of a harmless warning. Removing Hopscura also removes its start at sign-in.
 - After disconnecting, Hopscura waits until the tunnel is really gone. Connecting again right away hangs less often because of that.
 

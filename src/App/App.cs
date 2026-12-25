@@ -133,7 +133,8 @@ partial class Desktop {
  bool Open(int index){
   if(!MayLeave())return false;
   bool inside=content.IsKeyboardFocusWithin;
-  editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
+  if(dropped!=null && (index!=page || Value(dropped.Key)!=dropped.After))dropped=null;
+  undoDrop=null;editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
   Find<StackPanel>("PageActions").Children.Clear();
   page=index;setup.Visibility=ready || preview || index==0 || index==WelcomePage?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
   int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
@@ -149,7 +150,7 @@ partial class Desktop {
   if(group!=tabsFor){
    tabsFor=group;strip.Children.Clear();
    if(group>=0 && Groups[group].Length>1)foreach(int i in Groups[group]){int target=i;var b=Btn(strip,Pages[i],()=>Open(target));b.Style=(Style)window.FindResource("TabItem");b.Margin=new Thickness(0,0,24,0);b.DataContext=target;}
-   ((FrameworkElement)strip.Parent).Visibility=strip.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
+   ((FrameworkElement)strip.Parent.Parent).Visibility=strip.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
   }
   foreach(Button b in strip.Children){bool here=(int)b.DataContext==index;b.Tag=here?"on":null;b.Foreground=B(here?White:Muted);AutomationProperties.SetItemStatus(b,here?"Selected":"");}
  }

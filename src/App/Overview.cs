@@ -190,10 +190,11 @@ partial class Desktop {
   var port=Box(content,"#302320");portCard=(Border)port.Parent;
   var portRow=Add(port,new DockPanel());
   var portButtons=Line(portRow);DockPanel.SetDock(portButtons,Dock.Right);
-  Btn(portButtons,"Reconnect",()=>{portHidden="";Reconnect();}).Margin=new Thickness(12,0,8,0);Btn(portButtons,"Hide",()=>{portHidden=PortPlace;UpdateOverview();}).Margin=new Thickness(0);
-  var portText=Add(portRow,new StackPanel());
-  Text(portText,"Obscura is using port 53",16,White,true);
-  Text(portText,"That port is meant for DNS, so some networks slow it down or inspect it. Obscura chooses the port when it connects. Reconnecting may pick another one.",13,"#E8D9C4").Margin=new Thickness(0,3,0,0);
+  Soft(Btn(portButtons,"Reconnect",()=>{portHidden="";Reconnect();}),"Reconnect to get another port");
+  var hidePort=Bare(Btn(portButtons,"",()=>{portHidden=PortPlace;UpdateOverview();}),"Hide the port 53 notice");hidePort.Content=Glyph("\U000F01C0");hidePort.ToolTip="Hide";
+  portCard.Padding=new Thickness(24,7,12,8);
+  var portText=Text(portRow,"Obscura is using port 53, which some networks slow down or inspect.",13,"#E8D9C4");portText.VerticalAlignment=VerticalAlignment.Center;
+  portText.ToolTip="That port is meant for DNS. Obscura chooses the port when it connects. Reconnecting may pick another one.";
   var tip=Box(content);killTip=(Border)tip.Parent;
   var tipRow=Add(tip,new DockPanel());
   var tipButtons=Line(tipRow);DockPanel.SetDock(tipButtons,Dock.Right);
@@ -211,12 +212,13 @@ partial class Desktop {
   var top=Box(content);
   routeCard=(Border)top.Parent;
   var path=Add(top,new Grid());
-  path.ColumnDefinitions.Add(new ColumnDefinition());path.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(104)});path.ColumnDefinitions.Add(new ColumnDefinition());
+  hopMiddle=new ColumnDefinition{Width=new GridLength(104)};path.ColumnDefinitions.Add(new ColumnDefinition());path.ColumnDefinitions.Add(hopMiddle);path.ColumnDefinitions.Add(new ColumnDefinition());hops=path;path.SizeChanged+=(o,e)=>PlaceMap();
   var a=Add(path,new StackPanel());var b=Add(path,new StackPanel());Grid.SetColumn(b,2);
-  var arrow=Add(path,new Grid{Margin=new Thickness(0,0,28,0),VerticalAlignment=VerticalAlignment.Center});Grid.SetColumn(arrow,1);
+  var arrow=Add(path,new Grid{Margin=new Thickness(0,0,28,0),VerticalAlignment=VerticalAlignment.Center});Grid.SetColumn(arrow,1);hopArrow=arrow;
   Add(arrow,new Line{StartPoint=new Point(0,0),EndPoint=new Point(72,0),Stroke=B("#A45B40"),StrokeThickness=2,StrokeDashArray=new Avalonia.Collections.AvaloniaList<double>{2,3},VerticalAlignment=VerticalAlignment.Center});
   var point=Add(arrow,new Border{Background=B("#3F2B24"),Width=32,Height=32,CornerRadius=new CornerRadius(16),HorizontalAlignment=HorizontalAlignment.Center});
   var icon=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};point.Child=icon;Icon(icon,"\U000F0054");
+  mapSpot=Add(path,new Border{Margin=new Thickness(0,0,24,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed});Grid.SetColumn(mapSpot,1);
   relay=Endpoint(a,"Entry server","Obscura",out relayCode,out relayId);
   exit=Endpoint(b,"Exit server","Mullvad",out exitCode,out exitId);
   relayMore=Text(a,"",13,Muted);exitMore=Text(b,"",13,Muted);
@@ -238,7 +240,7 @@ partial class Desktop {
   verdict=Text(fact("\U000F04E8","Route check"),"—",13,Muted,true);
   advice=Add(routeStats,new DockPanel{Margin=new Thickness(0,12,0,0)});
   var glance=Add(routeStats,new WrapPanel{Margin=new Thickness(0,8,0,-6)});
-  checkText=Glance(glance,"Privacy checks",CheckPage,out checkIcon);rulesText=Glance(glance,"Entry server rules",5,out rulesIcon);
+  checkText=Glance(glance,"Privacy checks",CheckPage,out checkIcon,()=>{if(checkText.Text==CheckNow && !busy)RunPrivacy();else Open(CheckPage);});rulesText=Glance(glance,"Entry server rules",5,out rulesIcon);
   rulesIcon.Text="\U000F15E0";((FrameworkElement)rulesText.Parent.Parent).ToolTip="Opens the entry server rules, under "+PathOf(5)+".";
   healthReason=Text(advice,"",13,Muted);
   // Two ways to choose the next connection, side by side in one card.
@@ -347,12 +349,12 @@ partial class Desktop {
  }
  // ---- How protected this connection is, and which entry servers it may use. Each opens the page behind it.
  TextBlock checkText,checkIcon,rulesText,rulesIcon;
- TextBlock Glance(Panel p,string says,int target,out TextBlock icon){
+ TextBlock Glance(Panel p,string says,int target,out TextBlock icon,Action go=null){
   var line=new StackPanel{Orientation=Orientation.Horizontal};
   icon=Icon(line,"",Peach,14);icon.Margin=new Thickness(0,1,8,0);
   var t=Text(line,"",13,White,true);t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;t.MaxWidth=330;
   Icon(line,"\U000F0154",Muted,9).Margin=new Thickness(9,1,0,0);
-  var b=Named(Btn(p,"",()=>Open(target)),says);b.Content=line;b.Background=B("#19191B");b.MinHeight=30;b.Padding=new Thickness(11,4,11,5);b.Margin=new Thickness(0,0,8,6);return t;
+  var b=Named(Btn(p,"",go??(()=>Open(target))),says);b.Content=line;b.Background=B("#19191B");b.MinHeight=30;b.Padding=new Thickness(11,4,11,5);b.Margin=new Thickness(0,0,8,6);return t;
  }
  // A check says something about this exit and these DNS servers, for a day.
  static bool CheckedHere(Map report,Map state,long now){
@@ -360,9 +362,10 @@ partial class Desktop {
   return server!="" && S(report,"server")==server && S(report,"dns")==S(Val(state,"dns") as Map??new Map(),"provider") && age<86400000 && age>-60000;
  }
  // Text, and ok, look or info.
+ const string CheckNow="Not checked on this exit  ·  Check now";
  static string[] Glanced(List<Finding> all,bool here){
   int good=all.Count(f=>f.Level=="ok");
-  return !here?new[]{"Not checked on this exit yet","info"}:all.Any(f=>f.Level=="look")?new[]{Verdict(all),"look"}
+  return !here?new[]{CheckNow,"info"}:all.Any(f=>f.Level=="look")?new[]{Verdict(all),"look"}
    :good==all.Count?new[]{"Protected: "+good+" of "+all.Count+" checks","ok"}:new[]{good+" of "+all.Count+" checks passed","info"};
  }
  static string RulesText(Map policy){
@@ -375,7 +378,7 @@ partial class Desktop {
   var report=PrivacyReport();var all=Privacy(report);var says=Checking?new[]{"Checking…","info"}:Glanced(all,CheckedHere(report,state,Now));bool look=says[1]=="look",ok=says[1]=="ok";
   checkText.Text=says[0];checkText.Foreground=B(ok?Good:look?Amber:White);
   checkIcon.Text=ok?"\U000F0144":look?"\U000F04E8":"\U000F0288";checkIcon.Foreground=B(ok?Good:look?Amber:Muted);
-  ((FrameworkElement)checkText.Parent.Parent).ToolTip=says[0].StartsWith("Not") || Checking?"Choose Check privacy to see what sites can see. A check counts for one exit and DNS provider, for a day.":"Checked "+Stamp(report,"time")+"\n"+string.Join("\n",all.Select(f=>f.Title));
+  ((FrameworkElement)checkText.Parent.Parent).ToolTip=says[0]==CheckNow || Checking?"Shows what sites can see, in about ten seconds. A check counts for one exit and DNS provider, for a day.":"Checked "+Stamp(report,"time")+"\n"+string.Join("\n",all.Select(f=>f.Title));
   rulesText.Text=RulesText(policy);
  }
  // The last check, or while the connection is slow the typical time that the warning is about. The keys do the same.

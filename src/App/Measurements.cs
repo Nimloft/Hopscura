@@ -65,7 +65,7 @@ partial class Desktop {
   weekHost=Add(content,new StackPanel());weekLook=hourLook=reachLook=null;latencyBars=null;
   if(RouteData().Count==0){
    Empty(content,"\U000F0270","No route history yet",("Keep the app open")+" while connected. The monitor samples your route every 20 seconds.");
-   Btn(Line(content),"Back to overview",()=>Open(0));UpdateHistory();return;
+   UpdateHistory();return;
   }
   var box=Box(content);
   Text(box,"Tunnel latency",17,White,true);

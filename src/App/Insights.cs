@@ -83,7 +83,18 @@ partial class Desktop {
  // ---- Route map
  RouteMap map;
  HareRun hareRun;
- Border mapCard;
+ Border mapCard,mapSpot;Grid hops,hopArrow;ColumnDefinition hopMiddle;
+ // Between the two servers when there is room for it, in place of the arrow. Otherwise in a card at the bottom.
+ void PlaceMap(){
+  if(hopMiddle==null)return;
+  double wide=hops.Bounds.Width;bool shown=map!=null && map.Drawn,between=shown && wide>=680;
+  hopMiddle.Width=new GridLength(between?Math.Min(400,wide-480):104);
+  hopArrow.Visibility=between?Visibility.Collapsed:Visibility.Visible;mapSpot.Visibility=between?Visibility.Visible:Visibility.Collapsed;
+  if(map==null)return;
+  var to=between?mapSpot:mapCard;
+  if(map.Parent!=to){((Border)map.Parent).Child=null;map.Height=between?112:172;to.Child=map;}
+  mapCard.Visibility=shown && !between && routeCard.Visibility==Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
+ }
  Dictionary<string,RouteMap.Place> cities;
  Dictionary<string,string> relayCity=new Dictionary<string,string>();
 #if !PREVIEW
@@ -119,7 +130,7 @@ partial class Desktop {
   var m=Regex.Match(server,@"^([a-z]{2}-[a-z]{3})-");string first;
   relayCity.TryGetValue(on && !hop?S(state,"relay"):"",out first);
   map.Show(RouteMap.Country(cities,HomeCode()),PlaceOf(first),m.Success?PlaceOf(m.Groups[1].Value):null);
-  mapCard.Visibility=map.Drawn && routeCard.Visibility==Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
+  PlaceMap();
  }
 
  // ---- The hare. Runs at the same eight frames a second as the keys, and only while there is something to see.
