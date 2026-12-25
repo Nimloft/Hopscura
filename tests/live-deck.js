@@ -27,16 +27,16 @@ const say=r=>[r.stage,r.server,r.text].filter(Boolean).join(' ');
     r=await job(()=>d.press('o'));check('pressing it disconnects',r.stage==='disconnected',say(r));
     r=await job(()=>d.press('k'));s=await live();check('pressing a key connects',r.stage==='connected'&&s.country==='NL',say(r));
     was=s;d.settings('k',{...settings,holdAction:'city'});r=await job(()=>d.press('k',800));s=await live();check('holding for another server in the same city',r.stage==='connected'&&s.city===was.city&&s.server!==was.server,say(r));
-    was=s;d.settings('k',{...settings,method:'compare'});r=await job(async()=>{await d.press('k',800);await sleep(12000);await d.press('k',800)},120000);s=await live();check('holding it again cancels and goes back',r.stage==='cancelled'&&s.server===was.server,say(r));
+    was=s;d.settings('k',{...settings,method:'compare'});r=await job(async()=>{await d.press('k',800);await sleep(6000);await d.press('k',800)},120000);s=await live();check('holding it again cancels and goes back',r.stage==='cancelled'&&s.server===was.server,say(r));
     const exit=read(path.join('catalog','exits.json')).exits.find(e=>e.country_code==='de');
     await d.add('f','favorite',{server:exit.provider_id||exit.id.replace('mullvad-','')});r=await job(()=>d.press('f'));s=await live();check('the favourite key',r.stage==='connected'&&s.exit===exit.id,say(r));
     // Mullvad's DNS test sees no lookups from some exits. Then the key has to say so.
     await d.add('v','privacy');r=await job(()=>d.press('v'));x=await shows('v',r.dnsOk?/CHECKED/:/REVIEW/,5000);check('the privacy key',r.stage==='leak'&&r.mullvad&&x[0]&&(r.dnsOk||(r.checked===0&&/DNS unknown/.test(x[1]))),x[1]);
     await d.add('w','firewall');r=await job(()=>d.press('w'));x=await shows('w',/IPs/,9000);check('the firewall key',r.stage==='firewall'&&x[0],x[1]);
-    await d.add('n','dns',{dnsAction:'set',dnsProvider:'dnssb'});r=await job(()=>d.press('n'));s=await live();check('the DNS key sets a provider',r.stage==='dns'&&s.dns?.provider==='dnssb',say(r));
+    await d.add('n','dns',{dnsAction:'set',dnsProvider:'quad9'});r=await job(()=>d.press('n'));s=await live();check('the DNS key sets a provider',r.stage==='dns'&&s.dns?.provider==='quad9',say(r));
     d.settings('n',{dnsAction:'set',dnsProvider:'obscura'});r=await job(()=>d.press('n'));s=await live();check('and goes back',r.stage==='dns'&&s.dns?.provider==='obscura',say(r));
     // The dial makes its own list, without the helper.
-    await d.add('p','picker',{...settings,countries:'SE'});await d.dial('p','touchTap');x=await shows('p',/se-|SE/,60000);check('the dial lists exits',...x);
+    await d.add('p','picker',{...settings,countries:'SE'});await d.dial('p','touchTap');x=await shows('p',/\bSE (Stockholm|Gothenburg|Malm)/,60000);check('the dial lists exits',...x);
     r=await job(()=>d.dial('p','dialDown'));s=await live();check('and connects to one',r.stage==='connected'&&s.country==='SE',say(r));
     await d.add('t','stats');x=await shows('t',/Stockholm|Gothenburg|Malm|se-/,9000);check('the dashboard dial',...x);
     d.settings('k',settings);r=await job(()=>d.press('k'));check('disconnects at the end',r.stage==='disconnected'||r.stage==='connected',say(r));if(r.stage==='connected')await job(()=>d.press('k'));
