@@ -260,7 +260,7 @@ static class Live {
    Send("obscura",("name","reconnect"));
   });
   Part("Keys",()=>{
-   if(Read("state.json").S("state")!="connected")Go();Func<long> at=()=>State().O("obscura").L("keyAt");
+   if(Read("state.json").S("state")!="connected")Go();Func<long> at=()=>{long t;long.TryParse(Machine.Text("KeyChanged"),out t);return t;};  // The monitor shows it a little later.
    var r=Send("obscura",("name","rotateKey"));Check("new key",Ok(r,"obscura") && r.Is("ok"),Say(r));
    long k=at();User.Set("KeyChange","\"connect\"");r=Go();Check("new key on connecting",Ok(r) && at()>k,Say(r));
    k=at();User.Set("KeyChange","\"daily\"");r=Go();Check("not twice in a day",Ok(r) && at()==k,Say(r));User.Delete("KeyChange");
@@ -275,7 +275,7 @@ static class Live {
   Part("Rules",()=>{
    Profiles.Set("live-test","{\"where\":\"International\",\"countries\":\"SE\",\"exclude\":\"\",\"relay\":{\"only\":\"\",\"exclude\":\"\"},\"privacy\":true,\"test\":false}");
    Go(("countries","NL"));State("connected",x=>Has(x,"NL"));Thread.Sleep(12000);
-   string name=Os.Win?"hopscura-live.exe":"hopscura-live",copy=Path.Combine(Path.GetTempPath(),name);File.Copy(Os.Win?Path.Combine(Environment.SystemDirectory,"PING.EXE"):File.ResolveLinkTarget("/bin/bash",true)?.FullName??"/bin/bash",copy,true);
+   string name=Os.Win?"hopscura-sample.exe":"hopscura-sample",copy=Path.Combine(Path.GetTempPath(),name);/* Not the name of this test itself. */File.Copy(Os.Win?Path.Combine(Environment.SystemDirectory,"PING.EXE"):File.ResolveLinkTarget("/bin/bash",true)?.FullName??"/bin/bash",copy,true);
    User.Set("AppProfiles","[{\"app\":\""+name+"\",\"profile\":\"live-test\",\"auto\":true}]");Thread.Sleep(6000);long from=Now;
    var how=new ProcessStartInfo(copy){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=Os.Win,RedirectStandardInput=!Os.Win};foreach(var x in Os.Win?new[]{"-t","127.0.0.1"}:new[]{"-c","read x"})how.ArgumentList.Add(x);
    bool ok;using(var p=Process.Start(how)){if(Os.Win){p.OutputDataReceived+=(o,e)=>{};p.BeginOutputReadLine();}try{ok=Event("program",from,150);var s=State("connected",x=>Has(x,"SE"));Check("a program opens: its profile",ok && Has(s,"SE"),s.S("autoNote"));}finally{from=Now;p.Kill();p.WaitForExit();}}
