@@ -121,7 +121,7 @@ public sealed class Automation {
   if(now<due || now<hold || App!="" || pending!=null)return;
   if(flow>64000 && (now<due.AddMinutes(30) || lull<8))return;
   var job=Connect(e.UsedProfile(s),"rotate");job["newExit"]=true;job["about"]=hours.ToString();
-  if(Send(job)){hold=now.AddMinutes(30);Say("Moving to a new exit, as set under Automation.");}
+  if(Send(job)){hold=now.AddMinutes(30);Say("Changing exit, as set under Automation.");}
  }
  // The schedule to run now. One missed by more than 10 minutes, because the computer slept, waits for its next day.
  public static JsonObject Due(List<JsonObject> items,DateTime now,JsonNode done,out string stamp){

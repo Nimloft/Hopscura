@@ -214,15 +214,15 @@ partial class Desktop {
   UpdateDns();
  }
  // On Tests, with the other speed tests.
- void DnsSpeedCard(){
-  var speed=Box(content);
-  var head=Add(speed,new DockPanel());
-  dnsSpeed=Btn(Line(head),"Test DNS speed",()=>Send(new Map{{"action","dns"},{"mode","speed"}}));dnsSpeed.Margin=new Thickness(0);DockPanel.SetDock((UIElement)dnsSpeed.Parent,Dock.Right);
-  Text(head,DnsSpeedTitle,17,White,true);
+ void DnsSpeedCard(Panel to){
+  var speed=Box(to);
+  Text(speed,DnsSpeedTitle,17,White,true);
   Hint(speed,"Looks up example.com with each provider through the VPN. Your DNS and connection do not change.");
+  var row=Add(speed,new DockPanel{Margin=new Thickness(0,12,0,0)});
+  dnsSpeed=Btn(Line(row),"Test DNS speed",()=>Send(new Map{{"action","dns"},{"mode","speed"}}));dnsSpeed.Margin=new Thickness(0);DockPanel.SetDock((UIElement)dnsSpeed.Parent,Dock.Left);
+  speedLine=Line(row);speedLine.Margin=new Thickness(12,0,0,0);speedLine.VerticalAlignment=VerticalAlignment.Center;Bare(Btn(speedLine,"Show last results",ShowSpeedRows),"Show the last DNS speed results");
   // Closed until a test is run. The last results are a press away.
   speedRows=Add(speed,new StackPanel{Visibility=Visibility.Collapsed});speedRows.Tag=new Action(ShowSpeedRows);
-  speedLine=Line(speed);speedLine.Margin=new Thickness(0,8,0,0);Soft(Btn(speedLine,"Show last results",ShowSpeedRows),"Show the last DNS speed results");
   FillSpeed();speedLine.Visibility=speedRows.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
  }
  const string DnsSpeedTitle="DNS speed from your exit";
@@ -354,7 +354,10 @@ partial class Desktop {
   if(rows.Count==0)return;
   Hint(speedRows,"From "+S(last,"city")+", "+Stamp(last,"time")+".");
   Header(speedRows,new[]{"Provider","","Lookup","Failed"});
-  foreach(var x in rows)Header(speedRows,new[]{S(x,"name"),Tested(S(x,"provider"),Dns)?"In use":"",Ms(x,"ms"),S(x,"failed")+"/6"},false);
+  foreach(var x in rows){
+   var line=Header(speedRows,new[]{S(x,"name"),"",Ms(x,"ms"),S(x,"failed")+"/6"},false);if(!Tested(S(x,"provider"),Dns))continue;
+   var tag=InUseTag(line,"This provider answers your lookups now.");tag.HorizontalAlignment=HorizontalAlignment.Left;tag.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(tag,1);
+  }
  }
 
  // ---- The user's own Control D or NextDNS account. Read-only: it lists what the key can see and never changes it.
@@ -434,7 +437,7 @@ partial class Desktop {
   if(rows.Count==0){Hint(accountList,provider=="nextdns"?"This account has no profiles yet.":"This account has no endpoints yet. Add one in your Control D dashboard.");return;}
   foreach(var item in rows){
    var x=item;var line=Item(accountList);
-   var use=Btn(Line(line),"Use",()=>{dnsId.Text=S(x,"id");ApplyDns();});use.Margin=new Thickness(0);DockPanel.SetDock((UIElement)use.Parent,Dock.Right);
+   var use=Btn(Line(line),"Use",()=>{dnsId.Text=S(x,"id");ApplyDns();});WordOnly(use,true);DockPanel.SetDock((UIElement)use.Parent,Dock.Right);
    Named(use,"Use "+S(x,"name"));
    Text(line,S(x,"name")+(S(x,"profile")==""?"":"   ·   "+S(x,"profile")),15,White,true).Margin=new Thickness(0,0,12,0);
    Mono(line,S(x,"id"));

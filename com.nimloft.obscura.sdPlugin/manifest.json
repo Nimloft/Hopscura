@@ -27,7 +27,7 @@
       "Name": "Fastest exit",
       "UUID": "com.nimloft.obscura.connect",
       "Icon": "imgs/actions/connect",
-      "Tooltip": "Press to find the fastest exit and connect, or to disconnect. Hold to switch exit, or to cancel a run.",
+      "Tooltip": "Press to find the fastest exit and connect, or to disconnect. Hold to change exit, or to cancel a run.",
       "Controllers": [
         "Keypad"
       ],

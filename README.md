@@ -6,7 +6,7 @@ Choose a Mullvad exit, control which countries Obscura can use for the entry ser
 
 **[Download the latest release](https://github.com/Nimloft/Hopscura/releases/latest)** · [Release notes](CHANGELOG.md)
 
-![Desktop overview showing Brussels as the entry server, Amsterdam as the exit server, QUIC transport and normal latency](docs/images/desktop-overview.png)
+![Overview with VPN is on in a green panel, a large round Disconnect button, Brussels as the entry server on its left and Amsterdam as the exit server on its right](docs/images/desktop-overview.png)
 
 *Example connection with sample data. Obscura chooses the entry server from those you allow. Hopscura ranks exits and can measure the actual routes through the VPN.*
 
@@ -18,7 +18,7 @@ Install and sign in to the official Obscura VPN app on 64-bit Windows first. Hop
 
 | Interface | How to start |
 | --- | --- |
-| Desktop | Extract the entire ZIP, keep the files together and open `Hopscura.exe`. The welcome guide sets up the helper, a route, DNS and the kill switch, then connects and tests them. Use **Find a new exit** to move to another server. Minimize to the tray to keep monitoring. |
+| Desktop | Extract the entire ZIP, keep the files together and open `Hopscura.exe`. The welcome guide sets up the helper, a route, DNS and the kill switch, then connects and tests them. Use **Change exit** to move to another server. Minimize to the tray to keep monitoring. |
 | Stream Deck | With Stream Deck 6.4 or later open, double-click the `.streamDeckPlugin` file. Drag **Hopscura → Fastest exit** onto a key. The plugin runs silently with the desktop app closed. |
 | Terminal | Open `hopscura-engine.exe` from the extracted ZIP for a menu. `hopscura-engine -Help` lists the commands. |
 
@@ -51,17 +51,25 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 ![Overview in the light theme](docs/images/desktop-light.png)
 
-**Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. If Obscura’s service did not start with Windows, connecting starts it. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, find a new exit, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
+**Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. If Obscura’s service did not start with Windows, connecting starts it. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, change exit or entry, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
 
-**Overview** says how protected this connection is, such as **Protected: 4 of 4 checks**, and which entry servers your rules allow. Press either to see more. **Check privacy** runs a check when this exit has none. A [privacy check](#check-your-privacy) counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Not checked on this exit**.
+The panel at the top of **Overview** says **VPN is on** and is green, or **VPN is off** and is grey. It is amber while the kill switch blocks the internet. The wide button connects or disconnects. In the middle are the entry and exit servers, or what Connect will use while you are off. Press the entry for **Change entry** and its rules, or the exit for **Change exit** and **Other server in Amsterdam**, with the name of the city you are in. While it finds a new server, that one says **Choosing…**, and the steps are in the row below.
 
-**Overview** also has a map with your country, the entry server and the exit, between the two servers. In a small window it is at the bottom of the page. It zooms in on short routes. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
+Every other page has the same state and button in the bar at the bottom.
 
-While the kill switch is off, it is amber on Overview. On Windows, **Turn on** beside it turns it on. The bar at the bottom says what happens next, such as a schedule or a change of exit.
+The line under the panel has the kill switch, DNS, latency and privacy check. Choose one to open its page. **Turn on** and **Check now** there do that at once.
 
-The sidebar has seven places. **Automation** holds **Rules**, for programs, schedules and changing exit regularly, and **Networks**. **Protection** holds **DNS** and **Kill switch**. **Tests** holds **Checks** and **Speed**, which also compares DNS providers. **Activity** holds **Route history** and **Timeline**. Each is a tab at the top.
+Below that are your profiles and favourites, each with **Connect**. **⋯** shows more about one, with **Edit** for a profile and **Remove from favourites** for a favourite. The one in use is green and says **In use**. The first four are shown, with the one in use on top. **Show all** has the rest.
 
-**My settings**, under **Connection** on Overview, is the route used when no profile is chosen. Change **Route**, **Entry server**, **Different countries for each hop** or **Only exit at servers Mullvad owns** there and it is saved at once, for the next time you connect. While you are connected they are one line: **Change** opens them, and **Apply now** reconnects with what you changed. **More options** has countries, strict mode and DNS, and saves by itself too. Use **Save as profile** to keep a copy under a name, for a network, a program or a Stream Deck key. With a named profile chosen, **Use as My settings** copies its options the other way. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
+**Privacy check** says how many checks passed, such as **4 of 4 passed**. Press it to see them. **Check now** runs a check when this exit has none. A [privacy check](#check-your-privacy) counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Check now** again.
+
+**Overview** also has a map with your country, the entry server and the exit. It is under the lists and fills the rest of the window. While the VPN is off it shows your last route. It zooms in on short routes. When there is no map, **Recently** shows the last five events from the **Timeline** there instead. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
+
+While the kill switch is off, it is amber on Overview. On Windows, **Turn on** beside it turns it on. The line beside the title says what happens next, such as a schedule or a change of exit. On other pages it is in the bar at the bottom.
+
+The sidebar has seven places. **Automation** holds **Rules**, for programs, schedules and changing exit regularly, and **Networks**. **Protection** holds **DNS** and **Kill switch**. **Tests** holds **Checks** and **Speed**, which also compares DNS providers. **Activity** holds **Route history** and **Timeline**. Each is a tab beside the title.
+
+**My settings** is the route used when no profile is chosen. Choose **⋯** beside it on **Overview**, then **Edit**, to change it. Changes are saved at once, for the next time you connect. If you are connected with it, **Reconnect** appears beside it to use them now. **Save as profile** keeps a copy under a name, for a network, a program or a Stream Deck key. **Use as My settings**, at the end of a profile’s form, copies its options the other way. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
 
 ## A one-press route outside your country
 
@@ -80,7 +88,7 @@ For example, if your Windows region is the UK, a route through **Brussels → Am
 <details>
 <summary>See the Fastest exit settings for this example</summary>
 
-![Fastest exit settings with Both outside my country, Different countries for each hop, Strict mode, DataPacket under Avoid hosts, the choice for owned servers, Compare 3 routes and connect, and Switch server in the same city selected](docs/images/fastest-exit.png)
+![Fastest exit settings with Both outside my country, Different countries for each hop, Strict mode, DataPacket under Avoid hosts, the choice for owned servers, Compare 3 routes and connect, and Other server in the same city selected](docs/images/fastest-exit.png)
 
 </details>
 
@@ -144,17 +152,17 @@ Obscura runs your entry server and Mullvad your exit, but both rent most of thei
 Mullvad owns some of its servers and rents the rest. A rented server belongs to a hosting company.
 
 - **Overview** says under the exit whether Mullvad owns the server or rents it, and whether it runs from RAM only, which leaves nothing on a disk. When this was written, every exit Obscura uses was RAM-only.
-- To use only its own servers, turn on **Only exit at servers Mullvad owns** on **Overview** for **My settings**, or under **Exit servers** in a profile, or **Owned servers** in a Fastest exit key's settings. **Same city** and **New entry** keep to it.
+- To use only its own servers, turn on **Only exit at servers Mullvad owns** under **Exit servers** in a profile or My settings, or **Owned servers** in a Fastest exit key's settings. **Other server** and **Change entry** keep to it.
 - When this was written, 118 of 516 exits were its own, in 13 countries. If you choose a country without any, the app warns you.
 - An owned server can still stand in a hosting company's building and use its network. You can combine this with companies to avoid.
 - A favourite connects to its server whoever owns it.
 
 ### Keep a favourite exit or investigate a slow connection
 
-- In the app, choose **Add this exit** on **Overview** while connected to keep up to 12 favourites. Connect to them there or from the tray icon. **Undo** puts back one you just removed. They are separate from Stream Deck keys.
-- **Find a new exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It keeps the profile this connection was made with, unless you have chosen another on Overview since. It is **New exit** under the exit on Overview while you are connected, and turns orange when a connection is SLOW or LOSS.
-- **New entry**, under the entry server on Overview, keeps your exit and moves to the fastest other entry server your rules allow. The VPN has to disconnect for a few seconds. With the kill switch off, programs can use your normal connection in that time, so Hopscura asks first. The server you left is skipped until you next connect in another way. If your profile names one entry server, the button is off. It is also in the tray menu, in search, and as a keyboard shortcut.
-- **Same city**, beside **New exit**, moves to another server in the city you are in and keeps your profile’s rules. Set **When held** on a Fastest exit key to do the same from Stream Deck.
+- In the app, choose **Add this exit** beside **Favourites** on **Overview** while connected to keep up to 12 favourites. Connect to them there or from the tray icon. **Undo** puts back one you just removed. They are separate from Stream Deck keys.
+- **Change exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It keeps the profile this connection was made with, unless you have chosen another since. It is under the exit on Overview while you are connected, and turns orange when a connection is SLOW or LOSS.
+- **Change entry**, under the entry server on Overview, keeps your exit and moves to the fastest other entry server your rules allow. The VPN has to disconnect for a few seconds. With the kill switch off, programs can use your normal connection in that time, so Hopscura asks first. The server you left is skipped until you next connect in another way. If your profile names one entry server, the button is off. It is also in the tray menu, in search, and as a keyboard shortcut.
+- **Other server**, beside **Change exit**, moves to another server in the city you are in and keeps your profile’s rules. Set **When held** on a Fastest exit key to do the same from Stream Deck.
 - If a server that Hopscura picked does not answer, the next one in the ranking gets its turn, up to two more. An exit you chose yourself, such as a favourite, is never swapped for another. If it does not connect within 45 seconds, you go back to your earlier connection.
 - Assign **Favourite exit** to a particular server, or use **Instant connect** to reuse a known good exit. **VPN timer** can disconnect or pause the VPN for a set period. A pause that ends while the PC is asleep reconnects when it wakes, and a failed reconnection is tried up to ten times.
 - On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for recent measurements. Press on a history page to browse entries.
@@ -232,7 +240,7 @@ These work while the app, including in the tray, or Stream Deck is open.
 - **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected.
 - **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped. **Edit** changes a schedule or a program, and **Pause** keeps it without using it.
 - **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
-- **Keyboard shortcuts.** In **Settings → App**, set your own for connecting, finding a new exit or entry, moving within the city and pausing the DNS filter. These need the app open or in the tray.
+- **Keyboard shortcuts.** In **Settings → App**, set your own for connecting, changing exit or entry, moving within the city and pausing the DNS filter. These need the app open or in the tray.
 
 ## Choose your DNS
 
@@ -287,7 +295,7 @@ Strict mode and **Don't ping servers to choose an exit** are separate settings. 
 
 **Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **Restore defaults** under **Protection → Kill switch** to let Obscura pick again.
 
-Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. Point at the transport, such as **QUIC**, on Overview to see the port in use.
+Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. **Activity → Route history** shows the transport, such as **QUIC**, and the port in use.
 
 **Protection → Kill switch** also shows your entry server rules. **Change rules** opens them in the profile they come from. Connect with it again to use what you changed. **Check blocked servers** shows which ones Obscura cannot use. **More** has **Update server list** and **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
 

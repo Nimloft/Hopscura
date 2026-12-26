@@ -34,7 +34,7 @@ public sealed partial class Engine {
   }
   return kept;
  }
- // "Find a new exit": leave out the current exit and those measured in the last 30 minutes, as long as something is left.
+ // "Change exit": leave out the current exit and those measured in the last 30 minutes, as long as something is left.
  // When all have been used, take those used longest ago. Otherwise a small city would swap between its two fastest.
  public static List<Server> NewExits(List<Server> exits,string current,IEnumerable<JsonObject> samples,long now,bool sameCity){
   var used=new Dictionary<string,long>();
@@ -104,7 +104,7 @@ public sealed partial class Engine {
   if(r.Exclude.Count>0)place+=" (not "+string.Join(", ",r.Exclude.OrderBy(c=>c,StringComparer.Ordinal))+")";
   if(exits.Count==0){
    Func<string,string> tidy=t=>t.Replace("  "," ").Trim();string limits=filtered>0?Limits(r):"";
-   if(r.SameCity)throw new Exception(tidy("No other server in "+hereName+" fits your choices. "+Limits(r)+" Use Find a new exit to change city."));
+   if(r.SameCity)throw new Exception(tidy("No other server in "+hereName+" fits your choices. "+Limits(r)+" Use Change exit to leave the city."));
    // Every other country was left out above, so the reasons below would be wrong.
    if(r.InheritedCountry!="")throw new Exception(tidy("Strict mode keeps your exit in "+Land(r.InheritedCountry)+", and no exit there fits this choice. "+limits+" To change country, connect with a profile or My settings."));
    if(r.Include.Count>0)throw new Exception(tidy("Obscura has no Mullvad exits in "+place+" that match. "+limits));

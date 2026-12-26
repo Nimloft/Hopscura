@@ -30,7 +30,7 @@ partial class Desktop {
 
  // A card that is closed until its heading is pressed. Closed, it still says what is set.
  sealed class Fold {
-  public StackPanel Body;public Button Head;public Action Changed;public Func<string> Says;public TextBlock Words,Mark;
+  public StackPanel Body;public Border Card;public Button Head;public Action Changed;public Func<string> Says;public TextBlock Words,Mark;
   public bool Shown {get{return Body.Visibility==Visibility.Visible;}}
   public void Show(bool on){
    if(on==Shown)return;
@@ -42,7 +42,7 @@ partial class Desktop {
   }
  }
  static Fold Group(Panel p,string title,Func<string> says){
-  var f=new Fold{Says=says};var box=Box(p);((Border)box.Parent).Padding=new Thickness(10,8,10,8);
+  var f=new Fold{Says=says};var box=Box(p);f.Card=(Border)box.Parent;f.Card.VerticalAlignment=VerticalAlignment.Top;f.Card.Padding=new Thickness(10,8,10,8);
   var line=new DockPanel();
   f.Head=Named(Add(box,new Button{Content=line,Background=Brushes.Transparent,HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(13,9,13,10)}),title);
   f.Mark=Icon(line,"",Muted,11);f.Mark.Margin=new Thickness(12,0,2,0);DockPanel.SetDock(f.Mark,Dock.Right);
@@ -60,14 +60,25 @@ partial class Desktop {
   for(int i=0;i<items.Length;i++){int n=i;var item=new MenuItem{Header=items[i],Style=(Style)window.FindResource("MenuLine")};item.Click+=(o,e)=>Safe(()=>pick(n));menu.Items.Add(item);}
   Button b=null;b=Named(Btn(p,"",()=>Drop(menu,b)),says);b.Content=words;b.DataContext=menu;return b;
  }
+ // The same, made when it is pressed. In grey what this is, then what can be done.
+ sealed class Act {public string Says,Tip;public Action Do;public bool On=true;public Act(string says,Action act,string tip=null){Says=says;Do=act;Tip=tip;}}
+ void Pop(Button b,IEnumerable<string> about,params Act[] does){
+  var menu=new ContextMenu{Placement=PlacementMode.Bottom,FontFamily=window.FontFamily,FontSize=14};menu.Style=(Style)window.FindResource("Menu");Scale(menu);
+  Func<object,MenuItem> line=says=>{var item=new MenuItem{Header=says,Style=(Style)window.FindResource("MenuLine")};menu.Items.Add(item);return item;};
+  var facts=about.Where(x=>x!="").ToArray();
+  if(facts.Length>0){var words=new StackPanel{MaxWidth=300};foreach(var f in facts)Text(words,f,13,Muted).Margin=new Thickness(0,0,0,2);line(words).IsEnabled=false;}
+  foreach(var item in does){var a=item;var it=line(a.Says);it.IsEnabled=a.On;if(!a.On)it.Foreground=B(Muted);if(a.Tip!=null)it.ToolTip=a.Tip;it.Click+=(o,e)=>Safe(a.Do);}
+  b.DataContext=menu;Drop(menu,b);
+ }
  static void Drop(ContextMenu menu,Button under){menu.PlacementTarget=under;menu.Open(under);}
 
  // A form behind a button, for adding to a list. "Cancel" puts the button back.
- StackPanel Form(Panel p,string open,out Action close){
-  var line=Line(p);line.Margin=new Thickness(0,14,0,0);var form=Add(p,new StackPanel{Margin=new Thickness(0,8,0,0),Visibility=Visibility.Collapsed});
+ // The button is beside the heading of the card, and the form opens under it.
+ StackPanel Form(Panel p,string open,out Action close,Panel at){
+  var line=Line(at);var form=Add(p,new StackPanel{Margin=new Thickness(0,2,0,12),Visibility=Visibility.Collapsed});
   Button b=null;
   Action<bool> see=on=>{form.Visibility=on?Visibility.Visible:Visibility.Collapsed;line.Visibility=on?Visibility.Collapsed:Visibility.Visible;};
-  b=Btn(line,open,()=>{see(true);form.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));});
+  b=Btn(line,open,()=>{see(true);form.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));});b.Margin=new Thickness(0);
   form.Tag=new Action(()=>see(true));close=()=>{see(false);b.Focus();};return form;
  }
 
@@ -78,23 +89,11 @@ partial class Desktop {
   var t=new TextBlock{Text=text,FontSize=12,Foreground=B("#C9C5C2"),TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=190};
   return Add(p,new Border{Child=t,CornerRadius=new CornerRadius(6),Background=B("#373031"),Padding=new Thickness(8,3,8,4),Margin=new Thickness(0,0,6,6),VerticalAlignment=VerticalAlignment.Center,ToolTip=full});
  }
- // The first few, and the rest behind "+2 more". With "open" the full wording can take their place.
- static void Tags(Panel p,List<Trait> all,bool canOpen){
+ // The first few, and the rest behind "+2 more".
+ static void Tags(Panel p,List<Trait> all){
   if(all.Count==0)return;
-  var host=Add(p,new StackPanel{Margin=new Thickness(0,8,0,-4)});Action<bool,bool> fill=null;
-  fill=(open,pressed)=>{
-   host.Children.Clear();Button more=null;
-   if(open)foreach(var t in all)Text(host,t.Full,13,Muted).Margin=new Thickness(0,0,0,5);
-   var row=Add(host,new WrapPanel());
-   var shown=all.Take(TagsShown).ToList();
-   if(!open)foreach(var t in shown)Pill(row,t.Short,t.Full);
-   int left=all.Count-shown.Count;string says=open?"Show less":"+"+left+" more";
-   if(!canOpen){if(left>0)Pill(row,says,string.Join("\n",all.Except(shown).Select(t=>t.Full)));return;}
-   if(left==0)return;
-   more=Add(row,Bare(new Button{Content=says},open?"Show less":left+" more options that are set"));more.MinHeight=0;more.Padding=new Thickness(7,2,7,3);more.Margin=new Thickness(-7,0,0,6);
-   more.ToolTip=open?null:string.Join("\n",all.Except(shown).Select(t=>t.Full));
-   more.Click+=(o,e)=>fill(!open,true);if(pressed)more.Focus();
-  };
-  fill(false,false);
+  var row=Add(p,new WrapPanel{Margin=new Thickness(0,8,0,-4)});var rest=all.Skip(TagsShown).ToList();
+  foreach(var t in all.Take(TagsShown))Pill(row,t.Short,t.Full);
+  if(rest.Count>0)Pill(row,"+"+rest.Count+" more",string.Join("\n",rest.Select(t=>t.Full)));
  }
 }

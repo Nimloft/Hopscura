@@ -49,14 +49,29 @@ static class Hare {
  }
 }
 
-// The strip along the Overview banner. Empty, and costs nothing, unless Hopscura is working.
+// The strip beside the steps on Overview. Empty, and costs nothing, unless Hopscura is working.
 sealed class HareRun : Drawn {
  int beat=-1;
  public int Beat {get{return beat;}set{if(value==beat)return;beat=value;InvalidateVisual();}}
  protected override void OnRender(DrawingContext dc){
-  if(beat<0 || ActualWidth<120 || ActualHeight<60)return;
+  if(beat<0 || ActualWidth<120 || ActualHeight<48)return;
   dc.PushClip(new RectangleGeometry(new Rect(0,0,ActualWidth,ActualHeight)));
-  Hare.Scene(dc,beat,ActualWidth,Math.Floor(ActualHeight)-13,3,Math.Floor(ActualWidth*.26));
+  Hare.Scene(dc,beat,ActualWidth,Math.Floor(ActualHeight)-6,2,Math.Floor(ActualWidth*.36));
   dc.Pop();
+ }
+}
+
+// The usual sign for on and off: a ring that is open at the top, and a line.
+sealed class PowerSign : Drawn {
+ Brush ink;
+ public void Show(Brush color){if(ReferenceEquals(color,ink))return;ink=color;InvalidateVisual();}
+ protected override void OnRender(DrawingContext dc){
+  double size=Math.Min(ActualWidth,ActualHeight);if(size<8 || ink==null)return;
+  var pen=new Pen(ink,size*.105){LineCap=PenLineCap.Round,LineJoin=PenLineJoin.Round};Point mid=new Point(ActualWidth/2,ActualHeight*.54);double r=size*.38;
+  var ring=new StreamGeometry();
+  using(var g=ring.Open())for(int i=0;i<=40;i++){double turn=(-50+i*7.0)*Math.PI/180;var at=new Point(mid.X+r*Math.Cos(turn),mid.Y+r*Math.Sin(turn));if(i==0)g.BeginFigure(at,false,false);else g.LineTo(at,true,true);}
+  var line=new StreamGeometry();
+  using(var g=line.Open()){g.BeginFigure(new Point(mid.X,ActualHeight*.07),false,false);g.LineTo(new Point(mid.X,mid.Y-size*.06),true,true);}
+  dc.DrawGeometry(null,pen,ring);dc.DrawGeometry(null,pen,line);
  }
 }

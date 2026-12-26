@@ -145,7 +145,7 @@ public sealed partial class Engine {
  // ---- Entry server rules
  public Rules SavedRules(){return Rules.Of(Machine.Object("RelayPolicy"));}
  bool dropSkip,rulesReady;
- // For a new connection. Servers skipped by "Find a new entry" only count for the connection it made.
+ // For a new connection. Servers skipped by "Change entry" only count for the connection it made.
  public Rules NextRules(){var r=SavedRules();if(r.Skip!=""){r.Skip="";dropSkip=true;}return r;}
  public sealed class Before {public Rules Rules;public List<string> Blocks;}
  Before rulesBefore;

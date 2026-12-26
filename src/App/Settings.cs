@@ -16,21 +16,22 @@ using Forms=System.Windows.Forms;
 partial class Desktop {
  const int ObscuraPage=12,BackupPage=13;
  void Settings(){
-  var app=Box(content);
+  var both=Pair(content);var left=Add(both,new StackPanel());var right=Add(both,new StackPanel());
+  var app=Box(left);
   Text(app,"Starting up",17,White,true);Gap(app,5);
   Setting(app,(Os.Win?"Start with Windows":"Start when you sign in"),(Os.Win?"Opens in the tray when you sign in.":"Opens in the tray."),!preview && StartsWithWindows(),StartWithWindows);
-  Setting(app,"Connect when Hopscura starts","Uses the profile you last connected with. Does nothing if the VPN is already on or a rule is in charge.",Value("ConnectOnStart")=="1",on=>Save("ConnectOnStart",on?1:0));
-  Setting(app,"Close to tray","Closing the window keeps Hopscura running next to the clock. Choose Quit Hopscura in the tray menu to close it.",Value("CloseToTray")=="1",on=>Save("CloseToTray",on?1:0));
-  LookCard();
-  app=Box(content);Text(app,"Notifications and questions",17,White,true);Gap(app,5);
-  Setting(app,"Show notifications","Tells you when the VPN drops, checks start failing, strict mode disconnects you or your DNS provider stops answering. Kill switch warnings always appear, also when this is off.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
-  if(Os.Win)Setting(app,"Ask before a new entry server","Finding one disconnects you for a few seconds. Only asks while the kill switch is off.",Value("EntryWarning")!="0",on=>Save("EntryWarning",on?1:0));
-  WarningCard();
-  app=Box(content);Text(app,"Updates and timeline",17,White,true);Gap(app,5);
-  Setting(app,"Check for updates","Asks GitHub once a day and tells you if there is a newer version."+(""),Value("CheckUpdates")!="0",on=>{
+  Setting(app,"Connect when Hopscura starts","Uses the last profile, unless the VPN is on or a rule is in charge.",Value("ConnectOnStart")=="1",on=>Save("ConnectOnStart",on?1:0));
+  Setting(app,"Close to tray","Closing the window keeps Hopscura running. Quit from the tray menu.",Value("CloseToTray")=="1",on=>Save("CloseToTray",on?1:0));
+  app=Box(left);Text(app,"Notifications and questions",17,White,true);Gap(app,5);
+  Setting(app,"Show notifications","For drops, failed checks, strict mode and DNS problems. Kill switch warnings always appear.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
+  if(Os.Win)Setting(app,"Ask before changing entry","The VPN disconnects for a few seconds. Only asks while the kill switch is off.",Value("EntryWarning")!="0",on=>Save("EntryWarning",on?1:0));
+  WarningCard(left);
+  LookCard(right);
+  app=Box(right);Text(app,"Updates and timeline",17,White,true);Gap(app,5);
+  Setting(app,"Check for updates","Asks GitHub once a day.",Value("CheckUpdates")!="0",on=>{
    Save("CheckUpdates",on?1:0);nextUpdateCheck=0;if(!on)Find<Button>("Update").Visibility=Visibility.Collapsed;});
-  Setting(app,"Keep a timeline","What happened to your connection, under "+PathOf(ActivityPage)+". Only on this PC, up to a few hundred events, without network, program or profile names.",Value("Timeline")!="0",on=>Save("Timeline",on?1:0));
-  ShortcutCard();
+  Setting(app,"Keep a timeline","What happened to your connection. Only on this PC, without network, program or profile names.",Value("Timeline")!="0",on=>Save("Timeline",on?1:0));
+  ShortcutCard(right);
  }
  void Setting(Panel p,string name,string about,bool value,Action<bool> save){
   var box=Check(p,name,value);
@@ -47,8 +48,8 @@ partial class Desktop {
  }
  // One limit for the app and every key: baseline + percent + extra ms. The monitor reads it on its next pass.
  static int Limit(string name,int low,int high,int fallback){int n;return int.TryParse(Value(name),out n) && n>=low && n<=high?n:fallback;}
- void WarningCard(){
-  var box=Box(content);
+ void WarningCard(Panel to){
+  var box=Box(to);
   Title(box,box,"Slow connection warning","Hopscura checks your connection every 20 seconds. LOSS appears when three of the last five checks fail.");
   Hint(box,"SLOW appears when the last five checks are typically above this limit"+". Saves as you type.");
   var fields=Columns(box,2);

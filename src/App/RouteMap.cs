@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 // Outlines are a rough sketch in longitude, latitude pairs, only good enough for dots.
 sealed class RouteMap : Drawn {
  public sealed class Place {public string Name;public double Lat,Lon;}
- const double Closest=5;                               // Degrees from top to bottom.
+ const double Closest=38;                              // Pixels for each degree.
  static readonly string[] Outlines={
   "-168,66 -162,70 -156,71 -141,70 -128,70 -115,68 -108,68 -95,69 -94,72 -85,70 -82,67 -87,64 -94,61 -94,58 -88,56.5 -82,55 -80,51.5 -78.5,52 -77,56 -78,60 -75,62.3 -70,61 -67,58.5 -64,60 -61,56 -56,52.5 -60,50 -66,50 -65,48 -61,46 -66,44 -70,43.5 -70.5,41.5 -74,40.5 -76,37 -76,35 -81,31.5 -80,27 -80.5,25.2 -82,27 -83,30 -89,30 -94,29.5 -97,27.5 -97.5,22 -95,18.5 -91,18.7 -90,21 -87,21.3 -88,16 -83.5,15 -83.5,11 -79.5,9.4 -77.5,8.5 -78,7.5 -80,7.3 -83,8.3 -85.8,10.5 -87.6,13 -93.5,15.8 -97,15.8 -101.5,17.7 -105.5,20 -105.5,22.5 -109.2,26 -112.5,30 -114.7,31.6 -112,27.5 -109.6,23 -112,25 -115,28.5 -117,32.5 -120.6,34.6 -122.5,37.5 -124.2,40.5 -124,46 -123,49 -128,51.5 -131,55 -135,58.5 -140,59.8 -146,60.7 -151,59.5 -156,57.5 -163,54.8 -158,58.5 -162,59 -165,61.5 -161,64 -166,64.5",
   "-73,78 -60,76 -55,71 -53,66 -48,61 -43,60 -40,65 -25,70 -20,75 -20,80 -60,82",
@@ -97,7 +97,7 @@ sealed class RouteMap : Drawn {
    double west=stops.Min(p=>p.Lon),east=stops.Max(p=>p.Lon),south=stops.Min(p=>p.Lat),north=stops.Max(p=>p.Lat);
    midLon=(west+east)/2;midLat=(south+north)/2;squeeze=Math.Max(.4,Math.Cos(midLat*Math.PI/180));
    // A short route fills the card. Closer than this, the outlines are too rough to recognise.
-  scale=Math.Min(ActualHeight/Math.Max(Closest,(north-south)*2.1),ActualWidth/Math.Max(Closest*1.2,(east-west)*squeeze*1.5));
+   scale=Math.Min(Closest,Math.Min(ActualHeight/Math.Max(.1,(north-south)*2.1),ActualWidth/Math.Max(.1,(east-west)*squeeze*1.5)));
    midLat+=ActualHeight*.06/scale;                       // Room above for the hops.
   }else{midLon=10;midLat=25;squeeze=1;scale=Math.Max(ActualHeight/125,ActualWidth/360);}
   string key=ActualWidth+"x"+ActualHeight+"@"+midLon+","+midLat+"*"+scale;

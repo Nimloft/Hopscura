@@ -94,7 +94,7 @@ partial class Desktop {
  void HostCard(){
   var tip=Box(content);hostTip=(Border)tip.Parent;hostTip.Padding=new Thickness(24,7,12,8);
   var row=Add(tip,new DockPanel());var buttons=Line(row);DockPanel.SetDock(buttons,Dock.Right);
-  Soft(Btn(buttons,"Avoid it",AvoidHost),"Avoid this hosting company").ToolTip="Leaves out this company's exits from the next connection on. Saved in the settings chosen under Connection.";
+  Soft(Btn(buttons,"Avoid it",AvoidHost),"Avoid this hosting company").ToolTip="Leaves out this company's exits from the next connection on. Saved in the profile you last connected with.";
   var hide=Bare(Btn(buttons,"",()=>{Save("HostTip","0");UpdateOverview();}),"Hide the hosting company tip");hide.Content=Glyph("\U000F01C0");hide.ToolTip="Hide";
   hostText=Text(row,"",13,Muted);hostText.VerticalAlignment=VerticalAlignment.Center;
  }
@@ -102,7 +102,7 @@ partial class Desktop {
   string host=SameHost(state);if(host=="")return;
   string name=LastProfile();var made=WithHost(ChosenRules(),host);
   if(name=="" || IsMine(name))SaveMine(made);else Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,name,Json.Serialize(made));
-  picked=true;FillRoute();UpdateOverview();
-  Note("Saved in "+Shown(LastProfile())+". Choose Apply now to move to another company.");
+  picked=true;Edited(name==""?Mine:name);UpdateOverview();
+  Note("Saved in "+Shown(LastProfile())+". Used the next time you connect.");
  }
 }

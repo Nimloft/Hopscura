@@ -9,26 +9,26 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // The tray icon: connection status at a glance, and the everyday actions without opening the window.
 partial class Desktop {
  string TrayStatus(){
-  if(!ready)return Outdated?"Helper update needed":"Setup needed";
+  if(!ready)return SetupState;
   if(busy)return StageText();
-  if(Held)return "Kill switch is blocking the internet";
-  if(S(state,"state")!="connected")return S(state,"state")=="disconnected"?"Disconnected":Yes(state,"missing")?"Obscura not found":ServiceOff(state)?"Obscura is not running":"Waiting for status";
-  return (S(state,"health")=="slow"?(S(state,"reason")=="loss"?"LOSS · ":"SLOW · "):"Connected · ")+S(state,"city")+(Latency(state)==""?"":" · "+Latency(state));
+  if(Held)return "Internet blocked";
+  if(S(state,"state")!="connected")return S(state,"state")=="disconnected"?"VPN is off":Yes(state,"missing")?"Obscura not found":ServiceOff(state)?"Obscura is not running":"Waiting for status";
+  return (S(state,"health")=="slow"?(S(state,"reason")=="loss"?"LOSS · ":"SLOW · "):"VPN is on · ")+S(state,"city")+(Latency(state)==""?"":" · "+Latency(state));
  }
  void FillTray(Forms.ToolStripItemCollection menu){
   menu.Clear();
   menu.Add(new Forms.ToolStripMenuItem(TrayStatus().Replace("&","&&")){Enabled=false});
   menu.Add(new Forms.ToolStripSeparator());
-  if(Held)menu.Add(Os.Win?"Turn off kill switch":"Disconnect",null,(o,e)=>FromTray(KillOff));
+  if(Held)menu.Add(Os.Win?KillOffTitle:"Disconnect",null,(o,e)=>FromTray(KillOff));
   if(Offer!=null && !Held)menu.Add(OfferText(Offer).Replace("&","&&"),null,(o,e)=>FromTray(()=>Answer(true)));
   bool on=S(state,"state")=="connected",idle=ready && !busy && !installing;
-  if(!ready)menu.Add(Outdated?"Update the helper":"Set up Hopscura",null,(o,e)=>Restore());
+  if(!ready)menu.Add(SetupState,null,(o,e)=>Restore());
   else if(busy)menu.Add("Cancel",null,(o,e)=>FromTray(CancelJob)).Enabled=Stoppable;
   else if(on || VpnActive){
    menu.Add("Disconnect",null,(o,e)=>FromTray(()=>Send(new Map{{"action","disconnect"}})));
-   menu.Add("Find a new exit",null,(o,e)=>FromTray(NewExit)).Enabled=on;
-   menu.Add("Find a new entry",null,(o,e)=>FromTray(NewEntry)).Enabled=on && !busy && S(policy,"relay")=="";
-   menu.Add("Another server in "+S(state,"city","the same city").Replace("&","&&"),null,(o,e)=>FromTray(SwitchCity)).Enabled=on;
+   menu.Add(ChangeExit,null,(o,e)=>FromTray(NewExit)).Enabled=on;
+   menu.Add(ChangeEntry,null,(o,e)=>FromTray(NewEntry)).Enabled=on && !busy && S(policy,"relay")=="";
+   menu.Add(OtherServer().Replace("&","&&"),null,(o,e)=>FromTray(SwitchCity)).Enabled=on;
   }else menu.Add("Connect ("+Shown(LastProfile())+")",null,(o,e)=>FromTray(()=>Connect(LastProfile(),false,false))).Enabled=idle && CanConnect;
   Submenu(menu,"Profiles",idle,new[]{Own()}.Concat(Names()).Select(n=>new KeyValuePair<string,Action>(n=="" || IsMine(n)?MineTitle:n,()=>{Remember(n);Connect(n,false,false);})),LastProfile()=="" || IsMine(LastProfile())?MineTitle:LastProfile());
   Submenu(menu,"Favourites",idle,Favourites().Select(f=>new KeyValuePair<string,Action>(S(f,"city")+"  ·  "+S(f,"server"),()=>ConnectExit(f))),null);

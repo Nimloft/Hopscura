@@ -30,30 +30,32 @@ partial class Desktop {
   content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();var actions=Find<StackPanel>("PageActions");actions.Children.Clear();useTags.Clear();useButtons.Clear();
   Btn(actions,"New private profile",NewPrivate).ToolTip="A new profile that is filled in for the most privacy. You can change it before you save.";
   Btn(actions,"New profile",()=>EditProfile(""),true).Margin=new Thickness(0);
-  var box=Box(content);Text(box,"Your profiles",17,White,true);
-  Hint(box,"A profile keeps a route and its options under a name, for a network, "+("a program or a schedule."));
+  useCards.Clear();
+  var cards=Pair(content,12,12);
   foreach(var item in new[]{Mine}.Concat(Names())){
    string name=item;bool mine=IsMine(name);var p=mine?MineNow():Profile(name);
-   var line=Item(box);var right=Line(line);DockPanel.SetDock(right,Dock.Right);right.VerticalAlignment=VerticalAlignment.Center;
-   var go=HopButton(Btn(right,"Connect",()=>{string n=mine?Own():name;Remember(n);Connect(n,false,false);}),"");go.MinWidth=98;go.Margin=new Thickness(0,0,8,0);useButtons[name]=go;
-   Named(HopButton(Btn(right,"Edit",()=>EditProfile(name)),""),"Edit "+Shown(name)).Margin=new Thickness(0);
-   var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)});
-   var top=Add(words,new WrapPanel());Text(top,Shown(name),15,White,true).Margin=new Thickness(0,0,9,0);
-   var tag=Pill(top,"In use","You are connected with this profile.");tag.Margin=new Thickness(0);((TextBlock)tag.Child).Foreground=B(Good);useTags[name]=tag;
-   var route=Text(words,RouteLine(p),13,Muted);route.Margin=new Thickness(0,2,0,2);
-   if(mine)route.ToolTip="Used when no profile is chosen.";
-   Tags(words,Traits(p,false),false);
+   var card=new DockPanel();useCards[name]=Add(cards,new Border{Background=B("#202022"),CornerRadius=new CornerRadius(12),BorderThickness=new Thickness(1),Padding=new Thickness(21,13,12,10),Child=card});
+   var foot=Add(card,new DockPanel{Margin=new Thickness(0,10,0,0)});DockPanel.SetDock(foot,Dock.Bottom);
+   var right=Line(foot);DockPanel.SetDock(right,Dock.Right);right.VerticalAlignment=VerticalAlignment.Bottom;
+   var go=HopButton(Btn(right,"Connect",()=>{string n=mine?Own():name;Remember(n);Connect(n,false,false);}),"");WordOnly(go,true);useButtons[name]=go;
+   Named(WordOnly(Btn(right,"Edit",()=>EditProfile(name))),"Edit "+Shown(name));
+   var tags=Add(foot,new StackPanel{VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,8,0)});Tags(tags,Traits(p));
+   var words=Add(card,new StackPanel{VerticalAlignment=VerticalAlignment.Top});
+   var top=Add(words,new DockPanel{MinHeight=25});useTags[name]=InUseTag(top,"You are connected with this profile.");DockPanel.SetDock(useTags[name],Dock.Right);useTags[name].Margin=new Thickness(0,0,9,0);
+   Small(Text(top,Shown(name),16,White,true));
+   var route=Small(Text(words,RouteLine(p),13,Muted));route.Margin=new Thickness(0,1,0,0);route.ToolTip=route.Text;
+   if(mine)route.ToolTip=route.Text+"\nUsed when no profile is chosen.";
   }
-  if(Names().Length==0)Hint(box,"No profiles of your own yet. My settings is used until you choose one.");
+  if(Names().Length==0)Hint(content,"No profiles of your own yet. A profile keeps a route and its options under a name, for a network, a program or a schedule.");
   ShowInUse();
  }
  // Which profile the connection was made with. None for a favourite, or an exit chosen in another app.
- readonly Dictionary<string,Border> useTags=new Dictionary<string,Border>();readonly Dictionary<string,Button> useButtons=new Dictionary<string,Button>();
+ readonly Dictionary<string,Border> useTags=new Dictionary<string,Border>();readonly Dictionary<string,Button> useButtons=new Dictionary<string,Button>();readonly Dictionary<string,Border> useCards=new Dictionary<string,Border>();
  string InUse(){
   var made=Parse(Value("ActiveProfile"));string exit=S(state,"exit");
   return S(state,"state")=="connected" && exit!="" && S(made,"exit")==exit?Called(S(made,"profile")):"";
  }
- void ShowInUse(){string now=InUse();foreach(var t in useTags){bool here=now!="" && Same(t.Key,now);t.Value.Visibility=here?Visibility.Visible:Visibility.Collapsed;var go=useButtons[t.Key];string does=here?"Reconnect":"Connect";go.Content=does;Named(go,does+" with "+Shown(t.Key));}}
+ void ShowInUse(){string now=InUse();foreach(var t in useTags){bool here=now!="" && Same(t.Key,now);t.Value.Visibility=here?Visibility.Visible:Visibility.Collapsed;useCards[t.Key].BorderBrush=B(here?Good:"#262629");var go=useButtons[t.Key];string does=here?"Reconnect":"Connect";go.Content=does;Named(go,does+" with "+Shown(t.Key));}}
  const string NameRule="Letters, digits, hyphens and underscores, up to 32. No spaces.",NameForm=@"^[a-zA-Z0-9_-]{1,32}$";
  // "route" opens it on a route that still needs a country. "seed" fills in a new profile. "max" is for the one in Private.cs.
  void EditProfile(string name,int route=-1,Map seed=null,bool max=false){
@@ -93,7 +95,9 @@ partial class Desktop {
   Fold entries=null,exits=null,lookups=null,advanced=null;
   EntryPick entry=null;PickField only=null,deny=null,hosts=null;CheckBox owned=null,strict=null,privacy=null,test=null;DnsField dnsField=null;
   Func<string> first=()=>entry.Id();
-  entries=Group(content,"Entry server",()=>{
+  // Two beside each other. One that is open has the full width.
+  var groups=Pair(content);groups.Whole=c=>new[]{entries,exits,lookups,advanced}.Any(f=>f!=null && f.Card==c && f.Shown);
+  entries=Group(groups,"Entry server",()=>{
    if(entry==null)return "";
    var parts=new List<string>{first()==""?"Fastest":first()};
    if(mode.SelectedIndex>1){if(only.Chosen.Count>0)parts.Add("only in "+Lands(string.Join(",",only.Chosen)));if(deny.Chosen.Count>0)parts.Add("never in "+Lands(string.Join(",",deny.Chosen)));}
@@ -103,7 +107,7 @@ partial class Desktop {
   only=Countries(Add(cols,new StackPanel()),"Entry server only in (optional)",S(r,"only"),"relays");
   deny=Countries(Add(cols,new StackPanel()),"Entry server never in (optional)",S(r,"exclude"),"relays");
 
-  exits=Group(content,"Exit servers",()=>{
+  exits=Group(groups,"Exit servers",()=>{
    if(hosts==null)return "";
    var parts=new List<string>();if(owned.IsChecked==true)parts.Add("Mullvad-owned");
    if(hosts.Chosen.Count>0)parts.Add((parts.Count==0?"Not ":"not ")+(hosts.Chosen.Count>3?"at "+hosts.Chosen.Count+" companies":Listed(hosts.Chosen).Replace(" and "," or ")));
@@ -111,10 +115,10 @@ partial class Desktop {
   owned=Explain(Check(exits.Body,OwnedTitle,Yes(p,"owned")),exits.Body,OwnedAbout);
   hosts=HostField(exits.Body,S(p,"hosts"));var hostGap=Warning(exits.Body);
 
-  lookups=Group(content,"DNS",()=>dnsField==null?"":dnsField.Pick.Id==""?"Not changed":NameOf(dnsField.Pick.Id));
+  lookups=Group(groups,"DNS",()=>dnsField==null?"":dnsField.Pick.Id==""?"Not changed":NameOf(dnsField.Pick.Id));
   dnsField=DnsPicker(lookups.Body,Val(p,"dns") as Map);
 
-  advanced=Group(content,"Advanced",()=>{
+  advanced=Group(groups,"Advanced",()=>{
    if(test==null)return "";
    var parts=new List<string>();if(strict.IsChecked==true)parts.Add("Strict mode");if(privacy.IsChecked==true)parts.Add((parts.Count==0?"N":"n")+"o pings");if(test.IsChecked==true)parts.Add((parts.Count==0?"T":"t")+"ests exits first");
    return parts.Count==0?"Standard":string.Join(", ",parts);});
@@ -173,9 +177,10 @@ partial class Desktop {
    if(companies!="")data["hosts"]=companies;
    if(owned.IsChecked==true)data["owned"]=true;
    if(profileDns!=null)data["dns"]=profileDns;
-   if(mine){SaveMine(data);stored=fields();return Mine;}
+   if(mine){SaveMine(data);Edited(Mine);stored=fields();return Mine;}
    bool rename=name!="" && n!=name;
    if(rename)Rename(name,n,Json.Serialize(data));else{Put(n,Json.Serialize(data));KeepRenames(n,"");}
+   Edited(n);
    editor=null;ProfileList();Note(rename?"Renamed "+name+" to "+n:"Saved "+n);return n;
   };
   fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,first(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts.Raw,owned.IsChecked,dnsField.Raw});
@@ -188,6 +193,7 @@ partial class Desktop {
   }
   Btn(actions,"Save profile",()=>save(),true);
   Btn(actions,"Save & connect",()=>{var n=save();if(n!=null){Remember(n);Connect(n,false,false);}});
+  if(name!=""){var take=Soft(Btn(Line(content),"Use as My settings",()=>UseAsMine(name)),"Use "+name+" as My settings");take.Margin=new Thickness(0,0,0,8);take.ToolTip="Copies the saved options of this profile to My settings. The profile stays as it is.";}
   Button drop=null;if(name!="")drop=Bare(Btn(Line(content),"Delete profile",()=>{
    if(!Ask("Delete "+name+"? Networks, programs and schedules that use it no longer will.","Delete",true))return;
    foreach(var rules in new[]{"Networks","AppProfiles","Schedules"})if(Value(rules)!="")Save(rules,Without(Value(rules),name));
@@ -257,7 +263,7 @@ partial class Desktop {
    list.Add(new Map{{"network",network},{"profile",n}});Save("Networks",list);Open(2);
   },true);bind.Margin=new Thickness(0);
   if(select.Items.Count==0){bind.IsEnabled=false;select.Items.Add("No profiles saved");select.SelectedIndex=0;select.IsEnabled=false;Btn(Line(box),"Create profile",()=>{if(Open(1))EditProfile("");}).Margin=new Thickness(0,12,0,0);}
-  trust=Btn(Line(box),"Trust this network",()=>Trust(S(state,"network"),true));((FrameworkElement)trust.Parent).Margin=new Thickness(0,12,0,0);
+  trust=Btn(Line(box),"Trust this network",()=>Trust(S(state,"network"),true));trust.Margin=new Thickness(0,12,0,0);
   NetworkCard();GuardCard();UpdateGuard();
  }
 }

@@ -50,7 +50,7 @@ partial class Desktop {
   }else{
    Hint(box,"This connects the VPN, which interrupts your internet for a few seconds.");
    if(tasks==null)ShowAll(box,new[]{
-     Found("info",wantRoute=="simple"?AnyExit:wantRoute=="both"?"Both hops outside my country":"Two different countries, both abroad","Saved in My settings on Overview. Change it there any time."),
+     Found("info",wantRoute=="simple"?AnyExit:wantRoute=="both"?"Both hops outside my country":"Two different countries, both abroad","Saved in My settings. Change it any time under Profiles."),
      Found("info",wantDns==""?"Obscura DNS":NameOf(wantDns),"Inside the VPN."),
      Os.Win?Found("info",wantKill?"Kill switch on":"Kill switch off","Change it any time under "+PathOf(5)+"."):Found("info","Kill switch on","Obscura has its own, and it is always on while connected.")});
    else{

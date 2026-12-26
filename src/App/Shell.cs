@@ -60,7 +60,7 @@ partial class Desktop {
   window.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.K && e.KeyModifiers==(Os.Mac?KeyModifiers.Meta:KeyModifiers.Control)){e.Handled=true;Safe(Search);}else if(OnKey(e.Key,e.KeyModifiers,true))e.Handled=true;};
   window.KeyDown+=(o,e)=>{if(OnKey(e.Key,Os.Mac?e.KeyModifiers^(e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control)?KeyModifiers.Meta|KeyModifiers.Control:0):e.KeyModifiers,false))e.Handled=true;};
   Find<Button>("Search").Click+=(o,e)=>Safe(Search);
-  content=Find<StackPanel>("ContentArea");notice=Find<TextBlock>("Notice");setup=Find<Button>("Setup");cancel=Find<Button>("Cancel");
+  content=Find<StackPanel>("ContentArea");notice=Find<TextBlock>("Notice");setup=Find<Button>("Setup");BuildBar();
   using(var stream=AssetLoader.Open(Brand))Find<Image>("Brand").Source=new Bitmap(stream);
   using(var stream=AssetLoader.Open(Brand))window.Icon=new WindowIcon(stream);
   var nav=Find<StackPanel>("Nav");
@@ -78,7 +78,6 @@ partial class Desktop {
   Find<Button>("Update").Click+=(o,e)=>Safe(()=>Browse("https://github.com/"+Releases));
   Find<TextBlock>("VersionText").Text="   ·   v"+Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
   Find<Button>("Website").Click+=(o,e)=>Safe(()=>Browse("https://nimloft.com/"));
-  cancel.Click+=(o,e)=>Safe(CancelJob);
  }
  static void Browse(string address){
   if(Os.Win){using(Process.Start(new ProcessStartInfo(address){UseShellExecute=true})){}return;}

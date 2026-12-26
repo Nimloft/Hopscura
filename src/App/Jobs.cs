@@ -67,7 +67,7 @@ partial class Desktop {
   try{
    StartHelper(false);
   }catch{busy=false;ready=false;waiting=expecting=false;File.Delete(path);throw;}
-  Note(lastAction=="disconnect"?"Disconnecting…":lastAction=="privacy"?"Checking your privacy…":lastAction=="speed"?"Testing the speed of this exit…":lastAction=="entry"?"Finding a new entry server…":lastAction=="firewall"?"Checking the firewall…":lastAction=="killswitch"?"Changing the kill switch…":lastAction=="obscura"?"Changing Obscura…":lastAction=="dns"?(S(req,"mode")=="speed"?"Testing DNS providers…":"Changing DNS…"):"Connecting…");
+  Note(lastAction=="disconnect"?"Disconnecting…":lastAction=="privacy"?"Checking your privacy…":lastAction=="speed"?"Testing the speed of this exit…":lastAction=="entry"?"Changing entry…":lastAction=="firewall"?"Checking the firewall…":lastAction=="killswitch"?"Changing the kill switch…":lastAction=="obscura"?"Changing Obscura…":lastAction=="dns"?(S(req,"mode")=="speed"?"Testing DNS providers…":"Changing DNS…"):"Connecting…");
   if(page==0)UpdateOverview();
  }
  void CancelJob(){File.WriteAllText(F("cancel"),"");cancelling=true;Note("Cancelling. This waits for the current step.");}
@@ -85,7 +85,7 @@ partial class Desktop {
  static string Doing(string action,string mode){
   switch(action){
    case "disconnect":return "Disconnecting…";case "privacy":return "Checking your privacy…";case "speed":return "Testing the speed of this exit…";
-   case "entry":return "Finding a new entry server…";case "firewall":return "Checking the firewall…";case "killswitch":return "Changing the kill switch…";
+   case "entry":return "Changing entry…";case "firewall":return "Checking the firewall…";case "killswitch":return "Changing the kill switch…";
    case "obscura":return "Changing Obscura…";case "dns":return mode=="speed"?"Testing DNS providers…":"Changing DNS…";
   }
   return "Starting";
@@ -117,7 +117,7 @@ partial class Desktop {
    case "connecting":return "Connecting to "+city;
    case "disconnecting":return "Disconnecting";
    case "connected":return "Connected to "+city;
-   case "disconnected":return "Disconnected";
+   case "disconnected":return "VPN is off";
    case "cancelled":case "error":return "";
    case "speedtest":return "Measuring "+S(st,"step");
    case "dnstesting":return "Testing "+S(st,"name")+" DNS, "+S(st,"visit")+" of "+of;
@@ -140,7 +140,7 @@ partial class Desktop {
  }
  static string LastProfile(){var name=Value("LastProfile").Trim('"');return Names().FirstOrDefault(n=>Same(n,name))??Own();}
  static void Remember(string name){Save("LastProfile",name);}
- // "Find a new exit" keeps the rules this connection was made with, unless another profile was chosen since.
+ // "Change exit" keeps the rules this connection was made with, unless another profile was chosen since.
  static bool picked;
  string UsedProfile(){return UsedProfile(Parse(Value("ActiveProfile")),S(state,"exit"),picked,LastProfile(),All());}
  static string UsedProfile(Map made,string exit,bool picked,string last,string[] names){
@@ -180,7 +180,7 @@ partial class Desktop {
   if(fresh)req["newExit"]=true;
   if(city)req["sameCity"]=true;
   if(why!="")req["why"]=why;
-  Send(req);picked=false;
+  Send(req);picked=false;edited="";
  }
  // Another server where you already are, keeping the rules this connection was made with.
  void SwitchCity(){
@@ -189,5 +189,6 @@ partial class Desktop {
   Connect(All().Contains(name)?name:"",false,false,false,"",true);
  }
  static List<Map> Favourites(){return Rows(Value("Favourites")).Where(f=>Regex.IsMatch(S(f,"id"),"^[a-z0-9][a-z0-9-]{2,63}$")).ToList();}
- void ConnectExit(Map f){Send(new Map{{"action","connectExit"},{"exit",S(f,"id")}});}
+ string goingTo="";                                             // The city of a favourite, before the helper says it.
+ void ConnectExit(Map f){goingTo=S(f,"city");Send(new Map{{"action","connectExit"},{"exit",S(f,"id")}});}
 }

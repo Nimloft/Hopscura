@@ -27,17 +27,21 @@ partial class Desktop {
  }
  static StackPanel Box(Panel p,string color="#202022"){
   var inner=new StackPanel();
-  Add(p,new Border{Background=B(color),CornerRadius=new CornerRadius(12),BorderBrush=B("#333335"),BorderThickness=new Thickness(1),Padding=new Thickness(23,18,23,19),Margin=new Thickness(0,0,0,14),Child=inner});
+  Add(p,new Border{Background=B(color),CornerRadius=new CornerRadius(12),BorderBrush=B("#262629"),BorderThickness=new Thickness(1),Padding=new Thickness(23,18,23,19),Margin=new Thickness(0,0,0,14),Child=inner});
   return inner;
  }
  static StackPanel Line(Panel p){return Add(p,new StackPanel{Orientation=Orientation.Horizontal});}
  static Cells Columns(Panel p,int n){return Add(p,new Cells{Across=n});}
+ // Cards or fields beside each other, and under each other where the window is too narrow for that.
+ static Cells Pair(Panel p,double gap=14,double down=0){return Add(p,new Cells{Across=2,Gap=gap,Down=down,Least=340});}
  // Space for a button docked beside the field.
  static Thickness Beside(Panel p){return new Thickness(0,0,p is DockPanel?12:0,0);}
+ // Only the word, until pointed at. For what each line of a list can do.
+ static Button WordOnly(Button b,bool main=false){b.Background=Brushes.Transparent;b.MinHeight=34;b.FontSize=13;b.Padding=new Thickness(9,6,9,7);b.Margin=new Thickness(0);if(main)b.Foreground=B("#FF946C");return b;}
  // One saved entry in a list inside a card.
  static DockPanel Item(Panel p){
   var line=new DockPanel();
-  Add(p,new Border{Background=B("#19191B"),CornerRadius=new CornerRadius(8),Padding=new Thickness(14,9,9,9),Margin=new Thickness(0,8,0,0),MinHeight=58,Child=line});return line;
+  Add(p,new Border{BorderBrush=B("#303032"),BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(0,9,0,9),Margin=new Thickness(0,7,0,-7),MinHeight=56,Child=line});return line;
  }
  static void Gap(Panel p,int h=12){Add(p,new Border{Height=h});}
  static void Hint(Panel p,string message){Text(p,message,13,Muted).Margin=new Thickness(0,6,0,4);}
@@ -56,7 +60,7 @@ partial class Desktop {
   b.Click+=(o,e)=>Safe(a);return b;
  }
  void Safe(Action a){try{a();}catch(Exception e){Note(e.Message,true);}}
- void Note(string message,bool error=false){notice.Text=message;notice.Foreground=B(error?Amber:Peach);feedbackUntil=Now+7000;}
+ void Note(string message,bool error=false){Say(message,true);notice.Foreground=B(error?Amber:Peach);feedbackUntil=Now+7000;}
  bool Ask(string message,string action,bool danger=false){return Choose(message,danger,action)==0;}
  // Two borders: the default progress bar cannot be drawn in the app's colours without a template.
  static Border Bar(Panel p,double width,out Border fill){
@@ -75,20 +79,6 @@ partial class Desktop {
   var col=Add(p,new StackPanel());
   var line=Line(col);Icon(line,glyph,Peach,14).Margin=new Thickness(0,0,8,0);
   Text(line,name,13,Muted);Gap(col,6);return Text(col,"—",18,White,true);
- }
- static TextBlock Endpoint(Panel p,string title,string owner,out TextBlock code,out TextBlock id){
-  var top=Line(p);Text(top,title,13,Muted,true);Text(top,owner,12,Muted).Margin=new Thickness(8,1,0,0);
-  Gap(p,6);
-  var place=Add(p,new DockPanel{LastChildFill=false});
-  var badge=Add(place,new Border{CornerRadius=new CornerRadius(5),Padding=new Thickness(7,3,7,3),Background=B("#373031"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,10,0)});
-  var panel=new StackPanel();badge.Child=panel;
-  code=Mono(panel,"—",Peach,14);
-  var name=Text(place,"",23,White,true);name.TextWrapping=TextWrapping.NoWrap;name.TextTrimming=TextTrimming.CharacterEllipsis;
-  Gap(p,5);id=Mono(p,"");return name;
- }
- static TextBlock Flag(Panel p,string glyph,string title){
-  var line=Line(p);Icon(line,glyph,Muted,15).Margin=new Thickness(0,0,8,0);
-  Text(line,title,13,Muted);var t=Text(line,"",13,White,true);t.Margin=new Thickness(7,0,0,0);return t;
  }
  Border routeCard,setupCard,offerCard,portCard,killTip;
  TextBlock offerText;
@@ -116,5 +106,5 @@ partial class Desktop {
   Add(p,new Border{Height=1,Background=B("#333335")});return g;
  }
  // Built once. New samples change the figures and bars where they are, so scrolling, focus and tooltips stay put.
- StackPanel weekHost,hourRows,reachRows;TextBlock[] latencyFacts;Border[] latencyBars;TextBlock historyFrom,historyTitle,scaleTop,scaleHalf;string weekLook,hourLook,reachLook;
+ StackPanel weekHost,hourRows,reachRows;TextBlock[] latencyFacts;Border[] latencyBars;TextBlock historyFrom,historyTitle,historyOver,scaleTop,scaleHalf;string weekLook,hourLook,reachLook;
 }

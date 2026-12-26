@@ -65,7 +65,7 @@ function utilityKey(type,a,s,m,now){
   const card=(label,lines,active=false)=>({mode:'error',label,lines,color:active?'#55e3be':'#ffb020'});
   if(type==='graph'){
     const live=m.source==='monitor' && m.state==='connected' && s.active;
-    if(!live) return card('LATENCY',m.source!=='monitor'?['No live data','Tap to refresh']:[m.killSwitch==='blocking'?'Internet blocked':m.state==='connecting'?'Connecting':'Not connected']);
+    if(!live) return card('LATENCY',m.source!=='monitor'?['No live data','Tap to refresh']:[m.killSwitch==='blocking'?'Internet blocked':m.state==='connecting'?'Connecting':'VPN is off']);
     const stats=metrics(s.points), slow=m.health==='slow';
     // A press swaps the exit for jitter and lost pings.
     const footer=a.row%2?'±'+(stats.jitter??'--')+' ms  '+(stats.loss??'--')+'% lost':m.city||compact(m.exit);

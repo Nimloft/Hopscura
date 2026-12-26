@@ -89,7 +89,7 @@ public sealed class Rules {
   if(blocked.Overlaps(allowed))throw new Exception("The list of entry servers contradicts itself. Firewall unchanged.");
   return blocked.ToList();
  }
- // "Find a new entry": the same rules without the server in use and those skipped just before it. Once all have been skipped, it starts over.
+ // "Change entry": the same rules without the server in use and those skipped just before it. Once all have been skipped, it starts over.
  public Rules WithNewEntry(string current,List<JsonObject> servers){
   if(Entry!="")throw new Exception("Your rules always use entry server "+Entry+". Choose another one in the profile, or restore the defaults under Protection > Kill switch.");
   foreach(var skip in new[]{string.Join(",",Skip.Split(',').Append(current).Where(x=>x!="").Distinct()),current}){

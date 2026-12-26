@@ -11,13 +11,16 @@ using Forms=System.Windows.Forms;
 
 // Every page with made-up data as a picture, dark and light, small and large, and how long each takes to open.
 partial class Desktop {
+ // Without the event loop of the app, a part that changed can keep its old size.
+ void Afresh(Grid r){foreach(var c in Under(r))c.InvalidateMeasure();window.UpdateLayout();}
  int Pictures(string to1){
+  // Off the screen, a window without a largest size grows at every layout, until a page comes out empty.
   Directory.CreateDirectory(to1);asShown=true;scene="connected";Directory.CreateDirectory(dir);Build();tray=new Forms.NotifyIcon();ApplyLook();
-  window.WindowStartupLocation=WindowStartupLocation.Manual;window.Position=new PixelPoint(-9000,0);window.ShowInTaskbar=window.ShowActivated=false;window.Show();Pump();
+  window.MaxWidth=window.Width;window.MaxHeight=window.Height;window.WindowStartupLocation=WindowStartupLocation.Manual;window.Position=new PixelPoint(-9000,0);window.ShowInTaskbar=window.ShowActivated=false;window.Show();Pump();
   var r=Find<Grid>("Root");
   r.Background=window.Background;r.HorizontalAlignment=HorizontalAlignment.Left;r.VerticalAlignment=VerticalAlignment.Top;
   // Drawn at that size, whatever size the window got. With larger text, less fits in the same window.
-  Action<string,int,int> snap=(name,w,h)=>{r.Width=w/zoom;r.Height=h/zoom;Pump();window.UpdateLayout();Pump();
+  Action<string,int,int> snap=(name,w,h)=>{r.Width=w/zoom;r.Height=h/zoom;Pump();Afresh(r);Pump();
    var pic=new RenderTargetBitmap(new PixelSize(w,h));pic.Render(r);pic.Save(Path.Combine(to1,name+".png"));};
   Action<string> all=tag=>{int w=tag=="small"?920:tag=="large"?1280:tag=="wide"?1700:1070,h=tag=="small"?720:tag=="large"?840:tag=="wide"?950:760;
    foreach(int p in NavOrder){Fresh(p,0);snap(tag+"-"+Pages[p].ToLowerInvariant().Replace(' ','-'),w,h);}
@@ -35,7 +38,7 @@ partial class Desktop {
  // The pictures in the README. One person's setup, made up, with everything working.
  int ForDocs(string to1){
   Directory.CreateDirectory(to1);asShown=true;scene="connected";Directory.CreateDirectory(dir);Build();tray=new Forms.NotifyIcon();ApplyLook();
-  window.WindowStartupLocation=WindowStartupLocation.Manual;window.Position=new PixelPoint(-9000,0);window.ShowInTaskbar=window.ShowActivated=false;window.Show();Pump();
+  window.MaxWidth=window.Width;window.MaxHeight=window.Height;window.WindowStartupLocation=WindowStartupLocation.Manual;window.Position=new PixelPoint(-9000,0);window.ShowInTaskbar=window.ShowActivated=false;window.Show();Pump();
   string hk="HKEY_CURRENT_USER\\"+HK;Action<string,object> put=(n,v)=>Fake.SetValue(hk,n,v is string?v:Json.Serialize(v));
   Action<int,int> stage=(p,at)=>{
    Fresh(p,at);
@@ -50,14 +53,15 @@ partial class Desktop {
    long day=new DateTimeOffset(DateTime.Today.AddHours(-5.6)).ToUnixTimeMilliseconds();
    File.WriteAllLines(EventFile,new[]{"rotate|||||1500","connected|guard||be-bru-wg-101|Brussels|1460","disconnected|deck||||1390","connected|schedule|08:30|nl-ams-wg-006|Amsterdam|594","dns|app||||512","entry|app||BRU-001|Brussels|300","drop|||nl-ams-wg-006||260","blocking|||||260","back|||nl-ams-wg-006|Amsterdam|259","slow|||nl-ams-wg-006|Amsterdam|95","connected|rotate|4|nl-ams-wg-101|Amsterdam|61","connected|program||be-bru-wg-103|Brussels|12"}.Select((x,i)=>{
     var v=x.Split('|');var e=new Map{{"k",v[0]},{"t",day-long.Parse(v[5])*60000+i}};if(v[1]!="")e["why"]=v[1];if(v[2]!="")e["about"]=v[2];if(v[3]!="")e["server"]=v[3];if(v[4]!="")e["city"]=v[4];if(v[0]=="dns")e["text"]="DNS set to Control D Free";if(v[0]=="slow")e["ms"]=82;return Json.Serialize(e);}));
-   Catalog();sparkRoute=null;Open(p);if(p==1 && at>0)EditProfile("Travel");UpdatePage();notice.Text=FooterText();Find<Ellipse>("FooterDot").Fill=B(Good);window.UpdateLayout();
+   Catalog();Open(p);if(p==1 && at>0)EditProfile("Travel");UpdatePage();Say(FooterText(),false);dot.Fill=B(Good);window.UpdateLayout();
   };
   // As high as what is on the page, unless a height is given. Drawn at that size, whatever size the window got.
   var root=Find<Grid>("Root");root.Background=window.Background;zoom=1;Scale(root);root.HorizontalAlignment=HorizontalAlignment.Left;root.VerticalAlignment=VerticalAlignment.Top;root.Width=1070;
-  Action<double> size=high=>{root.Height=high;Pump();window.UpdateLayout();Pump();};
+  Action<double> size=high=>{root.Height=high;Pump();Afresh(root);Pump();};
   Action<string,int,int,int> snap=(name,p,at,h)=>{
    stage(p,at);Pump();size(h==0?760:h);
    if(h==0){var scroll=Find<ScrollViewer>("Scroll");h=(int)Math.Max(690,Math.Ceiling(760+scroll.Extent.Height-scroll.Viewport.Height));size(h);}
+   if(Shows(barGo) && barText.Bounds.Width<20)throw new Exception("The words on the button in the bar cannot be seen on "+Pages[p]);      // Seen once, after starting on Overview.
    var pic=new RenderTargetBitmap(new PixelSize(1070,h));pic.Render(root);pic.Save(Path.Combine(to1,"desktop-"+name+".png"));
   };
   snap("overview",0,0,772);snap("benchmarks",3,0,0);snap("checks",CheckPage,0,0);snap("dns",DnsPage,0,0);snap("obscura",ObscuraPage,0,0);snap("profiles",1,0,690);snap("profile",1,3,760);snap("timeline",ActivityPage,0,0);snap("welcome",WelcomePage,1,0);

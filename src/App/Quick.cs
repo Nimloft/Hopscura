@@ -28,7 +28,7 @@ partial class Desktop {
  // Where each setting lives, and other words people may type for it.
  static readonly string[] SettingPlaces={
   (Os.Win?"Start with Windows|6|startup boot":"Start when you sign in|6|startup boot"),"Connect when Hopscura starts|6|automatic auto launch startup boot","Close to tray|6|minimise minimize background","Look|6|appearance theme dark light text size font zoom","Show the route map|6|map","Bunny runs while connecting|6|animation hare rabbit",
-  "Ask before a new entry server|6|warning first hop relay confirm","Check for updates|6|version","Show notifications|6|alerts","Obscura settings|12|post-quantum padding tcp tls mtu",(Os.Win?"Reach local networks behind your router|12":"Reach local networks outside the VPN|12")+"|lan local network access nas printer","WireGuard key|12|rotate daily change connection","Entry server|1|first hop relay pin choose","Only exit at servers Mullvad owns|1|owned rented hardware","Hosting companies to avoid for your exit|1|datapacket m247 provider datacentre exclude host",(Os.Win?"Official Obscura app|12|close quit hide tray subscription":"Your Obscura account|12|subscription"),"Slow connection warning|6|limit latency","Backup|13|export import restore","Diagnostics|13|bug report log","Remove Hopscura|13|uninstall delete",
+  "Ask before changing entry|6|warning first hop relay new server confirm","Check for updates|6|version","Show notifications|6|alerts","Obscura settings|12|post-quantum padding tcp tls mtu",(Os.Win?"Reach local networks behind your router|12":"Reach local networks outside the VPN|12")+"|lan local network access nas printer","WireGuard key|12|rotate daily change connection","Entry server|1|first hop relay pin choose","Only exit at servers Mullvad owns|1|owned rented hardware","Hosting companies to avoid for your exit|1|datapacket m247 provider datacentre exclude host",(Os.Win?"Official Obscura app|12|close quit hide tray subscription":"Your Obscura account|12|subscription"),"Slow connection warning|6|limit latency","Backup|13|export import restore","Diagnostics|13|bug report log","Remove Hopscura|13|uninstall delete",
   "Kill switch|5|block internet drop firewall protection page","Blocked entry servers|5|firewall relay first hop country","Choose a provider|7|dns control d nextdns quad9 cloudflare adguard filter spread oblivious hide ip","DNS speed from your exit|3|benchmark","Obscura content blocking|7|ads trackers malware adult",
   "Protection on other networks|2|wifi untrusted public trust","Your networks|2|trusted linked wifi","Profile for a program|8|app game","Schedule|8|time timer","Change exit regularly|8|rotate rotation","Keyboard shortcuts|6|hotkey keys",
   "Privacy check|9|leak ipv6 dns test","Why won't a site load?|9|website blocked","Compare three routes|3|benchmark","Speed of this exit|3|download upload mbps","Last 7 days|4|summary week","Exits by time of day|4|hours","Keep a timeline|6|events log history"};
@@ -37,9 +37,9 @@ partial class Desktop {
   bool on=S(state,"state")=="connected";
   if(on || VpnActive)add("Disconnect","Action","stop off",ToggleVpn);else add("Connect","With "+Shown(LastProfile()),"start on",ToggleVpn);
   if(on){
-   add("Find a new exit","Action","switch change server",NewExit);
-   add("Find a new entry","Action","switch change server relay first hop",NewEntry);
-   add("Another server in "+S(state,"city","the same city"),"Action","switch same city change server",SwitchCity);
+   add(ChangeExit,"Action","find new switch server",NewExit);
+   add(ChangeEntry,"Action","find new switch server relay first hop",NewEntry);
+   add(OtherServer(),"Action","another switch same city change server",SwitchCity);
    add("Check privacy","Action","leak test ipv6",RunPrivacy);
    add("Test the speed of this exit","Action","download upload",()=>{Open(3);SpeedTest();});
    if(S(Dns,"provider")!="obscura" || S(Dns,"health")=="paused")add(S(Dns,"health")=="paused"?"Resume DNS filter":"Pause DNS filter for 5 minutes","Action","ads",()=>Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}}));
@@ -159,7 +159,7 @@ partial class Desktop {
  void UpdateMini(){
   if(miniName==null)return;
   bool on=S(state,"state")=="connected",slow=S(state,"health")=="slow",working=busy && !Quiet;
-  miniName.Text=!ready && !preview?(Outdated?"Update the helper":"Setup needed"):working?StageText():Held?"Internet blocked":on?S(state,"city"):S(state,"state")=="disconnected"?"Disconnected":S(state,"state")=="connecting"?"Connecting…":"Checking…";
+  miniName.Text=!ready && !preview?(SetupState):working?StageText():Held?"Internet blocked":on?S(state,"city"):S(state,"state")=="disconnected"?"VPN is off":S(state,"state")=="connecting"?"Connecting…":"Checking…";
   miniInfo.Text=!ready && !preview?(Outdated?"This version needs it":"Approve the background helper"):working?"Working":Held?"Kill switch is on":!on?Shown(LastProfile()):(slow?(S(state,"reason")=="loss"?"LOSS  ·  ":"SLOW  ·  "):"")+(Latency(state)==""?"":Latency(state)+"  ·  ")+"via "+S(state,"relayCity",S(state,"relay"));
   miniName.ToolTip=miniName.Text;miniInfo.Foreground=B(slow || Held?Amber:Muted);
   miniDot.Fill=B(!ready && !preview?"#7C787A":Held || slow?Amber:on?Good:"#7C787A");

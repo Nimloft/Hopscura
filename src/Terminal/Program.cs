@@ -196,7 +196,7 @@ static class Program {
    Print("[1] "+label+" in "+land,"");Print("[2] "+label+" outside "+land,"");Print("[3] Server filters: "+string.Join(", ",f),"");Print("[M] Privacy Mode (no direct pings): "+r.Privacy,"");
    if(control){
     Print("[4] DNS: Control D, NextDNS, Quad9 and others, custom, pause","");Print("[5] Obscura settings: content blocking, experimental features","");Print("[6] Connect / disconnect","");
-    if(s!=null && s.On)Print("[Y] Another server in "+s.ExitCity+"   [E] New entry server, same exit   [T] Speed test","");
+    if(s!=null && s.On)Print("[Y] Other server in "+s.ExitCity+"   [E] Change entry   [T] Speed test","");
     Print("[A] Connect both hops outside "+land+"   [X] Connect excluding countries on both hops","");Print("[D] Different countries: "+r.Separate+"   [G] Strict mode (disconnect on a wrong country): "+r.Strict,"");Print("[B] Benchmark top three and connect   [H] Route history","");
     Print("[8] Watch the connection: latency through the tunnel every 20 s, Ctrl+C to stop","");if(!e.P.OwnKillSwitch)Print("[K] Kill switch: "+e.KillState(s==null?"":s.State),"");
    }

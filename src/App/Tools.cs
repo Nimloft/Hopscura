@@ -12,33 +12,26 @@ using Forms=System.Windows.Forms;
 // Backup, diagnostics, notifications and removal, all reached from Settings.
 partial class Desktop {
  void ToolCards(){
-  var backup=Box(content);
-  Text(backup,"Backup",17,White,true);
-  Hint(backup,"Saves your profiles, favourites and settings to a file. Profiles can include your NextDNS or Control D ID. "+(Os.Win?"Rules, schedules and shortcuts are included.":"Rules and schedules are included.")+" Account keys, network names and history never are.");
-  var line=Line(backup);line.Margin=new Thickness(0,8,0,0);
-  Btn(line,"Export…",Export);Btn(line,"Import…",Import);
-  var guide=Box(content);
-  Text(guide,"Welcome guide",17,White,true);
-  Hint(guide,(Os.Win?"Goes through the helper, route, DNS and kill switch again.":"Goes through the helper, your route and DNS again."));
-  line=Line(guide);line.Margin=new Thickness(0,8,0,0);
-  Btn(line,"Open the guide",()=>{step=0;tasks=null;Open(WelcomePage);});
-  var help=Box(content);
-  Text(help,"Diagnostics",17,White,true);
-  Hint(help,"For a bug report: versions, status, which options are on, and the steps and error codes of the last task. It has no names, addresses, servers, countries or messages. You see all of it before you copy it.");
-  line=Line(help);line.Margin=new Thickness(0,8,0,0);
+  // One card. Each thing has its words on the left and its buttons on the right.
+  var all=Box(content);bool begun=false;
+  Func<string,string,StackPanel> part=(title,about)=>{
+   if(begun)Add(all,new Border{Height=1,Background=B("#333335"),Margin=new Thickness(0,15,0,15)});begun=true;
+   var row=Add(all,new DockPanel());var buttons=Line(row);DockPanel.SetDock(buttons,Dock.Right);buttons.VerticalAlignment=VerticalAlignment.Center;buttons.Margin=new Thickness(24,0,0,0);
+   var words=Add(row,new StackPanel{VerticalAlignment=VerticalAlignment.Center});Text(words,title,17,White,true);Hint(words,about);return buttons;};
+  var line=part("Backup","Your profiles, favourites, rules, schedules and settings in a file, with any NextDNS or Control D ID in a profile. Account keys, network names and history are left out.");
+  Btn(line,"Export…",Export);Btn(line,"Import…",Import).Margin=new Thickness(0);
+  line=part("Welcome guide",(Os.Win?"Goes through the helper, route, DNS and kill switch again.":"Goes through the helper, your route and DNS again."));
+  Btn(line,"Open the guide",()=>{step=0;tasks=null;Open(WelcomePage);}).Margin=new Thickness(0);
+  line=part("Diagnostics","For a bug report. It has no names, addresses, servers, countries or messages, and you see all of it before you copy it.");
   TextBox report=null;Button show=null,copy=null,hide=null;
   // What is copied is the text on screen, not a report made again.
   Action<bool> see=on=>{report.Text=on?Diagnostics():"";report.ScrollToHome();report.Visibility=copy.Visibility=hide.Visibility=on?Visibility.Visible:Visibility.Collapsed;show.Visibility=on?Visibility.Collapsed:Visibility.Visible;(on?copy:show).Focus();};
-  show=Btn(line,"Show diagnostics",()=>see(true));
-  copy=Btn(line,"Copy",()=>{Clipboard.SetText(report.Text);Note("Copied.");},true);hide=Btn(line,"Hide",()=>see(false));
-  report=Named(Add(help,new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=300,FontFamily=Fixed,FontSize=13,Margin=new Thickness(0,12,0,0),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed}),"Diagnostics report");
+  show=Btn(line,"Show diagnostics",()=>see(true));show.Margin=new Thickness(0);
+  copy=Btn(line,"Copy",()=>{Clipboard.SetText(report.Text);Note("Copied.");},true);hide=Btn(line,"Hide",()=>see(false));hide.Margin=new Thickness(0);
+  report=Named(Add(all,new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=300,FontFamily=Fixed,FontSize=13,Margin=new Thickness(0,12,0,0),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed}),"Diagnostics report");
   copy.Visibility=hide.Visibility=Visibility.Collapsed;
-  Gap(content,22);Add(content,new Border{Height=1,Background=B("#333335")});Gap(content,30);      // Apart from what is used often.
-  var remove=Box(content);
-  Text(remove,"Remove Hopscura",17,White,true);
-  Hint(remove,(Os.Win?"Turns the kill switch off, restores Obscura's own DNS, unblocks every entry server and removes the background helper. Obscura itself is not changed.":"Run sudo ./install.sh remove in the Hopscura folder. It goes back to Obscura's own DNS, unblocks every entry server and removes the app. Your settings and Obscura itself stay."));
-  line=Line(remove);line.Margin=new Thickness(0,8,0,0);
-  if(Os.Win)Btn(line,"Remove from this PC…",Uninstall).IsEnabled=!busy;
+  line=part("Remove Hopscura",(Os.Win?"Turns the kill switch off, restores Obscura's own DNS, unblocks every entry server and removes the background helper. Obscura itself is not changed.":"Run sudo ./install.sh remove in the Hopscura folder. It goes back to Obscura's own DNS, unblocks every entry server and removes the app. Your settings and Obscura itself stay."));
+  if(Os.Win){var remove=Btn(line,"Remove from this PC…",Uninstall);remove.Margin=new Thickness(0);remove.IsEnabled=!busy;}
  }
 
  // ---- Backup
@@ -188,12 +181,12 @@ partial class Desktop {
   }
   if(problem.StartsWith("kill")){
    bool held=problem=="killswitch";
-   tray.ShowBalloonTip(8000,held?"The VPN dropped":"Kill switch is not working",held?"The kill switch is blocking the internet until it reconnects. Click for options.":S(state,"killError"),Forms.ToolTipIcon.Warning);
+   tray.ShowBalloonTip(8000,held?"The VPN dropped":"Kill switch is not working",held?"Internet blocked by the kill switch until the VPN is back. Click for options.":S(state,"killError"),Forms.ToolTipIcon.Warning);
    return;
   }
   tray.ShowBalloonTip(8000,problem=="blocked"?"VPN disconnected by strict mode":problem=="loss"?"Connection is losing data":"DNS problem",
    problem=="blocked"?"A hop was in the wrong country. Traffic may be leaving outside the VPN."
-   :problem=="loss"?S(state,"failedProbes")+" of the last "+S(state,"probeWindow")+" checks failed on "+S(state,"city")+". Open Hopscura to find a new exit.":DnsProblem,Forms.ToolTipIcon.Warning);
+   :problem=="loss"?S(state,"failedProbes")+" of the last "+S(state,"probeWindow")+" checks failed on "+S(state,"city")+". Open Hopscura to change exit.":DnsProblem,Forms.ToolTipIcon.Warning);
  }
 
  // ---- Removal

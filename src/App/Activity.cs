@@ -57,7 +57,7 @@ partial class Desktop {
   Func<string,string,string> and=(a,b)=>a==""?b:b==""?a:a+"  ·  "+b;
   switch(S(e,"k")){
    case "connected":return new[]{note==""?"ok":"look","Connected to "+city,and(and(Why(e),server),note)};
-   case "entry":return new[]{note==""?"ok":"look","New entry server in "+city,and(and(Why(e),server),note)};
+   case "entry":return new[]{note==""?"ok":"look","Changed entry to "+city,and(and(Why(e),server),note)};
    case "disconnected":return new[]{"info","Disconnected",Why(e)};
    case "cancelled":return new[]{"info","Cancelled",and(Why(e),Yes(e,"kept")?"Your previous connection was kept":"")};
    case "error":return new[]{"look","Could not finish",and(Why(e),text)};
@@ -89,11 +89,13 @@ partial class Desktop {
    foreach(var item in all.Skip(shown).Take(ActivityStep)){
     var e=new{When=DateTimeOffset.FromUnixTimeMilliseconds(Num(item,"t")).LocalDateTime,Words=Tell(item)};
     if(e.When.Date!=day){day=e.When.Date;box=Box(list);Text(box,DayName(day),17,White,true);Gap(box,6);}
-    var row=Add(box,new DockPanel{Margin=new Thickness(0,7,0,7)});
-    var time=Mono(row,e.When.ToString("HH:mm"));time.Width=52;time.VerticalAlignment=VerticalAlignment.Top;time.Margin=new Thickness(0,2,0,0);
-    Add(row,new Ellipse{Width=9,Height=9,Fill=B(e.Words[0]=="ok"?Good:e.Words[0]=="look"?Amber:"#7C787A"),Margin=new Thickness(2,6,14,0),VerticalAlignment=VerticalAlignment.Top});
-    var words=Add(row,new StackPanel());Text(words,e.Words[1],14,White,true);
-    if(e.Words[2]!="")Text(words,e.Words[2],13,Muted).Margin=new Thickness(0,2,0,0);
+    var row=Add(box,new DockPanel{Margin=new Thickness(0,4,0,4)});
+    var time=Mono(row,e.When.ToString("HH:mm"));time.Width=52;time.VerticalAlignment=VerticalAlignment.Center;
+    Add(row,new Ellipse{Width=9,Height=9,Fill=B(e.Words[0]=="ok"?Good:e.Words[0]=="look"?Amber:"#7C787A"),Margin=new Thickness(2,1,14,0),VerticalAlignment=VerticalAlignment.Center});
+    // All of it is in the tip where the window is too narrow for it.
+    var what=Small(Text(row,e.Words[1],14,White,true));DockPanel.SetDock(what,Dock.Left);
+    var more1=Small(Text(row,e.Words[2],13,Muted));more1.Margin=new Thickness(14,1,0,0);
+    row.Background=Brushes.Transparent;row.ToolTip=e.Words[1]+(e.Words[2]==""?"":"\n"+e.Words[2]);
    }
    shown+=ActivityStep;
   };

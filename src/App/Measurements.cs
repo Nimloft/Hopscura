@@ -41,7 +41,7 @@ partial class Desktop {
  }
  void UpdateSpeedGo(){
   string now=S(state,"state")=="connected"?S(state,"server"):"";
-  foreach(var go in speedGo){bool here=go.Key==now;string says=here?"In use":"Connect";if(go.Value.Content as string!=says)go.Value.Content=says;go.Value.IsEnabled=!here && !busy && (ready || preview);}
+  foreach(var go in speedGo){bool here=go.Key==now;go.Value.Visibility=here?Visibility.Collapsed:Visibility.Visible;((Border)go.Value.Tag).Visibility=here?Visibility.Visible:Visibility.Collapsed;go.Value.IsEnabled=!busy && (ready || preview);}
  }
  void Benchmarks(){
   var rows=Rows(Value("Benchmarks"));
@@ -50,11 +50,12 @@ partial class Desktop {
 #endif
   var one=Box(content);var head=Add(one,new DockPanel());
   runSpeed=Btn(Line(head),"Test speed",SpeedTest,true);runSpeed.Margin=new Thickness(0);DockPanel.SetDock((UIElement)runSpeed.Parent,Dock.Right);
-  Text(head,"Speed of this exit",17,White,true);
-  Hint(one,"Measures latency, download and upload without reconnecting. Uses about 35 MB and Cloudflare's speed test servers.");Gap(one,6);
-  var speeds=Columns(one,3);
+  var speeds=Line(head);DockPanel.SetDock(speeds,Dock.Right);speeds.VerticalAlignment=VerticalAlignment.Center;
+  var about=Add(head,new StackPanel{VerticalAlignment=VerticalAlignment.Center});Text(about,"Speed of this exit",17,White,true);
+  Hint(about,"Uses about 35 MB and Cloudflare's speed test servers. It does not reconnect.");
   speedRowsMine=rows;mineDown=Metric(speeds,"\U000F0040","Download");mineUp=Metric(speeds,"\U000F0554","Upload");mineMs=Metric(speeds,"\U000F0EC4","Latency");ShowSpeed();
-  var b=Box(content);
+  foreach(FrameworkElement m in speeds.Children){m.Margin=new Thickness(18,0,8,0);m.MinWidth=84;}
+  var both=Pair(content);var b=Box(both);
   Title(b,b,"Compare three routes","It takes five readings on each exit.");
   Hint(b,"Connects to three exits in turn and stays on the best one. Your VPN drops briefly between exits.");
   Gap(b);
@@ -66,7 +67,7 @@ partial class Desktop {
   withSpeed.Checked+=(o,e)=>Save("SpeedCompare",1);withSpeed.Unchecked+=(o,e)=>Save("SpeedCompare",0);
   benchmarkStep=Text(b,"",13,Muted);benchmarkStep.Margin=new Thickness(0,8,0,4);
   benchmarkBar=Bar(b,285,out benchmarkFill);benchmarkBar.Visibility=benchmarkStep.Visibility=Visibility.Collapsed;
-  DnsSpeedCard();
+  DnsSpeedCard(both);
   if(rows.Count==0){Empty(content,"\U000F0EC4","No results yet","Test this exit or compare three to see latency and speed for each route.");return;}
   var table=Box(content);
   Text(table,"Recent measurements",17,White,true);Gap(table,8);
@@ -78,7 +79,8 @@ partial class Desktop {
    ((FrameworkElement)line.Children[1]).ToolTip="Entry server "+S(x,"relay")+"\nExit "+S(x,"exit");
    room(line);foreach(var t in line.Children.OfType<TextBlock>())t.VerticalAlignment=VerticalAlignment.Center;
    string id=ExitId(x);if(id=="")continue;
-   var go=Soft(Btn(line,"Connect",()=>ConnectExit(new Map{{"id",id}})),"Connect to "+ExitName(S(x,"exit"),exits));go.Margin=new Thickness(0);go.HorizontalAlignment=HorizontalAlignment.Right;Grid.SetColumn(go,7);
+   var go=Soft(Btn(line,"Connect",()=>ConnectExit(new Map{{"id",id}})),"Connect to "+ExitName(S(x,"exit"),exits));WordOnly(go,true);go.MinHeight=26;go.Padding=new Thickness(9,3,0,4);go.HorizontalAlignment=HorizontalAlignment.Right;Grid.SetColumn(go,7);
+   var tag=InUseTag(line,"You are connected to this exit.");line.MinHeight=26;tag.HorizontalAlignment=HorizontalAlignment.Right;tag.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(tag,7);go.Tag=tag;
    speedGo.Add(new KeyValuePair<string,Button>(S(x,"exit"),go));}
    UpdateSpeedGo();};
   show(rows.Take(SpeedShown));
@@ -107,6 +109,7 @@ partial class Desktop {
   var metrics=Columns(box,3);
   latencyFacts=new[]{Metric(metrics,"\U000F0EC4","Average"),Metric(metrics,"\U000F0040","Lowest"),Metric(metrics,"\U000F0554","Highest")};Gap(box,10);
   Hint(box,"Through the VPN, checked every 20 seconds. Amber marks a failed check.");
+  historyOver=Text(box,"",13,Muted);
   // The scale on the left, with a line at its top, its middle and nothing.
   var area=Add(box,new DockPanel{Margin=new Thickness(0,18,0,10)});var scale=Add(area,new Grid{Width=54,Height=92});DockPanel.SetDock(scale,Dock.Left);
   scaleTop=Text(scale,"",12,Muted);scaleHalf=Text(scale,"",12,Muted);var zero=Text(scale,"0",12,Muted);
@@ -130,6 +133,7 @@ partial class Desktop {
   string days=Value("Days");if(days!=weekLook){weekLook=days;weekHost.Children.Clear();WeekCard(weekHost);}
   var data=RouteData();
   if(data.Count==0 || latencyBars==null){if(data.Count>0 || latencyBars!=null)Open(4);return;}
+  string over=S(state,"state")=="connected"?S(state,"transport"):"";historyOver.Text=over==""?"":"Connected over "+over+(Num(state,"port")>0?", port "+Num(state,"port"):"")+".";historyOver.Visibility=over==""?Visibility.Collapsed:Visibility.Visible;
   var last=data.Take(60).ToList();
   var points=last.Where(x=>Val(x,"ms")!=null).Select(x=>Num(x,"ms")).ToArray();
   latencyFacts[0].Text=points.Length==0?"—":Math.Round(points.Average())+" ms";

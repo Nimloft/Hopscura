@@ -2,14 +2,28 @@
 
 ## Hopscura 1.7.0
 
-Tells you when the VPN drops, puts things where you look for them, and fixes sixteen faults in 1.6.0. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+A new Overview that shows at a glance whether the VPN is on. It also tells you when the VPN drops, puts things where you look for them, and fixes sixteen faults in 1.6.0. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
 
 ### New
 
+- **A new Overview.** A slim panel at the top says **VPN is on** in green or **VPN is off** in grey, with one wide button to connect or disconnect. The entry and exit servers are between them, each with its country's flag. Press one to change it. The kill switch, DNS, latency and privacy check are in one line below.
+- **Profiles and Favourites** are below that, one line each, with **Connect**. **⋯** has the details and **Edit** or **Remove from favourites**. The one in use is on top and says **In use**. Long lists show four, with **Show all**.
+- **Connect and disconnect from every page.** A slim bar at the bottom shows the state and has the button.
 - **A notification when the VPN drops,** also with the kill switch off. Turn on **Show notifications** under **Settings → App**. Kill switch warnings always appear, also when notifications are off.
 - **Edit and Pause.** Programs and schedules can be edited, and a program can be paused, as schedules could already.
 - **Connect to an exit you measured.** **Tests → Speed** has a **Connect** button beside each exit it can still find.
 - **Change entry server rules where you see them.** **Change rules** under **Protection → Kill switch** opens the profile they come from. When rules still apply that are not part of what you chose, **Overview** has **See rules**.
+
+### Less empty space
+
+- **Overview fits in the normal window** without scrolling. The route map is under the lists and fills the rest of the window, also when you make it larger. While the VPN is off it shows your last route. Without the map, **Recently** shows the last events there.
+- **Tabs are beside the page title,** so every page starts higher up.
+- **Two columns** in **Settings → App**, **Profiles**, a profile's form, the privacy check and the comparisons in **Tests → Speed**. In a small window they go back to one.
+- **Tests → Speed** shows the results beside **Test speed**.
+- **Timeline** has one line for each event. Point at it for all of the text.
+- **Add program** and **Add to schedule** are beside their headings, and the form opens right under them.
+- **Backup and help** is one card, with each button beside what it does.
+- **Large windows** are used, instead of leaving wide empty edges.
 
 ### Easier to find
 
@@ -17,13 +31,18 @@ Tells you when the VPN drops, puts things where you look for them, and fixes six
 - **Your networks** is one list. Each network is on it once, whether it is linked, trusted or both, and **Undo** brings all of it back.
 - **Firewall** is now called **Kill switch**, because that is what most people look for there.
 - **DNS** has its own part in a profile's form, instead of being under **Advanced**.
-- **Settings → App** has the slow connection warning beside notifications, and the shortcuts last. A shortcut without keys says **Not set**.
+- **Settings → App** has the slow connection warning under notifications, and the shortcuts last. A shortcut without keys says **Not set**.
 
 ### Clearer
 
+- **Calmer pages.** Fewer frames and filled buttons, and shorter explanations in **Settings**.
 - **The kill switch is amber on Overview while it is off.** On Windows, **Turn on** is beside it.
-- **While you are connected,** the connection settings on **Overview** are one line, with **Change** to open them.
-- **The bar at the bottom** says what happens next, such as a schedule or a change of exit.
+- **My settings** is a profile like the others. **Edit**, under **⋯** beside it on **Overview**, replaces the separate connection settings.
+- **While connecting,** the panel stays the same size and says **Choosing…** instead of showing the old servers.
+- **While the internet is blocked,** the panel says so once, and has **Turn off kill switch**.
+- **One name for each thing,** in the app, mini window, tray, search and shortcuts: **Change exit**, **Change entry**, **Other server in Amsterdam**, **VPN is on**, **VPN is off** and **Internet blocked**. These were called several things before, such as **Find a new exit**. The terminal menu and the Stream Deck settings use the same names for changing servers.
+- **Route history** also shows the transport and port in use.
+- **The line beside the title of Overview,** and the bar on other pages, say what happens next, such as a schedule or a change of exit.
 - **Route history** names cities instead of server codes. Its chart has a scale and says which time it covers.
 - **Privacy Mode** is now called **Don't ping servers to choose an exit**, which is what it does. The terminal keeps the old name and option.
 - **Names for profiles.** The form says which characters are allowed before you save.

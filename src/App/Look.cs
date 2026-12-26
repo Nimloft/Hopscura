@@ -32,8 +32,8 @@ partial class Desktop {
   "#464548 #B9B2AC","#787578 #8A837D","#464649 #A8A19B","#E1DDDA #FFFFFF","#7C787A #8A837D","#FFFFFE #000000",
   // The map
   "#3D393C #D8D1CB","#FFF4D9 #8A5A34","#D9202022 #D9FFFFFF","#FF612B #D9480F","#55E3BE #0B8A6E",
-  // The banner: text and buttons on it, then the sky, the sun, clouds, buildings and their windows
-  "#201F21 #FFF4EC","#D6CDCA #5C5652","#CC191719 #CCFFFFFF","#3A3638 #F2DACB","#6B4B40 #B87A5C",
+  // The panel on Overview: off, its text and figures, the ground the bunny runs on, then on
+  "#201F21 #FFFFFF","#D6CDCA #5C5652","#CC191719 #B3F0EDEA","#6B4B40 #B87A5C","#1A3A28 #DDF2E5","#2F6B4A #A9D8BC","#4F9A70 #8CC7A3","#1A2A20 #E4F4EA",
   "#311E20 #FDEDE2","#532622 #FEE3D0","#833325 #FFD8BD","#BD4527 #FFCCA8","#F35B25 #FFBF95","#FF702D #FFFFFF","#FFD49E #FFFFFF",
   "#FFD49D #FFF8E6","#FFC38C #FFEDC8","#FF9063 #FFFFFF","#753529 #FFEEE2","#753528 #F3CDB5","#332023 #E5B598","#191719 #D09A7C",
   "#9A4431 #FFE2CD","#FF9062 #FFF3E8","#F95F27 #FFD3AC","#FFC38B #FFF9F0"
@@ -100,8 +100,8 @@ partial class Desktop {
   if(r.IsEmpty || double.IsNaN(r.Left) || double.IsInfinity(r.Left) || r.Width<1)return;       // It was never shown.
   Save("WindowSpot",(int)r.Left+","+(int)r.Top+","+(int)r.Width+","+(int)r.Height+","+(window.WindowState==WindowState.Maximized?1:0));
  }
- void LookCard(){
-  var box=Box(content);Text(box,"Look",17,White,true);
+ void LookCard(Panel to){
+  var box=Box(to);Text(box,"Look",17,White,true);
   var pair=Columns(box,2);var a=Add(pair,new StackPanel());var b=Add(pair,new StackPanel());
   Label(a,"Theme");string now=Theme();
   var theme=Named(Choice(a,new[]{(Os.Win?"Match Windows":"Match the desktop"),"Dark","Light"},now=="dark"?1:now=="light"?2:0),"Theme");
@@ -110,7 +110,7 @@ partial class Desktop {
   var size=Named(Choice(b,new[]{(Os.Win?"Match Windows":"Match the desktop")}.Concat(Sizes.Select(s=>s+"%")),Array.IndexOf(Sizes,n)+1),"Text and window size");
   size.SelectionChanged+=(o,e)=>Safe(()=>{Save("TextSize",size.SelectedIndex==0?0:Sizes[size.SelectedIndex-1]);ApplyLook();});
   Gap(box,6);
-  Setting(box,"Show the route map","Your country, the entry server and the exit on Overview. Drawn on this PC. Nothing is looked up.",Value("RouteMap")!="0",on=>Save("RouteMap",on?1:0));
-  Setting(box,"Bunny runs while connecting","In the banner and on the route map. Stays still "+("if animation is turned off."),Value("Bunny")!="0",on=>{Save("Bunny",on?1:0);ReadBunny();});
+  Setting(box,"Show the route map","On Overview. Drawn on this PC. Nothing is looked up.",Value("RouteMap")!="0",on=>Save("RouteMap",on?1:0));
+  Setting(box,"Bunny runs while connecting","Stays still if animation is turned off.",Value("Bunny")!="0",on=>{Save("Bunny",on?1:0);ReadBunny();});
  }
 }

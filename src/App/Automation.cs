@@ -30,7 +30,7 @@ partial class Desktop {
  // For the bar at the bottom: a schedule or a regular change of exit, whichever comes first.
  static string NextUp(List<Map> list,long rotate,DateTime now){
   DateTime when;string run=NextRun(list,now,out when);if(rotate<=0)return run;
-  var at=DateTimeOffset.FromUnixTimeMilliseconds(rotate).LocalDateTime;return at>=when?run:at<=now?"New exit once the connection is quiet":"New exit after "+at.ToString("HH:mm");
+  var at=DateTimeOffset.FromUnixTimeMilliseconds(rotate).LocalDateTime;return at>=when?run:at<=now?"Changes exit once the connection is quiet":"Changes exit after "+at.ToString("HH:mm");
  }
  static string NextRun(List<Map> list,DateTime now,out DateTime when){
   Map first=null;when=DateTime.MaxValue;
@@ -74,27 +74,28 @@ partial class Desktop {
  static StackPanel Entry(Panel p,string title,string detail){
   var line=Item(p);var right=Line(line);DockPanel.SetDock(right,Dock.Right);
   var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center});
-  Text(words,title,15,White,true);Text(words,detail,13,Muted).Margin=new Thickness(0,2,12,0);return right;
+  Text(words,title,15,White,true);Text(words,detail,13,Muted).Margin=new Thickness(0,2,12,0);right.Margin=new Thickness(0,0,-9,0);return right;
  }
  void ProgramCard(){
   var box=Box(content);
-  Title(box,box,"Profile for a program","Only while the VPN is connected. If several are open, the first in the list wins.");
+  var head=Add(box,new DockPanel());var corner=Line(head);DockPanel.SetDock(corner,Dock.Right);
+  Title(head,box,"Profile for a program","Only while the VPN is connected. If several are open, the first in the list wins.");
   Hint(box,"Switches profile when a program opens, and back when it closes. Each switch drops the connection for a few seconds.");
+  Action close;var form=Form(box,"Add program",out close,corner);
   var rules=AppRules(Value("AppProfiles"));
   Action<List<Map>> store=list=>{Save("AppProfiles",list);Open(AutoPage);};
   Action<Map> edit=null;
   foreach(var item in rules){
-   var r=item;UndoDrop(box,"AppProfiles",rules.IndexOf(r));var buttons=Entry(box,S(r,"app")+"  →  "+S(r,"profile"),!Yes(r,"on")?"Paused":Yes(r,"auto")?"Switches by itself after five quiet seconds. Skipped if the connection stays busy for two minutes.":"Asks you first.");
+   var r=item;UndoDrop(box,"AppProfiles",rules.IndexOf(r));var buttons=Entry(box,S(r,"app")+"  →  "+S(r,"profile"),!Yes(r,"on")?"Paused":Yes(r,"auto")?"Switches by itself once the connection is quiet.":"Asks you first.");
    if(rules.IndexOf(r)>0){
     var up=Named(Btn(buttons,"",()=>{int i=rules.IndexOf(r);rules.RemoveAt(i);rules.Insert(i-1,r);store(rules);}),"Move "+S(r,"app")+" up");
-    up.Content=Glyph("\U000F0554");up.ToolTip="Move up. The first in the list wins.";up.Padding=new Thickness(11,8,11,8);
+    up.Content=Glyph("\U000F0554");up.ToolTip="Move up. The first in the list wins.";WordOnly(up);
    }
-   Named(Btn(buttons,"Edit",()=>edit(r)),"Edit "+S(r,"app"));
-   Named(Btn(buttons,Yes(r,"on")?"Pause":"Resume",()=>{r["on"]=!Yes(r,"on");store(rules);}),(Yes(r,"on")?"Pause ":"Resume ")+S(r,"app"));
-   var remove=Btn(buttons,"Remove",()=>{int at=rules.IndexOf(r);Drop("AppProfiles","Removed "+S(r,"app"),at,()=>{rules.Remove(r);Save("AppProfiles",rules);});});remove.Margin=new Thickness(0);Named(remove,"Remove "+S(r,"app"));
+   Named(WordOnly(Btn(buttons,"Edit",()=>edit(r))),"Edit "+S(r,"app"));
+   Named(WordOnly(Btn(buttons,Yes(r,"on")?"Pause":"Resume",()=>{r["on"]=!Yes(r,"on");store(rules);})),(Yes(r,"on")?"Pause ":"Resume ")+S(r,"app"));
+   var remove=Btn(buttons,"Remove",()=>{int at=rules.IndexOf(r);Drop("AppProfiles","Removed "+S(r,"app"),at,()=>{rules.Remove(r);Save("AppProfiles",rules);});});WordOnly(remove);Named(remove,"Remove "+S(r,"app"));
   }
   UndoDrop(box,"AppProfiles",-1);
-  Action close;var form=Form(box,"Add program",out close);
   var fields=Columns(form,2);
   var a=Add(fields,new StackPanel());var b=Add(fields,new StackPanel());
   Label(a,"Program");
@@ -125,20 +126,21 @@ partial class Desktop {
  }
  void ScheduleCard(){
   var box=Box(content);
-  Title(box,box,"Schedule","If the PC is asleep, a time missed by more than 10 minutes is skipped.");
+  var head=Add(box,new DockPanel());var corner=Line(head);DockPanel.SetDock(corner,Dock.Right);
+  Title(head,box,"Schedule","If the PC is asleep, a time missed by more than 10 minutes is skipped.");
   Hint(box,(Os.Win?"Connects with a profile or changes DNS at a set time.":"Connects with a profile or changes DNS at a set time. Changing DNS asks for your password.")+" Connecting drops the current connection for a few seconds.");
+  Action close;var form=Form(box,"Add to schedule",out close,corner);
   var list=SchedulesIn(Value("Schedules"));
   Action store=()=>{Save("Schedules",list);Open(AutoPage);};
   var shown=list.OrderBy(x=>S(x,"time")).ToList();Action<Map> edit=null;
   foreach(var item in shown){
    var s=item;UndoDrop(box,"Schedules",shown.IndexOf(s));string what=S(s,"kind")=="dns"?"DNS: "+NameOf(S(s,"provider")):"Connect: "+(S(s,"profile")==""?AnyExit:S(s,"profile"));
    var buttons=Entry(box,S(s,"time")+"   "+what,DaysText(S(s,"days"))+(Yes(s,"on")?"":"  ·  Paused"));
-   Named(Btn(buttons,"Edit",()=>edit(s)),"Edit "+S(s,"time"));
-   Named(Btn(buttons,Yes(s,"on")?"Pause":"Resume",()=>{s["on"]=!Yes(s,"on");store();}),(Yes(s,"on")?"Pause ":"Resume ")+S(s,"time"));
-   var remove=Btn(buttons,"Remove",()=>Drop("Schedules","Removed "+S(s,"time")+"   "+what,shown.IndexOf(s),()=>{list.Remove(s);Save("Schedules",list);}));remove.Margin=new Thickness(0);Named(remove,"Remove "+S(s,"time"));
+   Named(WordOnly(Btn(buttons,"Edit",()=>edit(s))),"Edit "+S(s,"time"));
+   Named(WordOnly(Btn(buttons,Yes(s,"on")?"Pause":"Resume",()=>{s["on"]=!Yes(s,"on");store();})),(Yes(s,"on")?"Pause ":"Resume ")+S(s,"time"));
+   var remove=Btn(buttons,"Remove",()=>Drop("Schedules","Removed "+S(s,"time")+"   "+what,shown.IndexOf(s),()=>{list.Remove(s);Save("Schedules",list);}));WordOnly(remove);Named(remove,"Remove "+S(s,"time"));
   }
   UndoDrop(box,"Schedules",-1);
-  Action close;var form=Form(box,"Add to schedule",out close);
   var fields=Columns(form,3);
   var time=Input(Add(fields,new StackPanel()),"Time","08:30");time.MaxLength=5;
   var a=Add(fields,new StackPanel());Label(a,"Do this");var kind=Named(Choice(a,new[]{"Connect with a profile","Change DNS"}),"Scheduled action");
@@ -173,12 +175,12 @@ partial class Desktop {
   ((FrameworkElement)add.Parent).Margin=new Thickness(0,16,0,0);
  }
 
- // ---- A new exit every few hours
+ // ---- Another exit every few hours
  static readonly int[] Hours={0,1,2,4,8,12,24};
  TextBlock rotateNext;
  void RotationCard(){
   var box=Box(content);Title(box,box,"Change exit regularly","It stays within the same profile and waits for a quiet minute, so calls, games and downloads are not interrupted. After half an hour, a gap of a few seconds is enough. It does not move while a program with its own profile is open.");
-  Hint(box,"Moves to a new exit, so sites cannot follow one address for long. Each move drops the connection for a few seconds.");
+  Hint(box,"Changes your exit, so sites cannot follow one address for long. Each change drops the connection for a few seconds.");
   int now;int.TryParse(Value("RotateHours"),out now);
   Label(box,"Change exit");
   var every=Named(Choice(box,Hours.Select(h=>h==0?"Never":h==1?"Every hour":"Every "+h+" hours"),Math.Max(0,Array.IndexOf(Hours,now))),"Change exit");
@@ -193,7 +195,7 @@ partial class Desktop {
  }
 
  // ---- Keyboard shortcuts, for the whole PC while the app runs
- static readonly string[] ShortcutIds={"connect","fresh","dns","city","entry"},ShortcutNames={"Connect or disconnect","Find a new exit","Pause or resume the DNS filter","Another server in the same city","Find a new entry"};
+ static readonly string[] ShortcutIds={"connect","fresh","dns","city","entry"},ShortcutNames={"Connect or disconnect",ChangeExit,"Pause or resume the DNS filter","Other server in the same city",ChangeEntry};
  [DllImport("user32.dll",SetLastError=true)] static extern bool RegisterHotKey(IntPtr window,int id,uint modifiers,uint key);
  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window,int id);
  // "Ctrl+Alt+H" to what Windows wants. Null when it would get in the way of normal typing or copying.
@@ -207,9 +209,9 @@ partial class Desktop {
   return clean;
  }
  // Returns the shortcuts another program already uses.
- void ShortcutCard(){
+ void ShortcutCard(Panel to){
   if(!Os.Win)return;
-  var box=Box(content);
+  var box=Box(to);
   Title(box,box,"Keyboard shortcuts","They work in every program while Hopscura is open or in the tray.");
   Hint(box,"Click a field and press the keys. Backspace clears it.");
   var saved=Shortcuts(Value("Hotkeys"));var row=Columns(box,2);
@@ -247,7 +249,7 @@ partial class Desktop {
  void GuardCard(){
   var box=Box(content);
   Text(box,"Protection on other networks",17,White,true);
-  Setting(box,"Connect automatically on networks I have not trusted","Once each time you join, with the profile you chose last or linked to the network. If that fails, it tries again for a while. Networks are recognised by name, and someone can copy a name you trust.",Value("NetworkGuard")=="1",on=>{
+  Setting(box,"Connect automatically on networks I have not trusted","Once each time you join, with the profile you chose last or linked to it. Networks are recognised by name, and someone can copy a name you trust.",Value("NetworkGuard")=="1",on=>{
    if(on && Trusted().Count==0 && !Ask("Turn this on? No network is trusted yet, so Hopscura will also connect on "+S(state,"network","this one")+".","Turn on"))throw new Exception("Trust a network first, then turn this on.");
    Save("NetworkGuard",on?1:0);});
  }
@@ -268,11 +270,11 @@ partial class Desktop {
    var n=name;UndoDrop(box,"Networks",all.IndexOf(n));var link=linked.FirstOrDefault(x=>S(x,"network")==n);bool safe=trusted.Contains(n),here=n==S(state,"network");
    var buttons=Entry(box,n+(link==null?"":"  →  "+S(link,"profile")),(here?"This network. ":"")+(safe?"Trusted. ":"")+(link==null?"Hopscura leaves the VPN as it is.":"The profile applies when this PC joins."));
    // Without a profile, no longer trusting it is the same as removing it.
-   if(link!=null)Named(Btn(buttons,safe?"Stop trusting":"Trust",()=>Trust(n,!safe)),(safe?"Stop trusting ":"Trust ")+n);
+   if(link!=null)Named(WordOnly(Btn(buttons,safe?"Stop trusting":"Trust",()=>Trust(n,!safe))),(safe?"Stop trusting ":"Trust ")+n);
    var remove=Btn(buttons,"Remove",()=>Drop("Networks","Removed "+n+(here && link!=null?". Undo can reconnect the VPN.":""),all.IndexOf(n),()=>{
     if(link!=null){linked.Remove(link);Save("Networks",linked);}
     if(safe){trusted.Remove(n);Save("TrustedNetworks",trusted);}
-   },"TrustedNetworks"));remove.Margin=new Thickness(0);Named(remove,"Remove "+n);
+   },"TrustedNetworks"));WordOnly(remove);Named(remove,"Remove "+n);
   }
   UndoDrop(box,"Networks",-1);
  }

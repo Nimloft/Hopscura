@@ -37,7 +37,7 @@ hopscura-engine -Monitor -AutoSwitch
 | `-Status` | | Show the connection now |
 | `-ProfileName` | | Connect with a saved profile |
 | `-NewExit` | | Move to another exit |
-| `-SameCity` | | Move to another server in the city you are connected to |
+| `-SameCity` | | Other server in the city you are connected to |
 | `-NewEntry` | | Keep the exit and move to another entry server. Skips the ones just used until the next normal connection. Needs administrator rights |
 | `-EntryServer` | | Only this entry server, e.g. `BRU-001`. Stays until you choose another or use `-ClearRelayFilter` |
 | `-Disconnect` | | Disconnect Obscura and exit |

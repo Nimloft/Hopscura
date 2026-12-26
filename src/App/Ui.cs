@@ -1,28 +1,38 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Forms=System.Windows.Forms;
 
 // Equal columns with a gap between them, so the first and last line up with the card's edges.
 sealed class Cells : Panel {
  public int Across=1;
- public double Gap=12;
- double[] heights=new double[0];
- double Wide(double width){return Math.Max(0,(width-Gap*(Across-1))/Across);}
- UIElement[] Shown(){return Children.Where(c=>c.Visibility!=Visibility.Collapsed).ToArray();}
+ public double Gap=12,Down=0,Least=0;                  // Down is between the rows. With less than Least for each, there are fewer columns.
+ public Func<UIElement,bool> Whole;                    // What needs a row of its own.
+ readonly List<UIElement[]> rows=new List<UIElement[]>();readonly List<double> heights=new List<double>();int now=1;
+ double Wide(double width){return Math.Max(0,(width-Gap*(now-1))/now);}
+ bool Alone(UIElement c){return Whole!=null && Whole(c);}
  protected override Size MeasureOverride(Size room){
-  var cell=new Size(double.IsInfinity(room.Width)?room.Width:Wide(room.Width),double.PositiveInfinity);
-  foreach(UIElement c in Children)c.Measure(cell);
-  var shown=Shown();
-  heights=Enumerable.Range(0,(shown.Length+Across-1)/Across).Select(r=>shown.Skip(r*Across).Take(Across).Max(c=>c.DesiredSize.Height)).ToArray();
-  double natural=shown.Length==0?0:shown.Max(c=>c.DesiredSize.Width)*Across+Gap*(Across-1);
-  return new Size(double.IsInfinity(room.Width)?natural:room.Width,heights.Sum());
+  bool any=double.IsInfinity(room.Width);
+  now=any || Least<=0?Across:Math.Max(1,Math.Min(Across,(int)((room.Width+Gap)/(Least+Gap))));
+  rows.Clear();heights.Clear();var row=new List<UIElement>();
+  foreach(UIElement c in Children){
+   bool alone=Alone(c);c.Measure(new Size(any || alone?room.Width:Wide(room.Width),double.PositiveInfinity));
+   if(c.Visibility==Visibility.Collapsed)continue;
+   if(alone && row.Count>0){rows.Add(row.ToArray());row.Clear();}
+   row.Add(c);
+   if(alone || row.Count==now){rows.Add(row.ToArray());row.Clear();}
+  }
+  if(row.Count>0)rows.Add(row.ToArray());
+  heights.AddRange(rows.Select(r=>r.Max(c=>c.DesiredSize.Height)));
+  double natural=rows.Count==0?0:rows.SelectMany(r=>r).Max(c=>c.DesiredSize.Width)*now+Gap*(now-1);
+  return new Size(any?natural:room.Width,heights.Sum()+Down*Math.Max(0,rows.Count-1));
  }
  protected override Size ArrangeOverride(Size size){
-  var shown=Shown();double wide=Wide(size.Width),top=0;
-  for(int r=0;r<heights.Length;r++){
-   double high=heights.Length==1?Math.Max(size.Height,heights[0]):heights[r];
-   for(int i=0;i<Across && r*Across+i<shown.Length;i++)shown[r*Across+i].Arrange(new Rect(i*(wide+Gap),top,wide,high));
-   top+=high;
+  double wide=Wide(size.Width),top=0;
+  for(int r=0;r<rows.Count;r++){
+   double high=rows.Count==1?Math.Max(size.Height,heights[0]):heights[r];
+   for(int i=0;i<rows[r].Length;i++)rows[r][i].Arrange(new Rect(i*(wide+Gap),top,Alone(rows[r][i])?size.Width:wide,high));
+   top+=high+Down;
   }
   return size;
  }

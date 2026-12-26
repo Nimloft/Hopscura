@@ -31,7 +31,7 @@ partial class Desktop {
  Window window;
  StackPanel content;
  TextBlock notice;
- Button setup,cancel;
+ Button setup;
  readonly Button[] places=new Button[Groups.Length];int tabsFor=-1;
  int page=-1;
  Map state=new Map(),status=new Map(),policy=new Map();
@@ -44,7 +44,7 @@ partial class Desktop {
   if(preview)return;
   Forget();
   CheckForUpdate();
-  setup.Content=Outdated?"Update helper":"Set up helper";setup.Visibility=ready || page==0 || page==WelcomePage?Visibility.Collapsed:Visibility.Visible;
+  setup.Content=SetupState;setup.Visibility=ready || page==0 || page==WelcomePage?Visibility.Collapsed:Visibility.Visible;
   if(!ready && !installing && Now-lastMonitor>15000){lastMonitor=Now;ready=Current();}
   if(ready && Now-lastMonitor>5000){
    lastMonitor=Now;File.WriteAllText(F("heartbeat"),Now.ToString());
@@ -61,12 +61,11 @@ partial class Desktop {
   if(!busy)cancelling=false;
   ForgetKill();
   disconnecting=EndsOff();
-  cancel.Visibility=busy && !disconnecting && !Ended && !Yes(Stage(),"back") && page!=0?Visibility.Visible:Visibility.Collapsed;
   var st=Read("status.json");
   if(Num(st,"time")>lastStatus && Num(st,"time")>=requested && Now-Num(st,"time")<30000){
    status=st;lastStatus=Num(st,"time");
    string stage=S(st,"stage");
-   string msg=S(st,"text",stage=="connected"?(Yes(st,"entry")?"Now entering through "+S(st,"relayCity",S(st,"relay"))+". Your exit is the same":"Connected to "+S(st,"city")):stage=="disconnected"?"Disconnected":stage=="cancelled"?CancelledText(st):StageText());
+   string msg=S(st,"text",stage=="connected"?(Yes(st,"entry")?"Entry server is now "+S(st,"relayCity",S(st,"relay"))+". Your exit is the same":"Connected to "+S(st,"city")):stage=="disconnected"?"VPN is off":stage=="cancelled"?CancelledText(st):StageText());
    if(stage=="leak"){KeepPrivacy(st);msg=Verdict(Privacy(st))+".";}
    if(stage=="killswitch" && page==0)UpdateOverview();
    bool killFailed=stage=="connected" && S(st,"killError")!="";
@@ -80,23 +79,28 @@ partial class Desktop {
    if((stage=="connected" || stage=="speed") && page==3)Open(3);
    if((stage=="leak" || lastAction=="privacy") && page==CheckPage)FillPrivacy();
   }
-  if(Now>feedbackUntil){
-   notice.Foreground=B(Muted);
-   notice.Text=Outdated?"Helper update pending   ·   Your settings and profiles are still here.":!ready?"Setup pending   ·   You can create profiles now.":busy?StageText():
-    Held?"The kill switch is blocking the internet until the VPN is back.":
-    S(state,"blocked")!=""?"Disconnected by strict mode: a hop was in the wrong country. "+S(state,"blocked"):
-    DnsProblem!=""?DnsProblem:
-    S(state,"autoNote")!="" && Now-Num(state,"autoNoteAt")<60000?S(state,"autoNote"):
-    state.Count==0?"Waiting for the background monitor…":EndsSoon(ObscuraNow,DateTime.Now)!=""?EndsSoon(ObscuraNow,DateTime.Now)+" Manage it in the Obscura app.":FooterText();
-   Find<Ellipse>("FooterDot").Fill=B(Held || DnsProblem!="" || S(state,"blocked")!="" || S(state,"health")=="slow"?Amber:S(state,"state")=="connected"?Good:"#7C787A");
-  }
+  ShowNotice();
   Safe(ConnectOnStart);
   if(Seen)UpdatePage();
   if(page==WelcomePage && step==0 && ready!=welcomeReady){welcomeReady=ready;Open(WelcomePage);}
   RunTasks();UpdateMini();
   Alert();ShowOffer();
-  UpdateTray();
+  UpdateTray();UpdateBar();
   UpdateHare();
+ }
+ // What is going on, unless an answer to the last press is still there.
+ void ShowNotice(){
+  if(Now>feedbackUntil && !preview){
+   notice.Foreground=B(Muted);
+   // On Overview the panel says these already.
+   Say(page==0 && (Outdated || !ready || busy)?ready?NextLine():"":Outdated?"Helper update pending   ·   Your settings and profiles are still here.":!ready?"Setup pending   ·   You can create profiles now.":busy?StageText():
+    Held && page!=0?"The VPN is down. Obscura keeps trying to reconnect.":
+    S(state,"blocked")!=""?"Disconnected by strict mode: a hop was in the wrong country. "+S(state,"blocked"):
+    DnsProblem!=""?DnsProblem:
+    S(state,"autoNote")!="" && Now-Num(state,"autoNoteAt")<60000?S(state,"autoNote"):
+    state.Count==0?"Waiting for the background monitor…":EndsSoon(ObscuraNow,DateTime.Now)!=""?EndsSoon(ObscuraNow,DateTime.Now)+" Manage it in the Obscura app.":FooterText(),Held || S(state,"blocked")!="" || DnsProblem!="");
+   dot.Fill=B(Held || DnsProblem!="" || S(state,"blocked")!="" || S(state,"health")=="slow"?Amber:S(state,"state")=="connected"?Good:"#7C787A");
+  }
  }
  // For a moment after its last word, a job still counts as running. That gives the monitor time to follow.
  bool Ended {get{return busy && new[]{"connected","disconnected","cancelled","error"}.Contains(S(Stage(),"stage"));}}
@@ -105,6 +109,7 @@ partial class Desktop {
  // Nobody is looking while the window is in the tray or minimised. It is brought up to date as it returns.
  bool Seen {get{return window.IsVisible && window.WindowState!=WindowState.Minimized;}}
  void UpdatePage(){
+  UpdateBar();
   if(page==0)UpdateOverview();
   if(page==1){AutoSave();ShowInUse();UpdateExtras();}
   if(page==3 && benchmarkStep!=null){
@@ -124,10 +129,12 @@ partial class Desktop {
   if(page==2 && networkLabel!=null)networkLabel.Text=S(state,"network")==""?"Waiting for a network…":S(state,"network");
   if(page==4 && Num(state,"sampleAt")!=historyTime)UpdateHistory();
  }
+ string NextLine(){return NextUp(SchedulesIn(Value("Schedules")),Num(state,"rotateAt"),DateTime.Now);}
  string FooterText(){
-  string phase=S(state,"state"),network=S(state,"network"),next=NextUp(SchedulesIn(Value("Schedules")),Num(state,"rotateAt"),DateTime.Now);
-  // Overview says in large letters that it is disconnected.
-  return (phase=="disconnected" && page==0?"":(phase==""?"Monitor active":char.ToUpperInvariant(phase[0])+phase.Substring(1))+"   ·   ")+(network==""?"No network":"Network: "+network)+(next==""?"":"   ·   "+next);
+  string phase=S(state,"state"),network=S(state,"network"),next=NextLine();
+  // On and off are said in larger letters already. On Overview, only what is about to happen.
+  if(page==0)return next;
+  return (phase=="disconnected" || phase=="connected" || Held?"":(phase==""?"Monitor active":char.ToUpperInvariant(phase[0])+phase.Substring(1))+"   ·   ")+(network==""?"No network":"Network: "+network)+(next==""?"":"   ·   "+next);
  }
  // False when the person chose to stay with unsaved changes.
  bool Open(int index){
@@ -136,11 +143,12 @@ partial class Desktop {
   if(dropped!=null && (index!=page || !dropped.Keys.Select(Value).SequenceEqual(dropped.After)))dropped=null;
   undoDrop=null;editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;speedGo.Clear();map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
   Find<StackPanel>("PageActions").Children.Clear();
-  page=index;setup.Content=Outdated?"Update helper":"Set up helper";setup.Visibility=ready || preview || index==0 || index==WelcomePage?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
+  page=index;setup.Content=SetupState;setup.Visibility=ready || preview || index==0 || index==WelcomePage?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
   int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
   for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].Foreground=B(i==group?Accent:Muted);}
-  ShowTabs(group,index);
+  ShowTabs(group,index);PlaceNotice();ShowNotice();
   switch(index){case 0:Overview();break;case 1:ProfileList();break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case ObscuraPage:ObscuraCard();break;case BackupPage:ToolCards();break;case WelcomePage:WelcomeView();break;}
+  UpdateBar();
   if(inside)IntoPage();
   return true;
  }
@@ -149,18 +157,15 @@ partial class Desktop {
   var strip=Find<StackPanel>("Tabs");
   if(group!=tabsFor){
    tabsFor=group;strip.Children.Clear();
-   if(group>=0 && Groups[group].Length>1)foreach(int i in Groups[group]){int target=i;var b=Btn(strip,Pages[i],()=>Open(target));b.Style=(Style)window.FindResource("TabItem");b.Margin=new Thickness(0,0,24,0);b.DataContext=target;}
-   ((FrameworkElement)strip.Parent.Parent).Visibility=strip.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
+   if(group>=0 && Groups[group].Length>1)foreach(int i in Groups[group]){int target=i;var b=Btn(strip,Pages[i],()=>Open(target));b.Style=(Style)window.FindResource("TabItem");b.Margin=new Thickness(0,0,22,0);b.DataContext=target;}
+   strip.Visibility=strip.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
   }
   foreach(Button b in strip.Children){bool here=(int)b.DataContext==index;b.Tag=here?"on":null;b.Foreground=B(here?White:Muted);AutomationProperties.SetItemStatus(b,here?"Selected":"");}
  }
- TextBlock link,relay,exit,relayId,exitId,relayMore,exitMore,transport,latency,verdict,networkLabel,connectionDetail,relayCode,exitCode;
- StackPanel routeStats;
- TextBlock networkStatus,latencyNote,portNote,healthReason,limitExample;
- StackPanel chips;Button dnsChip;DockPanel advice;
+ TextBlock link,relay,exit,latency,verdict,networkLabel,connectionDetail;FlagMark relayCode,exitCode;
+ TextBlock networkStatus,latencyNote,healthReason,limitExample;
  TextBox slowPercent,slowExtra;
- StackPanel latencyColumn;
- Button toggle,switchRoute,switchCity,addFavourite,runBenchmark,runSpeed;
+ Button toggle,switchRoute,addFavourite,runBenchmark,runSpeed;
  bool welcomeReady;
  TextBlock benchmarkStep,filterNote;DockPanel filterRow;
  Border progress,progressFill,benchmarkBar,benchmarkFill;
