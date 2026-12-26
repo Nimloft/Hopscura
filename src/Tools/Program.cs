@@ -61,7 +61,8 @@ static class Tools {
  }
  static void Package(){
   string version=Version("src/Directory.Build.props",@"<Version>(\d+\.\d+\.\d+)</Version>");
-  foreach(var x in new[]{(Plugin+"/manifest.json","\"Version\"\\s*:\\s*\"(\\d+\\.\\d+\\.\\d+)"),("CHANGELOG.md",@"## Hopscura (\d+\.\d+\.\d+)")})
+  // Stream Deck wants a fourth number. In a release it is 0.
+  foreach(var x in new[]{(Plugin+"/manifest.json","\"Version\"\\s*:\\s*\"(\\d+\\.\\d+\\.\\d+)\\.0\""),("CHANGELOG.md",@"## Hopscura (\d+\.\d+\.\d+)")})
    if(Version(x.Item1,x.Item2)!=version)throw new Exception(x.Item1+" is "+Version(x.Item1,x.Item2)+", but the app is "+version);
   if(Directory.Exists(build))foreach(var d in new[]{"win-x64","linux-x64"})if(Directory.Exists(Path.Combine(build,d)))Directory.Delete(Path.Combine(build,d),true);
   string win=Path.Combine(build,"win-x64"),linux=Path.Combine(build,"linux-x64"),proxy=DnsProxyFile(),proxyLicense=At(Plugin,"elevated","dnsproxy-LICENSE.txt");
