@@ -212,7 +212,9 @@ test('the plugin as a real process',{timeout:170000,concurrency:true},async t=>{
     await t.test('the engine takes every ranking',{skip:!fs.existsSync(engine)&&'hopscura-engine is not built'},async()=>{
       const all=[...new Set(ranks.map(r=>JSON.stringify(r)))].map(r=>JSON.parse(r));fs.writeFileSync(process.env.DECK_SENT||path.join(temp,'sent.txt'),[...new Set(requests.map(r=>JSON.stringify(r)))].join('\n'));
       assert.ok(requests.length>=20&&all.length>=2,requests.length+' requests, '+all.length+' rankings');
-      await Promise.all(all.map((r,i)=>new Promise((good,bad)=>{const home=path.join(temp,'rank'+i);fs.mkdirSync(path.join(home,'settings','profiles'),{recursive:true});for(const n of ['Travel','Work'])fs.writeFileSync(path.join(home,'settings','profiles',n+'.json'),'{"where":"Abroad","countries":"","exclude":"FR","relay":{"only":"","exclude":"FR"},"privacy":true}');const a=r.map(x=>/\.json$|picker-cancel$/.test(x)?path.join(home,path.basename(x)):x);
+      // GitHub's Windows computers run this as administrator, and then the engine ignores HOPSCURA_HOME.
+      const own=process.env.GITHUB_ACTIONS&&process.platform==='win32'?[path.join(process.env.LOCALAPPDATA,'Hopscura')]:[];
+      await Promise.all(all.map((r,i)=>new Promise((good,bad)=>{const home=path.join(temp,'rank'+i);for(const at of [home,...own]){fs.mkdirSync(path.join(at,'settings','profiles'),{recursive:true});for(const n of ['Travel','Work'])fs.writeFileSync(path.join(at,'settings','profiles',n+'.json'),'{"where":"Abroad","countries":"","exclude":"FR","relay":{"only":"","exclude":"FR"},"privacy":true}');}const a=r.map(x=>/\.json$|picker-cancel$/.test(x)?path.join(home,path.basename(x)):x);
         execFile(engine,a,{timeout:60000,env:{...process.env,HOPSCURA_HOME:home,HOPSCURA_NOIMPORT:'1'}},(e,out,err)=>{let st={};try{st=JSON.parse(fs.readFileSync(path.join(home,'picker-status.json')))}catch{}
           const said=out+err+(st.text||'');/unknown|needs a value|must be one of|takes a number/i.test(said)||!st.stage?bad(Error(a.join(' ')+': '+said.slice(0,300))):good()})})));
     });

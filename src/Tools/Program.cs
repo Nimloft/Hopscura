@@ -156,6 +156,8 @@ static class Tools {
  // Beside the engine, as in the source folder.
  static string PressableApp(string work){
   foreach(var f in Tree(At("src","Engine"),""))if(!Regex.IsMatch(f.Key,"^(bin|obj)/")){string to=Path.Combine(work,"src","Engine",f.Key);Directory.CreateDirectory(Path.GetDirectoryName(to));File.Copy(f.Value,to);}
+  // As administrator, Hopscura ignores the folder of a test. GitHub's Windows computers always are, and then all scenes would share one.
+  string os=Path.Combine(work,"src","Engine","Os.cs"),had=File.ReadAllText(os),now=had.Replace("Elevated=Os.Win && Environment.IsPrivilegedProcess","Elevated=false");if(now==had)throw new Exception("Os.cs no longer says who is administrator.");File.WriteAllText(os,now);
   string app=Path.Combine(work,"src","App");File.Copy(At("src","Directory.Build.props"),Path.Combine(work,"src","Directory.Build.props"));Pressable(app);return Path.Combine(app,"App.csproj");
  }
  static void Copy(string system,string to){

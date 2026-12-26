@@ -3,7 +3,9 @@
 set -u
 app=$(cd "$1" && pwd); all=$(mktemp -d); bad=0
 trap 'chmod -R u+w "$all"; rm -rf "$all"' EXIT
-mkdir "$all/home" "$all/locked"; chmod 500 "$all/locked"; ulimit -c 0
+mkdir "$all/home" "$all/locked"; chmod 500 "$all/locked"
+# shellcheck disable=SC3045 # Every sh on Linux knows it.
+ulimit -c 0
 check() { # name, words it must say, home, display, program and options
     name=$1 words=$2 home=$3 display=$4; shift 4
     said=$(env -i PATH="$PATH" LANG=C.UTF-8 HOME="$home" DISPLAY="$display" timeout 30 "$@" 2>&1); code=$?
