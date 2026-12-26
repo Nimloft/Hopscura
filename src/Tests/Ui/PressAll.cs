@@ -273,6 +273,16 @@ partial class Desktop {
    madeWith("mullvad-nl-ams-wg-006","Travel");state["state"]="disconnected";UpdatePage();Lay();want(inUse()=="","A profile in use while disconnected: "+inUse());
    Fresh(1,0);Fake.SetValue(hkcu+"\\Profiles",Mine,"{\"where\":\"Abroad\"}");madeWith("mullvad-nl-ams-wg-006",Mine);want(inUse()==Mine,"My settings in use: "+inUse());
   }
+  // What the texts say fits the moment.
+  if(scene=="connected"){
+   Func<string,bool> says=t=>{Lay();return Under(Find<Grid>("Root")).OfType<TextBlock>().Any(x=>Shows(x) && (x.Text??"").StartsWith(t));};
+   Fresh(0,0);state=new Map{{"state","connecting"},{"time",Now},{"killSwitch","off"}};UpdatePage();want(!says("Waiting for the background monitor") && says("Obscura is trying to connect"),"While Obscura connects by itself: "+connectionDetail.Text);
+   Fresh(CheckPage,0);want(says("Not checked yet. Choose Run check."),"Connected, and Checks says to connect first");state["state"]="disconnected";UpdatePage();want(says("Not checked yet. Connect, then"),"Disconnected, and Checks does not say to connect first");
+   if(Os.Win){Fresh(5,0);want(says("Turn the kill switch off to change this")==!killLan.IsEnabled,"The text under the kill switch, which is "+(killBox.IsChecked==true?"on":"off"));}
+   want(KillHint(true).StartsWith("Turn the kill switch off") && !KillHint(false).Contains("Turn the kill switch off"),"When it says to turn the kill switch off");
+   want(OfferText(new Map{{"app","game.exe"},{"profile",""},{"city","Oslo"},{"opened",false}})=="game.exe has closed. Switch back to your exit in Oslo?","The question about going back to a favourite");
+   Fresh(0,0);Save("NetworkGuard",1);var kept1=ReadBackup(BackupText(new KeyValuePair<string,Map>[0],new List<Map>(),Value));want(S(kept1.Settings,"NetworkGuard")=="1","A backup leaves out connecting on networks that are not trusted");
+  }
   // The menu on Firewall.
   foreach(string item in new[]{"Update server list","Restore defaults"}){string name=item;pressed++;Report1("Firewall",name,()=>{Fresh(5,0);var drop=(ContextMenu)Under(content).OfType<Button>().Select(b=>b.DataContext).First(x=>x is ContextMenu);Around(()=>drop.Items.OfType<MenuItem>().First(x=>x.Header as string==name).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));},false);}
   // The kill switch goes back after a no, and shows what was asked for after a yes.

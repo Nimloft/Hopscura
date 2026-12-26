@@ -50,7 +50,7 @@ hopscura-engine -Monitor -AutoSwitch
 | `-BlockLan` | | With `-KillSwitch on`: also block printers and other devices on your network |
 | `-DnsAction` | | `set`, `custom`, `pause`, `resume`, `blocking` or `speed`. See [DNS](#dns-and-settings) |
 | `-DnsSpec` | | With `-DnsAction`: its options as JSON |
-| `-Monitor` | | Watch the connection until Ctrl+C. Add `-AutoSwitch` to switch to the fastest exit when it gets slow, at most every 10 minutes |
+| `-Monitor` | | Watch the connection until Ctrl+C. Add `-AutoSwitch` to switch to the fastest other exit when it gets slow or stops answering, at most every 10 minutes |
 | `-StatusFile` | | Write progress as JSON to this file, for other programs |
 | `-LogFile` | | Add the steps, times and numbers of a run to this file, without servers, places, addresses or names |
 | `-ResultFile` | | With a ranking: write the ranked exits as JSON to this file |

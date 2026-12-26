@@ -140,7 +140,8 @@ public sealed partial class Engine {
   }
   if(name=="rotateKey"){NewKey();text="WireGuard key rotated. The new one is used from the next connection.";}
   else if(name=="lan"){
-   P.SetLanAccess(Machine,on);P.SyncLan(State().On,Machine);
+   // Kept for the next connection when Obscura does not answer.
+   P.SetLanAccess(Machine,on);var now=TryState();P.SyncLan(now!=null && now.On,Machine);
    text=P.OwnKillSwitch?(on?"Local networks can be reached outside the VPN.":"Local networks are blocked while the VPN is on."):on?"Local networks behind your router go outside the VPN while you are connected.":"Only your own network is reachable outside the VPN.";
    if(on && !P.OwnKillSwitch && KillWanted().On && !KillWanted().Lan)text+=" The kill switch still blocks them, because it is set to block the local network.";
   }else if(name=="autoConnect"){P.Ask(Js.Make(("setAutoConnect",Js.Make(("enable",on)))));text=(Os.Win?"Obscura app: connect when it opens is ":"Connect when Obscura starts is ")+(on?"on":"off")+".";}

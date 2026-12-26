@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <!-- Tests without a framework. They run on a stand-in for the system. -->
- <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>hopscura-tests</AssemblyName><RootNamespace>Hopscura</RootNamespace></PropertyGroup>
+ <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>hopscura-tests</AssemblyName><RootNamespace>Hopscura</RootNamespace><StartupObject>Hopscura.Tests</StartupObject></PropertyGroup>
  <ItemGroup><ProjectReference Include="../Engine/Engine.csproj"/></ItemGroup>
- <ItemGroup><Compile Remove="Ui/**"/></ItemGroup>
+ <!-- The terminal comes along for its menu. -->
+ <ItemGroup><Compile Remove="Ui/**"/><Compile Include="../Terminal/Program.cs" Link="Terminal.cs"/></ItemGroup>
 </Project>

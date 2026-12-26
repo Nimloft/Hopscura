@@ -40,7 +40,8 @@ public sealed class FakePlatform:Platform {
   var d=new JsonObject();string id=Exit!=null?Exit.S("id"):Asked;
   if(Exit!=null){d["exit"]=Js.Make(("id",Exit.S("id")),("provider_id",Exit.S("provider_id")==""?Exit.S("id"):Exit.S("provider_id")),("country_code",Exit.S("country_code")),("city_name",Exit.S("city_name")),("city_code",Exit.S("city_code")));d["relay"]=Entry.DeepClone();d["transport"]="quic";}
   if(Vpn=="connecting" && Silent.Contains(Asked) && next==null)d["connectError"]="other";
-  if(id!="" && Vpn!="disconnected")d["tunnelArgs"]=Js.Make(("exit",Js.Make(("exit",Js.Make(("id",id))))));
+  if(Auto!=null && Vpn!="disconnected")d["tunnelArgs"]=Js.Make(("exit",Js.Make(("any",new JsonObject()))));
+  else if(id!="" && Vpn!="disconnected")d["tunnelArgs"]=Js.Make(("exit",Js.Make(("exit",Js.Make(("id",id))))));
   var vpn=new JsonObject();vpn[Vpn]=d;
   return Js.Make(("vpnStatus",vpn),("version","v"+Steps),("lastExit",Js.Make(("exit",Js.Make(("id","old-exit"))))),("accountId","1234567890123456"),("featureFlagKeys",new[]{"quicFramePadding","postQuantumTunnel","tcpTlsTunnel"}),("featureFlags",Flags));
  }
@@ -56,6 +57,7 @@ public sealed class FakePlatform:Platform {
   Step("send");var to=command.O(name);
   if(!to.Is("active")){Drops++;next=()=>{Vpn="disconnected";Exit=null;Entry=null;Asked="";};Wait=1;return new JsonObject();}
   string id=to.O("args").O("exit").O("exit").S("id");
+  if(id==""){id=Choice;Auto=Choice;}else Auto=null;
   // As Obscura does: asked for the exit in use, it keeps the entry server it has.
   if(Vpn=="connected" && Exit.S("id")==id && next==null)return new JsonObject();
   var entry=Entries.FirstOrDefault(x=>Blocks.Contains(x.S("ip_v4"))==(Mode=="refused" && id!="old-exit"));
@@ -86,8 +88,10 @@ public sealed class FakePlatform:Platform {
  public override List<string> Programs(){return Running;}
  public override long[] Counters(){return Moved;}
  public override int[] Ping(string source,string[] targets,int timeoutMs,int parallel){if(Pinged==null)throw new Exception("No direct pings allowed.");return Pinged(targets);}
- public override List<string> SavedBlocks(){return Blocks.Count==0?null:Blocks.ToList();}
- public override void SetBlocks(List<string> addresses){Step("firewall");Blocks=addresses.ToList();}
+ // Edited: something else changed the firewall rule. Auto: not null while Obscura chooses the exit itself, and Choice is what it takes.
+ public bool Edited;public string Auto,Choice="other-exit";
+ public override List<string> SavedBlocks(){if(Edited)throw new RuleEdited();return Blocks.Count==0?null:Blocks.ToList();}
+ public override void SetBlocks(List<string> addresses){Step("firewall");Edited=false;Blocks=addresses.ToList();}
  public override List<string> ActiveBlocks(out bool enabled){enabled=Blocks.Count>0;return Blocks;}
  public override bool OwnKillSwitch {get{return Own;}}
  public override int KillSet(bool lan,bool rehearse){if(KillFails && !rehearse)throw new Exception("refused");Step("kill");if(!rehearse)Filters=40;return 40;}

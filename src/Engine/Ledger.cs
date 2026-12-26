@@ -58,8 +58,9 @@ public sealed class Ledger {
  }
  public void Save(DateTime now){
   if(Today!=null && Today.Up+Today.Off+Today.N+Today.Fail>0)user.Set("Days",Js.Of(MergeDay(user.Rows("Days"),Today)));
+  Today=null;                                            // Added to the day now, so not again if the next one cannot be saved.
   if(Readings.Count>0){user.Set("ExitHours",Js.Of(MergeHours(user.Rows("ExitHours"),Readings,Text(now))));Readings.Clear();}
-  Today=null;Saved=now;
+  Saved=now;
  }
  // Exit server to what is known about this part of the day. Needs five minutes of readings from the last 30 days.
  // "Busy" means clearly slower now than the same exit usually is.

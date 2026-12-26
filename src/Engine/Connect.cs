@@ -158,13 +158,16 @@ public sealed partial class Engine {
   }finally{CancelFile=cancel;R=route;}
  }
  // After Undo: "" when everything is as it was, otherwise what to tell the person.
+ // Where Obscura had chosen the exit itself, it may choose another one now. That is still going back.
+ bool otherExit;
  string UndoProblem(Kept was){
+  otherExit=false;
   if(was.Active && was.ExitId=="")return "";              // It was still connecting, so there is nothing to compare with.
   // Going back can end in a disconnect that Obscura has not carried out yet, so the first look would be too early.
   if(!putBack)for(int i=0;i<3;i++){TryState();P.Sleep(400);}
   for(int i=0;i<6;i++){
    var now=TryState();
-   if(was.ExitId!=""){if(now!=null && now.On && now.ExitId==was.ExitId)return "";}else if(now!=null && now.State=="disconnected")return "";
+   if(was.ExitId!=""){if(now!=null && now.On && (now.ExitId==was.ExitId || (putBack && Chosen(was.Selector)==null))){otherExit=now.ExitId!=was.ExitId;return "";}}else if(now!=null && now.State=="disconnected")return "";
    P.Sleep(400);
   }
   return was.ExitId!=""?"Your earlier connection could not be put back. Connect again.":"Hopscura could not disconnect again. Check Obscura.";
@@ -206,7 +209,7 @@ public sealed partial class Engine {
    Warn(e.Message+" Going back to your earlier connection...");
    if(now!=null && now.On && !kept)try{WaitOff();}catch(Exception){}         // A refused route may still be closing.
    Undo(was);string left=UndoProblem(was);
-   throw new Exception(e.Message+" "+(left!=""?left:"Your earlier connection is back."),e);
+   throw new Exception(e.Message+" "+(left!=""?left:otherExit?"You are connected again, through an exit that Obscura chose.":"Your earlier connection is back."),e);
   }
   Say("Connected and verified  |  "+s,"good");
   string kill=Finish(x.Id),dns=UseProfileDns();
@@ -285,9 +288,21 @@ public sealed partial class Engine {
  // ---- What a connection was made for
  public string LastProfile(){string n=ProfileNow(User.Text("LastProfile"));return Regex.IsMatch(n,ProfilePattern) && Profiles.Has(n)?n:"";}
  // The profile this connection was made with. The one chosen last if it was made without, or somewhere else.
- public string UsedProfile(ObscuraState s){
+ public string UsedProfile(ObscuraState s){string n=MadeWith(s);return n!=""?n:LastProfile();}
+ // "" when it was made without a profile, or somewhere else.
+ public string MadeWith(ObscuraState s){
   var a=User.Object("ActiveProfile");string n=a==null?"":ProfileNow(a.S("profile"));
-  return a!=null && a.S("exit")==s.ExitId && Regex.IsMatch(n,ProfilePattern) && Profiles.Has(n)?n:LastProfile();
+  return a!=null && a.S("exit")==s.ExitId && Regex.IsMatch(n,ProfilePattern) && Profiles.Has(n)?n:"";
+ }
+ // The request that makes this connection again: the same exit, with the rules it has now.
+ public JsonObject SameAgain(ObscuraState s){
+  if(!Regex.IsMatch(s.ExitId,IdPattern))return null;
+  var saved=SavedRules();var own=saved.Base();var a=User.Object("ActiveProfile");
+  var job=Js.Make(("action","connectExit"),("exit",s.ExitId),("ownRules",true),("separateCountries",saved.Split),("strictCountries",saved.Strict),("why","programend"));
+  if(own.Limits)foreach(var x in new[]{("relayCountries",own.Only),("excludeRelays",own.Exclude),("entryServer",own.Entry)}){if(x.Item2!="")job[x.Item1]=x.Item2;}
+  else job["clearRelayFilter"]=true;
+  if(a!=null && a.S("exit")==s.ExitId){if(a.S("hosts")!="")job["excludeHosts"]=a.S("hosts");if(a.Is("owned"))job["ownedOnly"]=true;}
+  return job;
  }
  public bool InUse(string name,ObscuraState s){
   var a=User.Object("ActiveProfile");return a!=null && s!=null && s.On && a.S("exit")==s.ExitId && ProfileNow(a.S("profile")).Equals(ProfileNow(name),StringComparison.OrdinalIgnoreCase);

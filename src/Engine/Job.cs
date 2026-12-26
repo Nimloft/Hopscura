@@ -30,6 +30,8 @@ public static class Job {
    r.EntryServer=Checked(q,"entryServer",@"\A[A-Za-z0-9][A-Za-z0-9-]{1,31}\z","Invalid entry server.");
    r.Hosts=Net.Hosts(Checked(q,"excludeHosts",@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}(,[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}){0,29}\z","Invalid hosting companies."));
    r.Separate=q.Is("separateCountries");r.Strict=q.Is("strictCountries");r.Owned=q.Is("ownedOnly");r.Privacy=q.Is("privacyMode");r.ClearRules=q.Is("clearRelayFilter");
+   // Going back to a connection with all its own rules. Those of the profile in between do not count.
+   if(q.Is("ownRules"))r.Rules=new Rules();
    Prepare(e,r,only,deny,action=="connectExit");
   }
   if(profile!="")r=e.UseProfile(profile,r);

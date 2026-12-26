@@ -42,7 +42,7 @@ partial class Desktop {
  }
 
  // ---- Backup
- static readonly string[] Switches={"ConnectOnStart","CloseToTray","CheckUpdates","Notifications","Bunny","RouteMap","HourRanking","Timeline","SpeedCompare","EntryWarning"};
+ static readonly string[] Switches={"ConnectOnStart","CloseToTray","CheckUpdates","Notifications","Bunny","RouteMap","HourRanking","Timeline","SpeedCompare","EntryWarning","NetworkGuard"};
  static bool Codes(string s,bool required=false){return s==""?!required:Regex.IsMatch(s,@"\A[A-Za-z]{2}(,[A-Za-z]{2}){0,99}\z");}
  // Keeps only known fields with valid values. Null when the profile could not work.
  static Map CleanProfile(Map p){

@@ -131,7 +131,8 @@ static class Program {
   if(On("FirewallAction")){e.Firewall(A("FirewallAction").ToLowerInvariant());return 0;}
   if(On("Status")){ShowStatus(e);return 0;}
   if(On("Monitor")){
-   e.State();if(On("AutoSwitch")){OneOf("Where","","Local","International");FromOptions(e);e.WhenSlow=()=>e.RankAndAct(FromOptions(e),A("Where").Equals("Local",StringComparison.OrdinalIgnoreCase),"1");}
+   // A profile brings its own region. The exit in use is the slow one, so it is left out.
+   e.State();if(On("AutoSwitch")){OneOf("Where","","Local","International");FromOptions(e);e.WhenSlow=()=>{var to=FromOptions(e);to.NewExit=true;e.RankAndAct(to,to.Where.Equals("Local",StringComparison.OrdinalIgnoreCase),"1");};}
    Follow(e);return 0;
   }
   if(On("SpeedTest")){e.SpeedTest();return 0;}
@@ -181,7 +182,7 @@ static class Program {
 
  // ---- The menu
  static void Menu(Engine e,Route start){
-  var r=start;
+  var r=start;bool own=false;                             // own: D or G was used, so these two no longer come from the saved rules.
   while(true){
    if(e.CancelFile!="" && File.Exists(e.CancelFile))File.Delete(e.CancelFile);
    bool control=!r.RankOnly && e.P.MayControl();ObscuraState s=null;string land=Countries.Name(r.HomeCode);Print("","");Print("==================== HOPSCURA ====================","head");
@@ -202,7 +203,8 @@ static class Program {
    Print("[7] Leak check: do traffic and DNS go through the VPN?","");string c=Ask("[Q] Quit").ToUpperInvariant();if(c=="Q")return;
    if(!control && !new[]{"1","2","3","7","M",""}.Contains(c)){Print("That needs Obscura.","warn");continue;}
    // Each connection starts from the saved rules. Servers skipped for one connection do not stay skipped.
-   Func<Route> fresh=()=>{var x=r.Copy();x.Rules=r.ClearRules?new Rules():e.NextRules();x.InheritedCountry="";return x;};
+   // After D or G the person's own rules stay, without the country that the last connection added. They are written again either way.
+   Func<Route> fresh=()=>{var x=r.Copy();x.Rules=r.ClearRules?new Rules():own?e.NextRules().Base():e.NextRules();x.ClearRules|=own;x.InheritedCountry="";return x;};
    try{
     switch(c){
      case "1":e.RankAndAct(fresh(),true,"");break;
@@ -214,8 +216,8 @@ static class Program {
      case "7":e.LeakCheck(false);break;
      case "8":Follow(e);break;
      case "M":r.Privacy=!r.Privacy;break;
-     case "D":r.Separate=!r.Separate;r.ClearRules=true;break;
-     case "G":r.Strict=!r.Strict;r.ClearRules=true;break;
+     case "D":r.Separate=!r.Separate;own=true;break;
+     case "G":r.Strict=!r.Strict;own=true;break;
      case "Y":{var x=fresh();x.SameCity=true;e.RankAndAct(x,false,"1");break;}
      case "E":e.NewEntry();break;
      case "T":e.SpeedTest();break;
@@ -224,7 +226,7 @@ static class Program {
      case "K":if(e.P.OwnKillSwitch)break;if(e.KillWanted().On)e.KillSwitch("off");else e.KillSwitch("on",!Ask("Keep printers and other devices on your network working? [Y/N]").Equals("N",StringComparison.OrdinalIgnoreCase));break;
      case "A":case "X":{var x=fresh();x.BothHops=c=="A"?"Abroad":"Exclude";x.Avoid=c=="X"?Ask("Exclude from both hops (e.g. GB,US)"):"";e.RankAndAct(x,false,"1");break;}
      case "R":{var n=Rules.Make(Ask("Allow only entry servers in these countries (DE,NL or blank)"),Ask("Never enter through these countries (GB,US or blank)"),Ask("Only this entry server (e.g. BRU-001, or blank)"));if(!n.Limits)throw new Exception("Use C to clear the rules.");e.SetRules(n);break;}
-     case "C":e.SetRules(new Rules());r.Separate=r.Strict=r.ClearRules=false;break;
+     case "C":e.SetRules(new Rules());r.Separate=r.Strict=r.ClearRules=own=false;break;
      case "F":e.Firewall("inspect");break;
      case "S":SaveProfile(e,r);break;
      case "N":NetworkProfile(e);break;

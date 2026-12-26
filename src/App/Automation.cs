@@ -244,7 +244,7 @@ partial class Desktop {
 #else
  static Map SavedKill(){return Parse((string)Registry.GetValue(@"HKEY_LOCAL_MACHINE\"+HK,"KillSwitch","")??"");}
 #endif
- TextBlock killAbout,killStatus;
+ TextBlock killAbout,killStatus,killHint;
  CheckBox killLan,killBox;bool killSetting,killAsking;
  bool? killWanted;                                        // What was asked for, until Windows has done it.
  Border killCard;
@@ -276,9 +276,11 @@ partial class Desktop {
   killBox.Checked+=flip;killBox.Unchecked+=flip;
   killAbout=Text(box,"",14,Muted);killAbout.Margin=new Thickness(0,6,60,10);
   killLan=Check(box,"Keep printers and other devices on my network working",KeepLan);
-  Hint(box,"Turn the kill switch off to change this. Virtual machines, WSL and devices sharing this PC's connection are not covered.");
+  killHint=Text(box,"",13,Muted);killHint.Margin=new Thickness(0,6,0,4);
   UpdateKill();
  }
+ // The choice above it can only be changed while the kill switch is off.
+ static string KillHint(bool on){return (on?"Turn the kill switch off to change this. ":"")+"Virtual machines, WSL and devices sharing this PC's connection are not covered.";}
  // Every second, so a request that is done is not remembered while another page is open.
  void ForgetKill(){if(!killAsking && !installing && !(busy && lastAction=="killswitch"))killWanted=null;}
  void UpdateKill(){
@@ -291,7 +293,7 @@ partial class Desktop {
   killAbout.Text=S(state,"killError")!=""?"Windows did not accept the kill switch, so traffic is not protected. "+S(state,"killError")
    :now=="blocking"?"Blocking now. The VPN is down. Only Obscura can use the internet until it reconnects.":now=="ready"?"Ready. Starts with the next connection. Nothing is blocked now."
    :on?"If the VPN drops, only Obscura can use the internet.":"If the VPN drops, programs keep using your normal connection.";
-  killBox.IsEnabled=on || (ready && !busy);killLan.IsEnabled=!on;
+  killBox.IsEnabled=on || (ready && !busy);killLan.IsEnabled=!on;killHint.Text=KillHint(on);
  }
  // Must work when nothing else does: with the helper busy or missing, it asks Windows for approval and runs the tool directly.
  void KillOff(){
@@ -305,7 +307,7 @@ partial class Desktop {
  // ---- Questions from the program rules
  string offerShown="",answered="";   // The monitor needs a few seconds to drop an answered question.
  Map Offer {get{var o=Val(state,"offer") as Map;return S(o,"id")=="" || S(o,"id")==answered?null:o;}}
- static string OfferText(Map o){string p=Shown(Called(S(o,"profile")));return Yes(o,"opened")?S(o,"app")+" is open. Switch to "+p+"?":S(o,"app")+" has closed. Switch back to "+p+"?";}
+ static string OfferText(Map o){string p=Shown(Called(S(o,"profile")));if(S(o,"profile")=="" && S(o,"city")!="")p="your exit in "+S(o,"city");return Yes(o,"opened")?S(o,"app")+" is open. Switch to "+p+"?":S(o,"app")+" has closed. Switch back to "+p+"?";}
  void Answer(bool yes){
   var o=Offer;if(o==null)return;
   Registry.SetValue(@"HKEY_CURRENT_USER\"+HK,"AppAnswer",S(o,"id")+(yes?" yes":" no"));

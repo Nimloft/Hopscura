@@ -87,7 +87,8 @@ public sealed partial class Engine {
    else if(r.BothHops!=""){if(!Regex.IsMatch(code,"^[A-Z]{2}$"))continue;}
    else if(!r.SameCity && (code==r.HomeCode.ToUpperInvariant())!=local)continue;
    if(r.Exclude.Contains(code))continue;
-   if(r.Separate && (!Regex.IsMatch(code,"^[A-Z]{2}$") || r.Rules.Only==code || (r.Rules.Entry!="" && entries.Count>0 && entries[0].Code==code)))continue;
+   // Some allowed entry server has to be left in another country.
+   if(r.Separate && (!Regex.IsMatch(code,"^[A-Z]{2}$") || entries.All(n=>n.Code==code)))continue;
    JsonObject m;hosts.TryGetValue(x.S("provider_id"),out m);string ip=m.S("ipv4_addr_in"),company=m.S("provider");
    if(m==null || !m.Is("active") || !Net.Public(ip)){skipped++;continue;}
    // An exit without a known company may be at the one to avoid.
@@ -216,6 +217,7 @@ public sealed partial class Engine {
   pick=pick.ToUpperInvariant();rulesReady=false;int n;
   if(int.TryParse(pick,out n) && n>=1 && n<=best.Count)ConnectExit(r,best[n-1],asked?null:best.Skip(n).ToList());
   else if(pick=="T")TestExits(r,best);
+  else if(pick!="")throw new Exception("There is no exit "+pick+" in this ranking. It has "+best.Count+(best.Count==1?" exit.":" exits."));
  }
 }
 }

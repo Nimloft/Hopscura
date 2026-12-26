@@ -102,7 +102,8 @@ public sealed partial class Engine {
     try{
      string there=P.NetworkName()??"";binding=LinkedProfile(there);networkError="";
      if(there=="" || binding=="")handled="";
-     else if(there==network && !Handled(handled,there,binding)){if(SendJob(Js.Make(("action","connect"),("profile",binding),("why","network"))))handled=there+"|"+binding;}
+     // Already connected with it, for example because the app was opened again: nothing to do.
+     else if(there==network && !Handled(handled,there,binding)){if(InUse(binding,TryState()) || SendJob(Js.Make(("action","connect"),("profile",binding),("why","network"))))handled=there+"|"+binding;}
      // Remember the name of now. Another profile may take the old one later.
      else if(Handled(handled,there,binding))handled=there+"|"+binding;
      network=there;
@@ -196,7 +197,11 @@ public sealed partial class Engine {
      if(s!=null){
       if(polled){auto.Schedule(s,dnsInfo.S("provider"),now);auto.Guard(network,s,"",now,binding);}
       auto.Programs(s,bits,now);auto.Rotate(s,bits,now);
-     }else if(polled)auto.Guard(network,null,service,now,binding);
+     }else if(polled){
+      // Connecting starts the service.
+      if(service=="stopped")auto.Schedule(null,dnsInfo.S("provider"),now);
+      auto.Guard(network,null,service,now,binding);
+     }
     }catch(Exception e){data["autoError"]=PlaceOf(e);}
     if(s!=null)foreach(var x in Changes(seen,s.State,server,city,kill,q,blocked,job))Event(x.Item1,x.Item2);
     data["rotateAt"]=Js.Of(auto.RotateAt);data["offer"]=Js.Of(auto.Offer);data["autoNote"]=auto.Note;data["autoNoteAt"]=auto.NoteAt;

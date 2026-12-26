@@ -155,11 +155,12 @@ public sealed partial class Engine {
   var blocks=new List<string>();
   if(known!=null)blocks=known;
   else if(rules.Limits){blocks=rules.Blocks(servers??LiveServers());CheckCancel();}
-  var prior=P.SavedBlocks();
+  // A rule that something else changed is replaced. Going back then works the addresses out again.
+  List<string> prior=null;bool edited=false;try{prior=P.SavedBlocks();}catch(RuleEdited e){edited=true;Warn(e.Message+" Hopscura replaces it.");}
   // What Undo goes back to: the rules before the first change.
-  if(rulesBefore==null)rulesBefore=new Before{Rules=SavedRules(),Blocks=prior??new List<string>()};
+  if(rulesBefore==null)rulesBefore=new Before{Rules=SavedRules(),Blocks=edited?null:prior??new List<string>()};
   try{P.SetBlocks(blocks);Machine.Set("RelayPolicy",rules.Json());}
-  catch{try{P.SetBlocks(prior??new List<string>());}catch(Exception e){Warn("Going back to the earlier firewall rule failed: "+e.Message);}throw;}
+  catch{if(!edited)try{P.SetBlocks(prior??new List<string>());}catch(Exception e){Warn("Going back to the earlier firewall rule failed: "+e.Message);}throw;}
   if(blocks.Count>0 || (prior!=null && prior.Count>0))Say("Firewall: "+blocks.Count+" blocked entry servers. Stays until changed or cleared.");
  }
  void ReadyRules(){

@@ -100,7 +100,7 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 
 ![Profiles page listing My settings, Gaming, Travel and Work with what each one does, and Travel marked In use](docs/images/desktop-profiles.png)
 
-**Profiles** lists what you have, with **Connect** and **Edit** for each. **In use** marks the one you are connected with, and its button says **Reconnect**. **Delete profile** is at the end of a profile's form. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network. A network name alone cannot establish trust. Use **Forget** to unlink it.
+**Profiles** lists what you have, with **Connect** and **Edit** for each. **In use** marks the one you are connected with, and its button says **Reconnect**. **Delete profile** is at the end of a profile's form. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network, unless you are already connected with `Travel`. A network name alone cannot establish trust. Use **Forget** to unlink it.
 
 ![The form of a profile with its route, countries chosen by name, a switch for different countries, and closed groups for the entry server, exit servers and advanced options](docs/images/desktop-profile.png)
 

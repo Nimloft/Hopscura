@@ -13,13 +13,14 @@ namespace Hopscura {
 // provider, and every job still goes through the checks of the helper.
 public sealed class Automation {
  sealed class Try {public string Network;public int Count,Silent;public long Sent;public DateTime Next=DateTime.MinValue;}
- sealed class Pending {public string Profile,App,Id;public bool Auto,Opened;public DateTime At;}
+ sealed class Pending {public string Profile,App,Id;public JsonObject Job;public bool Auto,Opened;public DateTime At;}
  readonly Engine e;readonly Platform p;readonly Values user;
  public Automation(Engine engine){e=engine;p=e.P;user=e.User;}
  public Func<JsonObject,bool> Send;                     // The tests listen here.
  List<string> running=new List<string>();DateTime runningAt=DateTime.MinValue;
  public string Note="",App="",Guarded="";public long NoteAt;public JsonObject Offer;
- string back;Pending pending;int quiet;Try guard;
+ // What to go back to when a program closes: a profile, or with "" the exit and rules in backTo.
+ string back;JsonObject backTo;string backCity="";Pending pending;int quiet;Try guard;
  string exit="";DateTime since=DateTime.MinValue,hold=DateTime.MinValue;double flow=1e6;int lull;public long? RotateAt;
  public bool Waiting {get{return pending!=null;}}
  void Say(string text){Note=text;NoteAt=p.Unix;}
@@ -77,11 +78,11 @@ public sealed class Automation {
   if(app!=App && (s==null || s.State!="connecting")){
    pending=null;Offer=null;
    if(s!=null && s.On){
-    if(rule!=null){if(back==null)back=e.UsedProfile(s);pending=new Pending{Profile=rule.S("profile"),App=app,Auto=rule.Is("auto"),Opened=true};}
+    if(rule!=null){if(back==null){back=e.MadeWith(s);backTo=back==""?e.SameAgain(s):null;if(back=="" && backTo==null)back=e.UsedProfile(s);backCity=s.ExitCity;}pending=new Pending{Profile=rule.S("profile"),App=app,Auto=rule.Is("auto"),Opened=true};}
     else if(back!=null){
      var old=rules.FirstOrDefault(r=>r.S("app")==App);
      // Only undo a switch that happened and is still in use.
-     if(old!=null && e.InUse(old.S("profile"),s))pending=new Pending{Profile=back,App=App,Auto=old.Is("auto")};
+     if(old!=null && e.InUse(old.S("profile"),s))pending=new Pending{Profile=back,Job=backTo,App=App,Auto=old.Is("auto")};
      back=null;
     }
    }else if(rule==null)back=null;
@@ -94,11 +95,11 @@ public sealed class Automation {
   bool go;
   if(x.Auto){quiet=bits!=null && bits<1e6?quiet+1:0;go=quiet>=5;}
   else{
-   Offer=Js.Make(("id",x.Id),("app",x.App),("profile",x.Profile),("opened",x.Opened));string answer=user.Text("AppAnswer");
+   Offer=Js.Make(("id",x.Id),("app",x.App),("profile",x.Profile),("opened",x.Opened));if(x.Job!=null)Offer["city"]=backCity;string answer=user.Text("AppAnswer");
    if(answer==x.Id+" no"){pending=null;Offer=null;return;}
    go=answer==x.Id+" yes";
   }
-  if(go && Send(Connect(x.Profile,x.Opened?"program":"programend"))){Say((x.Opened?"Switching for ":"Switching back after ")+x.App+".");pending=null;Offer=null;}
+  if(go && Send(x.Job??Connect(x.Profile,x.Opened?"program":"programend"))){Say((x.Opened?"Switching for ":"Switching back after ")+x.App+".");pending=null;Offer=null;}
  }
  // A new exit every few hours, within the same profile. Moving drops the connection, so it waits until almost nothing has been
  // moving for over a minute. "flow" is a running average in bits a second. Background traffic comes in bursts and can keep that

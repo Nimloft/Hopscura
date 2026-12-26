@@ -66,14 +66,14 @@ partial class Desktop {
   privacyRows=Add(box,new StackPanel());FillPrivacy();SiteCard();UpdateChecks();
  }
  // The result arrives while the job is still ending, so the page follows both.
- bool checkingShown;
+ bool checkingShown,onShown;
  bool Checking {get{return busy && lastAction=="privacy" && Num(PrivacyReport(),"time")<requested;}}
  void FillPrivacy(){
   if(privacyRows==null)return;
   privacyRows.Children.Clear();var r=PrivacyReport();
-  checkingShown=Checking;
+  checkingShown=Checking;onShown=S(state,"state")=="connected";
   if(checkingShown){Hint(privacyRows,"Checking…");return;}
-  if(Num(r,"time")==0){Hint(privacyRows,"Not checked yet. Connect, then choose Run check.");return;}
+  if(Num(r,"time")==0){Hint(privacyRows,onShown?"Not checked yet. Choose Run check.":"Not checked yet. Connect, then choose Run check.");return;}
   var all=Privacy(r);Gap(privacyRows,10);
   Text(privacyRows,Verdict(all),20,all.Any(f=>f.Level=="look")?Amber:Good,true);
   string at=S(r,"server");
@@ -82,7 +82,7 @@ partial class Desktop {
  }
  void UpdateChecks(){
   bool on=preview || (ready && S(state,"state")=="connected");
-  if(privacyRows!=null && checkingShown!=Checking)FillPrivacy();
+  if(privacyRows!=null && (checkingShown!=Checking || onShown!=(S(state,"state")=="connected")))FillPrivacy();
   if(privacyRun!=null)privacyRun.IsEnabled=on && !busy;
   if(siteRun!=null)siteRun.IsEnabled=on && !siteBusy;
  }

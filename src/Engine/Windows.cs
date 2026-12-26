@@ -155,7 +155,7 @@ public sealed class WindowsPlatform:Platform {
  static bool Ours(dynamic r){return string.Equals((string)r.ApplicationName,Program,StringComparison.OrdinalIgnoreCase) && (int)r.Direction==2 && (int)r.Action==0 && (bool)r.Enabled;}
  public override List<string> SavedBlocks(){
   dynamic r=Rule(Firewall());if(r==null)return null;var all=Addresses(r);
-  if(all.Count==0 || all.Contains("*"))throw new Exception("The entry server rule in Windows Firewall was changed by something else.");return all;
+  if(all.Count==0 || all.Contains("*"))throw new RuleEdited();return all;
  }
  public override void SetBlocks(List<string> addresses){
   dynamic fw=Firewall();dynamic old=Rule(fw);

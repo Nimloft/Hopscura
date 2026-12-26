@@ -17,6 +17,7 @@ public sealed class Adapter {public string Ip="",Name="",Hop="";public int Index
 public interface IWatch:IDisposable {string Version {get;} long Age {get;} bool Wait(int ms);}
 
 // Everything that differs between systems, or that a test must be able to replace. What a system does not have says so.
+public sealed class RuleEdited:Exception {public RuleEdited():base("The entry server rule in the firewall was changed by something else."){}}
 public abstract class Platform {
  public static readonly Platform Here=Os.Win?new WindowsPlatform():Os.Linux?new LinuxPlatform():new MacPlatform();
  protected static Exception No(string what){return new Exception(what+" is not available on this system.");}
@@ -60,6 +61,7 @@ public abstract class Platform {
  public virtual double? Upload(string from,int mb){return Net.Upload(from,mb);}
 
  // ---- Entry server rules. Null: there is no rule.
+ // Null without a rule. Throws RuleEdited when something else changed it, so nobody knows what it was.
  public abstract List<string> SavedBlocks();
  public abstract void SetBlocks(List<string> addresses);
  public abstract List<string> ActiveBlocks(out bool enabled);
