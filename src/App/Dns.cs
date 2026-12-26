@@ -171,6 +171,7 @@ partial class Desktop {
   string current=S(Dns,"provider","obscura");
   dnsPick=new DnsPick(row,pick,current,"DNS provider",Os.Win);
   choiceAbout=Text(pick,"",13,Muted);choiceAbout.Margin=new Thickness(0,9,0,0);
+  var compare=Line(pick);compare.Margin=new Thickness(0,8,0,0);Soft(Btn(compare,"Compare speeds",()=>{if(Open(3))Reveal(DnsSpeedTitle);}),"Compare the speed of DNS providers").ToolTip="Opens "+PathOf(3)+".";
   personalFields=Add(pick,new StackPanel());
   var pair=Columns(personalFields,2);
   dnsId=Input(Add(pair,new StackPanel()),"Profile or resolver ID");
@@ -195,16 +196,6 @@ partial class Desktop {
   dnsPick.Changed=()=>{ShowChoice();UpdateDns();};
   ShowChoice();
 
-  var speed=Box(content);
-  var head=Add(speed,new DockPanel());
-  dnsSpeed=Btn(Line(head),"Run speed test",()=>Send(new Map{{"action","dns"},{"mode","speed"}}));dnsSpeed.Margin=new Thickness(0);DockPanel.SetDock((UIElement)dnsSpeed.Parent,Dock.Right);
-  Text(head,"DNS speed from your exit",17,White,true);
-  Hint(speed,"Looks up example.com with each provider through the VPN. Your DNS and connection do not change.");
-  // Closed until a test is run. The last results are a press away.
-  speedRows=Add(speed,new StackPanel{Visibility=Visibility.Collapsed});speedRows.Tag=new Action(ShowSpeedRows);
-  speedLine=Line(speed);speedLine.Margin=new Thickness(0,8,0,0);Soft(Btn(speedLine,"Show last results",ShowSpeedRows),"Show the last DNS speed results");
-  FillSpeed();speedLine.Visibility=speedRows.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
-
   // Only for Obscura's own DNS, in use or chosen above. Search can still show it, with a line that says so.
   var block=Box(content);blockCard=(Border)block.Parent;blockAsked=false;block.Tag=new Action(()=>{blockAsked=true;UpdateDns();});
   var title=Add(block,new DockPanel());
@@ -223,6 +214,19 @@ partial class Desktop {
   Btn(Find<StackPanel>("PageActions"),"Check privacy",RunPrivacy).Margin=new Thickness(0);
   UpdateDns();
  }
+ // On Tests, with the other speed tests.
+ void DnsSpeedCard(){
+  var speed=Box(content);
+  var head=Add(speed,new DockPanel());
+  dnsSpeed=Btn(Line(head),"Test DNS speed",()=>Send(new Map{{"action","dns"},{"mode","speed"}}));dnsSpeed.Margin=new Thickness(0);DockPanel.SetDock((UIElement)dnsSpeed.Parent,Dock.Right);
+  Text(head,DnsSpeedTitle,17,White,true);
+  Hint(speed,"Looks up example.com with each provider through the VPN. Your DNS and connection do not change.");
+  // Closed until a test is run. The last results are a press away.
+  speedRows=Add(speed,new StackPanel{Visibility=Visibility.Collapsed});speedRows.Tag=new Action(ShowSpeedRows);
+  speedLine=Line(speed);speedLine.Margin=new Thickness(0,8,0,0);Soft(Btn(speedLine,"Show last results",ShowSpeedRows),"Show the last DNS speed results");
+  FillSpeed();speedLine.Visibility=speedRows.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
+ }
+ const string DnsSpeedTitle="DNS speed from your exit";
  StackPanel speedLine;Border blockCard;bool blockAsked;
  void ShowSpeedRows(){speedRows.Visibility=Visibility.Visible;speedLine.Visibility=Visibility.Collapsed;}
  // What is chosen for each kind, so looking at another kind loses nothing.
@@ -249,13 +253,13 @@ partial class Desktop {
   spreadCount.Foreground=B(n<2?Amber:Muted);
   ShowApply();
  }
- // Orange when there is something to apply. It still works otherwise, to set the same provider again.
+ // Only when there is something to apply. A provider that does not answer can be set again.
  void ShowApply(){
   if(dnsPick==null || dnsApply==null)return;
   string id=Chosen;bool spread=id=="spread";var picks=spreadPicks.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key).ToArray();
-  bool same=id==S(Dns,"provider","obscura") && DnsProblem=="" && !(id=="custom" || Personal(id)) && (!spread || new HashSet<string>(picks).SetEquals(SpreadIds()));
+  bool same=Dns.Count>0 && id==S(Dns,"provider") && DnsProblem=="" && !(id=="custom" || Personal(id)) && (!spread || new HashSet<string>(picks).SetEquals(SpreadIds()));
   dnsApply.Background=B(same?"#303033":"#FF6025");dnsApply.Foreground=B(same?"#F7F6F5":"#180E0B");
-  dnsApply.IsEnabled=(ready && !busy || preview) && (!spread || picks.Length>=2);
+  dnsApply.IsEnabled=!same && (ready && !busy || preview) && (!spread || picks.Length>=2);dnsApply.ToolTip=same?"In use now":null;ToolTipService.SetShowOnDisabled(dnsApply,true);
  }
  void ShowChoice(){
   string id=Chosen;
@@ -330,7 +334,6 @@ partial class Desktop {
   dnsPause.IsEnabled=idle && live && (paused || !own || blocking);
   dnsReset.Visibility=known && !own?Visibility.Visible:Visibility.Collapsed;dnsReset.IsEnabled=idle;
   ShowApply();blockSave.IsEnabled=idle && blocksShown;
-  dnsSpeed.IsEnabled=idle && S(state,"state")=="connected";
   var active=Val(state,"dnsBlock") as Map;
   if(!blocksShown && active!=null){blocksShown=true;foreach(var b in blocks)b.Value.IsChecked=Yes(active,b.Key);blockSave.IsEnabled=idle;}
   blockCard.Visibility=known && !own && !blockAsked && dnsPick.Id!="obscura"?Visibility.Collapsed:Visibility.Visible;

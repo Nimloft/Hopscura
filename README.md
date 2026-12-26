@@ -44,7 +44,7 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 ### Find your way around
 
-- Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers. **Ctrl+1** to **Ctrl+5** open the places in the sidebar, **Ctrl+Tab** the next page there, and **Esc** leaves a profile's form.
+- Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers. **Ctrl+1** to **Ctrl+7** open the places in the sidebar, **Ctrl+Tab** the next page there, and **Esc** leaves a profile's form.
 - The two small buttons in the bottom left corner are **Minimize to tray** and **Mini window**. The **Mini window**, also in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
 - **Settings → App → Look** has a light theme and text sizes up to 150%. Both follow Windows unless you choose.
 - Point at an **i**, or press it, for more about a setting. Groups with an arrow say what is set and open when you press them.
@@ -53,13 +53,15 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 **Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. If Obscura’s service did not start with Windows, connecting starts it. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, find a new exit, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
 
-**Overview** says how protected this connection is, such as **Protected: 4 of 4 checks**, and which entry servers your rules allow. Press either to see more. **Check now** runs a check when this exit has none. A [privacy check](#check-your-privacy) counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Not checked on this exit**.
+**Overview** says how protected this connection is, such as **Protected: 4 of 4 checks**, and which entry servers your rules allow. Press either to see more. **Check privacy** runs a check when this exit has none. A [privacy check](#check-your-privacy) counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Not checked on this exit**.
 
 **Overview** also has a map with your country, the entry server and the exit, between the two servers. In a small window it is at the bottom of the page. It zooms in on short routes. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
 
-The sidebar has five places. **Profiles** also holds **Networks** and **Automation**. **Protection** holds **DNS**, **Firewall** and **Checks**. **Activity** holds **Route history**, **Timeline** and **Speed**. Each is a tab at the top.
+While the kill switch is off, it is amber on Overview. On Windows, **Turn on** beside it turns it on. The bar at the bottom says what happens next, such as a schedule or a change of exit.
 
-**My settings**, under **Connection** on Overview, is the route used when no profile is chosen. Change **Route**, **Entry server**, **Different countries for each hop** or **Only exit at servers Mullvad owns** there and it is saved at once, for the next time you connect. If you are connected, **Apply now** reconnects with it. **More options** has countries, strict mode and DNS, and saves by itself too. Use **Save as profile** to keep a copy under a name, for a network, a program or a Stream Deck key. With a named profile chosen, **Use as My settings** copies its options the other way. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
+The sidebar has seven places. **Profiles** also holds **Networks**. **Automation** has programs, schedules and changing exit regularly. **Protection** holds **DNS** and **Firewall**. **Tests** holds **Checks** and **Speed**, which also compares DNS providers. **Activity** holds **Route history** and **Timeline**. Each is a tab at the top.
+
+**My settings**, under **Connection** on Overview, is the route used when no profile is chosen. Change **Route**, **Entry server**, **Different countries for each hop** or **Only exit at servers Mullvad owns** there and it is saved at once, for the next time you connect. While you are connected they are one line: **Change** opens them, and **Apply now** reconnects with what you changed. **More options** has countries, strict mode and DNS, and saves by itself too. Use **Save as profile** to keep a copy under a name, for a network, a program or a Stream Deck key. With a named profile chosen, **Use as My settings** copies its options the other way. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
 
 ## A one-press route outside your country
 
@@ -164,7 +166,7 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 
 ![Speed page with download, upload and latency for the current exit and a table of recent measurements](docs/images/desktop-benchmarks.png)
 
-In **Speed**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. The table names the cities of each route. Point at them to see the servers. To compare exits, turn on **Also test download and upload** before **Compare routes**. That uses about 105 MB for three exits and stays on the one with the fastest download.
+In **Tests → Speed**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. The table names the cities of each route. Point at them to see the servers. To compare exits, turn on **Also test download and upload** before **Compare routes**. That uses about 105 MB for three exits and stays on the one with the fastest download.
 
 ### Know why a connection gets a warning
 
@@ -185,7 +187,7 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 
 ![Checks page showing a passed privacy check and the site check](docs/images/desktop-checks.png)
 
-**Checks → Run check** tests four things and says what to do about any that fail:
+**Tests → Checks → Check privacy** tests four things and says what to do about any that fail:
 
 | Check | Passes when |
 | --- | --- |
@@ -257,7 +259,7 @@ Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another prov
 - **Hide my IP address** sends each lookup sealed through a relay to dnscry.pt in Amsterdam, Frankfurt or Düsseldorf. The provider reads the lookup but sees the relay's address. The relay sees your exit's address but cannot read the lookup. To fetch its encryption key, Hopscura contacts the provider directly a few times a day, without a lookup. The VPN already hides your home address from every provider, so this adds a second layer. It is slower, and depends on two relays run by volunteers.
 - For these two, a small DNS service runs on this PC in Hopscura's background task. It answers only this PC, connects only through the VPN, and always encrypts.
 - **Pause for 5 minutes** turns filtering off and uses Mullvad DNS inside the VPN. The **DNS** key on Stream Deck does the same, or switches provider.
-- **Run speed test** compares providers from your current exit.
+- **Compare speeds** opens **Tests → Speed**, where **Test DNS speed** compares providers from your current exit.
 - Choose a provider under **DNS** in a profile to apply it whenever that profile connects.
 - To pick from your account, paste a Control D API token with **Read** access or a NextDNS API key. It is encrypted for your Windows account and only used to list your endpoints or profiles. Leave **Allowed IPs** empty for a Control D token, because your exit's address changes.
 

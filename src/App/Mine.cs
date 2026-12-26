@@ -19,7 +19,7 @@ partial class Desktop {
 #endif
  // Everything a connection can be made with. Names() has only the ones the person named.
  static string[] All(){return Own()==""?Names():Names().Concat(new[]{Mine}).ToArray();}
- static string Shown(string name){return name==""?AnyExit:IsMine(name)?MineTitle:name;}
+ static string Shown(string name){return name=="" || IsMine(name)?MineTitle:name;}
  static Map Fresh(){return new Map{{"where","International"},{"countries",""},{"exclude",""},{"relay",new Map{{"only",""},{"exclude",""}}},{"privacy",true},{"test",false},{"strict",false},{"separate",false}};}
  static Map MineNow(){return Own()==""?Fresh():Profile(Mine);}
  static void SaveMine(Map data){
@@ -92,13 +92,25 @@ partial class Desktop {
  }
 
  // ---- The card on Overview
- StackPanel routeFields;Button applyNow;
+ StackPanel routeFields,routeWhole;Button applyNow;DockPanel routeFold;TextBlock foldName,foldLine;bool routeOpen,routeProblem;
+ void OpenRoute(){routeOpen=true;FoldRoute();routeWhole.UpdateLayout();routeWhole.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}
+ // Never while a change waits for Apply now, or when no exit fits.
+ void FoldRoute(){
+  bool fold=routeShown && !routeOpen && !picked && !routeProblem;
+  routeFold.Visibility=fold?Visibility.Visible:Visibility.Collapsed;routeWhole.Visibility=fold?Visibility.Collapsed:Visibility.Visible;
+ }
  void ConnectionCard(StackPanel card){
   Text(Add(card,new DockPanel{MinHeight=34}),"Connection",17,White,true).VerticalAlignment=VerticalAlignment.Center;Gap(card,6);
-  selected=ProfileChoice(card);
+  // One line while connected, so what matters then fits on the page. It opens for a change, and stays open until the page is left.
+  routeOpen=false;routeFold=Add(card,new DockPanel{Margin=new Thickness(0,2,0,0),Visibility=Visibility.Collapsed});
+  var change=Soft(Btn(Line(routeFold),"Change",OpenRoute),"Change the connection settings");change.Margin=new Thickness(12,0,0,0);DockPanel.SetDock((UIElement)change.Parent,Dock.Right);
+  var words=Add(routeFold,new StackPanel{Background=Brushes.Transparent,ToolTip="For your next connection."});foldName=Text(words,"",15,White,true);foldLine=Text(words,"",13,Muted);foldLine.Margin=new Thickness(0,3,0,0);
+  card.Tag=new Action(OpenRoute);
+  routeWhole=Add(card,new StackPanel());
+  selected=ProfileChoice(routeWhole);
   // Nothing to choose between until a profile is saved.
   selected.Visibility=Names().Length==0?Visibility.Collapsed:Visibility.Visible;
-  routeFields=Add(card,new StackPanel());
+  routeFields=Add(routeWhole,new StackPanel());
   selected.SelectionChanged+=(o,e)=>Safe(()=>{FillRoute();UpdateOverview();});
   filterNote=Text(card,"",13,Muted);filterNote.Margin=new Thickness(0,9,0,0);
   networkStatus=Text(card,"",13,Muted);networkStatus.Margin=new Thickness(0,9,0,0);
@@ -107,6 +119,7 @@ partial class Desktop {
  void FillRoute(){
   routeFields.Children.Clear();
   string name=LastProfile();bool mine=name=="" || IsMine(name);var now=mine?MineNow():Profile(name);
+  foldName.Text=Shown(name);foldLine.Text=RouteLine(now);routeProblem=RouteGap(now)!="";
   if(mine){
    Label(routeFields,"Route");
    int was=Math.Max(0,Array.IndexOf(Modes,S(now,"where")));

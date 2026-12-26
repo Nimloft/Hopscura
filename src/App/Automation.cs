@@ -26,8 +26,14 @@ partial class Desktop {
   return days=="1111111"?"Every day":days=="1111100"?"Weekdays":days=="0000011"?"Weekends":string.Join(", ",DayNames.Where((d,i)=>days[i]=='1'));
  }
  // The schedule that runs first, such as "Connects with Work tomorrow at 08:30".
- static string NextRun(List<Map> list,DateTime now){
-  Map first=null;DateTime when=DateTime.MaxValue;
+ static string NextRun(List<Map> list,DateTime now){DateTime when;return NextRun(list,now,out when);}
+ // For the bar at the bottom: a schedule or a regular change of exit, whichever comes first.
+ static string NextUp(List<Map> list,long rotate,DateTime now){
+  DateTime when;string run=NextRun(list,now,out when);if(rotate<=0)return run;
+  var at=DateTimeOffset.FromUnixTimeMilliseconds(rotate).LocalDateTime;return at>=when?run:at<=now?"New exit once the connection is quiet":"New exit after "+at.ToString("HH:mm");
+ }
+ static string NextRun(List<Map> list,DateTime now,out DateTime when){
+  Map first=null;when=DateTime.MaxValue;
   foreach(var s in list.Where(x=>Yes(x,"on")))for(int d=0;d<8;d++){
    var at=now.Date.AddDays(d)+TimeSpan.Parse(S(s,"time"));
    if(at<=now || S(s,"days")[((int)at.DayOfWeek+6)%7]!='1')continue;
@@ -35,7 +41,7 @@ partial class Desktop {
   }
   if(first==null)return "";
   int days=(when.Date-now.Date).Days;
-  return (S(first,"kind")=="dns"?"DNS changes to "+NameOf(S(first,"provider")).Split(':')[0]:S(first,"profile")==""?"Connects":"Connects with "+Shown(S(first,"profile")))
+  return (S(first,"kind")=="dns"?"DNS changes to "+NameOf(S(first,"provider")).Split(':')[0]:S(first,"profile")==""?"Connects":"Connects with "+S(first,"profile"))
    +(days==0?"":days==1?" tomorrow":" on "+when.ToString("dddd",System.Globalization.CultureInfo.InvariantCulture))+" at "+S(first,"time");
  }
  static string CleanTime(string text){

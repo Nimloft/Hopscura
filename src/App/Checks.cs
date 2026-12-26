@@ -60,7 +60,7 @@ partial class Desktop {
  void RunPrivacy(){Send(new Map{{"action","privacy"}});if(page!=CheckPage)Open(CheckPage);else FillPrivacy();}
  void ChecksView(){
   var box=Box(content);var head=Add(box,new DockPanel());
-  privacyRun=Btn(Line(head),"Run check",RunPrivacy,true);privacyRun.Margin=new Thickness(0);DockPanel.SetDock((UIElement)privacyRun.Parent,Dock.Right);
+  privacyRun=Btn(Line(head),"Check privacy",RunPrivacy,true);privacyRun.Margin=new Thickness(0);DockPanel.SetDock((UIElement)privacyRun.Parent,Dock.Right);
   Title(head,box,"Privacy check","It asks Mullvad's test site which address and DNS servers it sees. It takes about ten seconds, or up to 45 if the IPv6 test has to be tried again.");
   Hint(box,"Checks what sites can see. It does not interrupt your connection.");
   privacyRows=Add(box,new StackPanel());FillPrivacy();SiteCard();UpdateChecks();
@@ -73,7 +73,7 @@ partial class Desktop {
   privacyRows.Children.Clear();var r=PrivacyReport();
   checkingShown=Checking;onShown=S(state,"state")=="connected";
   if(checkingShown){Hint(privacyRows,"Checking…");return;}
-  if(Num(r,"time")==0){Hint(privacyRows,onShown?"Not checked yet. Choose Run check.":"Not checked yet. Connect, then choose Run check.");return;}
+  if(Num(r,"time")==0){Hint(privacyRows,onShown?"Not checked yet.":"Not checked yet. Connect first.");return;}
   var all=Privacy(r);Gap(privacyRows,10);
   Text(privacyRows,Verdict(all),20,all.Any(f=>f.Level=="look")?Amber:Good,true);
   string at=S(r,"server");

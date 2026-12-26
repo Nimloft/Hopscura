@@ -57,7 +57,7 @@ partial class Desktop {
   }
   Send(new Map{{"action","entry"}});
  }
- static string NewExitTip(string used){return "Connects to an exit you have not used in the last 30 minutes, with "+(used==""?"any exit outside your country":IsMine(used)?MineTitle:"your profile "+used)+".";}
+ static string NewExitTip(string used){return "Connects to an exit you have not used in the last 30 minutes, with "+(used=="" || IsMine(used)?MineTitle:"your profile "+used)+".";}
  void UpdateHops(bool on,bool working,bool setup){
   bool show=!setup && (on || working),free=on && !busy && !setup;string pinned=S(policy,"relay");
   foreach(var b in new[]{newEntry,switchRoute,switchCity}){b.Visibility=show?Visibility.Visible:Visibility.Collapsed;b.IsEnabled=free;}
@@ -157,6 +157,7 @@ partial class Desktop {
   var it=chip;it.MouseEnter+=(o,e)=>it.Background=B("#3A3638");it.MouseLeave+=(o,e)=>it.Background=B("#CC191719");
   return value;
  }
+ Button killOn;
  void Overview(){
   var hero=Add(content,new Grid{Height=128,Background=B("#201F21"),Margin=new Thickness(0,0,0,16)});
   hero.SizeChanged+=(o,e)=>{hero.Clip=new RectangleGeometry(new Rect(0,0,hero.ActualWidth,hero.ActualHeight),14,14);};
@@ -164,7 +165,7 @@ partial class Desktop {
   RenderOptions.SetEdgeMode(skyline,EdgeMode.Aliased);
   hareRun=Add(hero,new HareRun{IsHitTestVisible=false,Margin=new Thickness(350,0,176,0)});
   RenderOptions.SetEdgeMode(hareRun,EdgeMode.Aliased);
-  var summary=Add(hero,new StackPanel{Margin=new Thickness(24,0,0,0),VerticalAlignment=VerticalAlignment.Center,Width=400,HorizontalAlignment=HorizontalAlignment.Left});
+  var summary=Add(hero,new StackPanel{Margin=new Thickness(24,0,0,0),VerticalAlignment=VerticalAlignment.Center,Width=440,HorizontalAlignment=HorizontalAlignment.Left});
   link=Text(summary,"",26,White,true);
   connectionDetail=Text(summary,"",14,"#D6CDCA");connectionDetail.Margin=new Thickness(0,2,0,0);
   connectionDetail.TextWrapping=TextWrapping.NoWrap;connectionDetail.TextTrimming=TextTrimming.CharacterEllipsis;
@@ -174,6 +175,9 @@ partial class Desktop {
   dnsStatus=Chip(chips,"\U000F0254","",DnsPage,out dnsChip);
   killStatus=Chip(chips,"\U000F10E0","Kill switch",5,out killChip);
   Named(dnsChip,"DNS settings");Named(killChip,"Kill switch settings");killChip.ToolTip="Open the kill switch settings";
+  // Where the tip below does not already offer it.
+  killOn=Named(Btn(chips,"Turn on",()=>KillOn(KeepLan)),"Turn on the kill switch");killOn.Background=B("#3A3638");killOn.FontSize=13;killOn.MinHeight=28;killOn.Padding=new Thickness(10,4,11,5);killOn.Margin=new Thickness(0);
+  killOn.ToolTip="If the VPN drops, programs use your normal connection. The kill switch blocks the internet until the VPN is back.";
   toggle=Btn(hero,"Connect",ToggleVpn,true);toggle.MinWidth=132;toggle.HorizontalAlignment=HorizontalAlignment.Right;toggle.Margin=new Thickness(0,0,24,0);
   var held=Box(content,"#3A2A17");killCard=(Border)held.Parent;
   var heldRow=Add(held,new DockPanel());
@@ -205,8 +209,8 @@ partial class Desktop {
   HostCard();
   var first=Box(content);
   setupCard=(Border)first.Parent;
-  SetupStep(first,"01","Prepare your profiles","You can create and edit them before setting up the helper.");
-  SetupStep(first,"02",(Os.Win?"Approve the helper when you’re ready":"Install the helper"),(Os.Win?"Windows will ask for administrator approval to install the background tasks.":"Run sudo ./install.sh in the Hopscura folder."));
+  SetupStep(first,"01",(Os.Win?"Approve the helper":"Install the helper"),(Os.Win?"Windows will ask for administrator approval to install the background tasks.":"Run sudo ./install.sh in the Hopscura folder."));
+  SetupStep(first,"02","Choose a route","Use My settings below or make a profile. You can do this before the helper is ready.");
   SetupStep(first,"03","Connect","From here, the tray or a terminal.");
   NextCard();
   var top=Box(content);
@@ -362,7 +366,7 @@ partial class Desktop {
   return server!="" && S(report,"server")==server && S(report,"dns")==S(Val(state,"dns") as Map??new Map(),"provider") && age<86400000 && age>-60000;
  }
  // Text, and ok, look or info.
- const string CheckNow="Not checked on this exit  ·  Check now";
+ const string CheckNow="Not checked on this exit  ·  Check privacy";
  static string[] Glanced(List<Finding> all,bool here){
   int good=all.Count(f=>f.Level=="ok");
   return !here?new[]{CheckNow,"info"}:all.Any(f=>f.Level=="look")?new[]{Verdict(all),"look"}
@@ -428,7 +432,9 @@ partial class Desktop {
   killTip.Visibility=TipKill(state,Value("KillTip")) && !busy && !installingNow && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
   hostTip.Visibility=killTip.Visibility!=Visibility.Visible && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible && !busy && !installingNow && TipHost(state,Value("HostTip"),S(ChosenRules(),"hosts"))?Visibility.Visible:Visibility.Collapsed;
   hostText.Text=SameHost(state)+" hosts both your entry server and your exit, so one company could see both ends.";
-  killStatus.Text=KillText();killStatus.Foreground=B(Held || S(state,"killError")!=""?Amber:killStatus.Text=="On"?Good:White);
+  killStatus.Text=KillText();bool open1=killStatus.Text=="Off" && S(Dns,"provider")!="network";      // It cannot be used with your network's own DNS.
+  killStatus.Foreground=B(Held || S(state,"killError")!="" || open1?Amber:killStatus.Text=="On"?Good:White);
+  killOn.Visibility=open1 && Os.Win && ready && !busy && killTip.Visibility!=Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
   link.Text=installingNow?(Outdated?"Update the helper":"Set up Hopscura"):on?"Connected":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":ServiceOff(state)?"Obscura is not running":phase=="disconnected"?"Disconnected":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
   // The cities are right below while connected.
   connectionDetail.Text=installingNow?(Outdated?"Windows asks you to approve it. Your settings stay.":"Enable live status and silent VPN controls."):on?"":phase=="disconnected"?"Ready: "+Shown(LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):phase=="connecting"?"Obscura is trying to connect…":phase=="disconnecting"?"":"Waiting for the background monitor…";
@@ -462,6 +468,7 @@ partial class Desktop {
   networkStatus.Visibility=networkStatus.Text==""?Visibility.Collapsed:Visibility.Visible;
   applyNow.Visibility=on && picked && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   bool taken=offerCard.Visibility==Visibility.Visible || (on && S(state,"health")=="slow");applyNow.Background=B(taken?"#303033":"#FF6025");applyNow.Foreground=B(taken?"#F7F6F5":"#180E0B");
+  FoldRoute();
   UpdateNext((phase=="disconnected" || ServiceOff(state)) && !working && !installingNow && !routeShown);
   string dnsLook=S(Dns,"health")=="paused"?"Filter paused":DnsProblem!=""?"Not answering":S(Dns,"name").Split(',')[0];
   dnsStatus.Text=dnsLook;dnsStatus.ToolTip=S(Dns,"name");dnsStatus.Foreground=B(DnsProblem!="" || dnsLook=="Filter paused"?Amber:White);

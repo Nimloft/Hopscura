@@ -181,7 +181,7 @@ partial class Desktop {
   Action<string> press=n=>{pressed++;var it=named(n);if(it==null){want(false,"No button "+n+" on "+Pages[page]);return;}it.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();};
   // A named profile on Overview: its tags open and close, and its options can be taken over, after asking when that replaces something.
   string hk="HKEY_CURRENT_USER\\"+HK,travel="{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"FR\",\"relay\":{\"only\":\"\",\"exclude\":\"FR\"},\"privacy\":true,\"test\":true,\"strict\":true,\"separate\":true,\"owned\":true}";
-  Action<string> chosen=mine=>{Fresh(0,0);Fake.SetValue(hk+"\\Profiles","Travel",travel);if(mine!="")Fake.SetValue(hk+"\\Profiles",Mine,mine);Fake.SetValue(hk,"LastProfile","\"Travel\"");Open(0);Lay();};
+  Action<string> chosen=mine=>{Fresh(0,0);Fake.SetValue(hk+"\\Profiles","Travel",travel);if(mine!="")Fake.SetValue(hk+"\\Profiles",Mine,mine);Fake.SetValue(hk,"LastProfile","\"Travel\"");Open(0);if(Shows(routeFold)){want(foldName.Text=="Travel" && foldLine.Text=="Both hops outside my country","The profile in one line: "+foldName.Text+", "+foldLine.Text);OpenRoute();}Lay();};
   Func<string> own=()=>Fake.GetValue("HKEY_CURRENT_USER\\"+HK+"\\Profiles",Mine,"") as string;
   // The slow limit is saved as it is typed, when it can be used.
   Fresh(6,0);slowPercent.Text="70";want(Value("SlowPercent")=="70" && Value("SlowExtraMs")=="20","The slow limit as typed");slowPercent.Text="7000";slowExtra.Text="";want(Value("SlowPercent")=="70" && Value("SlowExtraMs")=="20" && limitExample.Text.StartsWith("Not saved"),"A slow limit that cannot be used");
@@ -215,6 +215,20 @@ partial class Desktop {
    KeepPrivacy(new Map{{"time",Now},{"exit","mullvad-nl-ams-wg-006"},{"mullvad",true},{"dnsOk",true},{"checked",2},{"ipv6","vpn"}});state["killSwitch"]="on";UpdateOverview();want(checkText.Text=="Protected: 4 of 4 checks","A check that has just ended: "+checkText.Text);
    foreach(var (rules,says) in new[]{("{}","Entry in any country"),("{\"only\":\"CZ,PL\",\"exclude\":\"CH\",\"strict\":true}","Entry in Czechia or Poland  ·  Strict mode"),("{\"exclude\":\"FR\"}","Entry not in France"),("{\"only\":\"BE,CZ,PL\"}","Entry in 3 countries"),("{\"relay\":\"BRU-001\",\"only\":\"BE\"}","Entry server BRU-001")})want(RulesText(Parse(rules))==says,"The entry rules "+rules+": "+RulesText(Parse(rules)));
   }
+  // The connection settings are one line while connected, and open for a change. The kill switch can be turned on where it says it is off.
+  if(scene=="connected"){
+   Fresh(0,0);want(Shows(routeFold) && !Shows(routeFields) && foldName.Text==Shown(LastProfile()),"The connection settings are not one line while connected: "+foldName.Text);
+   press("Change");want(!Shows(routeFold) && Shows(routeFields),"Change does not open the connection settings");UpdatePage();Lay();want(Shows(routeFields),"The connection settings close by themselves");
+   Fresh(0,0);state["killSwitch"]="off";Save("KillTip",1);UpdateOverview();Lay();want(ReferenceEquals(killStatus.Foreground,B(Amber)),"A kill switch that is off is not amber");
+   if(Os.Win){want(Shows(killOn) || Shows(killTip),"The kill switch cannot be turned on from Overview");want(!(Shows(killOn) && Shows(killTip)),"The kill switch is offered twice");}
+   state["killSwitch"]="on";UpdateOverview();Lay();want(!Shows(killOn) && !ReferenceEquals(killStatus.Foreground,B(Amber)),"A kill switch that is on still asks for something");
+   Fresh(DnsPage,0);want(!dnsApply.IsEnabled,"Apply is offered for the DNS provider in use");
+   pressed++;named("Compare speeds").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();want(page==3 && Shows(dnsSpeed) && dnsSpeed.IsEnabled,"Compare speeds does not open the DNS speed test");
+  }
+  if(scene=="disconnected"){Fresh(0,0);want(!Shows(routeFold) && Shows(routeFields),"The connection settings are folded while disconnected");}
+  // What the bar at the bottom says is next.
+  {var at=new DateTime(2026,3,2,8,0,0);Func<DateTime,long> ms=t=>new DateTimeOffset(t).ToUnixTimeMilliseconds();var list2=SchedulesIn("[{\"id\":\"a1\",\"time\":\"09:00\",\"days\":\"1111111\",\"kind\":\"connect\",\"profile\":\"Work\",\"on\":true}]");var no=new List<Map>();
+   foreach(var (list3,rotate,says2) in new[]{(list2,0L,"Connects with Work at 09:00"),(list2,ms(at.AddMinutes(30)),"New exit after 08:30"),(list2,ms(at.AddHours(2)),"Connects with Work at 09:00"),(no,ms(at.AddMinutes(-5)),"New exit once the connection is quiet"),(no,0L,"")})want(NextUp(list3,rotate,at)==says2,"Next: "+NextUp(list3,rotate,at)+", not "+says2);}
   // So can an entry of every other list, in its place, until the list changes or the page is left.
   foreach(var (key,at,raw,label) in new[]{("AppProfiles",AutoPage,"[{\"app\":\"a.exe\",\"profile\":\"Work\",\"auto\":true},{\"app\":\"b.exe\",\"profile\":\"Work\",\"auto\":false},{\"app\":\"c.exe\",\"profile\":\"Travel\",\"auto\":true}]","Remove b.exe"),
    ("Schedules",AutoPage,"[{\"id\":\"a1\",\"time\":\"09:00\",\"days\":\"1100000\",\"kind\":\"connect\",\"profile\":\"Work\",\"on\":true},{\"id\":\"a2\",\"time\":\"07:00\",\"days\":\"0010000\",\"kind\":\"connect\",\"profile\":\"\",\"on\":false}]","Remove 07:00"),
@@ -277,7 +291,7 @@ partial class Desktop {
   if(scene=="connected"){
    Func<string,bool> says=t=>{Lay();return Under(Find<Grid>("Root")).OfType<TextBlock>().Any(x=>Shows(x) && (x.Text??"").StartsWith(t));};
    Fresh(0,0);state=new Map{{"state","connecting"},{"time",Now},{"killSwitch","off"}};UpdatePage();want(!says("Waiting for the background monitor") && says("Obscura is trying to connect"),"While Obscura connects by itself: "+connectionDetail.Text);
-   Fresh(CheckPage,0);want(says("Not checked yet. Choose Run check."),"Connected, and Checks says to connect first");state["state"]="disconnected";UpdatePage();want(says("Not checked yet. Connect, then"),"Disconnected, and Checks does not say to connect first");
+   Fresh(CheckPage,0);want(says("Not checked yet."),"Connected, and Checks says to connect first");state["state"]="disconnected";UpdatePage();want(says("Not checked yet. Connect first."),"Disconnected, and Checks does not say to connect first");
    if(Os.Win){Fresh(5,0);want(says("Turn the kill switch off to change this")==!killLan.IsEnabled,"The text under the kill switch, which is "+(killBox.IsChecked==true?"on":"off"));}
    want(KillHint(true).StartsWith("Turn the kill switch off") && !KillHint(false).Contains("Turn the kill switch off"),"When it says to turn the kill switch off");
    want(OfferText(new Map{{"app","game.exe"},{"profile",""},{"city","Oslo"},{"opened",false}})=="game.exe has closed. Switch back to your exit in Oslo?","The question about going back to a favourite");
@@ -420,9 +434,9 @@ partial class Desktop {
   }
   // Keys for the window: a place, the next page in it, and out of a form without losing what was typed.
   Func<int,Key,ModifierKeys,int> go=(p,k,m)=>{Fresh(p,0);OnKey(k,m,k==Key.Tab);return page;};
-  want(go(0,Key.D2,ModifierKeys.Control)==1 && go(0,Key.D5,ModifierKeys.Control)==6 && go(6,Key.NumPad1,ModifierKeys.Control)==0,"Ctrl and a number opens page "+page);
-  want(go(0,Key.D6,ModifierKeys.Control)==0 && go(0,Key.D2,ModifierKeys.None)==0 && go(0,Key.D2,ModifierKeys.Control|ModifierKeys.Alt)==0,"Another key opens page "+page);
-  want(go(1,Key.Tab,ModifierKeys.Control)==2 && go(AutoPage,Key.Tab,ModifierKeys.Control)==1 && go(1,Key.Tab,ModifierKeys.Control|ModifierKeys.Shift)==AutoPage && go(0,Key.Tab,ModifierKeys.Control)==0 && go(1,Key.Tab,ModifierKeys.None)==1,"Ctrl+Tab opens page "+page);
+  want(go(0,Key.D2,ModifierKeys.Control)==1 && go(0,Key.D3,ModifierKeys.Control)==AutoPage && go(0,Key.D5,ModifierKeys.Control)==CheckPage && go(0,Key.D7,ModifierKeys.Control)==6 && go(6,Key.NumPad1,ModifierKeys.Control)==0,"Ctrl and a number opens page "+page);
+  want(go(0,Key.D8,ModifierKeys.Control)==0 && go(0,Key.D2,ModifierKeys.None)==0 && go(0,Key.D2,ModifierKeys.Control|ModifierKeys.Alt)==0,"Another key opens page "+page);
+  want(go(1,Key.Tab,ModifierKeys.Control)==2 && go(2,Key.Tab,ModifierKeys.Control)==1 && go(CheckPage,Key.Tab,ModifierKeys.Control|ModifierKeys.Shift)==3 && go(AutoPage,Key.Tab,ModifierKeys.Control)==AutoPage && go(0,Key.Tab,ModifierKeys.Control)==0 && go(1,Key.Tab,ModifierKeys.None)==1,"Ctrl+Tab opens page "+page);
   Fresh(1,3);OnKey(Key.Escape,ModifierKeys.None,false);want(editor==null && page==1 && named("New profile")!=null,"Esc does not leave the form");
   foreach(var way in new[]{Key.Escape,Key.D1}){
    Fresh(1,3);Under(content).OfType<TextBox>().First().Text="Trip";Fake.Log.Clear();Fake.Answer=-1;OnKey(way,way==Key.Escape?ModifierKeys.None:ModifierKeys.Control,false);

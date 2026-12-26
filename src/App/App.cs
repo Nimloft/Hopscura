@@ -19,14 +19,14 @@ partial class Desktop {
  static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
  static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Route history","Firewall","App","DNS","Automation","Checks","Timeline","Welcome","Obscura","Backup and help"};
  // The sidebar's places. One with several pages shows them as tabs.
- static readonly string[] PlaceNames={"Overview","Profiles","Protection","Activity","Settings"},PlaceHints={"Your connection","Profiles, networks and automation","DNS, firewall and checks","Route history, timeline and speed","The app, Obscura, backup and help"};
- static readonly int[][] Groups={new[]{0},new[]{1,2,AutoPage},new[]{DnsPage,5,CheckPage},new[]{4,ActivityPage,3},new[]{6,ObscuraPage,BackupPage}};
+ static readonly string[] PlaceNames={"Overview","Profiles","Automation","Protection","Tests","Activity","Settings"},PlaceHints={"Your connection","Profiles and networks","Programs, schedules and changing exit","DNS, kill switch and entry servers","Privacy, sites and speed","Route history and timeline","The app, Obscura, backup and help"};
+ static readonly int[][] Groups={new[]{0},new[]{1,2},new[]{AutoPage},new[]{DnsPage,5},new[]{CheckPage,3},new[]{4,ActivityPage},new[]{6,ObscuraPage,BackupPage}};
  static readonly int[] NavOrder=Groups.SelectMany(g=>g).ToArray();
  static int GroupOf(int page){return Array.FindIndex(Groups,g=>g.Contains(page));}
  // As the sidebar and tabs name it, such as "Protection → Firewall".
  static string PathOf(int page){int g=GroupOf(page);return g<0 || Pages[page]==PlaceNames[g]?Pages[page]:PlaceNames[g]+" → "+Pages[page];}
  static readonly string[] Icons={"\U000F0274","\U000F02A4","\U000F0544","\U000F0EC4","\U000F0270","\U000F041C","\U000F0404","\U000F0254","\U000F0168","\U000F16C8","\U000F00C4","\U000F0274"};
- const string AnyExit="Fastest outside my country";
+ const string AnyExit="Exit outside my country";
  static readonly string[] Modes={"Abroad","Exclude","International","Local","Countries"};
  Window window;
  StackPanel content;
@@ -75,7 +75,7 @@ partial class Desktop {
    if(dnsFailed)msg+=", but its DNS was not applied. "+S(st,"dnsError");
    Note(msg,stage=="error" || dnsFailed || killFailed || (stage=="dns" && !Yes(st,"ok")));
    ObscuraDone(st);
-   if(stage=="dns" && page==DnsPage && S(st,"mode")=="speed"){FillSpeed();ShowSpeedRows();}
+   if(stage=="dns" && page==3 && S(st,"mode")=="speed"){FillSpeed();ShowSpeedRows();}
    if((stage=="firewall" || stage=="killswitch") && page==5)Open(5);
    if((stage=="connected" || stage=="speed") && page==3)Open(3);
    if((stage=="leak" || lastAction=="privacy") && page==CheckPage)FillPrivacy();
@@ -110,7 +110,7 @@ partial class Desktop {
   if(page==3 && benchmarkStep!=null){
    bool running=busy && (!Quiet || lastAction=="speed") && !disconnecting;
    benchmarkStep.Text=running?StageText():"";benchmarkBar.Visibility=benchmarkStep.Visibility=running?Visibility.Visible:Visibility.Collapsed;
-   if(running)Glide(benchmarkFill,benchmarkBar.Width*StageDone(),S(Stage(),"stage")=="connecting");else ResetBar(benchmarkFill);runBenchmark.IsEnabled=!busy;runSpeed.IsEnabled=!busy && ready && S(state,"state")=="connected";
+   if(running)Glide(benchmarkFill,benchmarkBar.Width*StageDone(),S(Stage(),"stage")=="connecting");else ResetBar(benchmarkFill);runBenchmark.IsEnabled=!busy;runSpeed.IsEnabled=dnsSpeed.IsEnabled=!busy && ready && S(state,"state")=="connected";
    if(mineServer!=S(state,"server"))ShowSpeed();
   }
   if(page==6)ShowLimit();
@@ -125,7 +125,7 @@ partial class Desktop {
   if(page==4 && Num(state,"sampleAt")!=historyTime)UpdateHistory();
  }
  string FooterText(){
-  string phase=S(state,"state"),network=S(state,"network"),next=phase=="disconnected"?NextRun(SchedulesIn(Value("Schedules")),DateTime.Now):"";
+  string phase=S(state,"state"),network=S(state,"network"),next=NextUp(SchedulesIn(Value("Schedules")),Num(state,"rotateAt"),DateTime.Now);
   // Overview says in large letters that it is disconnected.
   return (phase=="disconnected" && page==0?"":(phase==""?"Monitor active":char.ToUpperInvariant(phase[0])+phase.Substring(1))+"   ·   ")+(network==""?"No network":"Network: "+network)+(next==""?"":"   ·   "+next);
  }

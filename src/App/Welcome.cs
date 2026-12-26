@@ -35,7 +35,7 @@ partial class Desktop {
    go=(ready || preview) && HasObscura();
   }else if(step==1){
    Hint(box,"Traffic goes through two servers: an entry server from Obscura, then an exit server from Mullvad. Sites see the exit. "+(Os.Win?"Your country comes from Windows settings.":"Your country comes from your time zone."));
-   Option(box,"Fastest outside my country","The exit is abroad. Obscura picks the entry server nearest you.",wantRoute=="simple",()=>{wantRoute="simple";again();});
+   Option(box,AnyExit,"The exit is abroad. Obscura picks the entry server nearest you.",wantRoute=="simple",()=>{wantRoute="simple";again();});
    Option(box,"Both hops outside my country","No server in your own country is used. Usually a little slower.",wantRoute=="both",()=>{wantRoute="both";again();});
    Option(box,"Two different countries, both abroad","No single country sees both hops. Usually the slowest.",wantRoute=="apart",()=>{wantRoute="apart";again();});
   }else if(step==2){

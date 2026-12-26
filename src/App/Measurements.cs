@@ -39,6 +39,7 @@ partial class Desktop {
   withSpeed.Checked+=(o,e)=>Save("SpeedCompare",1);withSpeed.Unchecked+=(o,e)=>Save("SpeedCompare",0);
   benchmarkStep=Text(b,"",13,Muted);benchmarkStep.Margin=new Thickness(0,8,0,4);
   benchmarkBar=Bar(b,285,out benchmarkFill);benchmarkBar.Visibility=benchmarkStep.Visibility=Visibility.Collapsed;
+  DnsSpeedCard();
   if(rows.Count==0){Empty(content,"\U000F0EC4","No results yet","Test this exit or compare three to see latency and speed for each route.");return;}
   var table=Box(content);
   Text(table,"Recent measurements",17,White,true);Gap(table,8);
