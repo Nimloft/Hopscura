@@ -267,8 +267,6 @@ partial class Desktop {
    mapCard=Add(content,new Border{Background=B("#202022"),CornerRadius=new CornerRadius(12),BorderBrush=B("#333335"),BorderThickness=new Thickness(1),Padding=new Thickness(1),Margin=new Thickness(0,0,0,14)});
    map=new RouteMap{Height=172,IsHitTestVisible=false};mapCard.Child=map;RenderOptions.SetEdgeMode(map,EdgeMode.Unspecified);Named(map,"Map of your route");
   }
-  var actions=Find<StackPanel>("PageActions");
-  dns=Btn(actions,"Check privacy",RunPrivacy);dns.Margin=new Thickness(0);
   UpdateOverview();
  }
  // While disconnected, in the place of the route: what Connect will do, and how it went last time.
@@ -296,10 +294,14 @@ partial class Desktop {
   nextShown=show;
  }
  // The cities of a route. The number is there when the list has another exit in the same city.
- string RouteName(Map x,IEnumerable<string> exits){
-  string first,relay=S(x,"relay"),exit=S(x,"exit");relayCity.TryGetValue(relay,out first);var m=Regex.Match(exit,"^([a-z]{2}-[a-z]{3})-(.*?)([0-9]+)$");
-  var from=PlaceOf(first);var to=m.Success?PlaceOf(m.Groups[1].Value):null;
-  return (from==null?relay:from.Name)+" → "+(to==null?exit:to.Name+(exits.Any(e=>e!=exit && e.StartsWith(m.Groups[1].Value+"-"))?" "+m.Groups[3].Value:""));
+ string RouteName(Map x,IEnumerable<string> exits,IEnumerable<string> entries=null){return EntryName(S(x,"relay"),entries??new string[0])+" → "+ExitName(S(x,"exit"),exits);}
+ string EntryName(string relay,IEnumerable<string> entries){
+  string city,other;var from=relayCity.TryGetValue(relay,out city)?PlaceOf(city):null;
+  return from==null?relay:from.Name+(entries.Any(e=>e!=relay && relayCity.TryGetValue(e,out other) && other==city)?" "+Regex.Match(relay,"[0-9]*$").Value:"");
+ }
+ string ExitName(string exit,IEnumerable<string> exits){
+  var m=Regex.Match(exit,"^([a-z]{2}-[a-z]{3})-(.*?)([0-9]+)$");var to=m.Success?PlaceOf(m.Groups[1].Value):null;
+  return to==null?exit:to.Name+(exits.Any(e=>e!=exit && e.StartsWith(m.Groups[1].Value+"-"))?" "+m.Groups[3].Value:"");
  }
  // The number tells two servers in one city apart.
  static string FavouriteTitle(Map f,List<Map> all){
@@ -425,7 +427,8 @@ partial class Desktop {
   routeShown=RouteShown(state,busy && !disconnecting,routeShown) && !installingNow;
   routeCard.Visibility=routeShown?Visibility.Visible:Visibility.Collapsed;
   killCard.Visibility=Held && !installingNow?Visibility.Visible:Visibility.Collapsed;
-  offerCard.Visibility=Offer!=null && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
+  // Not while the internet is blocked: getting it back comes first.
+  offerCard.Visibility=Offer!=null && !Held && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   if(Offer!=null)offerText.Text=OfferText(Offer);
   portCard.Visibility=Port53(state,portHidden) && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   // One question at a time, and not where it cannot be used: with your network's own DNS.
@@ -476,11 +479,10 @@ partial class Desktop {
   toggle.Content=installingNow?(Outdated?(installing?"Updating…":"Update helper"):installing?"Setting up…":"Set up helper"):working?"Cancel":VpnActive?"Disconnect":"Connect";
   toggle.IsEnabled=working?Stoppable:!busy && !installing && (installingNow || phase=="disconnected" || ServiceOff(state) || VpnActive);
   OnBanner(toggle,toggle.Content as string!="Disconnect" && toggle.Content as string!="Cancel");
-  UpdateHops(on,working,installingNow);dns.IsEnabled=on && !busy && !installingNow;
-  dns.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;
+  UpdateHops(on,working,installingNow);
   bool filtered=S(policy,"only")!="" || S(policy,"exclude")!="",pinned=S(policy,"relay")!="";
-  filterNote.Text=LastProfile()!=""?"":pinned?"Entry server "+S(policy,"relay")+" is still chosen. Restore defaults under "+PathOf(5)+" to let Obscura pick.":filtered?"The entry server countries under "+PathOf(5)+" still apply.":"";
-  filterNote.Visibility=filterNote.Text==""?Visibility.Collapsed:Visibility.Visible;
+  filterNote.Text=LastProfile()!=""?"":pinned?"Entry server "+S(policy,"relay")+" is still chosen. Restore the defaults to let Obscura pick.":filtered?"Your entry server countries still apply.":"";
+  filterRow.Visibility=filterNote.Text==""?Visibility.Collapsed:Visibility.Visible;
   UpdateFavourites();
   UpdateMap();UpdateHare();
  }

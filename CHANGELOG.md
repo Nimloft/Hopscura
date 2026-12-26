@@ -1,5 +1,53 @@
 # Release notes
 
+## Hopscura 1.7.0
+
+Tells you when the VPN drops, puts things where you look for them, and fixes sixteen faults in 1.6.0. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+
+### New
+
+- **A notification when the VPN drops,** also with the kill switch off. Turn on **Show notifications** under **Settings → App**. Kill switch warnings always appear, also when notifications are off.
+- **Edit and Pause.** Programs and schedules can be edited, and a program can be paused, as schedules could already.
+- **Connect to an exit you measured.** **Tests → Speed** has a **Connect** button beside each exit it can still find.
+- **Change entry server rules where you see them.** **Change rules** under **Protection → Kill switch** opens the profile they come from. When rules still apply that are not part of what you chose, **Overview** has **See rules**.
+
+### Easier to find
+
+- **Automation** has its own place in the sidebar, with **Rules** and **Networks**. **Tests** holds **Checks** and **Speed**. **Ctrl+1** to **Ctrl+7** open the seven places.
+- **Your networks** is one list. Each network is on it once, whether it is linked, trusted or both, and **Undo** brings all of it back.
+- **Firewall** is now called **Kill switch**, because that is what most people look for there.
+- **DNS** has its own part in a profile's form, instead of being under **Advanced**.
+- **Settings → App** has the slow connection warning beside notifications, and the shortcuts last. A shortcut without keys says **Not set**.
+
+### Clearer
+
+- **The kill switch is amber on Overview while it is off.** On Windows, **Turn on** is beside it.
+- **While you are connected,** the connection settings on **Overview** are one line, with **Change** to open them.
+- **The bar at the bottom** says what happens next, such as a schedule or a change of exit.
+- **Route history** names cities instead of server codes. Its chart has a scale and says which time it covers.
+- **Privacy Mode** is now called **Don't ping servers to choose an exit**, which is what it does. The terminal keeps the old name and option.
+- **Names for profiles.** The form says which characters are allowed before you save.
+- **Check privacy** is no longer at the top of every page it was on. It is in **Tests → Checks**, and on **Overview** when this exit has not been checked.
+- The question about switching profile for a program waits while the kill switch is blocking the internet.
+- **Exit** in the tray menu is now **Quit Hopscura**, because an exit is also a server.
+- **Apply** on **DNS** can only be pressed when there is a change, and the welcome guide starts with the helper.
+
+### Fixed
+
+- **Terminal menu:** **D** and **G** no longer remove your entry server rules.
+- **Backups** include **Connect automatically on networks I have not trusted**.
+- **Entry server rules** can be restored, and Hopscura can be removed, after another program changed its firewall rule.
+- **`-AutoSwitch`** stays in the region of your profile, and no longer picks the exit that is failing.
+- **Schedules** also connect when Obscura's service has stopped.
+- **When a program with its own profile closes,** the connection from before comes back with its own rules, also if it was a favourite.
+- **A linked network** no longer reconnects you when its profile is already in use.
+- **Different countries for each hop** connects when one of the allowed entry countries has no server.
+- When going back after a failed switch gives another exit, Hopscura says so. It no longer says that the earlier connection is back.
+- Choosing an exit number that does not exist in the terminal is an error, instead of ending as if it worked.
+- A change to local network access that failed is no longer kept.
+- Time on the VPN is no longer counted twice after a file could not be saved.
+- What Hopscura says about reconnecting, the kill switch and the privacy check is right in more cases.
+
 ## Hopscura 1.6.0
 
 Written anew in C#, with DNS over QUIC on Windows, a profile for maximum privacy, and faster connections.

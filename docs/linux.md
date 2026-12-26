@@ -13,13 +13,13 @@ It is new, and has only been tested on Ubuntu 26.04 with GNOME. Other distributi
 
 ## Install or update
 
-1. Download `Hopscura-1.6.0-Linux-x64.tar.gz` and the `.sha256` file beside it into one folder.
+1. Download `Hopscura-1.7.0-Linux-x64.tar.gz` and the `.sha256` file beside it into one folder.
 2. Check the download, unpack it and run the installer:
 
 ```sh
-sha256sum -c Hopscura-1.6.0-Linux-x64.tar.gz.sha256
-tar xzf Hopscura-1.6.0-Linux-x64.tar.gz
-cd Hopscura-1.6.0-Linux-x64
+sha256sum -c Hopscura-1.7.0-Linux-x64.tar.gz.sha256
+tar xzf Hopscura-1.7.0-Linux-x64.tar.gz
+cd Hopscura-1.7.0-Linux-x64
 sudo ./install.sh
 ```
 
@@ -88,7 +88,7 @@ The providers are `obscura`, `cloudflare`, `quad9`, `dnssb`, `adguard`, `control
 
 - **Obscura's service is not running:** `sudo systemctl start obscura`
 - **Sites do not load after choosing a DNS provider:** choose **Use Obscura DNS** under **Protection → DNS**, or run `hopscura -DnsAction set -DnsSpec '{"provider":"obscura"}'`.
-- **You cannot connect after limiting entry servers:** run `hopscura -ClearRelayFilter`, or choose **Restore defaults** under **Protection → Firewall**.
+- **You cannot connect after limiting entry servers:** run `hopscura -ClearRelayFilter`, or choose **Restore defaults** under **Protection → Kill switch**.
 - **To report a problem:** use **Settings → Backup and help → Show diagnostics**. It has no names, addresses, servers or countries.
 
 ## Build it

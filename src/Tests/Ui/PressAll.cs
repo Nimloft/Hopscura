@@ -130,6 +130,72 @@ partial class Desktop {
    if(answer==0 && !Fake.Log.Any(l=>l.StartsWith("ask ") && l.Contains("|")))break;
   }
  }
+ // What 1.7.0 added.
+ void Added(Action<bool,string> want,Action<string> press,Func<string,Button> named,Action count){
+  Func<string,Button> by=n=>Targets().OfType<Button>().FirstOrDefault(b=>(AutomationProperties.GetName(b)??"")==n);
+  Action<string> hit=n=>{count();var b=by(n);if(b==null){want(false,"No button "+n+" on "+Pages[page]);return;}b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();};
+  Func<string,TextBox> box=n=>Under(content).OfType<TextBox>().First(t=>Shows(t) && (AutomationProperties.GetName(t)??"")==n);
+  Func<string,ComboBox> pick=n=>Under(content).OfType<ComboBox>().First(t=>Shows(t) && (AutomationProperties.GetName(t)??"")==n);
+  Func<string,bool> reads=n=>Under(content).OfType<TextBlock>().Any(t=>Shows(t) && t.Text==n);
+  Func<string,string,string> each=(key,part)=>string.Join(" ",Rows(Value(key)).Select(r=>S(r,part)));
+  // Which problem gets the notification.
+  Func<string,Map> with=json=>Parse(json);
+  foreach(var (json,down,dns,says) in new[]{("{\"state\":\"connected\"}",false,"",""),("{\"state\":\"connecting\",\"killSwitch\":\"off\"}",true,"","drop"),("{\"state\":\"connecting\",\"killSwitch\":\"off\"}",false,"",""),("{\"state\":\"connecting\",\"killSwitch\":\"blocking\"}",true,"","killswitch"),
+   ("{\"state\":\"connecting\",\"killSwitch\":\"ready\",\"killError\":\"x\"}",true,"","killdrop"),("{\"state\":\"connected\",\"killSwitch\":\"ready\",\"killError\":\"x\"}",false,"","killerror"),("{\"state\":\"unknown\"}",true,"No answer","drop"),("{\"state\":\"connected\",\"reason\":\"loss\"}",false,"No answer","loss"),("{\"state\":\"connected\"}",false,"No answer","dns")})
+   want(ProblemOf(with(json),down,dns)==says,"The notification for "+json+": "+ProblemOf(with(json),down,dns)+", not "+says);
+  // A question about a program waits until the internet is back.
+  if(scene=="blocked"){Fresh(0,0);want(Offer!=null && !Shows(offerCard) && Shows(killCard),"The question about a program is there while the internet is blocked");state["killSwitch"]="on";state["state"]="connected";UpdateOverview();Lay();want(Shows(offerCard)==!busy,"The question does not come back");}
+  // Programs: an edited rule keeps its place and stays paused. Cancel leaves nothing behind for the next one.
+  string rules="[{\"app\":\"a.exe\",\"profile\":\"Work\",\"auto\":true},{\"app\":\"b.exe\",\"profile\":\"Work\",\"auto\":false},{\"app\":\"c.exe\",\"profile\":\"Travel\",\"auto\":true}]";
+  if(Os.Win){
+   Action begin=()=>{Fresh(AutoPage,0);Save("AppProfiles",Json.Deserialize<object>(rules));Open(AutoPage);Lay();};
+   begin();hit("Pause b.exe");want(reads("Paused") && by("Resume b.exe")!=null && !Yes(AppRules(Value("AppProfiles"))[1],"on"),"A program cannot be paused");
+   hit("Edit b.exe");want(box("Program file name").Text=="b.exe" && pick("Profile for this program").SelectedItem as string=="Work" && named("Save changes")!=null,"Edit does not fill in the program");
+   box("Program file name").Text="z.exe";pick("Profile for this program").SelectedItem="Travel";press("Save changes");
+   want(each("AppProfiles","app")=="a.exe z.exe c.exe" && each("AppProfiles","profile")=="Work Travel Travel" && !Yes(AppRules(Value("AppProfiles"))[1],"on"),"The programs after an edit: "+Value("AppProfiles"));
+   hit("Resume z.exe");want(Yes(AppRules(Value("AppProfiles"))[1],"on"),"A program cannot be resumed");
+   hit("Edit z.exe");box("Program file name").Text="c.exe";press("Save changes");want(each("AppProfiles","app")=="a.exe c.exe","Editing one into another keeps both: "+each("AppProfiles","app"));
+   begin();hit("Edit a.exe");press("Cancel");press("Add program");want(box("Program file name").Text=="" && named("Save program")!=null,"Cancel leaves the program in the form");box("Program file name").Text="d.exe";press("Save program");want(each("AppProfiles","app")=="a.exe b.exe c.exe d.exe","Adding after Cancel: "+each("AppProfiles","app"));
+   begin();hit("Move c.exe up");want(each("AppProfiles","app")=="a.exe c.exe b.exe","Moving one up: "+each("AppProfiles","app"));
+  }
+  // Schedules: the same, and it keeps its ID, so one that ran today does not run again.
+  {Action begin=()=>{Fresh(AutoPage,0);Save("Schedules",Json.Deserialize<object>("[{\"id\":\"a1\",\"time\":\"09:00\",\"days\":\"1100000\",\"kind\":\"connect\",\"profile\":\"Work\",\"on\":false},{\"id\":\"a2\",\"time\":\"10:00\",\"days\":\"0000011\",\"kind\":\"dns\",\"provider\":\"quad9\",\"on\":true}]"));Open(AutoPage);Lay();};
+   begin();hit("Edit 09:00");want(box("Time").Text=="09:00" && pick("Scheduled profile").SelectedItem as string=="Work","Edit does not fill in the schedule");box("Time").Text="11:15";press("Save changes");
+   var now=SchedulesIn(Value("Schedules"));want(now.Count==2 && S(now[0],"id")=="a1" && S(now[0],"time")=="11:15" && S(now[0],"days")=="1100000" && S(now[0],"profile")=="Work" && !Yes(now[0],"on"),"The schedule after an edit: "+Value("Schedules"));
+   hit("Edit 10:00");press("Save changes");now=SchedulesIn(Value("Schedules"));want(S(now[1],"provider")=="quad9" && S(now[1],"kind")=="dns" && S(now[1],"days")=="0000011" && Yes(now[1],"on"),"Saving a DNS schedule without a change: "+Value("Schedules"));
+   begin();hit("Edit 10:00");press("Cancel");press("Add to schedule");want(box("Time").Text=="08:30" && pick("Scheduled profile").SelectedIndex==0 && named("Save schedule")!=null,"Cancel leaves the schedule in the form");}
+  // Networks: one line each, whether linked, trusted or both. Undo brings back both.
+  Fresh(2,0);Save("Networks",Json.Deserialize<object>("[{\"network\":\"Office\",\"profile\":\"Work\"},{\"network\":\"Hotel\",\"profile\":\"Travel\"}]"));Save("TrustedNetworks",new[]{"Office","Mum"});Open(2);Lay();
+  want(string.Join("|",Targets().OfType<Button>().Where(b=>b.Content as string=="Remove").Select(b=>AutomationProperties.GetName(b)))=="Remove Office|Remove Hotel|Remove Mum","The list of networks");
+  string links=Value("Networks"),safe=Value("TrustedNetworks");hit("Remove Office");want(each("Networks","network")=="Hotel" && string.Join(" ",Trusted())=="Mum","Removing a network leaves part of it");press("Undo");want(Value("Networks")==links && Value("TrustedNetworks")==safe,"Undo brings back only part of a network");
+  hit("Trust Hotel");want(string.Join(" ",Trusted())=="Office Mum Hotel" && by("Trust Hotel")==null,"Trusting a linked network: "+Value("TrustedNetworks"));hit("Stop trusting Office");want(string.Join(" ",Trusted())=="Mum Hotel" && Value("Networks")==links,"No longer trusting it: "+Value("TrustedNetworks"));
+  if(S(state,"network")!=""){press("Trust this network");want(Trusted().Contains("Home") && named("Trust this network")==null,"Trusting this network");}
+  // Entry server rules open in the profile they come from, where they are set.
+  Fresh(5,0);string from=RulesFrom();press("Change rules");Pump();Lay();want(page==1 && editor!=null && editor.Name==from,"Change rules opens "+(editor==null?"nothing":editor.Name)+", not "+from);editor=null;
+  Fresh(5,0);Fake.SetValue("HKEY_CURRENT_USER\\"+HK+"\\Profiles","Travel","{\"where\":\"International\",\"relay\":{\"only\":\"NL\",\"exclude\":\"\"}}");Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"LastProfile","\"Travel\"");press("Change rules");Pump();Lay();want(reads("Entry server only in (optional)"),"Change rules leaves the entry server closed");editor=null;
+  Fresh(0,0);policy=Parse("{\"exclude\":\"FR\"}");UpdateOverview();Lay();if(Shows(filterRow)){press("See rules");want(page==5,"See rules opens "+Pages[page]);}else want(scene=="setup" || LastProfile()!="","The rules that still apply are not mentioned");policy=new Map();
+  // The rule for names is there before saving.
+  Fresh(1,1);want(reads(NameRule),"A new profile does not say which names are allowed");box("Profile name").Text="Hotel Wi-Fi";Lay();want(Under(content).OfType<TextBlock>().First(t=>t.Text==NameRule).Foreground==B(Amber),"A name that is not allowed is not marked");editor=null;
+  Fresh(1,3);want(!reads(NameRule),"A name that is fine still gets the rule");editor=null;
+  // Speed: a measured exit can be connected to, by its own ID or the one in the saved list. Without either there is no button.
+  Catalog();File.WriteAllText(Path.Combine(dir,"catalog","exits.json"),"{\"exits\":[{\"id\":\"mullvad-fr-par-wg-001\",\"provider_id\":\"fr-par-wg-001\"}]}");
+  Action speed=()=>{Fresh(0,0);Save("Benchmarks",new[]{"nl-ams-wg-006|","ie-dub-wg-101|mullvad-ie-dub-wg-101","fr-par-wg-001|","de-fra-wg-402|"}.Select(x=>new Map{{"time",Now},{"relay","BRU-001"},{"exit",x.Split('|')[0]},{"id",x.Split('|')[1]},{"ms",30},{"failed",0},{"attempts",5}}).ToArray());Open(3);UpdatePage();Lay();};
+  speed();bool on=S(state,"state")=="connected";want(string.Join(" ",speedGo.Select(g=>g.Key))==(S(state,"server")==""?"":"nl-ams-wg-006 ")+"ie-dub-wg-101 fr-par-wg-001","Exits that can be connected to: "+string.Join(" ",speedGo.Select(g=>g.Key)));
+  if(on)want(speedGo[0].Value.Content as string=="In use" && !speedGo[0].Value.IsEnabled,"The exit in use can be connected to again");
+  if(ready && !busy)foreach(var (n,id) in new[]{("Connect to Dublin","mullvad-ie-dub-wg-101"),("Connect to Paris","mullvad-fr-par-wg-001")}){speed();hit(n);var sent=File.Exists(F("request.json"))?Parse(File.ReadAllText(F("request.json"))):new Map();want(S(sent,"action")=="connectExit" && S(sent,"exit")==id,n+" asks for "+Json.Serialize(sent));}
+  // Route history: cities, with the servers when pointing at them, and a title that fits the checks.
+  File.WriteAllLines(F("routes.ndjson"),new[]{"BRU-001 nl-ams-wg-006","BRU-002 nl-ams-wg-006","BRU-001 ie-dub-wg-101"}.Select((x,i)=>Json.Serialize(new Map{{"ms",30+i},{"time",Now-60000+i*20000},{"entry","BE"},{"country","NL"},{"relay",x.Split(' ')[0]},{"exit",x.Split(' ')[1]}})));
+  File.WriteAllText(Path.Combine(dir,"catalog","relays.json"),"[{\"id\":\"BRU-001\",\"country_code\":\"be\",\"city_code\":\"bru\"},{\"id\":\"BRU-002\",\"country_code\":\"be\",\"city_code\":\"bru\"}]");cities=null;
+  Open(4);Lay();foreach(var x in Folded())((Action)x.Tag)();Lay();var lines=reachRows.Children.OfType<Grid>().Select(g=>(TextBlock)g.Children[1]).ToList();
+  want(string.Join("|",lines.Select(t=>t.Text))=="Brussels 001 → Dublin|Brussels 002 → Amsterdam|Brussels 001 → Amsterdam" && lines[0].ToolTip as string=="BRU-001 → ie-dub-wg-101","The routes: "+string.Join("|",lines.Select(t=>t.Text)));
+  want(historyTitle.Text=="Latency in the last minute" && scaleTop.Text=="50 ms" && scaleHalf.Text=="25","The chart: "+historyTitle.Text+" "+scaleTop.Text+" "+scaleHalf.Text);
+  Directory.Delete(Path.Combine(dir,"catalog"),true);File.Delete(F("routes.ndjson"));cities=null;relayCity.Clear();
+  foreach(var (n,ago,says) in new[]{(60,1180000L,"Latency in the last 20 minutes"),(60,30000000L,"Latency in the latest 60 checks"),(1,5000L,"Latency in the last minute"),(1,9000000L,"Latency in the latest check"),(9,170000L,"Latency in the last 3 minutes")})want(HistoryTitle(n,Now-ago,Now)==says,"The title of the chart: "+HistoryTitle(n,Now-ago,Now)+", not "+says);
+  foreach(var (most,top) in new[]{(31.0,50.0),(50,50),(51,100),(180,200),(500,500),(730,1000)})want(ScaleTop(most)==top,"The scale for "+most+" ms: "+ScaleTop(most));
+  // Shortcuts that are not set say so.
+  if(Os.Win){Fresh(6,0);Save("Hotkeys",new Map{{"connect","Ctrl+Alt+H"}});Open(6);Lay();want(Under(content).OfType<TextBlock>().Count(t=>Shows(t) && t.Text=="Not set")==ShortcutIds.Length-1,"Empty shortcuts do not say that they are not set");}
+  editor=null;Fake.Answer=-1;
+ }
  string before,after;
  void Around(Action a){notice.Text="";before=Look();a();Pump();
   // What follows once Windows has asked for permission.
@@ -232,7 +298,7 @@ partial class Desktop {
   // So can an entry of every other list, in its place, until the list changes or the page is left.
   foreach(var (key,at,raw,label) in new[]{("AppProfiles",AutoPage,"[{\"app\":\"a.exe\",\"profile\":\"Work\",\"auto\":true},{\"app\":\"b.exe\",\"profile\":\"Work\",\"auto\":false},{\"app\":\"c.exe\",\"profile\":\"Travel\",\"auto\":true}]","Remove b.exe"),
    ("Schedules",AutoPage,"[{\"id\":\"a1\",\"time\":\"09:00\",\"days\":\"1100000\",\"kind\":\"connect\",\"profile\":\"Work\",\"on\":true},{\"id\":\"a2\",\"time\":\"07:00\",\"days\":\"0010000\",\"kind\":\"connect\",\"profile\":\"\",\"on\":false}]","Remove 07:00"),
-   ("Networks",2,"[{\"network\":\"Home\",\"profile\":\"Work\"},{\"network\":\"Office\",\"profile\":\"Travel\"}]","Remove Office"),("TrustedNetworks",2,"[\"One\",\"Two\",\"Three\"]","Remove trusted Two")}){
+   ("Networks",2,"[{\"network\":\"Home\",\"profile\":\"Work\"},{\"network\":\"Office\",\"profile\":\"Travel\"}]","Remove Office"),("TrustedNetworks",2,"[\"One\",\"Two\",\"Three\"]","Remove Two")}){
    Action again=()=>{Fresh(at,0);Save(key,Json.Deserialize<object>(raw));Open(at);Lay();};
    Action drop2=()=>{pressed++;var b=Targets().OfType<Button>().FirstOrDefault(x=>(AutomationProperties.GetName(x)??"")==label);want(b!=null,"No button "+label);if(b==null)return;b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();};
    again();string full=Value(key),page0=Look();drop2();string less=Value(key);want(less!=full && named("Undo")!=null,"Removing from "+key+" offers no Undo");
@@ -241,6 +307,7 @@ partial class Desktop {
    again();drop2();Open(0);Open(at);Lay();want(named("Undo")==null && Value(key)==less,"Undo in "+key+" stays after leaving the page");
    again();drop2();Save(key,new object[0]);Open(at);Lay();want(named("Undo")==null,"Undo in "+key+" stays after the list changed");
   }
+  Added(want,press,named,()=>pressed++);
   // One country at a time: a double-click or a second Enter adds nothing else, and an empty field has no country ready.
   Fresh(1,3);{
    var search=content.GetVisualDescendants().OfType<TextBox>().First(x=>AutomationProperties.GetName(x)=="Never use on either hop");var spot=search.GetVisualAncestors().OfType<StackPanel>().First(x=>x.Children.OfType<Popup>().Any());
@@ -297,8 +364,8 @@ partial class Desktop {
    want(OfferText(new Map{{"app","game.exe"},{"profile",""},{"city","Oslo"},{"opened",false}})=="game.exe has closed. Switch back to your exit in Oslo?","The question about going back to a favourite");
    Fresh(0,0);Save("NetworkGuard",1);var kept1=ReadBackup(BackupText(new KeyValuePair<string,Map>[0],new List<Map>(),Value));want(S(kept1.Settings,"NetworkGuard")=="1","A backup leaves out connecting on networks that are not trusted");
   }
-  // The menu on Firewall.
-  foreach(string item in new[]{"Update server list","Restore defaults"}){string name=item;pressed++;Report1("Firewall",name,()=>{Fresh(5,0);var drop=(ContextMenu)Under(content).OfType<Button>().Select(b=>b.DataContext).First(x=>x is ContextMenu);Around(()=>drop.Items.OfType<MenuItem>().First(x=>x.Header as string==name).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));},false);}
+  // The menu beside the blocked entry servers.
+  foreach(string item in new[]{"Update server list","Restore defaults"}){string name=item;pressed++;Report1("Kill switch",name,()=>{Fresh(5,0);var drop=(ContextMenu)Under(content).OfType<Button>().Select(b=>b.DataContext).First(x=>x is ContextMenu);Around(()=>drop.Items.OfType<MenuItem>().First(x=>x.Header as string==name).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)));},false);}
   // The kill switch goes back after a no, and shows what was asked for after a yes.
   if(Os.Win && (scene=="connected" || scene=="disconnected"))foreach(int answer in new[]{-1,0}){
    Fresh(5,0);Fake.Answer=answer;killBox.IsChecked=true;Pump();want((killBox.IsChecked==true)==(answer==0) && File.Exists(F("request.json"))==(answer==0),"The kill switch after answer "+answer);
@@ -436,7 +503,7 @@ partial class Desktop {
   Func<int,Key,ModifierKeys,int> go=(p,k,m)=>{Fresh(p,0);OnKey(k,m,k==Key.Tab);return page;};
   want(go(0,Key.D2,ModifierKeys.Control)==1 && go(0,Key.D3,ModifierKeys.Control)==AutoPage && go(0,Key.D5,ModifierKeys.Control)==CheckPage && go(0,Key.D7,ModifierKeys.Control)==6 && go(6,Key.NumPad1,ModifierKeys.Control)==0,"Ctrl and a number opens page "+page);
   want(go(0,Key.D8,ModifierKeys.Control)==0 && go(0,Key.D2,ModifierKeys.None)==0 && go(0,Key.D2,ModifierKeys.Control|ModifierKeys.Alt)==0,"Another key opens page "+page);
-  want(go(1,Key.Tab,ModifierKeys.Control)==2 && go(2,Key.Tab,ModifierKeys.Control)==1 && go(CheckPage,Key.Tab,ModifierKeys.Control|ModifierKeys.Shift)==3 && go(AutoPage,Key.Tab,ModifierKeys.Control)==AutoPage && go(0,Key.Tab,ModifierKeys.Control)==0 && go(1,Key.Tab,ModifierKeys.None)==1,"Ctrl+Tab opens page "+page);
+  want(go(AutoPage,Key.Tab,ModifierKeys.Control)==2 && go(2,Key.Tab,ModifierKeys.Control)==AutoPage && go(CheckPage,Key.Tab,ModifierKeys.Control|ModifierKeys.Shift)==3 && go(1,Key.Tab,ModifierKeys.Control)==1 && go(0,Key.Tab,ModifierKeys.Control)==0 && go(1,Key.Tab,ModifierKeys.None)==1,"Ctrl+Tab opens page "+page);
   Fresh(1,3);OnKey(Key.Escape,ModifierKeys.None,false);want(editor==null && page==1 && named("New profile")!=null,"Esc does not leave the form");
   foreach(var way in new[]{Key.Escape,Key.D1}){
    Fresh(1,3);Under(content).OfType<TextBox>().First().Text="Trip";Fake.Log.Clear();Fake.Answer=-1;OnKey(way,way==Key.Escape?ModifierKeys.None:ModifierKeys.Control,false);
@@ -446,7 +513,7 @@ partial class Desktop {
   Fresh(0,0);var hits=Everything().Select(h=>h.Title).ToList();
   foreach(var h in hits){pressed++;string title=h;Report1("Search",title,()=>{Fresh(0,0);var hit=Everything().First(x=>x.Title==title);Around(()=>Safe(hit.Go));},title=="Overview");}
   Func<Forms.ToolStripItemCollection> menu=()=>{var m=new Forms.ToolStripItemCollection();FillTray(m);return m;};
-  Func<Forms.ToolStripItemCollection,List<Forms.ToolStripItem>> flat=m=>m.Cast<Forms.ToolStripItem>().SelectMany(x=>new[]{x}.Concat(x is Forms.ToolStripMenuItem?((Forms.ToolStripMenuItem)x).DropDownItems.Cast<Forms.ToolStripItem>():new Forms.ToolStripItem[0])).Where(x=>x.Enabled && !(x is Forms.ToolStripSeparator) && !(x is Forms.ToolStripMenuItem && ((Forms.ToolStripMenuItem)x).DropDownItems.Count>0) && !new[]{"Exit","Show Hopscura","Mini window","Set up Hopscura"}.Contains(x.Text)).ToList();
+  Func<Forms.ToolStripItemCollection,List<Forms.ToolStripItem>> flat=m=>m.Cast<Forms.ToolStripItem>().SelectMany(x=>new[]{x}.Concat(x is Forms.ToolStripMenuItem?((Forms.ToolStripMenuItem)x).DropDownItems.Cast<Forms.ToolStripItem>():new Forms.ToolStripItem[0])).Where(x=>x.Enabled && !(x is Forms.ToolStripSeparator) && !(x is Forms.ToolStripMenuItem && ((Forms.ToolStripMenuItem)x).DropDownItems.Count>0) && !new[]{"Quit Hopscura","Show Hopscura","Mini window","Set up Hopscura"}.Contains(x.Text)).ToList();
   foreach(var text in flat(menu()).Select(x=>x.Text).ToList()){pressed++;string t=text;Report1("Tray",t,()=>{Fresh(0,0);var item=flat(menu()).First(x=>x.Text==t);Around(()=>item.Click(null,null));},false);}
   Report1("Mini window","main button",()=>{Fresh(0,0);MiniCard(()=>{},()=>{});Around(()=>miniGo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));},false);
   for(int n=1;n<=ShortcutIds.Length;n++){int k=n;pressed++;Report1("Shortcut",ShortcutNames[k-1],()=>{Fresh(0,0);bool h=false;Around(()=>OnShortcut(IntPtr.Zero,0x0312,new IntPtr(k),IntPtr.Zero,ref h));},false);}

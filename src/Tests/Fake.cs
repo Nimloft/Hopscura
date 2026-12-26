@@ -30,6 +30,8 @@ public sealed class FakePlatform:Platform {
  public override DateTime Now {get{return Start.AddSeconds(Seconds);}}
  public override long Ticks {get{return (long)(Seconds*1000);}}
  public override void Sleep(int ms){if(ms>0)Seconds+=ms/1000.0;}
+ // Never over the real connection.
+ public double? Rate;public override double? Download(string from,int mb){return Rate;} public override double? Upload(string from,int mb){return Rate;}
  public override bool ObscuraInstalled(){return ServiceNow!="missing";}
  public override string Service(){Step("service");return ServiceNow;}
  public override void StartService(){Step("start");ServiceNow="running";}

@@ -20,7 +20,7 @@ partial class Desktop {
   menu.Add(new Forms.ToolStripMenuItem(TrayStatus().Replace("&","&&")){Enabled=false});
   menu.Add(new Forms.ToolStripSeparator());
   if(Held)menu.Add(Os.Win?"Turn off kill switch":"Disconnect",null,(o,e)=>FromTray(KillOff));
-  if(Offer!=null)menu.Add(OfferText(Offer).Replace("&","&&"),null,(o,e)=>FromTray(()=>Answer(true)));
+  if(Offer!=null && !Held)menu.Add(OfferText(Offer).Replace("&","&&"),null,(o,e)=>FromTray(()=>Answer(true)));
   bool on=S(state,"state")=="connected",idle=ready && !busy && !installing;
   if(!ready)menu.Add(Outdated?"Update the helper":"Set up Hopscura",null,(o,e)=>Restore());
   else if(busy)menu.Add("Cancel",null,(o,e)=>FromTray(CancelJob)).Enabled=Stoppable;
@@ -38,7 +38,7 @@ partial class Desktop {
   menu.Add("Show Hopscura",null,(o,e)=>Restore());
   if(OfficialOpen)menu.Add("Close the Obscura app",null,(o,e)=>FromTray(CloseOfficial)).ToolTipText="Keeps the VPN connected";
   menu.Add("Mini window",null,(o,e)=>FromTray(()=>ShowMini(true)));
-  menu.Add("Exit",null,(o,e)=>Quit());
+  menu.Add("Quit Hopscura",null,(o,e)=>Quit());
  }
  void Submenu(Forms.ToolStripItemCollection menu,string title,bool enabled,IEnumerable<KeyValuePair<string,Action>> items,string current){
   var parent=new Forms.ToolStripMenuItem(title){Enabled=enabled};

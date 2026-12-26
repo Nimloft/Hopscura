@@ -170,7 +170,7 @@ public sealed partial class Engine {
   step("download");var down=P.Download(source,25);step("upload");var up=P.Upload(source,10);
   var after=State();if(!after.On || after.ExitId!=s.ExitId)throw new Exception("The connection changed during the test. Try again.");
   if(down==null && up==null)throw new Exception("The speed test server did not answer. It may be refusing this exit.");
-  var sample=Sample(s,got);sample["down"]=Js.Of(down);sample["up"]=Js.Of(up);AddBenchmark(sample);
+  var sample=Sample(s,got);sample["down"]=Js.Of(down);sample["up"]=Js.Of(up);sample["id"]=s.ExitId;AddBenchmark(sample);
   string text=s.Server+": "+(down==null?"download failed":down+" Mbps down")+", "+(up==null?"upload failed":up+" Mbps up");
   Say(text,"good");Status("speed",("server",s.Server),("city",s.ExitCity),("down",down),("up",up),("ms",sample.N("ms")),("text",text));
  }

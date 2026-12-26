@@ -49,11 +49,11 @@ partial class Desktop {
    :Found("look","Some DNS lookups go somewhere else","A server you did not choose also answered. A browser with its own secure DNS setting can cause this.","DNS settings",dnsPage));
   list.Add(ipv6=="none"?Found("ok","Nothing can leak over IPv6","This connection has no IPv6 route.")
    :ipv6=="vpn"?Found("ok","IPv6 goes through the VPN","Sites see your exit's IPv6 address.")
-   :ipv6=="leak"?Found("look","IPv6 is going around the VPN",Os.Win?"Turn on the kill switch, which blocks it, or turn IPv6 off for your network adapter in Windows.":"Obscura should block that. Reconnect, then check again.",Os.Win?"Firewall":"Reconnect",Os.Win?firewall:Reconnect)
+   :ipv6=="leak"?Found("look","IPv6 is going around the VPN",Os.Win?"Turn on the kill switch, which blocks it, or turn IPv6 off for your network adapter in Windows.":"Obscura should block that. Reconnect, then check again.",Os.Win?"Kill switch":"Reconnect",Os.Win?firewall:Reconnect)
    :Found("look","IPv6 could not be checked","IPv6 works here, but Mullvad's test did not answer three times. Run the check again later."));
-  list.Add(S(state,"killError")!=""?Found("look","The kill switch is not working",S(state,"killError"),"Firewall",firewall)
+  list.Add(S(state,"killError")!=""?Found("look","The kill switch is not working",S(state,"killError"),"Kill switch",firewall)
    :kill=="On" || kill=="Blocking" || kill=="Ready"?Found("ok","The kill switch is on","If the VPN drops, only Obscura can use the internet.")
-   :Found("info","The kill switch is off","If the VPN drops, programs use your normal connection.","Firewall",firewall));
+   :Found("info","The kill switch is off","If the VPN drops, programs use your normal connection.","Kill switch",firewall));
   return list;
  }
  static string Verdict(List<Finding> all){int n=all.Count(f=>f.Level=="look");return n==0?"Everything checked is private":n==1?"One thing to look at":n+" things to look at";}

@@ -339,7 +339,7 @@ public sealed partial class Engine {
      st.Speed=P.Download(source,mb);double? up=r.CompareSpeed?P.Upload(source,10):null;sample["down"]=Js.Of(st.Speed);sample["up"]=Js.Of(up);
      speed=st.Speed==null?"  |  speed test failed":"  |  "+st.Speed+" Mbps"+(up==null?"":" down, "+up+" up");
     }
-    AddBenchmark(sample);Say("  "+string.Join(" ",got.Select(x=>x==null?"fail":x.Value.ToString("F0")))+" ms  |  relay "+s.EntryId+speed);
+    sample["id"]=s.ExitId;AddBenchmark(sample);Say("  "+string.Join(" ",got.Select(x=>x==null?"fail":x.Value.ToString("F0")))+" ms  |  relay "+s.EntryId+speed);
     if(st.Ms.Count>0){double m=Math.Round(Net.Median(st.Ms));if(best==null || m<best){best=m;bestServer=row.Exit.Name;}}
    }
    CheckCancel();                                          // Cancelled during the last visit. Otherwise the last exit would be kept if it won.

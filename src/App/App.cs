@@ -17,13 +17,13 @@ partial class Desktop {
  const string Job="Hopscura";
  const string Accent="#FF7745", Peach="#FFC7B2", Good="#91DDB1", Muted="#B5B2B4", White="#F8F7F6", Amber="#FFC281";
  static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
- static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Route history","Firewall","App","DNS","Automation","Checks","Timeline","Welcome","Obscura","Backup and help"};
+ static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Route history","Kill switch","App","DNS","Rules","Checks","Timeline","Welcome","Obscura","Backup and help"};
  // The sidebar's places. One with several pages shows them as tabs.
- static readonly string[] PlaceNames={"Overview","Profiles","Automation","Protection","Tests","Activity","Settings"},PlaceHints={"Your connection","Profiles and networks","Programs, schedules and changing exit","DNS, kill switch and entry servers","Privacy, sites and speed","Route history and timeline","The app, Obscura, backup and help"};
- static readonly int[][] Groups={new[]{0},new[]{1,2},new[]{AutoPage},new[]{DnsPage,5},new[]{CheckPage,3},new[]{4,ActivityPage},new[]{6,ObscuraPage,BackupPage}};
+ static readonly string[] PlaceNames={"Overview","Profiles","Automation","Protection","Tests","Activity","Settings"},PlaceHints={"Your connection","Routes saved under a name","Programs, schedules, networks and changing exit","DNS, kill switch and entry servers","Privacy, sites and speed","Route history and timeline","The app, Obscura, backup and help"};
+ static readonly int[][] Groups={new[]{0},new[]{1},new[]{AutoPage,2},new[]{DnsPage,5},new[]{CheckPage,3},new[]{4,ActivityPage},new[]{6,ObscuraPage,BackupPage}};
  static readonly int[] NavOrder=Groups.SelectMany(g=>g).ToArray();
  static int GroupOf(int page){return Array.FindIndex(Groups,g=>g.Contains(page));}
- // As the sidebar and tabs name it, such as "Protection → Firewall".
+ // As the sidebar and tabs name it, such as "Protection → Kill switch".
  static string PathOf(int page){int g=GroupOf(page);return g<0 || Pages[page]==PlaceNames[g]?Pages[page]:PlaceNames[g]+" → "+Pages[page];}
  static readonly string[] Icons={"\U000F0274","\U000F02A4","\U000F0544","\U000F0EC4","\U000F0270","\U000F041C","\U000F0404","\U000F0254","\U000F0168","\U000F16C8","\U000F00C4","\U000F0274"};
  const string AnyExit="Exit outside my country";
@@ -111,7 +111,7 @@ partial class Desktop {
    bool running=busy && (!Quiet || lastAction=="speed") && !disconnecting;
    benchmarkStep.Text=running?StageText():"";benchmarkBar.Visibility=benchmarkStep.Visibility=running?Visibility.Visible:Visibility.Collapsed;
    if(running)Glide(benchmarkFill,benchmarkBar.Width*StageDone(),S(Stage(),"stage")=="connecting");else ResetBar(benchmarkFill);runBenchmark.IsEnabled=!busy;runSpeed.IsEnabled=dnsSpeed.IsEnabled=!busy && ready && S(state,"state")=="connected";
-   if(mineServer!=S(state,"server"))ShowSpeed();
+   if(mineServer!=S(state,"server"))ShowSpeed();UpdateSpeedGo();
   }
   if(page==6)ShowLimit();
   if(page==ObscuraPage)UpdateObscura();
@@ -133,8 +133,8 @@ partial class Desktop {
  bool Open(int index){
   if(!MayLeave())return false;
   bool inside=content.IsKeyboardFocusWithin;
-  if(dropped!=null && (index!=page || Value(dropped.Key)!=dropped.After))dropped=null;
-  undoDrop=null;editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
+  if(dropped!=null && (index!=page || !dropped.Keys.Select(Value).SequenceEqual(dropped.After)))dropped=null;
+  undoDrop=null;editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;speedGo.Clear();map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
   Find<StackPanel>("PageActions").Children.Clear();
   page=index;setup.Content=Outdated?"Update helper":"Set up helper";setup.Visibility=ready || preview || index==0 || index==WelcomePage?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
   int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
@@ -160,9 +160,9 @@ partial class Desktop {
  StackPanel chips;Button dnsChip;DockPanel advice;
  TextBox slowPercent,slowExtra;
  StackPanel latencyColumn;
- Button toggle,switchRoute,switchCity,dns,addFavourite,runBenchmark,runSpeed;
+ Button toggle,switchRoute,switchCity,addFavourite,runBenchmark,runSpeed;
  bool welcomeReady;
- TextBlock benchmarkStep,filterNote;
+ TextBlock benchmarkStep,filterNote;DockPanel filterRow;
  Border progress,progressFill,benchmarkBar,benchmarkFill;
  StackPanel favouriteList;
  string favouriteLook;

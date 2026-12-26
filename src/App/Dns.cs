@@ -211,7 +211,6 @@ partial class Desktop {
   foreach(var b in new[]{"ad:Ads","tracker:Trackers","malware:Malware","adult:Adult sites","gambling:Gambling","socialMedia:Social media"}){
    var box=Check(grid,b.Split(':')[1],false);box.Margin=new Thickness(0,6,b.StartsWith("ad:") || b.StartsWith("malware") || b.StartsWith("gambling")?16:0,6);blocks[b.Split(':')[0]]=box;
   }
-  Btn(Find<StackPanel>("PageActions"),"Check privacy",RunPrivacy).Margin=new Thickness(0);
   UpdateDns();
  }
  // On Tests, with the other speed tests.
@@ -454,7 +453,7 @@ partial class Desktop {
   }
  }
  static DnsField DnsPicker(Panel p,Map saved){
-  Label(p,"DNS");
+  Label(p,"Provider");
   var f=new DnsField{Pick=new DnsPick(p,p,S(saved,"provider"),"DNS for this profile",false,new Preset("","Keep whatever DNS is set","",""))};
   var own=Add(p,new StackPanel());var pair=Columns(own,2);
   f.Id=Input(Add(pair,new StackPanel()),"Profile or resolver ID",S(saved,"id"));

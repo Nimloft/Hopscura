@@ -71,7 +71,7 @@ public sealed class Automation {
   // Follow a rename at once. Another profile may take the old name before the program closes.
   if(!string.IsNullOrEmpty(back))back=e.ProfileNow(back);
   if(pending!=null)pending.Profile=e.ProfileNow(pending.Profile);
-  var rules=user.Rows("AppProfiles");
+  var rules=user.Rows("AppProfiles").Where(r=>!r.IsFalse("on")).ToList();      // A paused one counts as removed.
   if(rules.Count>0 && (now-runningAt).TotalSeconds>=5){running=p.Programs();runningAt=now;}
   var rule=rules.Count>0?Rule(rules,running):null;string app=rule.S("app");
   // While Obscura is connecting, it is too early to say. The same goes for a program that closes then.

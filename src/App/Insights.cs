@@ -45,7 +45,7 @@ partial class Desktop {
   var key=Line(box);key.Margin=new Thickness(0,8,0,0);
   foreach(var k in new[]{Accent+"|On the VPN","#4B484C|Not on the VPN"}){Add(key,new Border{Width=10,Height=10,CornerRadius=new CornerRadius(2),Background=B(k.Split('|')[0]),Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});Text(key,k.Split('|')[1],12,Muted).Margin=new Thickness(0,0,18,0);}
   var top=TopExits(days);
-  if(top.Length>0){Label(box,"Most used exits");foreach(var e in top){var line=Add(box,new DockPanel{Margin=new Thickness(0,2,0,2)});var time=Text(line,Span(e.Value),13,White);DockPanel.SetDock(time,Dock.Right);Mono(line,e.Key,White);}}
+  if(top.Length>0){Label(box,"Most used exits");foreach(var e in top){var line=Add(box,new DockPanel{Margin=new Thickness(0,2,0,2)});var time=Text(line,Span(e.Value),13,White);DockPanel.SetDock(time,Dock.Right);Text(line,ExitName(e.Key,top.Select(x=>x.Key)),13,White).ToolTip=e.Key;}}
  }
 
  static readonly string[] Parts={"00–04","04–08","08–12","12–16","16–20","20–24"};
@@ -68,16 +68,16 @@ partial class Desktop {
   string look=Value("ExitHours");if(look==hourLook)return;
   hourLook=look;var box=hourRows;box.Children.Clear();var rows=ByHour(Rows(look));
   if(rows.Count==0){Hint(box,"Appears after about five minutes on an exit. It takes a few days to be useful.");return;}
-  Action<string,string[],Func<int,string>,bool> row=(name,cells,color,heading)=>{
+  Action<string,string,string[],Func<int,string>,bool> row=(name,server,cells,color,heading)=>{
    var g=Add(box,new Grid{Margin=new Thickness(0,6,0,6)});
    for(int i=0;i<7;i++){
     g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(i==0?2:1,GridUnitType.Star)});
-    var t=Text(g,i==0?name:cells[i-1],heading?12:13,i==0?(heading?Muted:White):color(i-1),heading);Grid.SetColumn(t,i);
+    var t=Text(g,i==0?name:cells[i-1],heading?12:13,i==0?(heading?Muted:White):color(i-1),heading);Grid.SetColumn(t,i);if(i==0)t.ToolTip=server;
    }
    Add(box,new Border{Height=1,Background=B("#333335")});
   };
-  row("Exit",Parts,i=>Muted,true);
-  foreach(var item in rows){var p=item.Value;row(item.Key,p.Select(x=>x==null?"—":Math.Round(Real(x,"ms"))+" ms").ToArray(),i=>p[i]==null?Muted:SlowPart(p,i)?Amber:White,false);}
+  row("Exit",null,Parts,i=>Muted,true);
+  foreach(var item in rows){var p=item.Value;row(ExitName(item.Key,rows.Select(x=>x.Key)),item.Key,p.Select(x=>x==null?"—":Math.Round(Real(x,"ms"))+" ms").ToArray(),i=>p[i]==null?Muted:SlowPart(p,i)?Amber:White,false);}
  }
 
  // ---- Route map

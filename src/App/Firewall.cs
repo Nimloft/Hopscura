@@ -12,8 +12,14 @@ using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 using Forms=System.Windows.Forms;
 
-// The Firewall page.
+// Protection → Kill switch, with the entry servers that are blocked.
 partial class Desktop {
+ // The rules are those of the profile the connection was made with, or else of the one Connect uses.
+ string RulesFrom(){string now=InUse();return now!="" && All().Contains(now)?now:LastProfile()==""?Mine:LastProfile();}
+ void ChangeRules(){
+  string name=RulesFrom();if(!Open(1))return;
+  EditProfile(name);var p=IsMine(name)?MineNow():Profile(name);Reveal(RouteOf(p)>1 || S(Val(p,"relay") as Map,"id")!=""?"Entry server":"Never use on either hop");
+ }
  void Firewall(){
   KillCard();
   var b=Box(content);
@@ -24,6 +30,7 @@ partial class Desktop {
   Metric(limits,"\U000F0144","Allowed countries").Text=CountryNames(S(policy,"only"),"Any");
   Metric(limits,"\U000F01C0","Avoided countries").Text=CountryNames(S(policy,"exclude"),"None");
   Metric(limits,"\U000F15E0","Entry server").Text=S(policy,"relay")!=""?S(policy,"relay"):S(policy,"skip")!=""?"Not "+S(policy,"skip").Replace(",",", ")+" for now":"Fastest";
+  Hint(b,"These come from the profile you connect with. After changing them in "+Shown(RulesFrom())+", connect with it again.");
   Gap(b);
   var actions=Line(b);
   Action<string> run=m=>{
@@ -31,7 +38,8 @@ partial class Desktop {
    if(m=="reset" && !Ask("Restore the defaults? This unblocks every entry server, and turns off different countries and strict mode.","Restore"))return;
    Send(new Map{{"action","firewall"},{"mode",m}});
   };
-  Btn(actions,"Check blocked servers",()=>run("inspect"),true);
+  Btn(actions,"Change rules",ChangeRules,true);
+  Btn(actions,"Check blocked servers",()=>run("inspect"));
   MenuButton(actions,"More","More for blocked entry servers",new[]{"Update server list","Restore defaults"},i=>run(i==0?"refresh":"reset"));
   var report=Parse(Value("FirewallReport"));
   if(report.Count==0){var none=Text(b,"Not checked yet. Check blocked servers to see which ones Obscura cannot use.",13,Muted);none.Margin=new Thickness(0,12,0,0);return;}

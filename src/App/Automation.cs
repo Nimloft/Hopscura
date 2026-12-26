@@ -13,7 +13,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 partial class Desktop {
  const int AutoPage=8;
  static readonly string AppPattern=Os.Win?@"\A[^\\/:*?""<>|]{1,100}\.exe\z":@"\A[^\\/:*?""<>|]{1,100}\z",NamePattern=@"\A[a-zA-Z0-9_-]{1,32}\z",TimePattern=@"\A([01][0-9]|2[0-3]):[0-5][0-9]\z";
- static List<Map> AppRules(string raw){return Rows(raw).Where(r=>Regex.IsMatch(S(r,"app"),AppPattern) && Regex.IsMatch(S(r,"profile"),NamePattern)).Take(20).Select(r=>new Map{{"app",S(r,"app")},{"profile",S(r,"profile")},{"auto",Yes(r,"auto")}}).ToList();}
+ static List<Map> AppRules(string raw){return Rows(raw).Where(r=>Regex.IsMatch(S(r,"app"),AppPattern) && Regex.IsMatch(S(r,"profile"),NamePattern)).Take(20).Select(r=>new Map{{"app",S(r,"app")},{"profile",S(r,"profile")},{"auto",Yes(r,"auto")},{"on",!Equals(Val(r,"on"),false)}}).ToList();}
  static bool ScheduleDns(string id){return id!="network" && Known(id);}
  static List<Map> SchedulesIn(string raw){
   return Rows(raw).Where(r=>Regex.IsMatch(S(r,"id"),@"\A[a-z0-9]{1,16}\z") && Regex.IsMatch(S(r,"time"),TimePattern) && Regex.IsMatch(S(r,"days"),@"\A[01]{7}\z")
@@ -56,17 +56,18 @@ partial class Desktop {
   ProgramCard();ScheduleCard();RotationCard();
  }
  // The entry removed last from one of the lists can be put back, until its page is left or that list changes again.
- sealed class Dropped {public string Key,Before,After,Says;public int At;}
+ sealed class Dropped {public string Key,Says;public string[] Keys,Before,After;public int At;}
  Dropped dropped;Button undoDrop;
- void Drop(string key,string says,int at,Action remove){
-  string was=Value(key);remove();
-  dropped=new Dropped{Key=key,Before=was,After=Value(key),Says=says,At=at};Open(page);if(undoDrop!=null)undoDrop.Focus();
+ // "also": another list that the entry was in. Both come back together.
+ void Drop(string key,string says,int at,Action remove,params string[] also){
+  var keys=new[]{key}.Concat(also).ToArray();var was=keys.Select(Value).ToArray();remove();
+  dropped=new Dropped{Key=key,Keys=keys,Before=was,After=keys.Select(Value).ToArray(),Says=says,At=at};Open(page);if(undoDrop!=null)undoDrop.Focus();
  }
  // Call it before each entry with its place, and once after the last with -1.
  void UndoDrop(Panel p,string key,int at){
   if(dropped==null || dropped.Key!=key || undoDrop!=null || (at>=0 && at!=dropped.At))return;
   var line=Item(p);var right=Line(line);DockPanel.SetDock(right,Dock.Right);
-  undoDrop=Soft(Btn(right,"Undo",()=>{var d=dropped;dropped=null;if(d!=null && Value(d.Key)==d.After)Save(d.Key,Json.Deserialize<object>(d.Before));Open(page);}),"Undo. "+dropped.Says);undoDrop.Margin=new Thickness(0);
+  undoDrop=Soft(Btn(right,"Undo",()=>{var d=dropped;dropped=null;if(d!=null && d.Keys.Select(Value).SequenceEqual(d.After))for(int i=0;i<d.Keys.Length;i++)if(d.Before[i]!=d.After[i])Save(d.Keys[i],Json.Deserialize<object>(d.Before[i]));Open(page);}),"Undo. "+dropped.Says);undoDrop.Margin=new Thickness(0);
   Text(line,dropped.Says,14,Muted).VerticalAlignment=VerticalAlignment.Center;
  }
  // One saved line: what it does on the left, buttons on the right.
@@ -81,9 +82,15 @@ partial class Desktop {
   Hint(box,"Switches profile when a program opens, and back when it closes. Each switch drops the connection for a few seconds.");
   var rules=AppRules(Value("AppProfiles"));
   Action<List<Map>> store=list=>{Save("AppProfiles",list);Open(AutoPage);};
+  Action<Map> edit=null;
   foreach(var item in rules){
-   var r=item;UndoDrop(box,"AppProfiles",rules.IndexOf(r));var buttons=Entry(box,S(r,"app")+"  →  "+S(r,"profile"),Yes(r,"auto")?"Switches by itself after five quiet seconds. Skipped if the connection stays busy for two minutes.":"Asks you first.");
-   if(rules.IndexOf(r)>0)Named(Btn(buttons,"Move up",()=>{int i=rules.IndexOf(r);rules.RemoveAt(i);rules.Insert(i-1,r);store(rules);}),"Move "+S(r,"app")+" up");
+   var r=item;UndoDrop(box,"AppProfiles",rules.IndexOf(r));var buttons=Entry(box,S(r,"app")+"  →  "+S(r,"profile"),!Yes(r,"on")?"Paused":Yes(r,"auto")?"Switches by itself after five quiet seconds. Skipped if the connection stays busy for two minutes.":"Asks you first.");
+   if(rules.IndexOf(r)>0){
+    var up=Named(Btn(buttons,"",()=>{int i=rules.IndexOf(r);rules.RemoveAt(i);rules.Insert(i-1,r);store(rules);}),"Move "+S(r,"app")+" up");
+    up.Content=Glyph("\U000F0554");up.ToolTip="Move up. The first in the list wins.";up.Padding=new Thickness(11,8,11,8);
+   }
+   Named(Btn(buttons,"Edit",()=>edit(r)),"Edit "+S(r,"app"));
+   Named(Btn(buttons,Yes(r,"on")?"Pause":"Resume",()=>{r["on"]=!Yes(r,"on");store(rules);}),(Yes(r,"on")?"Pause ":"Resume ")+S(r,"app"));
    var remove=Btn(buttons,"Remove",()=>{int at=rules.IndexOf(r);Drop("AppProfiles","Removed "+S(r,"app"),at,()=>{rules.Remove(r);Save("AppProfiles",rules);});});remove.Margin=new Thickness(0);Named(remove,"Remove "+S(r,"app"));
   }
   UndoDrop(box,"AppProfiles",-1);
@@ -99,14 +106,21 @@ partial class Desktop {
   Label(b,"Profile");
   var profile=Named(Choice(b,Names(),0),"Profile for this program");
   var auto=Check(form,"Switch without asking, once the connection is quiet",false);auto.Margin=new Thickness(0,12,0,12);
+  Map editing=null;
   var last=Line(form);var add=Btn(last,"Save program",()=>{
    string app=name.Text.Trim();if(Os.Win && app!="" && !app.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))app+=".exe";
    if(!Regex.IsMatch(app,AppPattern))throw new Exception("Enter the program's file name, "+(Os.Win?"such as game.exe":"such as firefox")+".");
-   if(rules.Count>=20)throw new Exception("You can keep 20 programs. Remove one first.");
-   rules.RemoveAll(r=>S(r,"app").Equals(app,StringComparison.OrdinalIgnoreCase));
-   rules.Add(new Map{{"app",app},{"profile",profile.SelectedItem.ToString()},{"auto",auto.IsChecked==true}});store(rules);
+   if(editing==null && rules.Count>=20)throw new Exception("You can keep 20 programs. Remove one first.");
+   var made=new Map{{"app",app},{"profile",profile.SelectedItem.ToString()},{"auto",auto.IsChecked==true},{"on",editing==null || Yes(editing,"on")}};
+   // An edited one keeps its place, because the first in the list wins.
+   int at=editing==null?-1:rules.IndexOf(editing);if(at>=0)rules[at]=made;else rules.Add(made);
+   rules.RemoveAll(r=>r!=made && S(r,"app").Equals(app,StringComparison.OrdinalIgnoreCase));store(rules);
   });
-  Btn(last,"Cancel",close);
+  Btn(last,"Cancel",()=>{editing=null;name.Text="";auto.IsChecked=false;add.Content="Save program";close();});
+  edit=r=>{
+   editing=r;name.Text=S(r,"app");profile.SelectedIndex=Array.FindIndex(Names(),n=>Same(n,S(r,"profile")));auto.IsChecked=Yes(r,"auto");add.Content="Save changes";
+   ((Action)form.Tag)();form.UpdateLayout();name.Focus();
+  };
   if(Names().Length==0){add.IsEnabled=false;profile.Items.Add("No profiles saved");profile.SelectedIndex=0;profile.IsEnabled=false;}
  }
  void ScheduleCard(){
@@ -115,10 +129,11 @@ partial class Desktop {
   Hint(box,(Os.Win?"Connects with a profile or changes DNS at a set time.":"Connects with a profile or changes DNS at a set time. Changing DNS asks for your password.")+" Connecting drops the current connection for a few seconds.");
   var list=SchedulesIn(Value("Schedules"));
   Action store=()=>{Save("Schedules",list);Open(AutoPage);};
-  var shown=list.OrderBy(x=>S(x,"time")).ToList();
+  var shown=list.OrderBy(x=>S(x,"time")).ToList();Action<Map> edit=null;
   foreach(var item in shown){
    var s=item;UndoDrop(box,"Schedules",shown.IndexOf(s));string what=S(s,"kind")=="dns"?"DNS: "+NameOf(S(s,"provider")):"Connect: "+(S(s,"profile")==""?AnyExit:S(s,"profile"));
    var buttons=Entry(box,S(s,"time")+"   "+what,DaysText(S(s,"days"))+(Yes(s,"on")?"":"  ·  Paused"));
+   Named(Btn(buttons,"Edit",()=>edit(s)),"Edit "+S(s,"time"));
    Named(Btn(buttons,Yes(s,"on")?"Pause":"Resume",()=>{s["on"]=!Yes(s,"on");store();}),(Yes(s,"on")?"Pause ":"Resume ")+S(s,"time"));
    var remove=Btn(buttons,"Remove",()=>Drop("Schedules","Removed "+S(s,"time")+"   "+what,shown.IndexOf(s),()=>{list.Remove(s);Save("Schedules",list);}));remove.Margin=new Thickness(0);Named(remove,"Remove "+S(s,"time"));
   }
@@ -128,24 +143,33 @@ partial class Desktop {
   var time=Input(Add(fields,new StackPanel()),"Time","08:30");time.MaxLength=5;
   var a=Add(fields,new StackPanel());Label(a,"Do this");var kind=Named(Choice(a,new[]{"Connect with a profile","Change DNS"}),"Scheduled action");
   var b=Add(fields,new StackPanel());Label(b,"Use");
-  var profile=Named(Choice(b,new[]{AnyExit}.Concat(Names())),"Scheduled profile");var choose=Add(b,new StackPanel());var provider=new DnsPick(choose,choose,"obscura","Scheduled DNS provider",false);
+  var profile=Named(Choice(b,new[]{AnyExit}.Concat(Names())),"Scheduled profile");var choose=Add(b,new StackPanel());DnsPick provider=null;
+  Action<string> offer=id=>{choose.Children.Clear();provider=new DnsPick(choose,choose,id,"Scheduled DNS provider",false);};offer("obscura");
   Action swap=()=>{profile.Visibility=kind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;choose.Visibility=kind.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;};
   kind.SelectionChanged+=(o,e)=>swap();swap();
   Label(form,"Days");
   var days=Line(form);var picks=DayNames.Select(d=>{var c=Check(days,d,true);c.Style=(Style)window.FindResource("Pill");return c;}).ToArray();
+  Map editing=null;
   var last=Line(form);var add=Btn(last,"Save schedule",()=>{
    string on=string.Concat(picks.Select(d=>d.IsChecked==true?"1":"0"));
    if(!on.Contains("1"))throw new Exception("Choose at least one day.");
-   if(list.Count>=20)throw new Exception("You can keep 20 schedules. Remove one first.");
-   var s=new Map{{"id",Guid.NewGuid().ToString("N").Substring(0,8)},{"time",CleanTime(time.Text)},{"days",on},{"kind",kind.SelectedIndex==1?"dns":"connect"},{"on",true}};
+   if(editing==null && list.Count>=20)throw new Exception("You can keep 20 schedules. Remove one first.");
+   var s=new Map{{"id",editing==null?Guid.NewGuid().ToString("N").Substring(0,8):S(editing,"id")},{"time",CleanTime(time.Text)},{"days",on},{"kind",kind.SelectedIndex==1?"dns":"connect"},{"on",editing==null || Yes(editing,"on")}};
    if(kind.SelectedIndex==1){
     string id=provider.Id;
     if(Personal(id) && SavedId(id)=="")throw new Exception("Set this provider up under "+PathOf(DnsPage)+" first.");
     s["provider"]=id;
-   }else s["profile"]=profile.SelectedIndex==0?"":profile.SelectedItem.ToString();
-   list.Add(s);store();
+   }else if(profile.SelectedIndex<0)throw new Exception("Choose a profile.");
+   else s["profile"]=profile.SelectedIndex==0?"":profile.SelectedItem.ToString();
+   int at=editing==null?-1:list.IndexOf(editing);if(at>=0)list[at]=s;else list.Add(s);store();
   });
-  Btn(last,"Cancel",close);
+  Action<string,string,int,int,string> fill=(when,which,what,who,dns)=>{time.Text=when;for(int i=0;i<7;i++)picks[i].IsChecked=which[i]=='1';kind.SelectedIndex=what;profile.SelectedIndex=who;offer(dns);swap();};
+  Btn(last,"Cancel",()=>{editing=null;fill("08:30","1111111",0,0,"obscura");add.Content="Save schedule";close();});
+  edit=s=>{
+   bool dns=S(s,"kind")=="dns";editing=s;add.Content="Save changes";
+   fill(S(s,"time"),S(s,"days"),dns?1:0,dns || S(s,"profile")==""?0:1+Array.FindIndex(Names(),n=>Same(n,S(s,"profile"))),dns?S(s,"provider"):"obscura");
+   ((Action)form.Tag)();form.UpdateLayout();time.Focus();
+  };
   ((FrameworkElement)add.Parent).Margin=new Thickness(0,16,0,0);
  }
 
@@ -191,7 +215,10 @@ partial class Desktop {
   var saved=Shortcuts(Value("Hotkeys"));var row=Columns(box,2);
   for(int i=0;i<ShortcutIds.Length;i++){
    string id=ShortcutIds[i];
-   var field=Input(Add(row,new StackPanel()),ShortcutNames[i],S(saved,id));field.IsReadOnly=true;
+   var cell=Add(row,new StackPanel());Label(cell,ShortcutNames[i]);var place=Add(cell,new Grid());
+   var field=Named(Add(place,new TextBox{Text=S(saved,id)}),ShortcutNames[i]);field.IsReadOnly=true;
+   var none=Text(place,"Not set",14,Muted);none.Margin=new Thickness(12,0,0,0);none.VerticalAlignment=VerticalAlignment.Center;none.IsHitTestVisible=false;
+   Action empty=()=>none.Visibility=field.Text==""?Visibility.Visible:Visibility.Collapsed;field.TextChanged+=(o,e)=>empty();empty();
    field.ToolTip="Use two of Ctrl, Alt, Shift and Win with a letter or digit, or one with F1 to F11.";
    field.PreviewKeyDown+=(o,e)=>Safe(()=>{
     var key=e.Key;
@@ -223,18 +250,31 @@ partial class Desktop {
   Setting(box,"Connect automatically on networks I have not trusted","Once each time you join, with the profile you chose last or linked to the network. If that fails, it tries again for a while. Networks are recognised by name, and someone can copy a name you trust.",Value("NetworkGuard")=="1",on=>{
    if(on && Trusted().Count==0 && !Ask("Turn this on? No network is trusted yet, so Hopscura will also connect on "+S(state,"network","this one")+".","Turn on"))throw new Exception("Trust a network first, then turn this on.");
    Save("NetworkGuard",on?1:0);});
-  var trusted=Trusted();
-  trust=Btn(Line(box),"Trust this network",()=>{
-   string n=S(state,"network");if(n=="")throw new Exception("Wait for a network.");
-   if(trusted.Count>=50)throw new Exception("You can keep 50 trusted networks. Remove one first.");
-   if(!trusted.Contains(n))trusted.Add(n);Save("TrustedNetworks",trusted);Open(2);
-  });((FrameworkElement)trust.Parent).Margin=new Thickness(0,8,0,0);
-  foreach(var name in trusted){
-   var n=name;UndoDrop(box,"TrustedNetworks",trusted.IndexOf(n));var buttons=Entry(box,n,"Trusted. Hopscura leaves the VPN as it is.");
-   var remove=Btn(buttons,"Remove",()=>Drop("TrustedNetworks","Removed "+n+" from trusted networks",trusted.IndexOf(n),()=>{trusted.Remove(n);Save("TrustedNetworks",trusted);}));remove.Margin=new Thickness(0);Named(remove,"Remove trusted "+n);
+ }
+ void Trust(string network,bool on){
+  if(network=="")throw new Exception("Wait for a network.");
+  var all=Trusted();
+  if(on && !all.Contains(network)){if(all.Count>=50)throw new Exception("You can keep 50 trusted networks. Remove one first.");all.Add(network);}
+  if(!on)all.Remove(network);
+  Save("TrustedNetworks",all);Open(2);Note(network+(on?" is trusted.":" is no longer trusted."));
+ }
+ // One line for each network, whether it is linked to a profile, trusted or both.
+ void NetworkCard(){
+  var box=Box(content);Text(box,"Your networks",17,White,true);
+  var linked=Rows(Value("Networks"));var trusted=Trusted();
+  var all=linked.Select(x=>S(x,"network")).Concat(trusted).Distinct().ToList();
+  if(all.Count==0 && dropped==null)Hint(box,"None yet. Link a profile to this network above, or trust it.");
+  foreach(var name in all){
+   var n=name;UndoDrop(box,"Networks",all.IndexOf(n));var link=linked.FirstOrDefault(x=>S(x,"network")==n);bool safe=trusted.Contains(n),here=n==S(state,"network");
+   var buttons=Entry(box,n+(link==null?"":"  →  "+S(link,"profile")),(here?"This network. ":"")+(safe?"Trusted. ":"")+(link==null?"Hopscura leaves the VPN as it is.":"The profile applies when this PC joins."));
+   // Without a profile, no longer trusting it is the same as removing it.
+   if(link!=null)Named(Btn(buttons,safe?"Stop trusting":"Trust",()=>Trust(n,!safe)),(safe?"Stop trusting ":"Trust ")+n);
+   var remove=Btn(buttons,"Remove",()=>Drop("Networks","Removed "+n+(here && link!=null?". Undo can reconnect the VPN.":""),all.IndexOf(n),()=>{
+    if(link!=null){linked.Remove(link);Save("Networks",linked);}
+    if(safe){trusted.Remove(n);Save("TrustedNetworks",trusted);}
+   },"TrustedNetworks"));remove.Margin=new Thickness(0);Named(remove,"Remove "+n);
   }
-  UndoDrop(box,"TrustedNetworks",-1);
-  UpdateGuard();
+  UndoDrop(box,"Networks",-1);
  }
  void UpdateGuard(){if(trust!=null){trust.IsEnabled=S(state,"network")!="";trust.Visibility=Trusted().Contains(S(state,"network"))?Visibility.Collapsed:Visibility.Visible;}}
 
@@ -321,7 +361,7 @@ partial class Desktop {
   if(page==0)UpdateOverview();
  }
  void ShowOffer(){
-  var o=Offer;if(o==null || S(o,"id")==offerShown)return;
+  var o=Offer;if(o==null || Held || S(o,"id")==offerShown)return;
   offerShown=S(o,"id");balloonAnswers=true;
   tray.ShowBalloonTip(10000,"Hopscura",OfferText(o)+" This drops the connection for a few seconds. Click to switch.",System.Windows.Forms.ToolTipIcon.None);
  }

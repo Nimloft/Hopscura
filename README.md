@@ -33,7 +33,7 @@ The app has no installer and runs from whichever folder you extract it to. It ad
 Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
 
 ```bat
-certutil -hashfile Hopscura-1.6.0-Windows-x64.zip SHA256
+certutil -hashfile Hopscura-1.7.0-Windows-x64.zip SHA256
 ```
 
 If they match, choose **More info → Run anyway**.
@@ -59,7 +59,7 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 While the kill switch is off, it is amber on Overview. On Windows, **Turn on** beside it turns it on. The bar at the bottom says what happens next, such as a schedule or a change of exit.
 
-The sidebar has seven places. **Profiles** also holds **Networks**. **Automation** has programs, schedules and changing exit regularly. **Protection** holds **DNS** and **Firewall**. **Tests** holds **Checks** and **Speed**, which also compares DNS providers. **Activity** holds **Route history** and **Timeline**. Each is a tab at the top.
+The sidebar has seven places. **Automation** holds **Rules**, for programs, schedules and changing exit regularly, and **Networks**. **Protection** holds **DNS** and **Kill switch**. **Tests** holds **Checks** and **Speed**, which also compares DNS providers. **Activity** holds **Route history** and **Timeline**. Each is a tab at the top.
 
 **My settings**, under **Connection** on Overview, is the route used when no profile is chosen. Change **Route**, **Entry server**, **Different countries for each hop** or **Only exit at servers Mullvad owns** there and it is saved at once, for the next time you connect. While you are connected they are one line: **Change** opens them, and **Apply now** reconnects with what you changed. **More options** has countries, strict mode and DNS, and saves by itself too. Use **Save as profile** to keep a copy under a name, for a network, a program or a Stream Deck key. With a named profile chosen, **Use as My settings** copies its options the other way. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
 
@@ -94,7 +94,7 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 | Compare latency before a call or game | **Compare 3 routes and connect** | Visits up to three exits, takes five TCP measurements per visit, and connects to the winner. Each visit briefly interrupts connectivity. |
 | Compare download speeds too | **Test Top 5 through Obscura** | Revisits shortlisted exits over several rounds and includes a download test. This takes longer and uses more data. |
 
-**Privacy Mode** skips direct ranking probes and the physical-adapter IP lookup. Without recent measurements, the exits nearest your Windows region come first. You can still compare them through the tunnel. The winning exit is the best of the routes tested. Obscura may choose a different entry server on reconnection.
+**Don't ping servers to choose an exit**, under **Advanced** in a profile, is called **Privacy Mode** in the terminal. It skips direct ranking probes and the physical-adapter IP lookup. Without recent measurements, the exits nearest your Windows region come first. You can still compare them through the tunnel. The winning exit is the best of the routes tested. Obscura may choose a different entry server on reconnection.
 
 ## More ways to use it
 
@@ -102,9 +102,9 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 
 ![Profiles page listing My settings, Gaming, Travel and Work with what each one does, and Travel marked In use](docs/images/desktop-profiles.png)
 
-**Profiles** lists what you have, with **Connect** and **Edit** for each. **In use** marks the one you are connected with, and its button says **Reconnect**. **Delete profile** is at the end of a profile's form. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network, unless you are already connected with `Travel`. A network name alone cannot establish trust. Use **Forget** to unlink it.
+**Profiles** lists what you have, with **Connect** and **Edit** for each. **In use** marks the one you are connected with, and its button says **Reconnect**. **Delete profile** is at the end of a profile's form. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Automation → Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network, unless you are already connected with `Travel`. A network name alone cannot establish trust. **Your networks** lists every network you have linked or trusted. **Remove** takes one off the list.
 
-![The form of a profile with its route, countries chosen by name, a switch for different countries, and closed groups for the entry server, exit servers and advanced options](docs/images/desktop-profile.png)
+![The form of a profile with its route, countries chosen by name, a switch for different countries, and closed groups for the entry server, exit servers, DNS and advanced options](docs/images/desktop-profile.png)
 
 To rename a profile, choose **Edit**, change its name and save. Networks, programs, schedules and Stream Deck keys that use it follow, and you stay connected. A key on a page you have not opened yet keeps working, and takes the new name when it appears. Scripts with the old name keep working until another profile takes that name.
 
@@ -120,7 +120,7 @@ Choose **New private profile** on **Profiles**. It opens a new profile that is f
 | Different countries for each hop | No single country has both servers. |
 | Only servers Mullvad owns, and none at DataPacket | When this was written, DataPacket hosted every entry server in these countries, so another company hosts your exit. |
 | Strict mode | Disconnects if a hop ends up in the wrong country. |
-| Privacy Mode | Servers are not pinged from your own connection to choose one. |
+| No pings to choose an exit | Servers are not pinged from your own connection to choose one. |
 | Obscura DNS | Mullvad answers your lookups inside the VPN, so no other company sees them. |
 
 - Your own country, from Windows settings, is left out of both lists.
@@ -204,11 +204,13 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 
 **Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It never names the network, program or profile. Choose a kind at the top to see only problems, connections, drops, DNS changes, the kill switch or Obscura settings. It records while the app or Stream Deck is open, stays on this PC, and can be cleared at the bottom of the page. Turn it off under **Settings → App**.
 
+**Show notifications**, also under **Settings → App**, tells you when the VPN drops, even with the kill switch off, and when checks start failing. Kill switch warnings always appear.
+
 ## Block traffic if the VPN drops
 
 Windows keeps a connection on the network it started on. So when the VPN connects, Hopscura closes connections that were opened before it, and programs reconnect inside. A download may stop once. Windows can only do this for IPv4 TCP connections, so a call that was already open, or an IPv6 connection, can stay outside until it ends. The kill switch stops those too.
 
-Turn on the **kill switch** under **Protection → Firewall** in the app. While the VPN is connected it does nothing you will notice. If the VPN drops, only Obscura can use the internet until it reconnects.
+Turn on the **kill switch** under **Protection → Kill switch** in the app. While the VPN is connected it does nothing you will notice. If the VPN drops, only Obscura can use the internet until it reconnects.
 
 | To get back online | What happens |
 | --- | --- |
@@ -220,15 +222,15 @@ Turn on the **kill switch** under **Protection → Firewall** in the app. While 
 - Disconnecting in the official Obscura app counts as a drop, so traffic stays blocked.
 - It does not protect the time between starting Windows and your first connection. Virtual machines, WSL and devices sharing this PC's connection are not covered.
 - Profiles with strict mode or entry server rules need a live server list, so they cannot connect while traffic is blocked. Use one without them, or turn the kill switch off first.
-- It cannot be used with **My network's DNS**. While it is on, ranking always uses Privacy Mode.
+- It cannot be used with **My network's DNS**. While it is on, servers are never pinged to choose an exit.
 
 ## Let it run by itself
 
 These work while the app, including in the tray, or Stream Deck is open.
 
-- **Untrusted networks.** In **Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join, and starts Obscura’s service if that has stopped. If connecting fails, it tries four more times over about 18 minutes. Networks are recognised by name, and a name can be copied.
+- **Untrusted networks.** In **Automation → Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join, and starts Obscura’s service if that has stopped. If connecting fails, it tries four more times over about 18 minutes. Networks are recognised by name, and a name can be copied.
 - **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected.
-- **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped.
+- **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped. **Edit** changes a schedule or a program, and **Pause** keeps it without using it.
 - **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
 - **Keyboard shortcuts.** In **Settings → App**, set your own for connecting, finding a new exit or entry, moving within the city and pausing the DNS filter. These need the app open or in the tray.
 
@@ -279,15 +281,15 @@ You still need the official app to install or update Obscura, sign in and manage
 
 ## Route controls and limits
 
-Strict mode and Privacy Mode are separate settings. Strict mode disconnects you if a hop is in the wrong country. Privacy Mode only changes how an exit is chosen: without pinging servers directly.
+Strict mode and **Don't ping servers to choose an exit** are separate settings. Strict mode disconnects you if a hop is in the wrong country. The other only changes how an exit is chosen.
 
 **Strict mode** checks the exit against Obscura’s catalog before the tool connects. Direct switches and retries inherit the selected country. A new strict ranking, profile, shared two-hop route or reset can change the policy. External switches can connect briefly before the monitor detects a violation and disconnects. **Strict mode is not a kill switch.** Traffic may resume outside the VPN unless you also turn the [kill switch](#block-traffic-if-the-vpn-drops) on.
 
-**Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **Restore defaults** under **Protection → Firewall** to let Obscura pick again.
+**Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **Restore defaults** under **Protection → Kill switch** to let Obscura pick again.
 
 Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. Point at the transport, such as **QUIC**, on Overview to see the port in use.
 
-Under **Protection → Firewall**, use **Check blocked servers**, or **More** for **Update server list** and **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
+**Protection → Kill switch** also shows your entry server rules. **Change rules** opens them in the profile they come from. Connect with it again to use what you changed. **Check blocked servers** shows which ones Obscura cannot use. **More** has **Update server list** and **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
 
 Keep Stream Deck or the desktop app running for background strict checks, history and network switching. Closing both stops the helper after its heartbeat expires. The firewall rule persists. The desktop app defaults to private ranking for unprofiled connections. Saving a profile does not connect until you apply it or bind it to a network.
 
@@ -324,7 +326,7 @@ If you do not give administrator rights, the menu still ranks exits, without con
 
 ## What the controls verify
 
-Privacy Mode skips the physical-adapter IP lookup and direct entry server and exit pings. It uses the Windows region and recent measured history. Unmeasured exits sort by distance from that region, worked out on your PC. It still fetches Obscura and Mullvad server lists through the normal network route. Obscura performs its own handshakes with entry servers. Other keys with ordinary ranking enabled can still make direct probes.
+Without pings, Hopscura also skips the physical-adapter IP lookup and direct entry server and exit pings. It uses the Windows region and recent measured history. Unmeasured exits sort by distance from that region, worked out on your PC. It still fetches Obscura and Mullvad server lists through the normal network route. Obscura performs its own handshakes with entry servers. Other keys with ordinary ranking enabled can still make direct probes.
 
 The firewall filter blocks outbound traffic from the standard installation of `Obscura VPN\obscura.exe` to disallowed IPv4 addresses in Obscura's list of entry servers. The rule is named `Nimloft.Hopscura.RelayBlock`. It affects the official app too, including after disconnect or reboot. Applying a filter can interrupt an existing connection. Clear it with **C** before uninstalling. A manual recovery command, in a Command Prompt with administrator rights, is `netsh advfirewall firewall delete rule name="Hopscura - blocked relays"`. Clear the stored policy with **C** as well to prevent reapplication.
 

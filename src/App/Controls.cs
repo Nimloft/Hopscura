@@ -116,5 +116,5 @@ partial class Desktop {
   Add(p,new Border{Height=1,Background=B("#333335")});return g;
  }
  // Built once. New samples change the figures and bars where they are, so scrolling, focus and tooltips stay put.
- StackPanel weekHost,hourRows,reachRows;TextBlock[] latencyFacts;Border[] latencyBars;TextBlock historyFrom;string weekLook,hourLook,reachLook;
+ StackPanel weekHost,hourRows,reachRows;TextBlock[] latencyFacts;Border[] latencyBars;TextBlock historyFrom,historyTitle,scaleTop,scaleHalf;string weekLook,hourLook,reachLook;
 }

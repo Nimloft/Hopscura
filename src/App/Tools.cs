@@ -167,14 +167,25 @@ partial class Desktop {
  }
 
  // ---- Notifications: one per problem, when it starts.
- string alerted="";
+ string alerted="";long droppedAt;
+ // Obscura also drops for a moment when its own app changes server, so a drop counts after three seconds.
+ const int DropWait=3000;
+ static string ProblemOf(Map state,bool dropped,string dns){
+  bool broken=S(state,"killError")!="";
+  return S(state,"killSwitch")=="blocking"?"killswitch":dropped?(broken?"killdrop":"drop"):broken?"killerror":S(state,"blocked")!=""?"blocked":S(state,"state")=="connected" && S(state,"reason")=="loss"?"loss":dns!=""?"dns":"";
+ }
  void Alert(){
-  string problem=Held?"killswitch":S(state,"killError")!=""?"killerror":S(state,"blocked")!=""?"blocked":S(state,"state")=="connected" && S(state,"reason")=="loss"?"loss":DnsProblem!=""?"dns":"";
+  if(!Yes(state,"dropped"))droppedAt=0;else if(droppedAt==0)droppedAt=Now;
+  string problem=ProblemOf(state,droppedAt>0 && Now-droppedAt>=DropWait,DnsProblem);
   if(problem==alerted || state.Count==0)return;         // No report is not the same as no problem.
   alerted=problem;
   // Losing the internet, or the protection you turned on, is always worth a message.
   if(problem=="" || (Value("Notifications")!="1" && !problem.StartsWith("kill")))return;
   balloonAnswers=false;
+  if(problem=="drop" || problem=="killdrop"){
+   tray.ShowBalloonTip(8000,"The VPN dropped",(problem=="drop"?"":"The kill switch did not start. ")+"Programs use your normal connection until the VPN is back. Click for options.",Forms.ToolTipIcon.Warning);
+   return;
+  }
   if(problem.StartsWith("kill")){
    bool held=problem=="killswitch";
    tray.ShowBalloonTip(8000,held?"The VPN dropped":"Kill switch is not working",held?"The kill switch is blocking the internet until it reconnects. Click for options.":S(state,"killError"),Forms.ToolTipIcon.Warning);

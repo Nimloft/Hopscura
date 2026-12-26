@@ -204,6 +204,8 @@ public sealed partial class Engine {
      }
     }catch(Exception e){data["autoError"]=PlaceOf(e);}
     if(s!=null)foreach(var x in Changes(seen,s.State,server,city,kill,q,blocked,job))Event(x.Item1,x.Item2);
+    // For the app's notification. Not while a job runs, and not after someone disconnected.
+    data["dropped"]=seen.Dropped || (service=="stopped" && seen.State=="connected" && !job);
     data["rotateAt"]=Js.Of(auto.RotateAt);data["offer"]=Js.Of(auto.Offer);data["autoNote"]=auto.Note;data["autoNoteAt"]=auto.NoteAt;
    }
    Status("monitor",data);

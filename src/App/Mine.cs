@@ -112,7 +112,9 @@ partial class Desktop {
   selected.Visibility=Names().Length==0?Visibility.Collapsed:Visibility.Visible;
   routeFields=Add(routeWhole,new StackPanel());
   selected.SelectionChanged+=(o,e)=>Safe(()=>{FillRoute();UpdateOverview();});
-  filterNote=Text(card,"",13,Muted);filterNote.Margin=new Thickness(0,9,0,0);
+  filterRow=Add(card,new DockPanel{Margin=new Thickness(0,9,0,0)});
+  var see=Soft(Btn(Line(filterRow),"See rules",()=>{if(Open(5))Reveal("Blocked entry servers");}),"See the entry server rules");see.Margin=new Thickness(12,0,0,0);DockPanel.SetDock((UIElement)see.Parent,Dock.Right);
+  filterNote=Text(filterRow,"",13,Muted);filterNote.VerticalAlignment=VerticalAlignment.Center;
   networkStatus=Text(card,"",13,Muted);networkStatus.Margin=new Thickness(0,9,0,0);
   FillRoute();
  }

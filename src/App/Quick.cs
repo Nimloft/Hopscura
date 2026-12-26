@@ -29,8 +29,8 @@ partial class Desktop {
  static readonly string[] SettingPlaces={
   (Os.Win?"Start with Windows|6|startup boot":"Start when you sign in|6|startup boot"),"Connect when Hopscura starts|6|automatic auto launch startup boot","Close to tray|6|minimise minimize background","Look|6|appearance theme dark light text size font zoom","Show the route map|6|map","Bunny runs while connecting|6|animation hare rabbit",
   "Ask before a new entry server|6|warning first hop relay confirm","Check for updates|6|version","Show notifications|6|alerts","Obscura settings|12|post-quantum padding tcp tls mtu",(Os.Win?"Reach local networks behind your router|12":"Reach local networks outside the VPN|12")+"|lan local network access nas printer","WireGuard key|12|rotate daily change connection","Entry server|1|first hop relay pin choose","Only exit at servers Mullvad owns|1|owned rented hardware","Hosting companies to avoid for your exit|1|datapacket m247 provider datacentre exclude host",(Os.Win?"Official Obscura app|12|close quit hide tray subscription":"Your Obscura account|12|subscription"),"Slow connection warning|6|limit latency","Backup|13|export import restore","Diagnostics|13|bug report log","Remove Hopscura|13|uninstall delete",
-  "Kill switch|5|block internet drop","Blocked entry servers|5|firewall relay first hop country","Choose a provider|7|dns control d nextdns quad9 cloudflare adguard filter spread oblivious hide ip","DNS speed from your exit|3|benchmark","Obscura content blocking|7|ads trackers malware adult",
-  "Protection on other networks|2|wifi untrusted public trust","Profile for a program|8|app game","Schedule|8|time timer","Change exit regularly|8|rotate rotation","Keyboard shortcuts|6|hotkey keys",
+  "Kill switch|5|block internet drop firewall protection page","Blocked entry servers|5|firewall relay first hop country","Choose a provider|7|dns control d nextdns quad9 cloudflare adguard filter spread oblivious hide ip","DNS speed from your exit|3|benchmark","Obscura content blocking|7|ads trackers malware adult",
+  "Protection on other networks|2|wifi untrusted public trust","Your networks|2|trusted linked wifi","Profile for a program|8|app game","Schedule|8|time timer","Change exit regularly|8|rotate rotation","Keyboard shortcuts|6|hotkey keys",
   "Privacy check|9|leak ipv6 dns test","Why won't a site load?|9|website blocked","Compare three routes|3|benchmark","Speed of this exit|3|download upload mbps","Last 7 days|4|summary week","Exits by time of day|4|hours","Keep a timeline|6|events log history"};
  List<Hit> Everything(){
   var all=new List<Hit>();Action<string,string,string,Action> add=(t,a,w,g)=>all.Add(new Hit{Title=t,About=a,Words=w,Go=g});
@@ -46,7 +46,8 @@ partial class Desktop {
   }
   add("Mini window","Action","small compact float",()=>ShowMini(true));
   add("Welcome guide","Action","start help setup",()=>{step=0;tasks=null;Open(WelcomePage);});
-  foreach(int i in NavOrder){int n=i;add(Pages[i],Pages[n]==PathOf(n)?"Page":PlaceNames[GroupOf(n)],"page",()=>Open(n));}
+  // The kill switch is in the list of settings, with more words to find it by.
+  foreach(int i in NavOrder.Where(x=>x!=5)){int n=i;add(Pages[i],Pages[n]==PathOf(n)?"Page":PlaceNames[GroupOf(n)],"page",()=>Open(n));}
   add("Connect with My settings","Route","",()=>{Remember(Own());Connect(Own(),false,false);});add("Edit My settings","Route","change route entry server",()=>{if(Open(1))EditProfile(Mine);});
   add("New profile for maximum privacy","Profile","preset strict trusted countries jurisdiction owned",()=>{if(Open(1))NewPrivate();});
   foreach(var name in Names()){var n=name;add("Connect with "+n,"Profile","",()=>{Remember(n);Connect(n,false,false);});add("Edit "+n,"Profile","change",()=>{if(Open(1))EditProfile(n);});}

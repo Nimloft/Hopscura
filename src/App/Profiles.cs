@@ -54,6 +54,7 @@ partial class Desktop {
   return S(state,"state")=="connected" && exit!="" && S(made,"exit")==exit?Called(S(made,"profile")):"";
  }
  void ShowInUse(){string now=InUse();foreach(var t in useTags){bool here=now!="" && Same(t.Key,now);t.Value.Visibility=here?Visibility.Visible:Visibility.Collapsed;var go=useButtons[t.Key];string does=here?"Reconnect":"Connect";go.Content=does;Named(go,does+" with "+Shown(t.Key));}}
+ const string NameRule="Letters, digits, hyphens and underscores, up to 32. No spaces.",NameForm=@"^[a-zA-Z0-9_-]{1,32}$";
  // "route" opens it on a route that still needs a country. "seed" fills in a new profile. "max" is for the one in Private.cs.
  void EditProfile(string name,int route=-1,Map seed=null,bool max=false){
   extraRows=null;bool inside=content.IsKeyboardFocusWithin;
@@ -70,7 +71,11 @@ partial class Desktop {
   var pair=Columns(box,2);var a=Add(pair,new StackPanel());var b=Add(pair,new StackPanel());
   var title=Input(a,"Profile name",max?PrivateName:name);
   var renames=Text(a,"",13,Muted);renames.Margin=new Thickness(0,6,0,0);renames.Visibility=Visibility.Collapsed;
-  title.TextChanged+=(o,e)=>{string to=title.Text.Trim();bool other=name!="" && to!="" && to!=name;renames.Text=other?"Renames "+name+" everywhere it is used"+("."):"";renames.Visibility=other?Visibility.Visible:Visibility.Collapsed;};
+  Action naming=()=>{
+   string to=title.Text.Trim();bool bad=to!="" && !Regex.IsMatch(to,NameForm);
+   renames.Text=bad?NameRule:name!="" && to!="" && to!=name?"Renames "+name+" everywhere it is used.":name==""?NameRule:"";
+   renames.Foreground=B(bad?Amber:Muted);renames.Visibility=renames.Text==""?Visibility.Collapsed:Visibility.Visible;
+  };title.TextChanged+=(o,e)=>naming();naming();
   if(mine){a.Children.Clear();Text(a,MineTitle,17,White,true).Margin=new Thickness(0,9,0,0);Hint(a,"Used when no profile is chosen. Saves as you change it.");}
   else if(name=="")title.Loaded+=(o,e)=>title.Focus();
   Label(b,"Route");
@@ -85,7 +90,7 @@ partial class Desktop {
   var split=Check(box,SplitTitle,Yes(p,"separate"));split.Margin=new Thickness(0,14,0,2);
 
   // The rest is closed, and says what is set.
-  Fold entries=null,exits=null,advanced=null;
+  Fold entries=null,exits=null,lookups=null,advanced=null;
   EntryPick entry=null;PickField only=null,deny=null,hosts=null;CheckBox owned=null,strict=null,privacy=null,test=null;DnsField dnsField=null;
   Func<string> first=()=>entry.Id();
   entries=Group(content,"Entry server",()=>{
@@ -106,16 +111,19 @@ partial class Desktop {
   owned=Explain(Check(exits.Body,OwnedTitle,Yes(p,"owned")),exits.Body,OwnedAbout);
   hosts=HostField(exits.Body,S(p,"hosts"));var hostGap=Warning(exits.Body);
 
+  lookups=Group(content,"DNS",()=>dnsField==null?"":dnsField.Pick.Id==""?"Not changed":NameOf(dnsField.Pick.Id));
+  dnsField=DnsPicker(lookups.Body,Val(p,"dns") as Map);
+
   advanced=Group(content,"Advanced",()=>{
-   if(dnsField==null)return "";
-   var parts=new List<string>();if(strict.IsChecked==true)parts.Add("Strict mode");if(privacy.IsChecked==true)parts.Add("Privacy Mode");if(test.IsChecked==true)parts.Add("tests exits first");
-   if(dnsField.Pick.Id!="")parts.Add("DNS: "+NameOf(dnsField.Pick.Id));return parts.Count==0?"Standard":string.Join(", ",parts);});
+   if(test==null)return "";
+   var parts=new List<string>();if(strict.IsChecked==true)parts.Add("Strict mode");if(privacy.IsChecked==true)parts.Add((parts.Count==0?"N":"n")+"o pings");if(test.IsChecked==true)parts.Add((parts.Count==0?"T":"t")+"ests exits first");
+   return parts.Count==0?"Standard":string.Join(", ",parts);});
   strict=Check(advanced.Body,"Strict mode: disconnect if a hop ends up in the wrong country",Yes(p,"strict"));
   Hint(advanced.Body,"After disconnecting, your traffic can leave outside the VPN. It works "+("while this app is running, also in the tray")+".");
-  privacy=Check(advanced.Body,"Privacy Mode: choose an exit without pinging servers directly",(name=="" && seed==null) || Yes(p,"privacy"));
+  privacy=Check(advanced.Body,"Don't ping servers to choose an exit",(name=="" && seed==null) || Yes(p,"privacy"));
+  Hint(advanced.Body,"Pings go out from your own connection. Without them, earlier results and distance decide.");
   test=Check(advanced.Body,"Test the best five exits before connecting (takes a few minutes)",Yes(p,"test"));
-  dnsField=DnsPicker(advanced.Body,Val(p,"dns") as Map);
-  foreach(var f in new[]{entries,exits,advanced})f.Update();
+  foreach(var f in new[]{entries,exits,lookups,advanced})f.Update();
   if(max)ExtraCard();
   if(inside)IntoPage();
 
@@ -143,7 +151,7 @@ partial class Desktop {
   Action<Fold,Action> within=(f,check)=>{try{check();}catch{f.Show(true);throw;}};
   Func<string> save=()=>{
    string n=mine?Mine:title.Text.Trim();
-   if(!Regex.IsMatch(n,@"^[a-zA-Z0-9_-]{1,32}$"))throw new Exception("Use 1–32 letters, digits, hyphens or underscores for the profile name.");
+   if(!Regex.IsMatch(n,NameForm))throw new Exception("Use 1–32 letters, digits, hyphens or underscores for the profile name.");
    if(!mine && IsMine(n))throw new Exception("That name is taken by My settings. Choose another.");
    int i=mode.SelectedIndex;
    var include=i==4?countries.Codes():"";
@@ -157,7 +165,7 @@ partial class Desktop {
     if(allow.Split(',').Intersect(block.Split(',')).Any(x=>x!=""))throw new Exception("The entry server cannot be both only in and never in the same country.");
    });
    within(exits,()=>companies=hosts.Codes());
-   within(advanced,()=>profileDns=dnsField.Read());
+   within(lookups,()=>profileDns=dnsField.Read());
    if(!mine && !n.Equals(name,StringComparison.OrdinalIgnoreCase) && Names().Contains(n,StringComparer.OrdinalIgnoreCase) && !Ask("Replace profile "+n+"?"+(name==""?"":" "+name+" takes its name and its place, and what "+n+" does now is lost."),"Replace"))return null;
    var data=new Map{{"where",Modes[i]},{"countries",include},{"exclude",skip},{"relay",new Map{{"only",allow},{"exclude",block}}},
     {"privacy",privacy.IsChecked==true},{"test",test.IsChecked==true},{"strict",strict.IsChecked==true},{"separate",split.IsChecked==true}};
@@ -236,7 +244,7 @@ partial class Desktop {
   var box=Box(content);
   Text(box,(Os.Win?"Current Windows network":"Current network"),14,Muted,true);
   networkLabel=Text(box,S(state,"network")==""?"Waiting for a network…":S(state,"network"),23,White,true);
-  Hint(box,"Link a profile to this network and it applies each time this PC joins.");
+  Hint(box,"Link a profile to this network and it applies each time this PC joins. Trust a network where you do not need the VPN.");
   Gap(box);
   var row=Add(box,new DockPanel());
   var right=Line(row);DockPanel.SetDock(right,Dock.Right);
@@ -249,14 +257,7 @@ partial class Desktop {
    list.Add(new Map{{"network",network},{"profile",n}});Save("Networks",list);Open(2);
   },true);bind.Margin=new Thickness(0);
   if(select.Items.Count==0){bind.IsEnabled=false;select.Items.Add("No profiles saved");select.SelectedIndex=0;select.IsEnabled=false;Btn(Line(box),"Create profile",()=>{if(Open(1))EditProfile("");}).Margin=new Thickness(0,12,0,0);}
-  var bindings=Rows(Value("Networks"));
-  if(bindings.Count>0 || (dropped!=null && dropped.Key=="Networks"))Label(box,"Linked networks");
-  foreach(var entry in bindings){
-   var item=entry;string network=S(item,"network");UndoDrop(box,"Networks",bindings.IndexOf(item));
-   var remove=Btn(Entry(box,network+"  →  "+S(item,"profile"),network==S(state,"network")?"This network":"Applies when this PC joins"),"Remove",()=>Drop("Networks","Removed "+network+(network==S(state,"network")?". Undo can reconnect the VPN.":""),bindings.IndexOf(item),()=>{bindings.Remove(item);Save("Networks",bindings);}));
-   remove.Margin=new Thickness(0);Named(remove,"Remove "+network);
-  }
-  UndoDrop(box,"Networks",-1);
-  GuardCard();
+  trust=Btn(Line(box),"Trust this network",()=>Trust(S(state,"network"),true));((FrameworkElement)trust.Parent).Margin=new Thickness(0,12,0,0);
+  NetworkCard();GuardCard();UpdateGuard();
  }
 }

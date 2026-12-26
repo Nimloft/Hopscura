@@ -52,7 +52,7 @@ public static class Job {
  public static void Prepare(Engine e,Route r,string only,string deny,bool oneExit){
   if(r.Rules.Strict && !r.ClearRules && r.BothHops=="" && r.ProfileName=="" && (oneExit || !r.Strict)){
    // Going back or choosing one exit must not silently move the country that strict mode keeps.
-   r.InheritedCountry=r.Rules.ExitCountry;if(!Regex.IsMatch(r.InheritedCountry,"^[A-Za-z]{2}$"))throw new Exception("Invalid saved strict country. Restore the defaults under Protection > Firewall.");
+   r.InheritedCountry=r.Rules.ExitCountry;if(!Regex.IsMatch(r.InheritedCountry,"^[A-Za-z]{2}$"))throw new Exception("Invalid saved strict country. Restore the defaults under Protection > Kill switch.");
    r.Strict=true;if(r.Rules.Split)r.Separate=true;
   }
   if(only=="" && deny=="" && r.EntryServer=="" && !r.ClearRules && r.BothHops=="" && r.ProfileName==""){if(r.Rules.Split)r.Separate=true;if(r.Rules.Strict)r.Strict=true;}
