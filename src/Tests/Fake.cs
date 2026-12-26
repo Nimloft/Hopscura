@@ -14,7 +14,7 @@ public sealed class FakePlatform:Platform {
  public static readonly JsonObject[] Entries={S("AMS-001","nl","8.8.8.8","Amsterdam"),S("AMS-002","nl","8.8.4.4","Amsterdam"),S("LON-001","gb","1.1.1.1","London"),S("LON-002","gb","1.0.0.1","London")};
  public static readonly JsonObject[] Exits={S("old-exit","de"),S("new-exit","fr"),S("other-exit","fr"),S("old-spare","de")};
  public double Seconds;public int Steps,At,Wait,LastWork,Linger;public string Mode="none",Kind="",Fast="",Cancel;
- public int Drops;public string ServiceNow="running",Vpn="connected",Asked="";public JsonObject Exit=Exits[0],Entry=Entries[0];Action next;
+ public List<string> Silent=new List<string>();public int Drops;public string ServiceNow="running",Vpn="connected",Asked="";public JsonObject Exit=Exits[0],Entry=Entries[0];Action next;
  public List<string> Blocks=new List<string>();public List<string> Sent=new List<string>(),Wanted=new List<string>();
  public Dictionary<string,string> Pages=new Dictionary<string,string>();public JsonObject Flags=new JsonObject();
  public DateTime Start=new DateTime(2026,12,21,20,0,0);          // A Monday
@@ -39,6 +39,7 @@ public sealed class FakePlatform:Platform {
  public JsonObject Status(){
   var d=new JsonObject();string id=Exit!=null?Exit.S("id"):Asked;
   if(Exit!=null){d["exit"]=Js.Make(("id",Exit.S("id")),("provider_id",Exit.S("provider_id")==""?Exit.S("id"):Exit.S("provider_id")),("country_code",Exit.S("country_code")),("city_name",Exit.S("city_name")),("city_code",Exit.S("city_code")));d["relay"]=Entry.DeepClone();d["transport"]="quic";}
+  if(Vpn=="connecting" && Silent.Contains(Asked) && next==null)d["connectError"]="other";
   if(id!="" && Vpn!="disconnected")d["tunnelArgs"]=Js.Make(("exit",Js.Make(("exit",Js.Make(("id",id))))));
   var vpn=new JsonObject();vpn[Vpn]=d;
   return Js.Make(("vpnStatus",vpn),("version","v"+Steps),("lastExit",Js.Make(("exit",Js.Make(("id","old-exit"))))),("accountId","1234567890123456"),("featureFlagKeys",new[]{"quicFramePadding","postQuantumTunnel","tcpTlsTunnel"}),("featureFlags",Flags));
@@ -62,7 +63,7 @@ public sealed class FakePlatform:Platform {
   // Obscura can stay on the exit from before for a while.
   if(Linger>0 && Vpn=="connected"){next=()=>{leave();Entry=entry;Exit=Exits.First(x=>x.S("id")==id);Vpn="connected";};Wait=Linger;return new JsonObject();}
   leave();
-  if(entry==null || (Mode=="dead" && id!="old-exit"))next=null;else next=()=>{Vpn="connected";Exit=Exits.FirstOrDefault(x=>x.S("id")==id)??Js.Make(("id",id),("provider_id",id),("country_code","nl"),("city_name","x"),("city_code","x"));Entry=entry;};
+  if(entry==null || Silent.Contains(id) || (Mode=="dead" && id!="old-exit"))next=null;else next=()=>{Vpn="connected";Exit=Exits.FirstOrDefault(x=>x.S("id")==id)??Js.Make(("id",id),("provider_id",id),("country_code","nl"),("city_name","x"),("city_code","x"));Entry=entry;};
   Wait=2;return new JsonObject();
  }
  public override Task<string> Fetch(string url,int ms){

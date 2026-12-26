@@ -12,10 +12,10 @@ namespace Hopscura {
 // back did not work.
 static partial class Tests {
  const string OldRules="{\"only\":\"\",\"exclude\":\"GB\"}",StrictRules="{\"only\":\"\",\"exclude\":\"GB,DE\",\"split\":true,\"strict\":true,\"exitCountry\":\"DE\",\"baseOnly\":\"\",\"baseExclude\":\"GB\"}";
- sealed class Act {public string Name,Ends,From=OldRules;public Action<Engine,Route> Run;public bool Off,Strict,First,Hung,Entry,Finishes,Test;}
+ sealed class Act {public string Name,Ends,From=OldRules,Silent="";public Action<Engine,Route> Run;public bool Off,Strict,First,Hung,Entry,Finishes,Test;}
  static Ranked Row(string id){return new Ranked{Exit=new Server{Id=id,Name=id,City="x",Code="FR"}};}
  static string OneCase(Act a,string mode,int at,out FakePlatform p){
-  p=new FakePlatform{Mode=mode,At=at,Fast=a.Ends,Blocks=new List<string>{"1.0.0.1","1.1.1.1"},ServiceNow=a.Hung?"stopped":"running"};
+  p=new FakePlatform{Mode=mode,At=at,Fast=a.Ends,Silent=new List<string>{a.Silent},Blocks=new List<string>{"1.0.0.1","1.1.1.1"},ServiceNow=a.Hung?"stopped":"running"};
   if(a.Off){p.Vpn="disconnected";p.Exit=p.Entry=null;}
   var e=Make(p);e.Machine.Set("RelayPolicy",a.From);e.StatusFile=Path.Combine(e.Data,"status.json");e.CancelFile=p.Cancel=Path.Combine(e.Data,"cancel");
   var w=p;e.Machine.Saving=n=>{if(n=="RelayPolicy")w.Step("registry");};
@@ -52,9 +52,10 @@ static partial class Tests {
   return "";
  }
  static void TestFailures(){
-  Action<Engine,Route> connect=(e,r)=>e.ConnectExit(r,Row("new-exit")),test=(e,r)=>e.TestExits(r,new List<Ranked>{Row("new-exit"),Row("other-exit")});
+  Action<Engine,Route> next=(e,r)=>e.ConnectExit(r,Row("new-exit"),new List<Ranked>{Row("other-exit")}),connect=(e,r)=>e.ConnectExit(r,Row("new-exit")),test=(e,r)=>e.TestExits(r,new List<Ranked>{Row("new-exit"),Row("other-exit")});
   var actions=new[]{new Act{Name="Connect",Run=connect,Ends="new-exit"},new Act{Name="Connect from strict rules",Run=connect,Ends="new-exit",From=StrictRules},new Act{Name="Connect with strict and different countries",Run=connect,Ends="new-exit",Strict=true},
    new Act{Name="Connect while disconnected",Run=connect,Ends="new-exit",Off=true},new Act{Name="Connect after the service hung",Run=(e,r)=>{e.StartService();connect(e,r);},Ends="new-exit",Off=true,First=true,Hung=true},
+   new Act{Name="Connect, first exit silent",Run=next,Ends="other-exit",Silent="new-exit"},new Act{Name="Connect, first exit silent, strict",Run=next,Ends="other-exit",Silent="new-exit",From=StrictRules,Strict=true},new Act{Name="Connect while disconnected, first exit silent",Run=next,Ends="other-exit",Silent="new-exit",Off=true},
    new Act{Name="Exit test, first wins",Run=test,Ends="new-exit",Test=true},new Act{Name="Exit test, last wins",Run=test,Ends="other-exit",Test=true},new Act{Name="Exit test with strict rules",Run=test,Ends="other-exit",From=StrictRules,Strict=true,Test=true},
    new Act{Name="Exit test while disconnected",Run=test,Ends="other-exit",Off=true,Test=true},new Act{Name="New entry",Run=(e,r)=>e.NewEntry(),Ends="old-exit",Entry=true},new Act{Name="New entry from strict rules",Run=(e,r)=>e.NewEntry(),Ends="old-exit",Entry=true,From=StrictRules},
    new Act{Name="Reconnect",Run=(e,r)=>e.Setting("reconnect",false),Ends="old-exit",Finishes=true},new Act{Name="Reconnect with strict rules",Run=(e,r)=>e.Setting("reconnect",false),Ends="old-exit",From=StrictRules,Finishes=true}};
@@ -66,6 +67,22 @@ static partial class Tests {
    run("dead",0,0);run("refused",0,0);
   }
   Must(wrong.Count==0,wrong.Count+" kinds of trouble\n"+string.Join("\n",wrong.Take(25).Select(x=>"  "+x.Key+"\n      "+string.Join("; ",x.Value.Take(4)))));
+ }
+
+ // ---- An exit that does not answer: with one Hopscura picked, the next in the ranking gets its turn. One you chose is never swapped.
+ static void TestSilentExit(){
+  Func<string[],string,(FakePlatform,Engine,string,double)> go=(silent,pick)=>{
+   var p=new FakePlatform{Silent=silent.ToList(),Blocks=new List<string>{"1.0.0.1","1.1.1.1"}};var e=Make(p);e.StatusFile=Path.Combine(e.Data,"status.json");e.Machine.Set("RelayPolicy",OldRules);
+   var row=Row("new-exit");double from=p.Seconds;string why="";
+   try{if(pick=="chosen")e.ConnectExit(new Route{Rules=Rules.Make("","GB")},row);else e.ConnectExit(new Route{Rules=Rules.Make("","GB")},row,new List<Ranked>{Row("other-exit"),Row("old-spare"),Row("fourth")});}catch(Exception x){why=x.Message;}
+   return (p,e,why,p.Seconds-from);
+  };
+  var a=go(new[]{"new-exit"},"");Same("",a.Item3,"The next one works");Same("other-exit",a.Item1.Exit.S("id"),"Went to the next");Same("other-exit",Status(a.Item2).S("exit"),"Said where it is");
+  Same("other-exit",a.Item2.User.Object("ActiveProfile").S("exit"),"Remembered where it is");Must(a.Item4<20,"It took "+a.Item4+" s to move on");
+  var b=go(new[]{"new-exit","other-exit"},"");Same("old-spare",b.Item1.Exit.S("id"),"The third gets a turn");
+  var c=go(new[]{"new-exit","other-exit","old-spare"},"");Same("old-exit",c.Item1.Exit.S("id"),"Went back");Must(c.Item3.Contains("Your earlier connection is back"),"Said: "+c.Item3);Must(!c.Item1.Wanted.Contains("fourth"),"Tried a fourth");
+  Same(OldRules,Js.Text(Js.Make(("only",c.Item2.SavedRules().Only),("exclude",c.Item2.SavedRules().Exclude))),"The rules are back");
+  var d=go(new[]{"new-exit"},"chosen");Same("old-exit",d.Item1.Exit.S("id"),"Chosen: went back");Must(!d.Item1.Wanted.Contains("other-exit"),"Swapped a chosen exit");Must(d.Item4>=45,"Gave up on a chosen exit after "+d.Item4+" s");
  }
 
  // ---- Where the kill switch is Obscura's own, it ends with a disconnect. Then programs use the normal connection until the VPN is back.

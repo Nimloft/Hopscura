@@ -205,16 +205,16 @@ public sealed partial class Engine {
     if(made!=null && made.S("exit")==before.ExitId){if(r.Hosts.Count==0)r.Hosts=Net.Hosts(made.S("hosts"));if(made.Is("owned"))r.Owned=true;}
    }
    // Servers in one city are equally far away, so pings would only cost time.
-   pick="1";r.Privacy=true;
+   pick="1";r.Privacy=true;r.MaxPerCity=0;
   }
   if(!r.Privacy && KillWanted().On){r.Privacy=true;Say("The kill switch blocks direct pings, so exits are ranked without them.");}
   if(r.BothHops!=""){r=UseBothHops(r);local=false;}
   else if(!r.Privacy && !r.HomeSet && r.ProfileName==""){string code=IpCountry();if(code!=""){r.HomeCode=code;Say("Ranking using physical IP region "+code+".");}}
   var best=Rank(r,local).Best;
   if(!control){Say(P.ObscuraInstalled()?"Hopscura cannot control Obscura, so it only ranks.":"Install Obscura VPN to connect to these exits.","warn");return;}
-  if(pick=="" && AskPick!=null){pick=AskPick(best);if(pick!="")StartService();}
+  bool asked=pick=="";if(asked && AskPick!=null){pick=AskPick(best);if(pick!="")StartService();}
   pick=pick.ToUpperInvariant();rulesReady=false;int n;
-  if(int.TryParse(pick,out n) && n>=1 && n<=best.Count)ConnectExit(r,best[n-1]);
+  if(int.TryParse(pick,out n) && n>=1 && n<=best.Count)ConnectExit(r,best[n-1],asked?null:best.Skip(n).ToList());
   else if(pick=="T")TestExits(r,best);
  }
 }

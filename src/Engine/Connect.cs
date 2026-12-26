@@ -6,6 +6,9 @@ using System.Text.RegularExpressions;
 
 namespace Hopscura {
 
+// The exit does not answer, although Obscura got as far as an entry server.
+public sealed class SilentExit:Exception {public SilentExit(string text):base(text){}}
+
 public sealed partial class Engine {
  const string IdPattern="^[a-z0-9][a-z0-9-]{2,63}$";
  static JsonObject Exit(string id){return Js.Make(("exit",Js.Make(("id",id))));}
@@ -41,8 +44,9 @@ public sealed partial class Engine {
  }
  // id: the exit asked for, or null when Obscura chooses. passing: the exit on the way there. Obscura can still be on it for a moment, or
  // choose it, so that one only counts after five seconds.
- ObscuraState WaitOn(string id,int seconds=45,string passing=""){
-  long from=P.Ticks;string last="";var now=State();
+ // patience: how many seconds Obscura may report errors before this gives up on an exit that does not answer. 0 is all the time there is.
+ ObscuraState WaitOn(string id,int seconds=45,string passing="",int patience=0){
+  long from=P.Ticks,failing=-1;string last="";var now=State();
   // Right after asking, this can still be the connection from before. Give Obscura time to start on the new one.
   if(now.On){P.Sleep(500);now=null;}
   do{
@@ -57,6 +61,10 @@ public sealed partial class Engine {
    }
    if(now.ConnectError!="")last=now.ConnectError;
    CheckCancel();
+   // "other" is what Obscura says when the exit itself is silent.
+   if(patience>0 && now.State=="connecting" && now.ConnectError=="other"){
+    if(failing<0)failing=P.Ticks;else if(P.Ticks-failing>=patience*1000)throw new SilentExit(id+" does not answer.");
+   }
   }while(P.Ticks-from<seconds*1000);
   string hint="";try{if(!ObscuraStatus().O("featureFlags").Is("tcpTlsTunnel"))hint=" If this network restricts VPNs, turn on the TCP/TLS tunnel in Settings.";}catch(Exception){}
   throw new Exception("Obscura did not connect"+(id==null?"":" to "+id)+" within "+seconds+" s."+(last==""?"":" Last error: "+last+".")+hint);
@@ -100,7 +108,7 @@ public sealed partial class Engine {
   Say("Disconnected.","good");Status("disconnected");
  }
  // The same command the official app sends, but with one specific exit server.
- ObscuraState ConnectTo(string id,string country){
+ ObscuraState ConnectTo(string id,string country,int patience=0){
   // Check before changing the rules or interrupting a working tunnel.
   if(R.Strict)CheckStrict(id,country);
   bool again=R.BothHops!="" || R.Separate || R.Strict || R.Rules.Entry!="";
@@ -118,20 +126,22 @@ public sealed partial class Engine {
   SetTunnel(Js.Make(("id",id)).AsSelector(),true,true);
   // With country rules, the entry server and exit are checked as soon as it is connected, so nothing may delay that.
   if(!(R.Rules.Split || R.Rules.Strict || R.Rules.Limits))try{P.PrepareNext(!P.OwnKillSwitch && KillWanted().On);}catch(Exception){}
-  return WaitOn(id);
+  return WaitOn(id,patience:patience);
  }
 
  // ---- Going back
  public sealed class Kept {public bool Active;public JsonNode Selector;public string ExitId="";}
  Kept Keep(){var s=State();return new Kept{Active=s.State!="disconnected",Selector=(s.TunnelExit??s.LastExit)?.DeepClone(),ExitId=s.On?s.ExitId:""};}
+ bool putBack;
  void PutBack(Kept was){
+  putBack=true;
   try{
    if(was.Active){
     // Strict mode looks an exit up first, which fails without the internet. This one passed before, and the route is checked below.
     bool known=R.Rules.Strict && was.ExitId!="";
     SetTunnel(known?Js.Make(("id",was.ExitId)).AsSelector():was.Selector,true,known);var s=WaitOn(known?was.ExitId:Chosen(was.Selector));P.CloseOutside(Say1);Say("Restored: "+s,"good");
    }else{SetTunnel(null,false);Say("Restored: disconnected, as before.","good");}
-  }catch(Exception e){Warn("Could not restore the previous connection: "+e.Message+" Check Obscura.");}
+  }catch(Exception e){putBack=false;Warn("Could not restore the previous connection: "+e.Message+" Check Obscura.");}
  }
  void Say1(string text){Say(text);}
  // Back to the rules and the connection from before. Needs no internet, and a problem with the rules must not keep the VPN down.
@@ -150,6 +160,8 @@ public sealed partial class Engine {
  // After Undo: "" when everything is as it was, otherwise what to tell the person.
  string UndoProblem(Kept was){
   if(was.Active && was.ExitId=="")return "";              // It was still connecting, so there is nothing to compare with.
+  // Going back can end in a disconnect that Obscura has not carried out yet, so the first look would be too early.
+  if(!putBack)for(int i=0;i<3;i++){TryState();P.Sleep(400);}
   for(int i=0;i<6;i++){
    var now=TryState();
    if(was.ExitId!=""){if(now!=null && now.On && now.ExitId==was.ExitId)return "";}else if(now!=null && now.State=="disconnected")return "";
@@ -167,11 +179,22 @@ public sealed partial class Engine {
   try{User.Set("ActiveProfile",Js.Make(("exit",id),("profile",ProfileNow(R.ProfileName)),("hosts",string.Join(",",R.Hosts)),("owned",R.Owned)));}catch(Exception){}
   return UseKill();
  }
- public void ConnectExit(Route r,Ranked row){
+ // others: what came after it in a ranking. An exit can stop answering for a minute, and Obscura only keeps trying the same one, so the
+ // next two get a turn. Without them the person chose this exit, and it is never swapped.
+ public void ConnectExit(Route r,Ranked row,List<Ranked> others=null){
   R=r;var x=row.Exit;Say("Connecting to "+x.Name+" ("+x.City+")...");
   Status("connecting",("server",x.Name),("city",x.City),("ms",row.Total));
   var start=P.Now;rulesBefore=null;var was=Keep();ObscuraState s;
-  try{s=ConnectTo(x.Id,x.Code);}
+  try{
+   for(int i=0;;i++){
+    bool more=others!=null && i<Math.Min(2,others.Count);
+    try{s=ConnectTo(x.Id,x.Code,more?8:0);break;}
+    catch(SilentExit e) when(more){
+     row=others[i];x=row.Exit;Warn(e.Message+" Trying "+x.Name+" ("+x.City+")...");
+     Status("connecting",("server",x.Name),("city",x.City),("ms",row.Total));
+    }
+   }
+  }
   catch(OperationCanceledException){
    Say("Cancelled. Going back to how it was...");Undo(was);string left=UndoProblem(was);
    if(left!="")throw new Exception("Cancelled. "+left);throw;
