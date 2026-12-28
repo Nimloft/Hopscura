@@ -64,7 +64,7 @@ Connections, drops and changes are added to `%LOCALAPPDATA%\Hopscura\events.ndjs
 
 ## Connection warnings
 
-`-Monitor` prints `LOSS` when three of the last five probes fail and `SLOW` when their median passes the limit. The limit is stored as `SlowPercent` (0 to 300, default 50) and `SlowExtraMs` (5 to 500, default 20) in `%LOCALAPPDATA%\Hopscura\settings`.
+`-Monitor` prints `LOSS` when three of the last five probes fail and `SLOW` when their median passes the limit. The limit is stored as `SlowPercent` and `SlowExtraMs` in `%LOCALAPPDATA%\Hopscura\settings`. There are three: 25 and 10 (**Sensitive**), 50 and 20 (**Normal**, the default) and 100 and 40 (**Relaxed**). Other numbers count as the nearest of these.
 
 ## Kill switch
 

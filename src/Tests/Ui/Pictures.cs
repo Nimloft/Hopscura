@@ -64,7 +64,7 @@ partial class Desktop {
    if(Shows(barGo) && barText.Bounds.Width<20)throw new Exception("The words on the button in the bar cannot be seen on "+Pages[p]);      // Seen once, after starting on Overview.
    var pic=new RenderTargetBitmap(new PixelSize(1070,h));pic.Render(root);pic.Save(Path.Combine(to1,"desktop-"+name+".png"));
   };
-  snap("overview",0,0,772);snap("benchmarks",3,0,0);snap("checks",CheckPage,0,0);snap("dns",DnsPage,0,0);snap("obscura",ObscuraPage,0,0);snap("profiles",1,0,690);snap("profile",1,3,760);snap("timeline",ActivityPage,0,0);snap("welcome",WelcomePage,1,0);
+  snap("overview",0,0,772);snap("checks",CheckPage,0,0);snap("dns",DnsPage,0,0);snap("obscura",ObscuraPage,0,0);snap("profiles",1,0,690);snap("profile",1,3,760);snap("timeline",ActivityPage,0,0);snap("welcome",WelcomePage,1,0);
   Recolour(true);TitleBar();snap("light",0,0,772);return 0;
  }
 }

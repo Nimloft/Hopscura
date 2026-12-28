@@ -32,11 +32,18 @@ public sealed class Health {
  public override string ToString(){return Reason=="loss"?"LOSS: "+Failed+" of the last "+Window+" probes failed":Reason=="latency"?"SLOW: median "+Recent+" ms, limit "+Limit+" ms, baseline "+Baseline+" ms":"ok";}
 }
 
-public sealed partial class Engine {
- // The limit is the person's: baseline + SlowPercent % + SlowExtraMs.
- int[] SlowLimits(){
-  int p,x;return new[]{int.TryParse(User.Text("SlowPercent"),out p) && p>=0 && p<=300?p:50,int.TryParse(User.Text("SlowExtraMs"),out x) && x>=5 && x<=500?x:20};
+// When a connection counts as slow: baseline + percent + extra ms. There are three choices. Numbers from before 1.7.0 count as the nearest one.
+public static class SlowLimit {
+ public static readonly string[] Names={"Sensitive","Normal","Relaxed"};
+ public static readonly int[][] Levels={new[]{25,10},new[]{50,20},new[]{100,40}};
+ static double At30(int[] l){return 30*l[0]/100.0+l[1];}
+ public static int Level(string percent,string extra){
+  int p,x;var mine=new[]{int.TryParse(percent,out p) && p>=0 && p<=300?p:50,int.TryParse(extra,out x) && x>=5 && x<=500?x:20};
+  return Enumerable.Range(0,Levels.Length).OrderBy(i=>Math.Abs(At30(Levels[i])-At30(mine))).ThenBy(i=>i==1?0:1).First();
  }
+}
+public sealed partial class Engine {
+ int[] SlowLimits(){return SlowLimit.Levels[SlowLimit.Level(User.Text("SlowPercent"),User.Text("SlowExtraMs"))];}
  // What changed since the last look. "expected": a Hopscura job did it, and the helper has already written that down.
  public sealed class Seen {public string State="",Server="",Kill="",Health="";public bool Dropped;public long SlowAt;}
  public List<(string,JsonObject)> Changes(Seen seen,string state,string server,string city,string kill,Health q,string blocked,bool expected){

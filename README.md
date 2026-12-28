@@ -63,11 +63,11 @@ Below that are your profiles and favourites, each with **Connect**. **⋯** show
 
 **Privacy check** says how many checks passed, such as **4 of 4 passed**. Press it to see them. **Check now** runs a check when this exit has none. A [privacy check](#check-your-privacy) counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Check now** again.
 
-**Overview** also has a map with your country, the entry server and the exit. It is under the lists and fills the rest of the window. While the VPN is off it shows your last route. It zooms in on short routes. When there is no map, **Recently** shows the last five events from the **Timeline** there instead. Your country comes from Windows settings. Nothing looks up your location. The map and the bunny that runs while connecting each have a switch in **Settings**.
+**Overview** also has a map with your country, the entry server and the exit. It is under the lists and fills the rest of the window. While the VPN is off it shows your last route. It zooms in on short routes. When there is no map, **Recently** shows the last five events from the **Timeline** there instead. Your country comes from Windows settings. Nothing looks up your location. The map has a switch in **Settings**. The bunny that runs while connecting stays still when animation is turned off in Windows.
 
 While the kill switch is off, it is amber on Overview. On Windows, **Turn on** beside it turns it on. The line beside the title says what happens next, such as a schedule or a change of exit. On other pages it is in the bar at the bottom.
 
-The sidebar has seven places. **Automation** holds **Rules**, for programs, schedules and changing exit regularly, and **Networks**. **Protection** holds **DNS** and **Kill switch**. **Tests** holds **Checks** and **Speed**, which also compares DNS providers. **Activity** holds **Route history** and **Timeline**. Each is a tab beside the title.
+The sidebar has seven places. **Automation** holds **Rules**, for programs, schedules and changing exit regularly, and **Networks**. **Protection** holds **Kill switch** and **DNS**. **Activity** holds **Route history** and **Timeline**. Each is a tab beside the title. **Tests** is one page, with the privacy check, the site check and the speed tests.
 
 **My settings** is the route used when no profile is chosen. Choose **⋯** beside it on **Overview**, then **Edit**, to change it. Changes are saved at once, for the next time you connect. If you are connected with it, **Reconnect** appears beside it to use them now. **Save as profile** keeps a copy under a name, for a network, a program or a Stream Deck key. **Use as My settings**, at the end of a profile’s form, copies its options the other way. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
 
@@ -120,7 +120,7 @@ Enter `Travel` in a Stream Deck key’s **Saved profile** field to reuse it. A s
 
 ### Start from maximum privacy
 
-Choose **New private profile** on **Profiles**. It opens a new profile that is filled in already. Look it over, change what you like and save it. Nothing is saved or connected before that. It works like any other profile, also on a Stream Deck key.
+Choose **New profile → Private profile** on **Profiles**. It opens a new profile that is filled in already. Look it over, change what you like and save it. Nothing is saved or connected before that. It works like any other profile, also on a Stream Deck key.
 
 | It sets | Why |
 | --- | --- |
@@ -168,13 +168,11 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 - On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for recent measurements. Press on a history page to browse entries.
 - The **Latency graph** key shows the last ten minutes. Press it for jitter and lost pings.
 - **Route history** shows your last seven days and how each exit does at different times of day. Ranking uses the time of day unless you turn that off there.
-- In the desktop app, compare **Route history** with **Speed**. Look at jitter and failures alongside latency.
+- In the desktop app, compare **Route history** with the measurements on **Tests**. Look at jitter and failures alongside latency.
 
 ### Measure download and upload speed
 
-![Speed page with download, upload and latency for the current exit and a table of recent measurements](docs/images/desktop-benchmarks.png)
-
-In **Tests → Speed**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. The table names the cities of each route. Point at them to see the servers. To compare exits, turn on **Also test download and upload** before **Compare routes**. That uses about 105 MB for three exits and stays on the one with the fastest download.
+On **Tests**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. The table names the cities of each route. Point at them to see the servers. To compare exits, turn on **Also test download and upload** before **Compare routes**. That uses about 105 MB for three exits and stays on the one with the fastest download.
 
 ### Know why a connection gets a warning
 
@@ -185,7 +183,7 @@ The monitor probes the tunnel about every 20 seconds and takes the first three r
 | **LOSS** | At least three of the last five probes failed. The probes that succeed can still look fast. | `LOSS 3/5` |
 | **SLOW** | The median of the last five probes is above your limit. | `SLOW 82 ms` |
 
-The limit starts at the baseline plus 50% plus 20 ms, so a 30 ms baseline warns above 65 ms. Change it under **Settings → App → Slow connection warning** in the app or **SLOW limit** in a Fastest exit key's settings. The app and all keys share it. **Overview** says whether latency is normal for this route and gives the reason for any warning. Point at the latency to see the baseline and the limit.
+The limit starts at the baseline plus 50% plus 20 ms, so a 30 ms baseline warns above 65 ms. That is **Normal**. **Sensitive** adds 25% plus 10 ms, and **Relaxed** adds 100% plus 40 ms. Choose one under **Settings → App → Slow connection warning** in the app or **SLOW warning** in a Fastest exit key's settings. The app and all keys share it. **Overview** says whether latency is normal for this route and gives the reason for any warning. Point at the latency to see the baseline and the limit.
 
 **Slow or failing** in the key's settings chooses what each key does: show the warning, switch to the fastest exit, or do nothing. On **SLOW** it switches only when another exit should be clearly faster. On **LOSS** it moves to the best-ranked other exit, and works from a saved server list if the tunnel has stopped. Strict mode and entry server rules need a live list, so they can keep it on the failing exit. It goes back if the new exit is worse, and waits ten minutes between switches.
 
@@ -193,9 +191,9 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 
 ## Check your privacy
 
-![Checks page showing a passed privacy check and the site check](docs/images/desktop-checks.png)
+![Tests page with a passed privacy check, the site check, the speed of the current exit and recent measurements](docs/images/desktop-checks.png)
 
-**Tests → Checks → Check privacy** tests four things and says what to do about any that fail:
+**Tests → Check privacy** tests four things and says what to do about any that fail:
 
 | Check | Passes when |
 | --- | --- |
@@ -269,19 +267,19 @@ Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another prov
 - **Hide my IP address** sends each lookup sealed through a relay to dnscry.pt in Amsterdam, Frankfurt or Düsseldorf. The provider reads the lookup but sees the relay's address. The relay sees your exit's address but cannot read the lookup. To fetch its encryption key, Hopscura contacts the provider directly a few times a day, without a lookup. The VPN already hides your home address from every provider, so this adds a second layer. It is slower, and depends on two relays run by volunteers.
 - For these two, a small DNS service runs on this PC in Hopscura's background task. It answers only this PC, connects only through the VPN, and always encrypts.
 - **Pause for 5 minutes** turns filtering off and uses Mullvad DNS inside the VPN. The **DNS** key on Stream Deck does the same, or switches provider.
-- **Compare speeds** opens **Tests → Speed**, where **Test DNS speed** compares providers from your current exit.
+- **Test DNS speed**, on the same page, compares providers from your current exit.
 - Choose a provider under **DNS** in a profile to apply it whenever that profile connects.
 - To pick from your account, paste a Control D API token with **Read** access or a NextDNS API key. It is encrypted for your Windows account and only used to list your endpoints or profiles. Leave **Allowed IPs** empty for a Control D token, because your exit's address changes.
 
 ## Change Obscura’s own settings
 
-**Settings → Obscura** has the same switches as the official app: **Post-quantum tunnel**, **Packet padding**, **TCP/TLS tunnel** for networks that block the usual connection, and **Small MTU compatibility** for sites that never finish loading. They apply from the next connection. After a change, **Reconnect to apply** uses it straight away.
+**Settings → Obscura** has the same switches as the official app: **Post-quantum tunnel** and, under **Connection problems and extras**, **Packet padding**, **TCP/TLS tunnel** for networks that block the usual connection, and **Small MTU compatibility** for sites that never finish loading. They apply from the next connection. After a change, **Reconnect to apply** uses it straight away.
 
 **WireGuard key** gives you a new key once a day or every time Hopscura connects. Obscura does it every 30 days by itself. The exit server sees this key, so changing it makes your connections harder to link. A new key is used from the next connection. **Change it now** makes one straight away.
 
-**Reach local networks behind your router** is Hopscura’s own setting. Devices on your own network already work without it. Turn it on for others, such as a second router, a guest network or an office range. That traffic goes outside the VPN, so leave it off on public Wi-Fi. If the kill switch is set to block your local network, it still does.
+**Reach local networks behind your router**, also under **Connection problems and extras**, is Hopscura’s own setting. Devices on your own network already work without it. Turn it on for others, such as a second router, a guest network or an office range. That traffic goes outside the VPN, so leave it off on public Wi-Fi. If the kill switch is set to block your local network, it still does.
 
-![Obscura settings page with the tunnel switches, how often the WireGuard key changes, local networks and the official app](docs/images/desktop-obscura.png)
+![Obscura settings page with the tunnel switches, how often the WireGuard key changes and the official app](docs/images/desktop-obscura.png)
 
 Hopscura doesn’t need the official app to be open. **Quit and Disconnect** in the official app’s tray menu drops the VPN. To close it and stay connected, use **Settings → Obscura → Close the app** or **Close the Obscura app** in Hopscura’s tray menu.
 
@@ -293,11 +291,11 @@ Strict mode and **Don't ping servers to choose an exit** are separate settings. 
 
 **Strict mode** checks the exit against Obscura’s catalog before the tool connects. Direct switches and retries inherit the selected country. A new strict ranking, profile, shared two-hop route or reset can change the policy. External switches can connect briefly before the monitor detects a violation and disconnects. **Strict mode is not a kill switch.** Traffic may resume outside the VPN unless you also turn the [kill switch](#block-traffic-if-the-vpn-drops) on.
 
-**Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **Restore defaults** under **Protection → Kill switch** to let Obscura pick again.
+**Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **More → Restore defaults** under **Protection → Kill switch → Blocked entry servers** to let Obscura pick again.
 
 Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. **Activity → Route history** shows the transport, such as **QUIC**, and the port in use.
 
-**Protection → Kill switch** also shows your entry server rules. **Change rules** opens them in the profile they come from. Connect with it again to use what you changed. **Check blocked servers** shows which ones Obscura cannot use. **More** has **Update server list** and **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
+**Protection → Kill switch → Blocked entry servers** has your entry server rules. **Change rules** opens them in the profile they come from. Connect with it again to use what you changed. **Check blocked servers** shows which ones Obscura cannot use. **More** has **Update server list** and **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
 
 Keep Stream Deck or the desktop app running for background strict checks, history and network switching. Closing both stops the helper after its heartbeat expires. The firewall rule persists. The desktop app defaults to private ranking for unprofiled connections. Saving a profile does not connect until you apply it or bind it to a network.
 

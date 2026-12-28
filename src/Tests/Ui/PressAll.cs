@@ -147,6 +147,35 @@ partial class Desktop {
    if(answer==0 && !Fake.Log.Any(l=>l.StartsWith("ask ") && l.Contains("|")))break;
   }
  }
+ // Fewer settings and places in 1.7.0. Nothing that protects goes away, and what is folded is still found.
+ void Simpler(Action<bool,string> want,Action<string> press,Func<string,Button> named){
+  string hk="HKEY_CURRENT_USER\\"+HK;Func<string,bool> box=n=>Under(content).OfType<CheckBox>().Any(c=>n.Equals(c.Content) && Shows(c));
+  Func<string,bool> reads=n=>Under(content).OfType<TextBlock>().Any(t=>Shows(t) && t.Text==n);
+  Fresh(6,0);want(!box("Bunny runs while connecting") && !box("Ask before changing entry"),"A setting that was removed is still there");
+  // Changing entry always asks while the kill switch is off, also for someone who had turned that off.
+  if(scene=="connected")foreach(string kill in new[]{"off","on"}){
+   Fresh(0,0);Fake.SetValue(hk,"EntryWarning","0");state["killSwitch"]=kill;Fake.Answer=-1;Fake.Log.Clear();Safe(NewEntry);bool asked=Fake.Log.Any(l=>l.StartsWith("ask ")),sent=File.Exists(F("request.json"));
+   want(asked==(kill=="off") && sent==(kill=="on"),"Changing entry with the kill switch "+kill+": "+(asked?"asked":"not asked")+", "+(sent?"sent":"not sent"));}
+  if(scene=="connected"){Fresh(0,0);state["killSwitch"]="off";Fake.Answer=0;Fake.Log.Clear();Safe(NewEntry);want(File.Exists(F("request.json")) && Value("EntryWarning")=="" && !Fake.Log.Any(l=>l.Contains("Always")),"Continue does not change the entry, or stops asking");Fake.Answer=-1;}
+  // An older backup with them can still be read.
+  var kept=ReadBackup("{\"app\":\"Hopscura\",\"format\":1,\"settings\":{\"EntryWarning\":\"0\",\"Bunny\":\"0\",\"CloseToTray\":\"1\"}}").Settings;want(kept.Count==1 && S(kept,"CloseToTray")=="1","An old backup brings back "+Json.Serialize(kept));
+  // Obscura: the rest is one press away, and says what is on.
+  Fresh(ObscuraPage,0);want(box("Post-quantum tunnel") && !box("Packet padding") && reads(ExtrasTitle),"Settings → Obscura is not folded");
+  if(state.Count>0){state["obscura"]=new Map{{"padding",true},{"lan",true}};UpdateObscura();want(obscuraExtras.Words.Text=="On: Packet padding, Local networks","The folded settings say "+obscuraExtras.Words.Text);state["obscura"]=new Map{{"padding",false}};UpdateObscura();want(obscuraExtras.Words.Text=="All off","The folded settings say "+obscuraExtras.Words.Text);}
+  Fresh(ObscuraPage,100);want(new[]{"Packet padding","TCP/TLS tunnel","Small MTU compatibility",ObscuraRows.Last()[1]}.All(box) && box("Connect when Obscura starts")!=Os.Win,"The settings of Obscura are not all there");
+  // Kill switch first. The entry servers stay open when their answer arrives, and search opens what is folded.
+  want(Groups[3][0]==5 && NavOrder.Count(p=>p==3)==0,"The order of the pages: "+string.Join(" ",NavOrder));
+  Fresh(5,0);want(!blockedServers.Shown && named("Check blocked servers")==null && blockedServers.Words.Text=="Any country","The entry servers are not one line: "+blockedServers.Words.Text);
+  foreach(string title in new[]{"Blocked entry servers",ExtrasTitle,ObscuraRows.Last()[1],DnsSpeedTitle}.Concat(Os.Win?new[]{"Keyboard shortcuts"}:new string[0])){Fresh(0,0);Everything().First(h=>h.Title==title).Go();Pump();Lay();var there=Titled(title);want(there!=null && Shows(there) && Under(content).OfType<Button>().Where(b=>b.Tag is Action && AutomationProperties.GetName(b)==title).All(b=>AutomationProperties.GetItemStatus(b)=="Open"),"Search does not show "+title);}
+  // Tests is one page. A test that ends brings its results without clearing the rest.
+  Fresh(CheckPage,0);want(Find<StackPanel>("Tabs").Children.Count==0 && reads("Privacy check") && reads("Why won't a site load?") && reads("Compare three routes") && reads("Speed of this exit"),"Tests is not one page");
+  siteName.Text="example.com";var site=siteName;Save("Benchmarks",new[]{new Map{{"time",Now},{"relay","BRU-001"},{"exit","nl-ams-wg-006"},{"ms",30},{"failed",0},{"attempts",5},{"down",321},{"up",45}}});FillMeasured();Lay();
+  want(siteName==site && siteName.Text=="example.com" && reads("Recent measurements") && (S(state,"server")=="" || mineDown.Text=="321 Mbps"),"The results of a speed test: "+mineDown.Text);
+  // One button for a new profile, with both kinds.
+  foreach(var (item,privately) in new[]{("Empty profile",false),("Private profile",true)}){Fresh(1,0);want(Targets().OfType<Button>().Count(b=>Words(b).Contains("ew p"))==1,"There is more than one button for a new profile");Pick(Targets().OfType<Button>().First(b=>AutomationProperties.GetName(b)=="New profile"),item);want(editor!=null && Under(content).OfType<TextBox>().First().Text==(privately?PrivateName:""),item+" opens "+(editor==null?"nothing":"something else"));editor=null;}
+  // The latency says nothing while its normal value is not known yet. The tip still explains it.
+  if(scene=="connected"){Fresh(0,0);state["ready"]=false;state["samples"]=3;UpdateOverview();Lay();want(!Shows(latencyNote) && (latencyTile.ToolTip as string??"").StartsWith("Warnings start after 8 checks. 3 so far"),"While learning: "+latencyNote.Text+", "+latencyTile.ToolTip);}
+ }
  // What 1.7.0 added.
  void Added(Action<bool,string> want,Action<string> press,Func<string,Button> named,Action count){
   Func<string,Button> by=n=>Targets().OfType<Button>().FirstOrDefault(b=>(AutomationProperties.GetName(b)??"")==n);
@@ -188,15 +217,15 @@ partial class Desktop {
   hit("Trust Hotel");want(string.Join(" ",Trusted())=="Office Mum Hotel" && by("Trust Hotel")==null,"Trusting a linked network: "+Value("TrustedNetworks"));hit("Stop trusting Office");want(string.Join(" ",Trusted())=="Mum Hotel" && Value("Networks")==links,"No longer trusting it: "+Value("TrustedNetworks"));
   if(S(state,"network")!=""){press("Trust this network");want(Trusted().Contains("Home") && named("Trust this network")==null,"Trusting this network");}
   // Entry server rules open in the profile they come from, where they are set.
-  Fresh(5,0);string from=RulesFrom();press("Change rules");Pump();Lay();want(page==1 && editor!=null && editor.Name==from,"Change rules opens "+(editor==null?"nothing":editor.Name)+", not "+from);editor=null;
-  Fresh(5,0);Fake.SetValue("HKEY_CURRENT_USER\\"+HK+"\\Profiles","Travel","{\"where\":\"International\",\"relay\":{\"only\":\"NL\",\"exclude\":\"\"}}");Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"LastProfile","\"Travel\"");press("Change rules");Pump();Lay();want(reads("Entry server only in (optional)"),"Change rules leaves the entry server closed");editor=null;
+  Fresh(5,100);string from=RulesFrom();press("Change rules");Pump();Lay();want(page==1 && editor!=null && editor.Name==from,"Change rules opens "+(editor==null?"nothing":editor.Name)+", not "+from);editor=null;
+  Fresh(5,100);Fake.SetValue("HKEY_CURRENT_USER\\"+HK+"\\Profiles","Travel","{\"where\":\"International\",\"relay\":{\"only\":\"NL\",\"exclude\":\"\"}}");Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"LastProfile","\"Travel\"");press("Change rules");Pump();Lay();want(reads("Entry server only in (optional)"),"Change rules leaves the entry server closed");editor=null;
   Fresh(0,0);policy=Parse("{\"exclude\":\"FR\"}");UpdateOverview();Lay();if(Shows(filterRow)){press("See rules");want(page==5,"See rules opens "+Pages[page]);}else want(scene=="setup" || LastProfile()!="" || InUse()!="","The rules that still apply are not mentioned");policy=new Map();
   // The rule for names is there before saving.
   Fresh(1,1);want(reads(NameRule),"A new profile does not say which names are allowed");box("Profile name").Text="Hotel Wi-Fi";Lay();want(Under(content).OfType<TextBlock>().First(t=>t.Text==NameRule).Foreground==B(Amber),"A name that is not allowed is not marked");editor=null;
   Fresh(1,3);want(!reads(NameRule),"A name that is fine still gets the rule");editor=null;
   // Speed: a measured exit can be connected to, by its own ID or the one in the saved list. Without either there is no button.
   Catalog();File.WriteAllText(Path.Combine(dir,"catalog","exits.json"),"{\"exits\":[{\"id\":\"mullvad-fr-par-wg-001\",\"provider_id\":\"fr-par-wg-001\"}]}");
-  Action speed=()=>{Fresh(0,0);Save("Benchmarks",new[]{"nl-ams-wg-006|","ie-dub-wg-101|mullvad-ie-dub-wg-101","fr-par-wg-001|","de-fra-wg-402|"}.Select(x=>new Map{{"time",Now},{"relay","BRU-001"},{"exit",x.Split('|')[0]},{"id",x.Split('|')[1]},{"ms",30},{"failed",0},{"attempts",5}}).ToArray());Open(3);UpdatePage();Lay();};
+  Action speed=()=>{Fresh(0,0);Save("Benchmarks",new[]{"nl-ams-wg-006|","ie-dub-wg-101|mullvad-ie-dub-wg-101","fr-par-wg-001|","de-fra-wg-402|"}.Select(x=>new Map{{"time",Now},{"relay","BRU-001"},{"exit",x.Split('|')[0]},{"id",x.Split('|')[1]},{"ms",30},{"failed",0},{"attempts",5}}).ToArray());Open(CheckPage);UpdatePage();Lay();};
   speed();bool on=S(state,"state")=="connected";want(string.Join(" ",speedGo.Select(g=>g.Key))==(S(state,"server")==""?"":"nl-ams-wg-006 ")+"ie-dub-wg-101 fr-par-wg-001","Exits that can be connected to: "+string.Join(" ",speedGo.Select(g=>g.Key)));
   if(on)want(!Shows(speedGo[0].Value) && Shows((Border)speedGo[0].Value.Tag) && Shows(speedGo[1].Value),"The exit in use can be connected to again");
   if(ready && !busy)foreach(var (n,id) in new[]{("Connect to Dublin","mullvad-ie-dub-wg-101"),("Connect to Paris","mullvad-fr-par-wg-001")}){speed();hit(n);var sent=File.Exists(F("request.json"))?Parse(File.ReadAllText(F("request.json"))):new Map();want(S(sent,"action")=="connectExit" && S(sent,"exit")==id,n+" asks for "+Json.Serialize(sent));}
@@ -210,7 +239,7 @@ partial class Desktop {
   foreach(var (n,ago,says) in new[]{(60,1180000L,"Latency in the last 20 minutes"),(60,30000000L,"Latency in the latest 60 checks"),(1,5000L,"Latency in the last minute"),(1,9000000L,"Latency in the latest check"),(9,170000L,"Latency in the last 3 minutes")})want(HistoryTitle(n,Now-ago,Now)==says,"The title of the chart: "+HistoryTitle(n,Now-ago,Now)+", not "+says);
   foreach(var (most,top) in new[]{(31.0,50.0),(50,50),(51,100),(180,200),(500,500),(730,1000)})want(ScaleTop(most)==top,"The scale for "+most+" ms: "+ScaleTop(most));
   // Shortcuts that are not set say so.
-  if(Os.Win){Fresh(6,0);Save("Hotkeys",new Map{{"connect","Ctrl+Alt+H"}});Open(6);Lay();want(Under(content).OfType<TextBlock>().Count(t=>Shows(t) && t.Text=="Not set")==ShortcutIds.Length-1,"Empty shortcuts do not say that they are not set");}
+  if(Os.Win){Fresh(6,0);Save("Hotkeys",new Map{{"connect","Ctrl+Alt+H"}});Open(6);Lay();foreach(var x in Folded())((Action)x.Tag)();Lay();want(Under(content).OfType<TextBlock>().Count(t=>Shows(t) && t.Text=="Not set")==ShortcutIds.Length-1,"Empty shortcuts do not say that they are not set");}
   editor=null;Fake.Answer=-1;
  }
  string before,after;
@@ -267,16 +296,18 @@ partial class Desktop {
   string hk="HKEY_CURRENT_USER\\"+HK,travel="{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"FR\",\"relay\":{\"only\":\"\",\"exclude\":\"FR\"},\"privacy\":true,\"test\":true,\"strict\":true,\"separate\":true,\"owned\":true}";
   Action<string> chosen=mine=>{Fresh(0,0);Fake.SetValue(hk+"\\Profiles","Travel",travel);if(mine!="")Fake.SetValue(hk+"\\Profiles",Mine,mine);Fake.SetValue(hk,"LastProfile","\"Travel\"");Open(1);EditProfile("Travel");Lay();};
   Func<string> own=()=>Fake.GetValue("HKEY_CURRENT_USER\\"+HK+"\\Profiles",Mine,"") as string;
-  // The slow limit is saved as it is typed, when it can be used.
-  Fresh(6,0);slowPercent.Text="70";want(Value("SlowPercent")=="70" && Value("SlowExtraMs")=="20","The slow limit as typed");slowPercent.Text="7000";slowExtra.Text="";want(Value("SlowPercent")=="70" && Value("SlowExtraMs")=="20" && limitExample.Text.StartsWith("Not saved"),"A slow limit that cannot be used");
+  // The slow limit is one of three. Numbers from before show the nearest one, and stay until another is chosen.
+  foreach(var (percent,extra,level) in new[]{("","",1),("50","20",1),("60","25",1),("0","5",0),("25","10",0),("100","40",2),("300","500",2),("x","9999",1)}){Fresh(6,0);if(percent!="")Fake.SetValue(hk,"SlowPercent",percent);if(extra!="")Fake.SetValue(hk,"SlowExtraMs",extra);Open(6);Lay();want(slowLevel.SelectedIndex==level && Value("SlowPercent")==percent,"The slow limit "+percent+" % and "+extra+" ms shows as "+slowLevel.SelectedIndex);}
+  Fresh(6,0);state["baseline"]=30;foreach(var (level,percent,extra,above) in new[]{(2,"100","40",100),(0,"25","10",48),(1,"50","20",65)}){slowLevel.SelectedIndex=level;Pump();want(Value("SlowPercent")==percent && Value("SlowExtraMs")==extra && limitExample.Text.EndsWith("above "+above+" ms."),"The slow limit "+level+": "+Value("SlowPercent")+" "+Value("SlowExtraMs")+", "+limitExample.Text);}
+  Simpler(want,press,named);
   // Speed: five results, then all.
   foreach(int n in new[]{5,6,40}){
-   Fresh(0,0);Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"Benchmarks",Json.Serialize(Enumerable.Range(0,n).Select(i=>new Map{{"time",Now-i*60000},{"relay","R"+i},{"exit","x"},{"ms",30},{"jitter",1},{"failed",0},{"attempts",5}}).ToArray()));Open(3);Lay();
+   Fresh(0,0);Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"Benchmarks",Json.Serialize(Enumerable.Range(0,n).Select(i=>new Map{{"time",Now-i*60000},{"relay","R"+i},{"exit","x"},{"ms",30},{"jitter",1},{"failed",0},{"attempts",5}}).ToArray()));Open(CheckPage);Lay();
    Func<int> lines=()=>Under(content).OfType<TextBlock>().Where(Shows).Count(t=>t.Text.EndsWith(" → x"));int few=lines();if(n>5)press("Show more");
    want(few==5 && lines()==Math.Min(n,30) && named("Show more")==null,n+" results: "+few+" and then "+lines());
   }
   // The table names cities, with a number where the list has two exits in one. The servers show when pointing at them.
-  Catalog();Fresh(0,0);Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"Benchmarks",Json.Serialize(new[]{"BRU-001 nl-ams-wg-006","PAR-002 nl-ams-wg-101","BRU-001 ie-dub-wg-101","XXX-001 zz-abc-wg-001"}.Select(r=>new Map{{"time",Now},{"relay",r.Split(' ')[0]},{"exit",r.Split(' ')[1]},{"ms",30},{"failed",0},{"attempts",5}}).ToArray()));Open(3);Lay();
+  Catalog();Fresh(0,0);Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"Benchmarks",Json.Serialize(new[]{"BRU-001 nl-ams-wg-006","PAR-002 nl-ams-wg-101","BRU-001 ie-dub-wg-101","XXX-001 zz-abc-wg-001"}.Select(r=>new Map{{"time",Now},{"relay",r.Split(' ')[0]},{"exit",r.Split(' ')[1]},{"ms",30},{"failed",0},{"attempts",5}}).ToArray()));Open(CheckPage);Lay();
   var named2=Under(content).OfType<TextBlock>().Where(Shows).Where(t=>t.Text.Contains(" → ") && t.ToolTip!=null).ToList();
   want(string.Join("|",named2.Select(t=>t.Text))=="Brussels → Amsterdam 006|Paris → Amsterdam 101|Brussels → Dublin|XXX-001 → zz-abc-wg-001","The cities in the speed table: "+string.Join("|",named2.Select(t=>t.Text)));
   want(named2.Count>0 && (named2[0].ToolTip as string)=="Entry server BRU-001\nExit nl-ams-wg-006","The servers behind the cities");
@@ -306,7 +337,7 @@ partial class Desktop {
    if(Os.Win){want(Shows(killAct) || Shows(killTip),"The kill switch cannot be turned on from Overview");want(!(Shows(killAct) && Shows(killTip)),"The kill switch is offered twice");}
    state["killSwitch"]="on";UpdateOverview();Lay();want(!Shows(killAct) && !ReferenceEquals(killStatus.Foreground,B(Amber)),"A kill switch that is on still asks for something");
    Fresh(DnsPage,0);want(!dnsApply.IsEnabled,"Apply is offered for the DNS provider in use");
-   pressed++;named("Compare speeds").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();want(page==3 && Shows(dnsSpeed) && dnsSpeed.IsEnabled,"Compare speeds does not open the DNS speed test");
+   want(Shows(dnsSpeed) && dnsSpeed.IsEnabled,"The DNS speed test is not on DNS");
   }
   if(Os.Win && scene=="connected")Place(want);
   Eight(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
@@ -538,8 +569,8 @@ partial class Desktop {
   Func<int,Key,ModifierKeys,int> go=(p,k,m)=>{Fresh(p,0);OnKey(k,m,k==Key.Tab);return page;};
   want(go(0,Key.D2,ModifierKeys.Control)==1 && go(0,Key.D3,ModifierKeys.Control)==AutoPage && go(0,Key.D5,ModifierKeys.Control)==CheckPage && go(0,Key.D7,ModifierKeys.Control)==6 && go(6,Key.NumPad1,ModifierKeys.Control)==0,"Ctrl and a number opens page "+page);
   want(go(0,Key.D8,ModifierKeys.Control)==0 && go(0,Key.D2,ModifierKeys.None)==0 && go(0,Key.D2,ModifierKeys.Control|ModifierKeys.Alt)==0,"Another key opens page "+page);
-  want(go(AutoPage,Key.Tab,ModifierKeys.Control)==2 && go(2,Key.Tab,ModifierKeys.Control)==AutoPage && go(CheckPage,Key.Tab,ModifierKeys.Control|ModifierKeys.Shift)==3 && go(1,Key.Tab,ModifierKeys.Control)==1 && go(0,Key.Tab,ModifierKeys.Control)==0 && go(1,Key.Tab,ModifierKeys.None)==1,"Ctrl+Tab opens page "+page);
-  Fresh(1,3);OnKey(Key.Escape,ModifierKeys.None,false);want(editor==null && page==1 && named("New profile")!=null,"Esc does not leave the form");
+  want(go(AutoPage,Key.Tab,ModifierKeys.Control)==2 && go(2,Key.Tab,ModifierKeys.Control)==AutoPage && go(5,Key.Tab,ModifierKeys.Control)==DnsPage && go(CheckPage,Key.Tab,ModifierKeys.Control)==CheckPage && go(0,Key.D4,ModifierKeys.Control)==5 && go(1,Key.Tab,ModifierKeys.Control)==1 && go(0,Key.Tab,ModifierKeys.Control)==0 && go(1,Key.Tab,ModifierKeys.None)==1,"Ctrl+Tab opens page "+page);
+  Fresh(1,3);OnKey(Key.Escape,ModifierKeys.None,false);want(editor==null && page==1 && Targets().OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="New profile"),"Esc does not leave the form");
   foreach(var way in new[]{Key.Escape,Key.D1}){
    Fresh(1,3);Under(content).OfType<TextBox>().First().Text="Trip";Fake.Log.Clear();Fake.Answer=-1;OnKey(way,way==Key.Escape?ModifierKeys.None:ModifierKeys.Control,false);
    want(page==1 && editor!=null && Fake.Log.Any(l=>l.StartsWith("ask ")) && Under(content).OfType<TextBox>().First().Text=="Trip",way+" loses unsaved changes");editor=null;
@@ -601,8 +632,8 @@ partial class Desktop {
   Action<string,Func<Cells>,int> two=(name,find,least)=>{wide(1070);var c=find();var xs=c==null?new double[0]:c.Children.OfType<Control>().Where(Shows).Select(k=>k.Bounds.X).ToArray();want(xs.Length>=least && xs.Distinct().Count()==2,name+" is not in two columns: "+string.Join(" ",xs));
    if(c==null)return;wide(920);want(c.Children.OfType<Control>().Where(Shows).Select(k=>k.Bounds.X).Distinct().Count()==1,name+" is not in one column in the smallest window");};
   Func<Cells> first=()=>Under(content).OfType<Cells>().FirstOrDefault(c=>c.Least>0);
-  Fresh(6,0);two("Settings",first,2);foreach(string s in new[]{"Start with Windows","Connect when Hopscura starts","Close to tray","Show notifications","Check for updates","Keep a timeline","Show the route map","Bunny runs while connecting"})want(!Os.Win || Under(content).OfType<CheckBox>().Any(c=>s.Equals(c.Content) && Shows(c)),"The setting is gone: "+s);
-  Fresh(3,0);two("Speed",first,2);want(Math.Abs(at(runSpeed).Y+runSpeed.Bounds.Height/2-at(mineMs).Y)<30 && at(mineMs).X<at(runSpeed).X,"The results are not beside Test speed");
+  Fresh(6,0);two("Settings",first,2);foreach(string s in new[]{"Start with Windows","Connect when Hopscura starts","Close to tray","Show notifications","Check for updates","Keep a timeline","Show the route map"})want(!Os.Win || Under(content).OfType<CheckBox>().Any(c=>s.Equals(c.Content) && Shows(c)),"The setting is gone: "+s);
+  Fresh(CheckPage,0);want(Math.Abs(at(runSpeed).Y+runSpeed.Bounds.Height/2-at(mineMs).Y)<30 && at(mineMs).X<at(runSpeed).X,"The results are not beside Test speed");
   Fresh(1,0);two("Profiles",first,3);
   Fresh(CheckPage,0);Fake.SetValue(hk,"PrivacyReport",Json.Serialize(new Map{{"time",Now},{"server","nl-ams-wg-006"},{"dns",S(Dns,"provider")},{"mullvad",true},{"dnsOk",true},{"checked",2},{"ipv6","none"}}));busy=false;FillPrivacy();two("Privacy check",first,3);
   Fresh(1,3);two("The form of a profile",first,4);var form=first();wide(1070);var head=Under(form).OfType<Button>().First(b=>AutomationProperties.GetName(b)=="Exit servers");head.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));wide(1070);

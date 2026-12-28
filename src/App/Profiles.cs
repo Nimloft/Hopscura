@@ -28,8 +28,8 @@ partial class Desktop {
  // Every profile with what it does. The form opens for one of them, or a new one.
  void ProfileList(){
   content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();var actions=Find<StackPanel>("PageActions");actions.Children.Clear();useTags.Clear();useButtons.Clear();
-  Btn(actions,"New private profile",NewPrivate).ToolTip="A new profile that is filled in for the most privacy. You can change it before you save.";
-  Btn(actions,"New profile",()=>EditProfile(""),true).Margin=new Thickness(0);
+  var add=MenuButton(actions,"New profile","New profile",new[]{"Empty profile","Private profile"},i=>{if(i==0)EditProfile("");else NewPrivate();});add.Margin=new Thickness(0);OnCard(add,true);
+  foreach(var t in ((StackPanel)add.Content).Children.OfType<TextBlock>())t.Foreground=add.Foreground;((MenuItem)((ContextMenu)add.DataContext).Items[1]).ToolTip="Filled in for the most privacy. You can change it before you save.";
   useCards.Clear();
   var cards=Pair(content,12,12);
   foreach(var item in new[]{Mine}.Concat(Names())){

@@ -133,7 +133,7 @@ partial class Desktop {
  bool bunny=true;
  int beat;
  DispatcherTimer hareTimer;
- void ReadBunny(){bunny=Value("Bunny")!="0" && SystemParameters.ClientAreaAnimation;}
+ void ReadBunny(){bunny=SystemParameters.ClientAreaAnimation;}
  void UpdateHare(){
   bool go=bunny && Hopping && page==0 && window.IsVisible && window.WindowState!=WindowState.Minimized;
   if(hareTimer==null){hareTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(125)};hareTimer.Tick+=(o,e)=>{beat=(beat+1)%(Hare.Beats*Hare.HopBeats);ShowBeat(beat);};}

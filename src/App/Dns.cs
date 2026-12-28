@@ -171,7 +171,6 @@ partial class Desktop {
   string current=S(Dns,"provider","obscura");
   dnsPick=new DnsPick(row,pick,current,"DNS provider",Os.Win);
   choiceAbout=Text(pick,"",13,Muted);choiceAbout.Margin=new Thickness(0,9,0,0);
-  var compare=Line(pick);compare.Margin=new Thickness(0,8,0,0);Soft(Btn(compare,"Compare speeds",()=>{if(Open(3))Reveal(DnsSpeedTitle);}),"Compare the speed of DNS providers").ToolTip="Opens "+PathOf(3)+".";
   personalFields=Add(pick,new StackPanel());
   var pair=Columns(personalFields,2);
   dnsId=Input(Add(pair,new StackPanel()),"Profile or resolver ID");
@@ -193,6 +192,7 @@ partial class Desktop {
   dnsTemplate=Input(Add(both,new StackPanel()),(Os.Win?Os.Win?"DNS over HTTPS address (blank for unencrypted)":"DNS over TLS name (blank for unencrypted)":"DNS over TLS name (blank for unencrypted)"));
   accountCard=Box(content);
   Account();
+  DnsSpeedCard(content);
   dnsPick.Changed=()=>{ShowChoice();UpdateDns();};
   ShowChoice();
 
@@ -213,7 +213,6 @@ partial class Desktop {
   }
   UpdateDns();
  }
- // On Tests, with the other speed tests.
  void DnsSpeedCard(Panel to){
   var speed=Box(to);
   Text(speed,DnsSpeedTitle,17,White,true);
@@ -328,7 +327,7 @@ partial class Desktop {
   dnsHealth.Text=!live?"—":health=="ok"?(own?"Active":"Answering"):health=="checking" || health=="applying"?"Checking":paused?"Paused":health=="failing"?"Not answering":"Stopped";
   dnsHealth.Foreground=B(health=="ok"?Good:health=="failing" || health=="stopped" || paused?Amber:Muted);
   dnsServers.Text=!live?"—":S(d,"relay")=="spread" && !paused?S(d,"over"):S(d,"relay")!="" && !paused?"dnscry.pt, through a relay":S(d,"servers").Replace(";","\n");
-  bool idle=ready && !busy || preview;
+  bool idle=ready && !busy || preview;dnsSpeed.IsEnabled=idle && S(state,"state")=="connected";
   dnsPause.Content=paused?"Resume filtering":"Pause for 5 minutes";
   dnsPause.IsEnabled=idle && live && (paused || !own || blocking);
   dnsReset.Visibility=known && !own?Visibility.Visible:Visibility.Collapsed;dnsReset.IsEnabled=idle;

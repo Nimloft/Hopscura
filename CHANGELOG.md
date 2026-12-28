@@ -11,15 +11,26 @@ A new Overview that shows at a glance whether the VPN is on. It also tells you w
 - **Connect and disconnect from every page.** A slim bar at the bottom shows the state and has the button.
 - **A notification when the VPN drops,** also with the kill switch off. Turn on **Show notifications** under **Settings → App**. Kill switch warnings always appear, also when notifications are off.
 - **Edit and Pause.** Programs and schedules can be edited, and a program can be paused, as schedules could already.
-- **Connect to an exit you measured.** **Tests → Speed** has a **Connect** button beside each exit it can still find.
-- **Change entry server rules where you see them.** **Change rules** under **Protection → Kill switch** opens the profile they come from. When rules still apply that are not part of what you chose, **Overview** has **See rules**.
+- **Connect to an exit you measured.** **Tests** has a **Connect** button beside each exit it can still find.
+- **Change entry server rules where you see them.** **Change rules** under **Protection → Kill switch → Blocked entry servers** opens the profile they come from. When rules still apply that are not part of what you chose, **Overview** has **See rules**.
+
+### Fewer settings
+
+- **Tests is one page,** with the privacy check, the site check and the speed tests. The speed test for DNS providers is under **Protection → DNS**.
+- **Slow connection warning** is one choice: **Sensitive**, **Normal** or **Relaxed**. Your own numbers become the nearest one. The Stream Deck key settings have the same choice.
+- **Changing entry always asks** while the kill switch is off. The setting to stop asking is gone, also if you had used it.
+- **The bunny** has no switch any more. It stays still when animation is turned off in Windows. Stream Deck keys keep their own switch.
+- **Settings → Obscura** shows **Post-quantum tunnel**. The rest is under **Connection problems and extras**, which says what is on. On Windows, **Connect when the Obscura app opens** is only in the official app and the terminal.
+- **Protection** starts with **Kill switch**. **Blocked entry servers** and **Keyboard shortcuts** are one line until you open them.
+- **New profile** offers an empty or a private profile.
+- **Overview** no longer says **Learning** beside the latency. Point at it to see why there are no warnings yet.
 
 ### Less empty space
 
 - **Overview fits in the normal window** without scrolling. The route map is under the lists and fills the rest of the window, also when you make it larger. While the VPN is off it shows your last route. Without the map, **Recently** shows the last events there.
 - **Tabs are beside the page title,** so every page starts higher up.
-- **Two columns** in **Settings → App**, **Profiles**, a profile's form, the privacy check and the comparisons in **Tests → Speed**. In a small window they go back to one.
-- **Tests → Speed** shows the results beside **Test speed**.
+- **Two columns** in **Settings → App**, **Profiles**, a profile's form and **Tests**. In a small window they go back to one.
+- **Tests** shows the results beside **Test speed**.
 - **Timeline** has one line for each event. Point at it for all of the text.
 - **Add program** and **Add to schedule** are beside their headings, and the form opens right under them.
 - **Backup and help** is one card, with each button beside what it does.
@@ -27,7 +38,7 @@ A new Overview that shows at a glance whether the VPN is on. It also tells you w
 
 ### Easier to find
 
-- **Automation** has its own place in the sidebar, with **Rules** and **Networks**. **Tests** holds **Checks** and **Speed**. **Ctrl+1** to **Ctrl+7** open the seven places.
+- **Automation** has its own place in the sidebar, with **Rules** and **Networks**. **Ctrl+1** to **Ctrl+7** open the seven places.
 - **Your networks** is one list. Each network is on it once, whether it is linked, trusted or both, and **Undo** brings all of it back.
 - **Firewall** is now called **Kill switch**, because that is what most people look for there.
 - **DNS** has its own part in a profile's form, instead of being under **Advanced**.
@@ -46,7 +57,7 @@ A new Overview that shows at a glance whether the VPN is on. It also tells you w
 - **Route history** names cities instead of server codes. Its chart has a scale and says which time it covers.
 - **Privacy Mode** is now called **Don't ping servers to choose an exit**, which is what it does. The terminal keeps the old name and option.
 - **Names for profiles.** The form says which characters are allowed before you save.
-- **Check privacy** is no longer at the top of every page it was on. It is in **Tests → Checks**, and on **Overview** when this exit has not been checked.
+- **Check privacy** is no longer at the top of every page it was on. It is in **Tests**, and on **Overview** when this exit has not been checked.
 - The question about switching profile for a program waits while the kill switch is blocking the internet.
 - **Exit** in the tray menu is now **Quit Hopscura**, because an exit is also a server.
 - **Apply** on **DNS** can only be pressed when there is a change, and the welcome guide starts with the helper.

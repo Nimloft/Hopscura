@@ -187,7 +187,7 @@ async function browser(name,act){
 if(edge&&typeof WebSocket==='function')parts['the settings pages in Edge']=()=>run('pages',{},true,async d=>{
   await d.add('k','connect');await d.add('p','picker');for(const t of ['favorite','timer','firewall','dns'])await d.add(t,t);await sleep(1300);
   await browser('pages',async page=>{
-    await page.open(d,'k','pi.html');await until(()=>page('document.getElementById("profiles").children.length===2&&slowPercent.value==="60"'),'profiles and the limit arrive');
+    await page.open(d,'k','pi.html');await until(()=>page('document.getElementById("profiles").children.length===2&&slowLevel.value==="1"&&!slowLevel.disabled'),'profiles and the limit arrive');
     const all={bothHops:'Exclude',avoidCountries:'FR',method:'compare',slowAction:'switch',holdAction:'city',relayMode:'entry',entryServer:'BRU-001',where:'Countries',countries:'DE,NL',exclude:'US',speed:'quick',excludeHosts:'DataPacket',separateCountries:true,strictCountries:true,ownedOnly:true,privacyMode:true,showRoute:true,recover:true,showExit:false,relayCountries:'BE',excludeRelays:'GB'};
     for(const [id,v] of Object.entries(all))await page.set(id,v);
     await until(()=>Object.entries(all).every(([k,v])=>d.keys.get('k').settings[k]===v),()=>'every setting is saved: '+JSON.stringify(d.keys.get('k').settings));
@@ -196,7 +196,7 @@ if(edge&&typeof WebSocket==='function')parts['the settings pages in Edge']=()=>r
     await page.set('profile','Travel');await until(()=>d.keys.get('k').settings.profile==='Travel','the profile is saved');
     d.world({monitor:{renamed:[{from:'Travel',to:'Trip'}]}});await until(()=>page('document.getElementById("profile").value==="Trip"'),'the open page shows the new name');
     await page.set('showExit',true);await until(()=>d.keys.get('k').settings.showExit===true,'a later change');assert.equal(d.keys.get('k').settings.profile,'Trip');
-    await page.set('slowPercent','80');await until(()=>fs.readFileSync(path.join(temp,d.name,'local','Hopscura','settings','SlowPercent.json'),'utf8')==='80','the shared limit');
+    await page.set('slowLevel','2');await until(()=>fs.readFileSync(path.join(temp,d.name,'local','Hopscura','settings','SlowPercent.json'),'utf8')==='100','the shared limit');
     await until(()=>page('!animate.disabled'),'the animation box');await page.set('animate',false);await until(()=>d.shared.animate===false,'animation off');
     await page.open(d,'p','pi.html');await page.set('where','Local');await until(()=>d.keys.get('p').settings.where==='Local','the dial saves');assert.ok(await page('[...document.querySelectorAll(".keyOnly")].every(e=>e.classList.contains("hidden"))'));
     for(const [id,want] of Object.entries({favorite:{server:'de-fra-wg-001'},timer:{mode:'pause',minutes:'45'},firewall:{firewallMode:'refresh'},dns:{dnsAction:'set',dnsProvider:'adguard',dnsMinutes:'9'}})){

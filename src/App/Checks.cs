@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-// The Checks page: is this connection private, and why does one site not load.
+// The Tests page: is this connection private, why does one site not load, and how fast is it. The speed tests are in Measurements.cs.
 partial class Desktop {
  const int CheckPage=9;
  // Level is ok, look or info. Go is what the button does, if there is one.
@@ -63,7 +63,9 @@ partial class Desktop {
   privacyRun=Btn(Line(head),"Check privacy",RunPrivacy,true);privacyRun.Margin=new Thickness(0);DockPanel.SetDock((UIElement)privacyRun.Parent,Dock.Right);
   Title(head,box,"Privacy check","It asks Mullvad's test site which address and DNS servers it sees. It takes about ten seconds, or up to 45 if the IPv6 test has to be tried again.");
   Hint(box,"Checks what sites can see. It does not interrupt your connection.");
-  privacyRows=Add(box,new StackPanel());FillPrivacy();SiteCard();UpdateChecks();
+  privacyRows=Add(box,new StackPanel());FillPrivacy();
+  SpeedCard();var both=Pair(content);SiteCard(both);CompareCard(both);
+  measured=Add(content,new StackPanel());FillMeasured();UpdateChecks();
  }
  // The result arrives while the job is still ending, so the page follows both.
  bool checkingShown,onShown;
@@ -141,8 +143,8 @@ partial class Desktop {
   if(f.Code>=500)return Found("look",host+" is having problems","It answered with error "+f.Code+". This is usually the site's own fault. Try again later, or try another exit.",ChangeExit,exit);
   return Found("ok",host+" answers from this exit","DNS and the connection are fine. If your browser still shows a problem, try a private window or turn off its extensions for the site.");
  }
- void SiteCard(){
-  var box=Box(content);Title(box,box,"Why won't a site load?","It looks the site up and opens it once. If your DNS has no answer, it also asks Cloudflare. Hopscura does not save the site.");
+ void SiteCard(Panel to){
+  var box=Box(to);Title(box,box,"Why won't a site load?","It looks the site up and opens it once. If your DNS has no answer, it also asks Cloudflare. Hopscura does not save the site.");
   Hint(box,"Tells you whether the DNS filter, the exit or the site is the likely cause.");
   Label(box,"Website");var row=Add(box,new DockPanel());
   siteRun=Btn(Line(row),"Check site",CheckSite);siteRun.Margin=new Thickness(0);DockPanel.SetDock((UIElement)siteRun.Parent,Dock.Right);

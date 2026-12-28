@@ -211,9 +211,8 @@ partial class Desktop {
  // Returns the shortcuts another program already uses.
  void ShortcutCard(Panel to){
   if(!Os.Win)return;
-  var box=Box(to);
-  Title(box,box,"Keyboard shortcuts","They work in every program while Hopscura is open or in the tray.");
-  Hint(box,"Click a field and press the keys. Backspace clears it.");
+  var box=Group(to,"Keyboard shortcuts",()=>{int set=Shortcuts(Value("Hotkeys")).Count;return set==0?"None set":set+" set";}).Body;
+  Hint(box,"They work in every program while Hopscura is open or in the tray. Click a field and press the keys. Backspace clears it.");
   var saved=Shortcuts(Value("Hotkeys"));var row=Columns(box,2);
   for(int i=0;i<ShortcutIds.Length;i++){
    string id=ShortcutIds[i];

@@ -22,16 +22,12 @@ partial class Desktop {
  // Only a sign or a word, until pointed at.
  static Button Bare(Button b,string says){HopButton(b,says);b.Padding=new Thickness(9,5,9,6);b.Margin=new Thickness(0);b.Background=Brushes.Transparent;return b;}
  // Obscura has to disconnect to change its first hop. With the kill switch on, nothing gets out in between.
- static bool EntryWarns(Map state,string answer){return answer.Trim('"')!="0" && S(state,"killSwitch")!="on";}
+ static bool EntryWarns(Map state){return S(state,"killSwitch")!="on";}
  void NewEntry(){
   if(S(state,"state")!="connected")throw new Exception("Connect first.");
   if(S(policy,"relay")!="")throw new Exception("Your rules always use entry server "+S(policy,"relay")+". Choose another one in the profile.");
   MustBeFree();
-  if(EntryWarns(state,Value("EntryWarning"))){
-   int answer=Choose("Change entry? This disconnects you for a few seconds and keeps your exit. The kill switch is off, so programs can use your normal connection until the VPN is back.",false,"Continue","Always continue");
-   if(answer<0)return;
-   if(answer==1)Save("EntryWarning",0);
-  }
+  if(EntryWarns(state) && !Ask("Change entry? This disconnects you for a few seconds and keeps your exit. The kill switch is off, so programs can use your normal connection until the VPN is back.","Continue"))return;
   Send(new Map{{"action","entry"}});
  }
  static string NewExitTip(string used){return "Connects to an exit you have not used in the last 30 minutes, with "+(used=="" || IsMine(used)?MineTitle:"your profile "+used)+".";}
@@ -503,8 +499,8 @@ partial class Desktop {
   bool warned=on && S(state,"health")=="slow",loss=S(state,"reason")=="loss",known=on && Val(state,"ready")!=null;
   long samples=Num(state,"samples");
   bool learning=known && !Yes(state,"ready"),blind=known && !learning && Val(state,"baseline")==null;
-  latencyNote.Text=!known?"":warned?(loss?"Loss":"Slow"):learning?"Learning":blind?"No baseline yet":"";
-  latencyNote.Foreground=B(warned?Amber:learning || blind?Muted:Good);latencyNote.Visibility=latencyNote.Text==""?Visibility.Collapsed:Visibility.Visible;
+  latencyNote.Text=!known?"":warned?(loss?"Loss":"Slow"):blind?"No baseline yet":"";
+  latencyNote.Foreground=B(warned?Amber:Muted);latencyNote.Visibility=latencyNote.Text==""?Visibility.Collapsed:Visibility.Visible;
   healthReason.Visibility=warned?Visibility.Visible:Visibility.Collapsed;
   string last=S(state,"probeWindow");
   healthReason.Text=!known?"Connect to measure your normal latency."

@@ -53,7 +53,7 @@ Run it in the folder you unpacked. It goes back to Obscura's DNS, unblocks every
 | Custom servers | Enter the provider's DNS over TLS name, such as `dns.quad9.net`, for encryption. |
 | **My network's DNS** | Not available. Obscura blocks DNS outside the VPN. |
 | Local networks | **Settings → Obscura** changes Obscura's own setting. |
-| Your country | Comes from your time zone. If that has no country, such as UTC, it is guessed from your language, and **Both hops outside my country** and **New private profile** do not work until you set a time zone. |
+| Your country | Comes from your time zone. If that has no country, such as UTC, it is guessed from your language, and **Both hops outside my country** and **Private profile** do not work until you set a time zone. |
 | Control D and NextDNS account keys | Saved in a file that only your user can read. They are not encrypted. |
 | Keyboard shortcuts for the whole desktop | Not available. Those inside the window work. |
 
@@ -88,7 +88,7 @@ The providers are `obscura`, `cloudflare`, `quad9`, `dnssb`, `adguard`, `control
 
 - **Obscura's service is not running:** `sudo systemctl start obscura`
 - **Sites do not load after choosing a DNS provider:** choose **Use Obscura DNS** under **Protection → DNS**, or run `hopscura -DnsAction set -DnsSpec '{"provider":"obscura"}'`.
-- **You cannot connect after limiting entry servers:** run `hopscura -ClearRelayFilter`, or choose **Restore defaults** under **Protection → Kill switch**.
+- **You cannot connect after limiting entry servers:** run `hopscura -ClearRelayFilter`, or choose **More → Restore defaults** under **Protection → Kill switch → Blocked entry servers**.
 - **To report a problem:** use **Settings → Backup and help → Show diagnostics**. It has no names, addresses, servers or countries.
 
 ## Build it

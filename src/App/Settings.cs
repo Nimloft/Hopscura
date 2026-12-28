@@ -22,9 +22,8 @@ partial class Desktop {
   Setting(app,(Os.Win?"Start with Windows":"Start when you sign in"),(Os.Win?"Opens in the tray when you sign in.":"Opens in the tray."),!preview && StartsWithWindows(),StartWithWindows);
   Setting(app,"Connect when Hopscura starts","Uses the last profile, unless the VPN is on or a rule is in charge.",Value("ConnectOnStart")=="1",on=>Save("ConnectOnStart",on?1:0));
   Setting(app,"Close to tray","Closing the window keeps Hopscura running. Quit from the tray menu.",Value("CloseToTray")=="1",on=>Save("CloseToTray",on?1:0));
-  app=Box(left);Text(app,"Notifications and questions",17,White,true);Gap(app,5);
+  app=Box(left);Text(app,"Notifications",17,White,true);Gap(app,5);
   Setting(app,"Show notifications","For drops, failed checks, strict mode and DNS problems. Kill switch warnings always appear.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
-  if(Os.Win)Setting(app,"Ask before changing entry","The VPN disconnects for a few seconds. Only asks while the kill switch is off.",Value("EntryWarning")!="0",on=>Save("EntryWarning",on?1:0));
   WarningCard(left);
   LookCard(right);
   app=Box(right);Text(app,"Updates and timeline",17,White,true);Gap(app,5);
@@ -46,32 +45,16 @@ partial class Desktop {
   });};
   box.Checked+=changed;box.Unchecked+=changed;
  }
- // One limit for the app and every key: baseline + percent + extra ms. The monitor reads it on its next pass.
- static int Limit(string name,int low,int high,int fallback){int n;return int.TryParse(Value(name),out n) && n>=low && n<=high?n:fallback;}
+ // One limit for the app and every key. The monitor reads it on its next pass.
  void WarningCard(Panel to){
   var box=Box(to);
-  Title(box,box,"Slow connection warning","Hopscura checks your connection every 20 seconds. LOSS appears when three of the last five checks fail.");
-  Hint(box,"SLOW appears when the last five checks are typically above this limit"+". Saves as you type.");
-  var fields=Columns(box,2);
-  slowPercent=Input(Add(fields,new StackPanel()),"Above your normal latency, %",Limit("SlowPercent",0,300,50).ToString());
-  slowExtra=Input(Add(fields,new StackPanel()),"Plus, ms",Limit("SlowExtraMs",5,500,20).ToString());
-  slowPercent.MaxLength=slowExtra.MaxLength=3;
+  Title(box,box,"Slow connection warning","Hopscura checks your connection every 20 seconds. SLOW appears when the last five checks are typically above the limit, and LOSS when three of them fail. Stream Deck keys use the same limit.");Gap(box,10);
+  slowLevel=Named(Choice(box,SlowLimit.Names,SlowLimit.Level(Value("SlowPercent"),Value("SlowExtraMs"))),"Slow connection warning");
   limitExample=Text(box,"",13,Muted);limitExample.Margin=new Thickness(0,10,0,0);
-  slowPercent.TextChanged+=(o,e)=>SaveLimit();slowExtra.TextChanged+=(o,e)=>SaveLimit();ShowLimit();
- }
- bool ReadLimit(out int percent,out int extra){
-  extra=0;
-  return int.TryParse(slowPercent.Text.Trim(),out percent) && int.TryParse(slowExtra.Text.Trim(),out extra) && percent>=0 && percent<=300 && extra>=5 && extra<=500;
+  slowLevel.SelectionChanged+=(o,e)=>Safe(()=>{var l=SlowLimit.Levels[slowLevel.SelectedIndex];Save("SlowPercent",l[0]);Save("SlowExtraMs",l[1]);ShowLimit();});ShowLimit();
  }
  void ShowLimit(){
-  int percent,extra;
-  if(!ReadLimit(out percent,out extra)){limitExample.Text="Not saved yet. Use 0 to 300 % and 5 to 500 ms.";limitExample.Foreground=B(Amber);return;}
-  bool live=Val(state,"baseline")!=null;long from=live?Num(state,"baseline"):30;
-  limitExample.Text=(live?"Your normal latency is ":"For example, if your normal latency is ")+from+" ms, SLOW appears above "+Math.Round(from*(1+percent/100.0)+extra)+" ms.";
-  limitExample.Foreground=B(Muted);
- }
- void SaveLimit(){
-  int percent,extra;ShowLimit();
-  if(ReadLimit(out percent,out extra)){Save("SlowPercent",percent);Save("SlowExtraMs",extra);}
+  var l=SlowLimit.Levels[slowLevel.SelectedIndex];bool live=Val(state,"baseline")!=null;long from=live?Num(state,"baseline"):30;
+  limitExample.Text=(live?"Your normal latency is ":"For example, if your normal latency is ")+from+" ms, SLOW appears above "+Math.Round(from*(1+l[0]/100.0)+l[1])+" ms.";
  }
 }

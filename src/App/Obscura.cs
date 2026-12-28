@@ -14,10 +14,11 @@ partial class Desktop {
   new[]{"padding","Packet padding","Makes packets the same size, so their sizes reveal less. Uses slightly more data."},
   new[]{"tcp","TCP/TLS tunnel","For networks that block the usual connection, such as some hotels and offices. Can be slower."},
   new[]{"smallMtu","Small MTU compatibility","Try this if you are connected but some sites never finish loading. Can be slightly slower."},
-  new[]{"autoConnect",(Os.Win?"Connect when the Obscura app opens":"Connect when Obscura starts"),(Os.Win?"Only works when the official app opens. For Hopscura, use Connect when Hopscura starts, under Settings → App.":"Also when the computer starts, before you sign in.")},
+  new[]{"autoConnect","Connect when Obscura starts","Also when the computer starts, before you sign in."},      // Linux only. On Windows the official app has it.
   new[]{"lan",(Os.Win?"Reach local networks behind your router":"Reach local networks outside the VPN"),(Os.Win?"Devices on your own network already work. This adds others, such as a second router, a guest network or an office range. That traffic":"Printers, routers and other devices near you. That traffic")+" goes outside the VPN, so leave it off on public Wi-Fi. Applies at once."}
  };
  readonly Dictionary<string,CheckBox> obscuraBoxes=new Dictionary<string,CheckBox>();
+ const string ExtrasTitle="Connection problems and extras";Fold obscuraExtras;
  ComboBox keyChange;TextBlock keyText;
  TextBlock obscuraNote,accountText,officialText;Button obscuraReconnect,obscuraRotate,officialButton;
  long obscuraHeld;bool obscuraSync,closingOfficial;
@@ -30,11 +31,15 @@ partial class Desktop {
   Text(box,"Obscura settings",17,White,true);
   Hint(box,(Os.Win?"The same settings as in the official app.":"Obscura's own settings.")+" Changes apply from the next connection.");
   obscuraBoxes.Clear();
-  foreach(var row in ObscuraRows.Where(r=>r[0]!="lan"))ObscuraRow(box,row);
+  ObscuraRow(box,ObscuraRows[0]);
   obscuraNote=Text(box,"",13,Amber);obscuraNote.Margin=new Thickness(0,8,0,0);
   var line=Line(box);line.Margin=new Thickness(0,12,0,0);
   obscuraReconnect=Btn(line,"Reconnect to apply",Reconnect,true);              // Only there while something waits for it.
   obscuraReconnect.ToolTip="Drops the VPN for a few seconds and connects to the same place again.";
+
+  var extras=ObscuraRows.Skip(1).Where(r=>!Os.Win || r[0]!="autoConnect").ToArray();
+  obscuraExtras=Group(content,ExtrasTitle,()=>{var now=ObscuraNow;var on=extras.Where(r=>Yes(now,r[0])).Select(r=>r[0]=="lan"?"Local networks":r[1]).ToArray();return now.Count==0?"":on.Length==0?"All off":"On: "+string.Join(", ",on);});
+  foreach(var row in extras)ObscuraRow(obscuraExtras.Body,row);
 
   var keys=Box(content);
   Text(keys,"WireGuard key",17,White,true);
@@ -46,10 +51,6 @@ partial class Desktop {
   keyChange=Named(Choice(pick,KeyNames,Math.Max(0,Array.IndexOf(KeyTimes,Value("KeyChange").Trim('"')))),"Change the WireGuard key");
   keyChange.SelectionChanged+=(o,e)=>Safe(()=>{Save("KeyChange",KeyTimes[keyChange.SelectedIndex]);Note(keyChange.SelectedIndex==0?"Obscura changes the key by itself.":"Saved. The key changes "+char.ToLowerInvariant(KeyNames[keyChange.SelectedIndex][0])+KeyNames[keyChange.SelectedIndex].Substring(1)+".");});
   keyText=Text(keys,"",13,Muted);keyText.Margin=new Thickness(0,9,0,0);
-
-  var near=Box(content);
-  Text(near,"Local networks",17,White,true);
-  ObscuraRow(near,ObscuraRows.First(r=>r[0]=="lan"));
 
   var own=Box(content);
   var head=Add(own,new DockPanel());
@@ -83,7 +84,7 @@ partial class Desktop {
    if(known && Now>obscuraHeld)b.Value.IsChecked=Yes(now,b.Key);
    b.Value.IsEnabled=known && idle;
   }
-  obscuraSync=false;
+  obscuraSync=false;obscuraExtras.Update();
   obscuraNote.Text=now.Count==0?"Waiting for the background monitor…":changed?"This connection does not use your changes yet.":"";
   obscuraNote.Foreground=B(now.Count==0?Muted:Amber);
   obscuraNote.Visibility=obscuraNote.Text==""?Visibility.Collapsed:Visibility.Visible;

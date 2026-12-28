@@ -17,10 +17,11 @@ partial class Desktop {
  const string Job="Hopscura";
  const string Accent="#FF7745", Peach="#FFC7B2", Good="#91DDB1", Muted="#B5B2B4", White="#F8F7F6", Amber="#FFC281";
  static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
- static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Route history","Kill switch","App","DNS","Rules","Checks","Timeline","Welcome","Obscura","Backup and help"};
+ // The numbers stay as they are. 3 was the speed page, which is part of Tests now.
+ static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Route history","Kill switch","App","DNS","Rules","Tests","Timeline","Welcome","Obscura","Backup and help"};
  // The sidebar's places. One with several pages shows them as tabs.
- static readonly string[] PlaceNames={"Overview","Profiles","Automation","Protection","Tests","Activity","Settings"},PlaceHints={"Your connection","Routes saved under a name","Programs, schedules, networks and changing exit","DNS, kill switch and entry servers","Privacy, sites and speed","Route history and timeline","The app, Obscura, backup and help"};
- static readonly int[][] Groups={new[]{0},new[]{1},new[]{AutoPage,2},new[]{DnsPage,5},new[]{CheckPage,3},new[]{4,ActivityPage},new[]{6,ObscuraPage,BackupPage}};
+ static readonly string[] PlaceNames={"Overview","Profiles","Automation","Protection","Tests","Activity","Settings"},PlaceHints={"Your connection","Routes saved under a name","Programs, schedules, networks and changing exit","Kill switch, entry servers and DNS","Privacy, sites and speed","Route history and timeline","The app, Obscura, backup and help"};
+ static readonly int[][] Groups={new[]{0},new[]{1},new[]{AutoPage,2},new[]{5,DnsPage},new[]{CheckPage},new[]{4,ActivityPage},new[]{6,ObscuraPage,BackupPage}};
  static readonly int[] NavOrder=Groups.SelectMany(g=>g).ToArray();
  static int GroupOf(int page){return Array.FindIndex(Groups,g=>g.Contains(page));}
  // As the sidebar and tabs name it, such as "Protection → Kill switch".
@@ -74,9 +75,9 @@ partial class Desktop {
    if(dnsFailed)msg+=", but its DNS was not applied. "+S(st,"dnsError");
    Note(msg,stage=="error" || dnsFailed || killFailed || (stage=="dns" && !Yes(st,"ok")));
    ObscuraDone(st);
-   if(stage=="dns" && page==3 && S(st,"mode")=="speed"){FillSpeed();ShowSpeedRows();}
-   if((stage=="firewall" || stage=="killswitch") && page==5)Open(5);
-   if((stage=="connected" || stage=="speed") && page==3)Open(3);
+   if(stage=="dns" && page==DnsPage && S(st,"mode")=="speed"){FillSpeed();ShowSpeedRows();}
+   if((stage=="firewall" || stage=="killswitch") && page==5){bool shown=stage=="firewall" || blockedServers.Shown;Open(5);blockedServers.Show(shown);}   // What was asked for is in there.
+   if((stage=="connected" || stage=="speed") && page==CheckPage)FillMeasured();
    if((stage=="leak" || lastAction=="privacy") && page==CheckPage)FillPrivacy();
   }
   ShowNotice();
@@ -112,10 +113,10 @@ partial class Desktop {
   UpdateBar();
   if(page==0)UpdateOverview();
   if(page==1){AutoSave();ShowInUse();UpdateExtras();}
-  if(page==3 && benchmarkStep!=null){
+  if(page==CheckPage && benchmarkStep!=null){
    bool running=busy && (!Quiet || lastAction=="speed") && !disconnecting;
    benchmarkStep.Text=running?StageText():"";benchmarkBar.Visibility=benchmarkStep.Visibility=running?Visibility.Visible:Visibility.Collapsed;
-   if(running)Glide(benchmarkFill,benchmarkBar.Width*StageDone(),S(Stage(),"stage")=="connecting");else ResetBar(benchmarkFill);runBenchmark.IsEnabled=!busy;runSpeed.IsEnabled=dnsSpeed.IsEnabled=!busy && ready && S(state,"state")=="connected";
+   if(running)Glide(benchmarkFill,benchmarkBar.Width*StageDone(),S(Stage(),"stage")=="connecting");else ResetBar(benchmarkFill);runBenchmark.IsEnabled=!busy;runSpeed.IsEnabled=!busy && ready && S(state,"state")=="connected";
    if(mineServer!=S(state,"server"))ShowSpeed();UpdateSpeedGo();
   }
   if(page==6)ShowLimit();
@@ -147,7 +148,7 @@ partial class Desktop {
   int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
   for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].Foreground=B(i==group?Accent:Muted);}
   ShowTabs(group,index);PlaceNotice();ShowNotice();
-  switch(index){case 0:Overview();break;case 1:ProfileList();break;case 2:Networks();break;case 3:Benchmarks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case ObscuraPage:ObscuraCard();break;case BackupPage:ToolCards();break;case WelcomePage:WelcomeView();break;}
+  switch(index){case 0:Overview();break;case 1:ProfileList();break;case 2:Networks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case ObscuraPage:ObscuraCard();break;case BackupPage:ToolCards();break;case WelcomePage:WelcomeView();break;}
   UpdateBar();
   if(inside)IntoPage();
   return true;
@@ -164,7 +165,7 @@ partial class Desktop {
  }
  TextBlock link,relay,exit,latency,verdict,networkLabel,connectionDetail;FlagMark relayCode,exitCode;
  TextBlock networkStatus,latencyNote,healthReason,limitExample;
- TextBox slowPercent,slowExtra;
+ ComboBox slowLevel;
  Button toggle,switchRoute,addFavourite,runBenchmark,runSpeed;
  bool welcomeReady;
  TextBlock benchmarkStep,filterNote;DockPanel filterRow;

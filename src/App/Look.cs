@@ -111,6 +111,5 @@ partial class Desktop {
   size.SelectionChanged+=(o,e)=>Safe(()=>{Save("TextSize",size.SelectedIndex==0?0:Sizes[size.SelectedIndex-1]);ApplyLook();});
   Gap(box,6);
   Setting(box,"Show the route map","On Overview. Drawn on this PC. Nothing is looked up.",Value("RouteMap")!="0",on=>Save("RouteMap",on?1:0));
-  Setting(box,"Bunny runs while connecting","Stays still if animation is turned off.",Value("Bunny")!="0",on=>{Save("Bunny",on?1:0);ReadBunny();});
  }
 }

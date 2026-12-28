@@ -27,11 +27,11 @@ partial class Desktop {
  void IntoPage(){content.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}
  // Where each setting lives, and other words people may type for it.
  static readonly string[] SettingPlaces={
-  (Os.Win?"Start with Windows|6|startup boot":"Start when you sign in|6|startup boot"),"Connect when Hopscura starts|6|automatic auto launch startup boot","Close to tray|6|minimise minimize background","Look|6|appearance theme dark light text size font zoom","Show the route map|6|map","Bunny runs while connecting|6|animation hare rabbit",
-  "Ask before changing entry|6|warning first hop relay new server confirm","Check for updates|6|version","Show notifications|6|alerts","Obscura settings|12|post-quantum padding tcp tls mtu",(Os.Win?"Reach local networks behind your router|12":"Reach local networks outside the VPN|12")+"|lan local network access nas printer","WireGuard key|12|rotate daily change connection","Entry server|1|first hop relay pin choose","Only exit at servers Mullvad owns|1|owned rented hardware","Hosting companies to avoid for your exit|1|datapacket m247 provider datacentre exclude host",(Os.Win?"Official Obscura app|12|close quit hide tray subscription":"Your Obscura account|12|subscription"),"Slow connection warning|6|limit latency","Backup|13|export import restore","Diagnostics|13|bug report log","Remove Hopscura|13|uninstall delete",
-  "Kill switch|5|block internet drop firewall protection page","Blocked entry servers|5|firewall relay first hop country","Choose a provider|7|dns control d nextdns quad9 cloudflare adguard filter spread oblivious hide ip","DNS speed from your exit|3|benchmark","Obscura content blocking|7|ads trackers malware adult",
+  (Os.Win?"Start with Windows|6|startup boot":"Start when you sign in|6|startup boot"),"Connect when Hopscura starts|6|automatic auto launch startup boot","Close to tray|6|minimise minimize background","Look|6|appearance theme dark light text size font zoom","Show the route map|6|map",
+  "Check for updates|6|version","Show notifications|6|alerts","Obscura settings|12|post-quantum","Connection problems and extras|12|packet padding tcp tls tunnel small mtu hotel",(Os.Win?"Reach local networks behind your router|12":"Reach local networks outside the VPN|12")+"|lan local network access nas printer","WireGuard key|12|rotate daily change connection","Entry server|1|first hop relay pin choose","Only exit at servers Mullvad owns|1|owned rented hardware","Hosting companies to avoid for your exit|1|datapacket m247 provider datacentre exclude host",(Os.Win?"Official Obscura app|12|close quit hide tray subscription":"Your Obscura account|12|subscription"),"Slow connection warning|6|limit latency","Backup|13|export import restore","Diagnostics|13|bug report log","Remove Hopscura|13|uninstall delete",
+  "Kill switch|5|block internet drop firewall protection page","Blocked entry servers|5|firewall relay first hop country","Choose a provider|7|dns control d nextdns quad9 cloudflare adguard filter spread oblivious hide ip","DNS speed from your exit|7|benchmark","Obscura content blocking|7|ads trackers malware adult",
   "Protection on other networks|2|wifi untrusted public trust","Your networks|2|trusted linked wifi","Profile for a program|8|app game","Schedule|8|time timer","Change exit regularly|8|rotate rotation","Keyboard shortcuts|6|hotkey keys",
-  "Privacy check|9|leak ipv6 dns test","Why won't a site load?|9|website blocked","Compare three routes|3|benchmark","Speed of this exit|3|download upload mbps","Last 7 days|4|summary week","Exits by time of day|4|hours","Keep a timeline|6|events log history"};
+  "Privacy check|9|leak ipv6 dns test","Why won't a site load?|9|website blocked","Compare three routes|9|benchmark","Speed of this exit|9|download upload mbps","Last 7 days|4|summary week","Exits by time of day|4|hours","Keep a timeline|6|events log history"};
  List<Hit> Everything(){
   var all=new List<Hit>();Action<string,string,string,Action> add=(t,a,w,g)=>all.Add(new Hit{Title=t,About=a,Words=w,Go=g});
   bool on=S(state,"state")=="connected";
@@ -41,7 +41,7 @@ partial class Desktop {
    add(ChangeEntry,"Action","find new switch server relay first hop",NewEntry);
    add(OtherServer(),"Action","another switch same city change server",SwitchCity);
    add("Check privacy","Action","leak test ipv6",RunPrivacy);
-   add("Test the speed of this exit","Action","download upload",()=>{Open(3);SpeedTest();});
+   add("Test the speed of this exit","Action","download upload",()=>{Open(CheckPage);SpeedTest();});
    if(S(Dns,"provider")!="obscura" || S(Dns,"health")=="paused")add(S(Dns,"health")=="paused"?"Resume DNS filter":"Pause DNS filter for 5 minutes","Action","ads",()=>Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}}));
   }
   add("Mini window","Action","small compact float",()=>ShowMini(true));
@@ -56,7 +56,7 @@ partial class Desktop {
   Func<string,string,bool,Map> there=(code,not,own)=>new Map{{"action","connect"},{"where","International"},{"countries",code},{"exclude",not},{"privacyMode",true},{"excludeHosts",string.Join(",",HostList(avoided))},{"ownedOnly",own}};
   add("Connect to a server Mullvad owns","Fastest exit outside your country","owned hardware not rented",()=>Send(there("",S(rules,"exclude"),true)));
   foreach(var code in Served("exits").OrderBy(CountryName)){var c=code;add("Connect to "+CountryName(c),RouteGap("Countries",c,"",avoided,owned)==""?"Fastest exit there":owned?"No exits your settings allow":"Only at companies you avoid",c+" country",()=>Send(there(c,"",owned)));}
-  foreach(var p in SettingPlaces.Where(x=>Os.Win || !System.Text.RegularExpressions.Regex.IsMatch(x,"^(Keyboard|Remove|Ask before)"))){var x=p.Split('|');int n=int.Parse(x[1]);add(x[0],PathOf(n),x[2],()=>{if(Find1(n))Reveal(x[0]);});}
+  foreach(var p in SettingPlaces.Where(x=>Os.Win || !System.Text.RegularExpressions.Regex.IsMatch(x,"^(Keyboard|Remove)"))){var x=p.Split('|');int n=int.Parse(x[1]);add(x[0],PathOf(n),x[2],()=>{if(Find1(n))Reveal(x[0]);});}
   return all;
  }
  // The options of a route are in the form, so that opens for the profile in use.

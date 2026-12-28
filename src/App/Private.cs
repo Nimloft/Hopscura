@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
-// "New private profile": a new profile that is filled in already, and the settings of this PC that belong with it.
+// "New profile → Private profile": a new profile that is filled in already, and the settings of this PC that belong with it.
 // It is an ordinary profile, so networks, schedules and Stream Deck keys can use it, and everything in it can be changed.
 partial class Desktop {
  // Outside the Fourteen Eyes, in Europe. For exits, also where Mullvad owns servers that are not at the company behind

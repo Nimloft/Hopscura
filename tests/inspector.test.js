@@ -86,8 +86,17 @@ test('a lost connection stops editing instead of accepting changes it cannot sav
   assert.match(page.$('saveState').textContent,/connection to Stream Deck closed/);
   assert.equal(page.$('slowAction').disabled,true);
 });
-test('the shared limit accepts any whole number, as the app does',()=>{
-  for(const id of ['slowPercent','slowExtra'])assert.match(ui('pi.html'),new RegExp('id="'+id+'"[^>]*step="1"'));
+test('the shared limit has the same three choices as the app, and older numbers show the nearest one',()=>{
+  const engine=fs.readFileSync(path.join(__dirname,'../src/Engine/Monitor.cs'),'utf8').match(/Levels=\{(.*?)\};/)[1];
+  const levels=[...engine.matchAll(/new\[\]\{(\d+),(\d+)\}/g)].map(m=>[+m[1],+m[2]]);assert.equal(levels.length,3);
+  const page=open(saved),arrive=(percent,extra)=>page.message({event:'sendToPropertyInspector',payload:{profiles:[],slowLimits:{percent,extra},baseline:40}});
+  page.$('slowLevel').disabled=true;
+  for(const [i,[percent,extra]] of levels.entries()){
+    arrive(percent,extra);assert.equal(page.$('slowLevel').value,String(i));assert.equal(page.$('slowLevel').disabled,false);
+    page.choose('slowLevel',String(i));assert.deepEqual(page.sent.at(-1).payload.slowLimits,{percent,extra});
+    assert.match(page.$('limitHint').textContent,new RegExp('above '+Math.round(40*(1+percent/100)+extra)+' ms'));
+  }
+  for(const [percent,extra,level] of [[0,5,'0'],[60,25,'1'],[70,20,'1'],[300,500,'2']]){arrive(percent,extra);assert.equal(page.$('slowLevel').value,level,percent+' % and '+extra+' ms')}
 });
 test('an update notice opens the release page',()=>{
   const page=open(saved);

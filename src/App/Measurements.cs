@@ -12,7 +12,7 @@ using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 using Forms=System.Windows.Forms;
 
-// Speed (measurements are called benchmarks where they are stored) and route history.
+// The speed tests on Tests (measurements are called benchmarks where they are stored) and route history.
 partial class Desktop {
  const int SpeedShown=5;
  void SpeedTest(){Send(new Map{{"action","speed"}});}
@@ -43,19 +43,24 @@ partial class Desktop {
   string now=S(state,"state")=="connected"?S(state,"server"):"";
   foreach(var go in speedGo){bool here=go.Key==now;go.Value.Visibility=here?Visibility.Collapsed:Visibility.Visible;((Border)go.Value.Tag).Visibility=here?Visibility.Visible:Visibility.Collapsed;go.Value.IsEnabled=!busy && (ready || preview);}
  }
- void Benchmarks(){
+ List<Map> Measured(){
   var rows=Rows(Value("Benchmarks"));
 #if PREVIEW
   if(preview && S(state,"server")!="")rows=Enumerable.Range(0,5).Select(i=>new Map{{"time",Now-i*(i<2?9000000L:70000000L)},{"relay",i%2==0?"BRU-001":"PAR-002"},{"exit",new[]{"nl-ams-wg-006","be-bru-wg-101","de-fra-wg-402","nl-ams-wg-006","ie-dub-wg-101"}[i]},{"ms",31+i*4},{"jitter",1.2+i*.4},{"failed",0},{"attempts",5},{"down",i==4?null:(object)(412-i*57)},{"up",i==4?null:(object)(96-i*9)}}).ToList();
 #endif
+  return rows;
+ }
+ void SpeedCard(){
   var one=Box(content);var head=Add(one,new DockPanel());
-  runSpeed=Btn(Line(head),"Test speed",SpeedTest,true);runSpeed.Margin=new Thickness(0);DockPanel.SetDock((UIElement)runSpeed.Parent,Dock.Right);
+  runSpeed=Btn(Line(head),"Test speed",SpeedTest);runSpeed.Margin=new Thickness(0);DockPanel.SetDock((UIElement)runSpeed.Parent,Dock.Right);
   var speeds=Line(head);DockPanel.SetDock(speeds,Dock.Right);speeds.VerticalAlignment=VerticalAlignment.Center;
   var about=Add(head,new StackPanel{VerticalAlignment=VerticalAlignment.Center});Text(about,"Speed of this exit",17,White,true);
   Hint(about,"Uses about 35 MB and Cloudflare's speed test servers. It does not reconnect.");
-  speedRowsMine=rows;mineDown=Metric(speeds,"\U000F0040","Download");mineUp=Metric(speeds,"\U000F0554","Upload");mineMs=Metric(speeds,"\U000F0EC4","Latency");ShowSpeed();
+  speedRowsMine=Measured();mineDown=Metric(speeds,"\U000F0040","Download");mineUp=Metric(speeds,"\U000F0554","Upload");mineMs=Metric(speeds,"\U000F0EC4","Latency");ShowSpeed();
   foreach(FrameworkElement m in speeds.Children){m.Margin=new Thickness(18,0,8,0);m.MinWidth=84;}
-  var both=Pair(content);var b=Box(both);
+ }
+ void CompareCard(Panel to){
+  var b=Box(to);
   Title(b,b,"Compare three routes","It takes five readings on each exit.");
   Hint(b,"Connects to three exits in turn and stays on the best one. Your VPN drops briefly between exits.");
   Gap(b);
@@ -67,9 +72,12 @@ partial class Desktop {
   withSpeed.Checked+=(o,e)=>Save("SpeedCompare",1);withSpeed.Unchecked+=(o,e)=>Save("SpeedCompare",0);
   benchmarkStep=Text(b,"",13,Muted);benchmarkStep.Margin=new Thickness(0,8,0,4);
   benchmarkBar=Bar(b,285,out benchmarkFill);benchmarkBar.Visibility=benchmarkStep.Visibility=Visibility.Collapsed;
-  DnsSpeedCard(both);
-  if(rows.Count==0){Empty(content,"\U000F0EC4","No results yet","Test this exit or compare three to see latency and speed for each route.");return;}
-  var table=Box(content);
+ }
+ // Again after each test, without touching the rest of the page.
+ StackPanel measured;
+ void FillMeasured(){
+  var rows=speedRowsMine=Measured();ShowSpeed();measured.Children.Clear();speedGo.Clear();if(rows.Count==0)return;
+  var table=Box(measured);
   Text(table,"Recent measurements",17,White,true);Gap(table,8);
   Action<Grid> room=line=>line.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(86)});
   room(Header(table,new[]{"When","Entry → exit","Latency","Jitter","↓ Mbps","↑ Mbps","Failed"}));exitIds=null;
@@ -85,7 +93,7 @@ partial class Desktop {
    UpdateSpeedGo();};
   show(rows.Take(SpeedShown));
   if(rows.Count<=SpeedShown)return;
-  var more=Line(content);more.HorizontalAlignment=HorizontalAlignment.Center;more.Margin=new Thickness(0,0,0,14);
+  var more=Line(measured);more.HorizontalAlignment=HorizontalAlignment.Center;more.Margin=new Thickness(0,0,0,14);
   Btn(more,"Show more",()=>{show(rows.Skip(SpeedShown).Take(30-SpeedShown));more.Visibility=Visibility.Collapsed;}).Margin=new Thickness(0);
  }
  // Follows the exit: a job can end a moment before the monitor reports the new one.

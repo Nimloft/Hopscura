@@ -186,6 +186,8 @@ static partial class Tests {
   var order=Engine.LearnedOrder(new[]{"nl-ams","de-fra","be-bru"}.Select(n=>new Ranked{Exit=new Server{Id="mullvad-"+n,Name=n}}).ToList(),new JsonObject(),0,scores).OrderBy(x=>x.Score).First();Same("de-fra",order.Exit.Name,"The slow evening exit was preferred");
   for(int i=0;i<3;i++)hours=Ledger.MergeHours(hours,Enumerable.Range(0,100).Select(k=>new Ledger.Reading{Exit="nl-ams",Part=5,Ms=20}),"2026-12-21");Must(Math.Abs(hours.First(h=>h.S("x")=="nl-ams" && h.L("b")==5).N("ms").Value-20)<20,"An exit that improved stays marked as slow");
   // Health
+  // One of three limits. Numbers from before 1.7.0, and ones that cannot be right, count as the nearest or as Normal.
+  foreach(var (percent,extra,level) in new[]{("","",1),("50","20",1),("60","25",1),("0","5",0),("25","10",0),("100","40",2),("300","500",2),("x","9999",1)})Same(level.ToString(),SlowLimit.Level(percent,extra).ToString(),"The limit for "+percent+" % and "+extra+" ms");
   Func<string,string> health=v=>{var h=Health.Of(v.Split(' ').Select(x=>x=="-"?(double?)null:double.Parse(x)).ToList());return h.State+h.Reason;};
   Same("ok",health("30 30 30 90 90 90 90"),"Before 8 samples");Same("slowlatency",health("30 30 30 90 90 90 90 90"),"Slow");Same("slowloss",health("30 30 30 30 30 - 30 - -"),"Loss");Same("ok",health("30 30 30 60 60 60 60 60"),"Within the limit");Same("ok",health("- - - - - 30 30 30 31"),"Failed first, fine now");
   var keep=new List<double?>{10,11,12};for(int i=0;i<60;i++)Health.Add(keep,50);Must(keep.Count==40 && keep[0]==10 && keep[2]==12,"The baseline was forgotten");

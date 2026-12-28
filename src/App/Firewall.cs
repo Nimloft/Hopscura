@@ -20,10 +20,10 @@ partial class Desktop {
   string name=RulesFrom();if(!Open(1))return;
   EditProfile(name);var p=IsMine(name)?MineNow():Profile(name);Reveal(RouteOf(p)>1 || S(Val(p,"relay") as Map,"id")!=""?"Entry server":"Never use on either hop");
  }
+ Fold blockedServers;
  void Firewall(){
   KillCard();
-  var b=Box(content);
-  Text(b,"Blocked entry servers",17,White,true);
+  blockedServers=Group(content,"Blocked entry servers",()=>RulesText(policy));var b=blockedServers.Body;
   Hint(b,(Os.Win?"Windows Firewall stops Obscura from using entry servers you have ruled out. This also affects the official Obscura app, and stays":"A firewall rule stops Obscura from using entry servers you have ruled out. It also counts for Obscura's own command, and stays")+" on after you disconnect.");
   Gap(b);
   var limits=Columns(b,3);
@@ -43,7 +43,7 @@ partial class Desktop {
   MenuButton(actions,"More","More for blocked entry servers",new[]{"Update server list","Restore defaults"},i=>run(i==0?"refresh":"reset"));
   var report=Parse(Value("FirewallReport"));
   if(report.Count==0){var none=Text(b,"Not checked yet. Check blocked servers to see which ones Obscura cannot use.",13,Muted);none.Margin=new Thickness(0,12,0,0);return;}
-  var table=Box(content);
+  Gap(b,18);var table=b;
   Text(table,Yes(report,"enabled")?"Blocking is on":"Nothing is blocked",16,White,true);
   if(Num(report,"time")>0)Hint(table,"Checked "+Stamp(report,"time"));
   var ips=Val(report,"addresses") as object[]??new object[0];
