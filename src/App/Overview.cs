@@ -535,7 +535,7 @@ partial class Desktop {
   portCard.Visibility=Port53(state,portHidden) && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   // One question at a time, and not where it cannot be used: with your network's own DNS.
   killTip.Visibility=TipKill(state,Value("KillTip")) && !busy && !installingNow && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
-  hostTip.Visibility=killTip.Visibility!=Visibility.Visible && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible && !busy && !installingNow && TipHost(state,Value("HostTip"),S(ChosenRules(),"hosts"))?Visibility.Visible:Visibility.Collapsed;
+  hostTip.Visibility=killTip.Visibility!=Visibility.Visible && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible && !busy && !installingNow && TipHost(state,Value("HostTip"),S(RulesOf(UsedProfile()),"hosts"))?Visibility.Visible:Visibility.Collapsed;
   hostText.Text=SameHost(state)+" hosts both your entry server and your exit, so one company could see both ends.";
   bool working=busy && !installingNow && !Quiet;
   killStatus.Text=KillText();bool open1=killStatus.Text=="Off" && S(Dns,"provider")!="network";      // It cannot be used with your network's own DNS.

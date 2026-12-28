@@ -66,6 +66,13 @@ A new Overview that shows at a glance whether the VPN is on. It also tells you w
 - A change to local network access that failed is no longer kept.
 - Time on the VPN is no longer counted twice after a file could not be saved.
 - What Hopscura says about reconnecting, the kill switch and the privacy check is right in more cases.
+- Cancelling, and an exit test that fails, also say so when you end at another exit that Obscura chose, in the app, the timeline, the terminal and on Stream Deck. It said that your previous connection was kept.
+- **Avoid it** saves the hosting company in the profile this connection uses, instead of the one you chose last. **Change exit** stays in that profile.
+- **Reconnect after a drop** on a Stream Deck key works again when you had once disconnected in the app and then connected in Obscura itself.
+- Closing Hopscura while its window is maximised or minimised keeps the normal size and place of the window.
+- In the terminal, `-Action 2` and higher never connect to another exit than the one with that number.
+- In the terminal, `-DnsAction blocking` without options is refused, instead of turning every filter off.
+- Importing a backup says so when Hopscura will then connect by itself on every network, because none is trusted on that computer.
 
 ## Hopscura 1.6.0
 

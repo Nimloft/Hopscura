@@ -70,7 +70,10 @@ public sealed partial class Engine {
  // The cancel file stops a run. Checked between steps.
  public void CheckCancel(){if(CancelFile!="" && File.Exists(CancelFile))throw new OperationCanceledException("Cancelled.");}
  // Says whether the VPN is up, so that nobody is told a connection was kept when there was none.
- public void SayCancelled(){bool up=false;try{up=State().On;}catch(Exception){}Status("cancelled",("connected",up));Say("Cancelled.");}
+ public void SayCancelled(){
+  bool up=false;try{up=State().On;}catch(Exception){}bool moved=up && otherExit;otherExit=false;
+  Status("cancelled",("connected",up),("moved",moved));Say(moved?"Cancelled. "+Elsewhere:"Cancelled.");
+ }
 
  // ---- Obscura
  public JsonNode ObscuraStatus(){return P.Ask(Js.Make(("getStatus",Js.Make(("knownVersion",null)))));}

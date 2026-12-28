@@ -92,7 +92,7 @@ partial class Desktop {
  void PlaceWindow(){
   var n=Spot(Value("WindowSpot"),new Rect(SystemParameters.VirtualScreenLeft,SystemParameters.VirtualScreenTop,SystemParameters.VirtualScreenWidth,SystemParameters.VirtualScreenHeight),window.MinWidth,window.MinHeight);
   if(n==null)return;
-  window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=n[0];window.Top=n[1];window.Width=n[2];window.Height=n[3];
+  window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=n[0];window.Top=n[1];window.Width=n[2];window.Height=n[3];window.RestoreBounds=new Rect(n[0],n[1],n[2],n[3]);
   if(n[4]==1)window.WindowState=WindowState.Maximized;
  }
  void KeepPlace(){

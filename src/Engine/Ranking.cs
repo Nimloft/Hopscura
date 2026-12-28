@@ -215,7 +215,8 @@ public sealed partial class Engine {
   if(!control){Say(P.ObscuraInstalled()?"Hopscura cannot control Obscura, so it only ranks.":"Install Obscura VPN to connect to these exits.","warn");return;}
   bool asked=pick=="";if(asked && AskPick!=null){pick=AskPick(best);if(pick!="")StartService();}
   pick=pick.ToUpperInvariant();rulesReady=false;int n;
-  if(int.TryParse(pick,out n) && n>=1 && n<=best.Count)ConnectExit(r,best[n-1],asked?null:best.Skip(n).ToList());
+  // "1" is whichever is fastest, so the next may take its place. Any other number is an exit the person chose.
+  if(int.TryParse(pick,out n) && n>=1 && n<=best.Count)ConnectExit(r,best[n-1],asked || n>1?null:best.Skip(n).ToList());
   else if(pick=="T")TestExits(r,best);
   else if(pick!="")throw new Exception("There is no exit "+pick+" in this ranking. It has "+best.Count+(best.Count==1?" exit.":" exits."));
  }

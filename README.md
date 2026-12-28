@@ -141,7 +141,7 @@ Choose **New private profile** on **Profiles**. It opens a new profile that is f
 
 Obscura runs your entry server and Mullvad your exit, but both rent most of their servers from hosting companies. When Hopscura was last updated, about nine in ten of Obscura's entry servers were at DataPacket, which also hosts many of Mullvad's exits. A company with both ends could compare when traffic goes in and comes out.
 
-- **Overview** says so when one company hosts both. Choose **Avoid it** to leave that company's exits out from the next connection on. Who hosts each server is under its name.
+- **Overview** says so when one company hosts both. Choose **Avoid it** to leave that company's exits out from the next connection on. Press a server there to see who hosts it.
 - To choose yourself, search under **Exit servers → Hosting companies to avoid for your exit** in a profile or **My settings**, or fill in **Avoid hosts** in a Fastest exit key's settings.
 - Some countries only have exits at one company. When this was written, 13 had them only at DataPacket, such as Türkiye, Mexico and South Africa. If you choose a country that your choice leaves without exits, the app warns you.
 - This changes only your exit. Your entry server can still be at a company you avoid, because nearly all of them are at DataPacket. A favourite connects to its server whichever company hosts it.
@@ -151,7 +151,7 @@ Obscura runs your entry server and Mullvad your exit, but both rent most of thei
 
 Mullvad owns some of its servers and rents the rest. A rented server belongs to a hosting company.
 
-- **Overview** says under the exit whether Mullvad owns the server or rents it, and whether it runs from RAM only, which leaves nothing on a disk. When this was written, every exit Obscura uses was RAM-only.
+- Press the exit on **Overview** to see whether Mullvad owns the server or rents it, and whether it runs from RAM only, which leaves nothing on a disk. When this was written, every exit Obscura uses was RAM-only.
 - To use only its own servers, turn on **Only exit at servers Mullvad owns** under **Exit servers** in a profile or My settings, or **Owned servers** in a Fastest exit key's settings. **Other server** and **Change entry** keep to it.
 - When this was written, 118 of 516 exits were its own, in 13 countries. If you choose a country without any, the app warns you.
 - An owned server can still stand in a hosting company's building and use its network. You can combine this with companies to avoid.
@@ -160,7 +160,7 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 ### Keep a favourite exit or investigate a slow connection
 
 - In the app, choose **Add this exit** beside **Favourites** on **Overview** while connected to keep up to 12 favourites. Connect to them there or from the tray icon. **Undo** puts back one you just removed. They are separate from Stream Deck keys.
-- **Change exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It keeps the profile this connection was made with, unless you have chosen another since. It is under the exit on Overview while you are connected, and turns orange when a connection is SLOW or LOSS.
+- **Change exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It keeps the profile this connection was made with, unless you have chosen another since. Press the exit on **Overview** to find it while you are connected. When a connection is SLOW or LOSS, Overview also has an orange button for it.
 - **Change entry**, under the entry server on Overview, keeps your exit and moves to the fastest other entry server your rules allow. The VPN has to disconnect for a few seconds. With the kill switch off, programs can use your normal connection in that time, so Hopscura asks first. The server you left is skipped until you next connect in another way. If your profile names one entry server, the button is off. It is also in the tray menu, in search, and as a keyboard shortcut.
 - **Other server**, beside **Change exit**, moves to another server in the city you are in and keeps your profile’s rules. Set **When held** on a Fastest exit key to do the same from Stream Deck.
 - If a server that Hopscura picked does not answer, the next one in the ranking gets its turn, up to two more. An exit you chose yourself, such as a favourite, is never swapped for another. If it does not connect within 45 seconds, you go back to your earlier connection.

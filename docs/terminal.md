@@ -18,7 +18,7 @@ hopscura-engine -Monitor -AutoSwitch
 | Option | Default | Meaning |
 |---|---|---|
 | `-Where` | | `Local` or `International`: rank straight away, without the menu |
-| `-Action` | | With `-Where`: a rank number to connect to it, or `T` to test |
+| `-Action` | | With `-Where`: a rank number to connect to it, or `T` to test. If `1` does not answer, the next two get their turn. Any other number is never swapped |
 | `-CountryCode` | detected | Two-letter country code to use as home, e.g. `US`, `DE`, `UK` |
 | `-Top` | 5 | Number of exits to show (1-10) |
 | `-Samples` | 5 | Pings per address when ranking (3-15) |
@@ -110,6 +110,12 @@ The DNS menu offers the same providers as the app. These commands need administr
 hopscura-engine -DnsAction speed
 hopscura-engine -DnsAction pause
 hopscura-engine -DnsAction resume
+```
+
+`-DnsAction blocking` sets which content Obscura's own DNS blocks: `ad`, `tracker`, `malware`, `adult`, `gambling` and `socialMedia`. What you leave out is turned off:
+
+```bat
+hopscura-engine -DnsAction blocking -DnsSpec "{\"ad\":true,\"tracker\":true}"
 ```
 
 Any DNS other than Obscura's uses a scheduled task named **Hopscura DNS** running as SYSTEM. It updates Obscura's Windows name resolution policy while connected and checks that the provider answers. For encrypted DNS, the task answers at `127.0.0.54` and runs dnsproxy behind that as Local Service, with Windows filters that only let it reach this PC and VPN adapters. Hopscura's own listener passes lookups on to it. In answers for HTTPS records it sets the lifetime of aliases to 0, because Windows' cache would otherwise return the alias without the record. It tries DNS over QUIC first where the provider has it, then DNS over HTTPS, then DNS over TLS. If none works or dnsproxy stops, Windows' own DNS over HTTPS answers, and dnsproxy gets another chance every minute. Encrypted DNS needs Windows 11. Hopscura registers each server with fallback to unencrypted DNS turned off. For NextDNS, the task checks nearby servers through the tunnel and selects two, with anycast as a fallback. Returning to Obscura DNS removes the task and restores the DNS over HTTPS settings it changed.

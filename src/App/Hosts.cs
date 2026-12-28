@@ -89,20 +89,21 @@ partial class Desktop {
   return note+(!(Val(state,"exitRam") is bool)?"":Yes(state,"exitRam")?"  ·  RAM-only":"  ·  Not RAM-only");
  }
  static bool TipHost(Map state,string answer,string avoided){string host=SameHost(state);return host!="" && answer.Trim('"')!="0" && !HostList(avoided).Contains(host,StringComparer.OrdinalIgnoreCase);}
- static Map ChosenRules(){string name=LastProfile();return name=="" || IsMine(name)?MineNow():Profile(name);}
+ static Map RulesOf(string name){return name=="" || IsMine(name)?MineNow():Profile(name);}
+ static Map ChosenRules(){return RulesOf(LastProfile());}
  Border hostTip;TextBlock hostText;
  void HostCard(){
   var tip=Box(content);hostTip=(Border)tip.Parent;hostTip.Padding=new Thickness(24,7,12,8);
   var row=Add(tip,new DockPanel());var buttons=Line(row);DockPanel.SetDock(buttons,Dock.Right);
-  Soft(Btn(buttons,"Avoid it",AvoidHost),"Avoid this hosting company").ToolTip="Leaves out this company's exits from the next connection on. Saved in the profile you last connected with.";
+  Soft(Btn(buttons,"Avoid it",AvoidHost),"Avoid this hosting company").ToolTip="Leaves out this company's exits from the next connection on. Saved in the profile this connection uses.";
   var hide=Bare(Btn(buttons,"",()=>{Save("HostTip","0");UpdateOverview();}),"Hide the hosting company tip");hide.Content=Glyph("\U000F01C0");hide.ToolTip="Hide";
   hostText=Text(row,"",13,Muted);hostText.VerticalAlignment=VerticalAlignment.Center;
  }
  void AvoidHost(){
   string host=SameHost(state);if(host=="")return;
-  string name=LastProfile();var made=WithHost(ChosenRules(),host);
+  string name=UsedProfile();var made=WithHost(RulesOf(name),host);
   if(name=="" || IsMine(name))SaveMine(made);else Registry.SetValue(@"HKEY_CURRENT_USER\"+Profiles,name,Json.Serialize(made));
-  picked=true;Edited(name==""?Mine:name);UpdateOverview();
-  Note("Saved in "+Shown(LastProfile())+". Used the next time you connect.");
+  Edited(name==""?Mine:name);UpdateOverview();
+  Note("Saved in "+Shown(name==""?Mine:name)+". Used the next time you connect.");
  }
 }

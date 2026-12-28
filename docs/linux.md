@@ -8,7 +8,7 @@ It is new, and has only been tested on Ubuntu 26.04 with GNOME. Other distributi
 
 - A 64-bit Intel or AMD computer.
 - [Obscura for Linux](https://obscura.net/), signed in.
-- systemd, `curl`, `ip` (iproute2), `nft` (nftables), ICU (libicu) and OpenSSL. Ubuntu Desktop has them. If one is missing, the installer says so and changes nothing.
+- systemd, `ip` (iproute2), `nft` (nftables), ICU (libicu) and OpenSSL. Ubuntu Desktop has them. If one is missing, the installer says so and changes nothing.
 - `systemd-resolved`, only to choose another DNS provider. Ubuntu uses it already.
 
 ## Install or update

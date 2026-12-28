@@ -158,7 +158,9 @@ public sealed partial class Engine {
  // The monitor reads Obscura and DNS again at once.
  public void Changed(){try{Machine.Set("DnsChanged",P.Unix.ToString());}catch(Exception){}}
  public void Blocking(JsonNode wanted){
-  var v=new JsonObject();foreach(var k in new[]{"ad","tracker","malware","adult","gambling","socialMedia"})v[k]=wanted.Is(k);
+  var all=new[]{"ad","tracker","malware","adult","gambling","socialMedia"};
+  if(!all.Any(k=>wanted.IsBool(k)))throw new Exception("Say what to block, such as {\"ad\":true,\"tracker\":true}. The others are turned off.");
+  var v=new JsonObject();foreach(var k in all)v[k]=wanted.Is(k);
   P.Ask(Js.Make(("setDnsContentBlock",Js.Make(("value",v)))));
  }
 

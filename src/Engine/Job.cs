@@ -135,7 +135,7 @@ public static class Job {
   // Nothing personal: a time or a number of hours, and of an error only that there was one. Its text can have a name, a country or an address in it.
   if(Regex.IsMatch(q.S("about"),@"\A([0-9]{1,2}|[0-9]{2}:[0-9]{2})\z"))o["about"]=q.S("about");
   string server=last.S("server"),city=last.S("city"),kind=stage;
-  if(stage=="cancelled")o["kept"]=last.Is("connected");
+  if(stage=="cancelled"){o["kept"]=last.Is("connected") && !last.Is("moved");if(last.Is("moved"))o["moved"]=true;}
   // The exit stayed. What changed is the entry server.
   if(stage=="connected" && last.Is("entry")){kind="entry";server=last.S("relay");city=last.S("relayCity");}
   string note=string.Join(" ",new[]{last.S("killError")!=""?"The kill switch did not start.":"",last.S("dnsError")!=""?"Its DNS was not applied.":""}.Where(x=>x!=""));

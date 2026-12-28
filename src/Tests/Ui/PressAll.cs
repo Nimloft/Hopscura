@@ -75,6 +75,20 @@ partial class Desktop {
   Fake.SetValue(@"HKEY_CURRENT_USER\Control Panel\International\Geo","Name","GB");
   Fake.SetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Obscura VPN Service","Start","2");
  }
+ // Pressing "Text and window size" changes it for every check after that.
+ void Plain(){if(zoom!=1){zoom=1;Scale(Find<Grid>("Root"));}}
+ // Closing the window while it is maximised or minimised keeps the size it goes back to.
+ void Place(Action<bool,string> want){
+  var was=window;const string spot="120,90,900,640,";
+  foreach(var c in new[]{new{Start="0",To=WindowState.Maximized,End="1"},new{Start="1",To=WindowState.Maximized,End="1"},new{Start="0",To=WindowState.Minimized,End="0"},new{Start="0",To=WindowState.Normal,End="0"}}){
+   Save("WindowSpot",spot+c.Start);window=new Window{Opacity=0,ShowInTaskbar=false,ShowActivated=false,WindowStyle=WindowStyle.None};
+   try{
+    PlaceWindow();window.Show();Pump();window.WindowState=c.To;Pump();KeepPlace();
+    var a=Value("WindowSpot").Trim('"').Split(',').Select(int.Parse).ToArray();var b=(spot+c.End).Split(',').Select(int.Parse).ToArray();
+    want(a.Zip(b,(x,y)=>Math.Abs(x-y)).All(d=>d<=2),"The window's place is lost: "+spot+c.Start+", then "+c.To+", was saved as "+string.Join(",",a));
+   }finally{window.Close();window=was;}
+  }
+ }
  void Fresh(int p,int at){
   Fake.Log.Clear();Seed();Directory.CreateDirectory(dir);File.Delete(F("request.json"));File.Delete(F("cancel"));File.Delete(F("status.json"));
   File.WriteAllText(EventFile,"{\"k\":\"connected\",\"t\":"+Now+",\"why\":\"app\",\"city\":\"Oslo\"}\n");
@@ -229,7 +243,7 @@ partial class Desktop {
     for(int o=0;o<c.Options;o++){
      int option=o;pressed++;
      Report1(where,c.What+(c.List?" option "+o:""),()=>{
-      Fresh(v[0],v[1]);var all=Targets();if(i>=all.Count)throw new Exception(where+" is not the same twice");var x=all[i];
+      Plain();Fresh(v[0],v[1]);var all=Targets();if(i>=all.Count)throw new Exception(where+" is not the same twice");var x=all[i];
       if(x is ComboBox && ((ComboBox)x).SelectedIndex==option){before=after="";return;}
       Around(()=>{
        if(x is ComboBox){((ComboBox)x).SelectedIndex=option;return;}
@@ -240,6 +254,7 @@ partial class Desktop {
     }
    }
   }
+  Plain();
   // The guide's own steps.
   if(scene=="tips"){Fresh(WelcomePage,0);wantKill=true;Fake.Answer=0;Begin();var names=tasks.Select(t=>t.Name).ToList();for(int i=0;i<names.Count;i++){int n=i;Report1("Guide",names[n],()=>{Fresh(WelcomePage,0);wantKill=true;Begin();var all=tasks;Around(()=>Safe(all[n].Go));},false);}}
   
@@ -293,6 +308,7 @@ partial class Desktop {
    Fresh(DnsPage,0);want(!dnsApply.IsEnabled,"Apply is offered for the DNS provider in use");
    pressed++;named("Compare speeds").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();want(page==3 && Shows(dnsSpeed) && dnsSpeed.IsEnabled,"Compare speeds does not open the DNS speed test");
   }
+  if(Os.Win && scene=="connected")Place(want);
   Eight(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
   // On or off, in words, in colour and on the button, on every page.
   {Fresh(0,0);string head=scene=="blocked"?"Internet blocked":scene=="disconnected"?"VPN is off":scene=="setup"?"Not set up yet":scene=="busy"?"Finding an exit…":"VPN is on",does=scene=="disconnected"?"Connect":scene=="setup"?"Set up helper":scene=="busy"?"Cancel":"Disconnect";

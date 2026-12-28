@@ -88,7 +88,9 @@ function saveSessions(){
 function record(m){
   if(job || m.source!=='monitor') return;
   const last=readJson(STATUS);
-  if(m.blocked || (last?.stage==='disconnected' && last.origin==='desktop' && last.time>=(sessions.active?.start||0)))
+  // The monitor can report the disconnect first, and that ends the session. One from before that session is an old one.
+  const since=(sessions.active||sessions.db.history[0])?.start||0;
+  if(m.blocked || (last?.stage==='disconnected' && last.origin==='desktop' && last.time>=since))
     sessions.stop();
   const now=Date.now();
   if(pending && now-pending.at>30000) pending=null;
@@ -287,7 +289,7 @@ function finish(status) {
     obscura = { state: 'disconnected', source: obscura.source };
     flash = null;
   } else if (status.stage === 'cancelled') {
-    flash = { until: Date.now() + 4000, view: { mode: 'error', label: 'CANCELLED', color: '#ffb020', lines: wrap(status.connected ? 'Previous connection kept' : 'Nothing changed') } };
+    flash = { until: Date.now() + 4000, view: { mode: 'error', label: 'CANCELLED', color: '#ffb020', lines: wrap(status.moved ? 'Connected to another exit' : status.connected ? 'Previous connection kept' : 'Nothing changed') } };
   } else {
     if(was?.extra.trial){
       sessions.penalize(was.extra.trial.target,Date.now());

@@ -101,7 +101,7 @@ partial class Desktop {
   return stageNow=busy && Num(st,"time")>=Num(run,"time")-1000 && Num(st,"time")>=requested-1000?st:new Map();
  }
  bool Quiet {get{return (foreign || (requested>0 && Num(RunInfo(),"time")<requested+60000)) && (lastAction=="privacy" || lastAction=="firewall" || lastAction=="dns" || lastAction=="killswitch" || lastAction=="obscura" || lastAction=="speed") && (Stage().Count<3 || S(Stage(),"stage")=="dnstesting" || S(Stage(),"stage")=="speedtest");}}
- static string CancelledText(Map st){return Yes(st,"connected")?"Cancelled. Your previous connection was kept.":"Cancelled.";}
+ static string CancelledText(Map st){return Yes(st,"moved")?"Cancelled. You are connected again, through another exit that Obscura chose.":Yes(st,"connected")?"Cancelled. Your previous connection was kept.":"Cancelled.";}
  string StageText(){
   if(cancelling)return "Cancelling…";
   var st=Stage();string city=S(st,"city",S(st,"server"));

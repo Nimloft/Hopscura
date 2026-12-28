@@ -59,7 +59,7 @@ partial class Desktop {
    case "connected":return new[]{note==""?"ok":"look","Connected to "+city,and(and(Why(e),server),note)};
    case "entry":return new[]{note==""?"ok":"look","Changed entry to "+city,and(and(Why(e),server),note)};
    case "disconnected":return new[]{"info","Disconnected",Why(e)};
-   case "cancelled":return new[]{"info","Cancelled",and(Why(e),Yes(e,"kept")?"Your previous connection was kept":"")};
+   case "cancelled":return new[]{"info","Cancelled",and(Why(e),Yes(e,"kept")?"Your previous connection was kept":Yes(e,"moved")?"Obscura chose another exit":"")};
    case "error":return new[]{"look","Could not finish",and(Why(e),text)};
    case "dns":return new[]{"info",text==""?"DNS changed":text,Why(e)};
    case "killswitch":return new[]{"info",text==""?"Kill switch changed":text,Why(e)};

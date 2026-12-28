@@ -101,12 +101,14 @@ partial class Desktop {
  }
  void Import(){
   var dialog=new OpenFileDialog{Filter="Hopscura backup|*.json"};
-  if(dialog.ShowDialog(window)!=true)return;
-  if(new FileInfo(dialog.FileName).Length>1000000)throw new Exception("This file is too large to be a Hopscura backup.");
-  var b=ReadBackup(File.ReadAllText(dialog.FileName));
+  if(dialog.ShowDialog(window)==true)ImportFrom(dialog.FileName);
+ }
+ void ImportFrom(string file){
+  if(new FileInfo(file).Length>1000000)throw new Exception("This file is too large to be a Hopscura backup.");
+  var b=ReadBackup(File.ReadAllText(file));
   var replaced=All().Where(n=>b.Profiles.Keys.Contains(n,StringComparer.OrdinalIgnoreCase)).Select(Shown).ToArray();
   if(!Ask("Import "+b.Profiles.Count+" profiles, "+b.Favourites.Count+" favourites and your settings? Imported rules, schedules and shortcuts replace the ones you have."
-   +(replaced.Length>0?"\n\nThis replaces: "+string.Join(", ",replaced):"")+(b.Skipped>0?"\n\n"+b.Skipped+" entries are not valid and will be skipped.":""),"Import"))return;
+   +(replaced.Length>0?"\n\nThis replaces: "+string.Join(", ",replaced):"")+(S(b.Settings,"NetworkGuard")=="1" && Trusted().Count==0?"\n\nNo network is trusted here yet, so Hopscura will connect by itself on every network you join.":"")+(b.Skipped>0?"\n\n"+b.Skipped+" entries are not valid and will be skipped.":""),"Import"))return;
   foreach(var p in b.Profiles){Put(p.Key,Json.Serialize(p.Value));KeepRenames(p.Key,"");}
   var rows=Favourites();rows.AddRange(b.Favourites.Where(f=>!rows.Any(x=>S(x,"id")==S(f,"id"))));
   int over=Math.Max(0,rows.Count-12);

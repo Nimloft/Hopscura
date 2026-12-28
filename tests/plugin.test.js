@@ -170,6 +170,19 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   assert.equal((await claim()).exit,undefined,'connected again after a manual disconnect');
   await tick();
   settings('off');
+  // Reconnect after a drop. The app was used to disconnect some time ago, and since then the VPN was turned on in Obscura itself.
+  send('didReceiveSettings','connect',{settings:{recover:true}});now+=3600000;
+  files.set('status.json',JSON.stringify({stage:'disconnected',origin:'desktop',time:now}));await tick({state:'disconnected',...none});await tick({state:'disconnected',...none});
+  assert.equal((await claim()).exit,undefined,'reconnected after a disconnect in the app');now+=3600000;
+  await tick();await tick();
+  for(let i=0;i<2;i++)await tick({state:'disconnected',...none});
+  assert.equal((await claim()).exit,home,'an old disconnect in the app stops the reconnecting');
+  await finish({stage:'connected',exit:home});await tick();await tick();
+  // A disconnect in the app just now is still respected, also when the monitor reports it a little later.
+  files.set('status.json',JSON.stringify({stage:'disconnected',origin:'desktop',time:now+1000}));
+  for(let i=0;i<4;i++)await tick({state:'disconnected',...none});
+  assert.equal((await claim()).exit,undefined,'reconnected after a disconnect in the app');
+  files.delete('status.json');await tick();settings('off');
   // The shared limit: only valid numbers reach the settings.
   files.set('Travel.json','{}');
   send('sendToPlugin','connect',{slowLimits:{percent:"1'; calc",extra:40}});await wait();

@@ -159,7 +159,7 @@ public sealed partial class Engine {
  }
  // After Undo: "" when everything is as it was, otherwise what to tell the person.
  // Where Obscura had chosen the exit itself, it may choose another one now. That is still going back.
- bool otherExit;
+ bool otherExit;const string Elsewhere="You are connected again, through an exit that Obscura chose.";
  string UndoProblem(Kept was){
   otherExit=false;
   if(was.Active && was.ExitId=="")return "";              // It was still connecting, so there is nothing to compare with.
@@ -209,7 +209,7 @@ public sealed partial class Engine {
    Warn(e.Message+" Going back to your earlier connection...");
    if(now!=null && now.On && !kept)try{WaitOff();}catch(Exception){}         // A refused route may still be closing.
    Undo(was);string left=UndoProblem(was);
-   throw new Exception(e.Message+" "+(left!=""?left:otherExit?"You are connected again, through an exit that Obscura chose.":"Your earlier connection is back."),e);
+   bool other=otherExit;otherExit=false;throw new Exception(e.Message+" "+(left!=""?left:other?Elsewhere:"Your earlier connection is back."),e);
   }
   Say("Connected and verified  |  "+s,"good");
   string kill=Finish(x.Id),dns=UseProfileDns();
@@ -360,7 +360,8 @@ public sealed partial class Engine {
   }catch(Exception e){
    if(done)throw;
    Warn("Test stopped before finishing. Restoring your previous Obscura connection...");Undo(was);string left=UndoProblem(was);
-   if(left!="")throw new Exception(e.Message+" "+left);throw;
+   if(left!="")throw new Exception(e.Message+" "+left);if(!otherExit || e is OperationCanceledException)throw;
+   otherExit=false;throw new Exception(e.Message+" "+Elsewhere,e);
   }
  }
 }

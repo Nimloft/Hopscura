@@ -179,14 +179,19 @@ public class PlainWindow:Avalonia.Controls.Window {
  public PlainWindow(){
   AddHandler(KeyDownEvent,(o,e)=>{Keyboard.Modifiers=e.KeyModifiers;KeyLast=true;},RoutingStrategies.Tunnel,true);
   AddHandler(PointerPressedEvent,(o,e)=>{pressed=e;KeyLast=false;},RoutingStrategies.Tunnel,true);
-  PositionChanged+=(o,e)=>{if(LocationChanged!=null)LocationChanged(o,EventArgs.Empty);};
+  PositionChanged+=(o,e)=>{if(LocationChanged!=null)LocationChanged(o,EventArgs.Empty);Moved();};
+  Resized+=(o,e)=>Moved();
  }
  public WindowStyle WindowStyle {set{if(value==WindowStyle.None)WindowDecorations=Avalonia.Controls.WindowDecorations.None;}}
  public bool AllowsTransparency {set{if(value)TransparencyLevelHint=new[]{WindowTransparencyLevel.Transparent};}}
  public ResizeMode ResizeMode {set{CanResize=value!=ResizeMode.NoResize;}}
  public double Left {get{return Position.X/DesktopScaling;}set{Position=new PixelPoint((int)(value*DesktopScaling),Position.Y);}}
  public double Top {get{return Position.Y/DesktopScaling;}set{Position=new PixelPoint(Position.X,(int)(value*DesktopScaling));}}
- public Rect RestoreBounds {get{return new Rect(Left,Top,Bounds.Width,Bounds.Height);}}
+ // Avalonia only tells where the window is now, also while it is maximised or minimised. So the last normal place is remembered.
+ Rect normal;Rect Here {get{return new Rect(Left,Top,Bounds.Width,Bounds.Height);}}
+ public Rect RestoreBounds {get{return WindowState==WindowState.Normal || normal.IsEmpty?Here:normal;}set{normal=value;}}
+ // A little later: the size changes before the window says that it is maximised.
+ void Moved(){Dispatcher.UIThread.Post(()=>{if(IsVisible && WindowState==WindowState.Normal)normal=Here;},DispatcherPriority.Background);}
  public Hook<EventArgs> StateChanged {get{return Extras.Changed(this,WindowStateProperty);}set{}}
  public Hook<EventArgs> ContentRendered {get{return new Hook<EventArgs>(a=>Opened+=(o,e)=>a(o,e));}set{}}
  public event EventHandler LocationChanged;
