@@ -603,6 +603,7 @@ partial class Desktop {
    var title=Find<TextBlock>("TitleText");foreach(Button b in Find<StackPanel>("Tabs").Children)want(Shows(b) && at(b).X>end(title) && Math.Abs(at(b).Y+b.Bounds.Height/2-at(title).Y-title.Bounds.Height/2)<8,"The tab "+Words(b)+" is not beside the title");
    want(at(content).Y<=80,"The page "+Pages[p]+" starts at "+at(content).Y);
    foreach(double w in new[]{920.0,1070,1900}){wide(w);var off=Targets().Where(c=>end(c)>w+1).Select(Words).ToList();want(off.Count==0,"At "+w+" on "+Pages[p]+" beyond the edge: "+string.Join(", ",off));}
+   wide(1070);foreach(var pick in Under(content).OfType<ComboBox>().Where(Shows))foreach(var words in Under(pick).OfType<TextBlock>().Where(x=>Shows(x) && (x.Text??"")!=""))want(words.Bounds.Height<words.FontSize*1.9,"A choice takes two lines on "+Pages[p]+": "+words.Text);wide(1900);
    want(content.Bounds.Width>1300,"A wide window is not used on "+Pages[p]+": "+content.Bounds.Width);
   }
   if(scene=="connected" || scene=="disconnected"){

@@ -173,13 +173,14 @@ static class Tools {
   scenes=scenes.Select(s=>s.Contains('=')?s.Split('=',2)[0]+"="+Path.GetFullPath(s.Split('=',2)[1]):s).ToArray();if(scenes.Length==0)scenes=new[]{"connected","disconnected","blocked","setup","busy","tips","hosts"};
   string work=Path.Combine(Path.GetTempPath(),"hopscura-ui-"+Guid.NewGuid().ToString("N"));var all=new List<(string,Process,Process,string)>();
   try{
-   string built=Path.Combine(work,"built");Run("dotnet","build",PressableApp(work),"-c","Release","-v","q","-o",built);int screen=70;
+   string built=Path.Combine(work,"built");Run("dotnet","build",PressableApp(work),"-c","Release","-v","q","-o",built);
    foreach(var scene in scenes){
     string folder=Path.Combine(work,scene.Split('=')[0]);foreach(var d in new[]{"test","config","state"})Directory.CreateDirectory(Path.Combine(folder,d));
     var how=new ProcessStartInfo("dotnet"){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true};how.ArgumentList.Add(Path.Combine(built,"Hopscura.dll"));how.ArgumentList.Add(scene);
     how.Environment["HOPSCURA_TEST"]=Path.Combine(folder,"test");how.Environment["HOPSCURA_HOME"]=folder;Process x=null;
     if(!Os.Win){
-     string display=":"+(++screen);var s=new ProcessStartInfo("Xvfb"){UseShellExecute=false,RedirectStandardError=true};foreach(var a in new[]{display,"-screen","0","1200x900x24"})s.ArgumentList.Add(a);x=Process.Start(s);
+     var s=new ProcessStartInfo("Xvfb"){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true};foreach(var a in new[]{"-displayfd","1","-screen","0","1200x900x24"})s.ArgumentList.Add(a);x=Process.Start(s);
+     string free=x.StandardOutput.ReadLine();if(string.IsNullOrEmpty(free))throw new Exception("Xvfb did not start: "+x.StandardError.ReadToEnd());string display=":"+free;      // It picks a free screen itself, so two runs at once do not share one.
      how.Environment["DISPLAY"]=display;how.Environment.Remove("WAYLAND_DISPLAY");how.Environment.Remove("DBUS_SESSION_BUS_ADDRESS");how.Environment["XDG_CONFIG_HOME"]=Path.Combine(folder,"config");how.Environment["XDG_STATE_HOME"]=Path.Combine(folder,"state");
     }
     all.Add((scene,null,x,folder));int at=all.Count-1;System.Threading.Thread.Sleep(Os.Win?0:300);var p=Process.Start(how);all[at]=(scene,p,x,folder);

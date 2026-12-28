@@ -334,15 +334,27 @@ static partial class Tests {
   string good="[{\"ip\":\"10.0.0.1\",\"mullvad_dns\":true}]";foreach(var c in new[]{("none",1,"none"),("vpn",3,"vpn"),("leak",2,"leak"),("vpn",9,"unknown")}){var s=check(c.Item1,good,c.Item2);Must(s.S("ipv6")==c.Item3 && s.Is("mullvad") && s.Is("dnsOk") && s.S("ip")=="","IPv6 "+c+": "+Js.Text(s));}
   Must(!check("none","[{\"ip\":\"6.6.6.6\",\"organization\":\"X\"}]",1).Is("dnsOk"),"A strange DNS server passed");var none=check("none","404",1);Must(none.L("checked")==0 && !none.Is("dnsOk"),"Without the DNS test: "+Js.Text(none));Refused(()=>check("none","500",1),"another error");
  }
+ // A slow Oblivious DNS server is joined by the next, and each belongs to another company. All of them are what you chose, and nothing else is.
+ static void TestLeaksOblivious(){
+  Func<string,bool> passes=ip=>{var p=new FakePlatform();var e=Make(p);p.Pages["https://am.i.mullvad.net/json"]="{\"ip\":\"1.2.3.4\",\"mullvad_exit_ip\":true}";p.Site=u=>null;
+   var f=new Engine(new DnsPages{Inside=p,Page="[{\"ip\":\""+ip+"\",\"organization\":\"X\"}]",Backend=new ObliviousDns()},e.Data,e.User.Folder,e.Machine.Folder){StatusFile=Path.Combine(e.Data,"status.json")};f.LeakCheck(true);return Status(f).Is("dnsOk");};
+  foreach(var ip in DnsList.Targets().SelectMany(t=>t.Addresses).Concat(new[]{"2a03:94e3:222b::1032","2a0e:6a80:3:669::","2a0f:6284:4300:101::12a5"}))Must(passes(ip),"Oblivious DNS at "+ip+" counts as a leak");
+  Must(!passes("6.6.6.6"),"A strange DNS server passed with Oblivious DNS");
+ }
+ sealed class ObliviousDns:DnsBackend {
+  public override DnsChoice Current(out bool temp){temp=false;return new DnsChoice{Provider="oblivious",Relay="oblivious"};}
+  public override void Set(DnsChoice c,bool wait){}public override void Remove(){}public override void Pause(int minutes){}public override void Resume(){}
+  public override JsonObject Info(){return Js.Make(("provider","oblivious"));}public override bool Works(){return true;}public override void Lookup(string name){}public override List<string> InUse(){return new List<string>();}
+ }
  // The leak check asks for a page with a random name.
  sealed class DnsPages:Platform {
-  public FakePlatform Inside;public string Page;
+  public FakePlatform Inside;public string Page;public DnsBackend Backend=new NoDns();
   public override Task<string> Fetch(string url,int ms){if(!url.Contains("dnsleak/"))return Inside.Fetch(url,ms);if(Page=="404" || Page=="500")return Task.FromException<string>(new System.Net.Http.HttpRequestException("error",null,(HttpStatusCode)int.Parse(Page)));return Task.FromResult(Page);}
   public override string Try(string url,string from,AddressFamily family,int connectMs,int ms,Action<double> connected=null){return Inside.Try(url,from,family,connectMs,ms,connected);}
   public override long Ticks {get{return Inside.Ticks;}}public override void Sleep(int ms){Inside.Sleep(ms);}
   public override bool ObscuraInstalled(){return true;}public override string Service(){return "running";}public override void StartService(){}public override JsonNode Ask(JsonObject c,int t=0){return Inside.Ask(c,t);}public override IWatch Watch(string v){return null;}public override string LogFile {get{return "";}}public override bool MayControl(){return true;}
   public override Adapter Physical(){return null;}public override string NetworkName(){return "";}public override int[] Ping(string s,string[] t,int m,int p){return new int[t.Length];}public override List<string> SavedBlocks(){return null;}public override void SetBlocks(List<string> a){}public override List<string> ActiveBlocks(out bool on){on=false;return new List<string>();}
-  public override DnsBackend Dns(Engine e){return new NoDns();}public override bool JobBusy(){return false;}public override void StartJob(){}
+  public override DnsBackend Dns(Engine e){return Backend;}public override bool JobBusy(){return false;}public override void StartJob(){}
  }
  static void TestSmall(){
   // The log of Obscura: the last race, also when it is long ago in the file

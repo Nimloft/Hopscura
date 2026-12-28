@@ -45,6 +45,8 @@ public static class DnsList {
  public static DnsUpstream[] Targets(){return new[]{
   new DnsUpstream{Key="Amsterdam",Addresses=new[]{"198.140.141.46"},Target="https://ams01.dnscry.pt/dns-query"},new DnsUpstream{Key="Frankfurt",Addresses=new[]{"45.82.120.61"},Target="https://fra01.dnscry.pt/dns-query"},
   new DnsUpstream{Key="Dusseldorf",Addresses=new[]{"5.175.180.171"},Target="https://dus01.dnscry.pt/dns-query"}};}
+ // They look names up from these addresses of their own, each at another company. For the leak check.
+ public static IEnumerable<string> TargetsSeen(){return Targets().SelectMany(t=>t.Addresses).Concat(new[]{"2a03:94e3:222b::1032","2a0e:6a80:3:669::","2a0f:6284:4300:101::12a5"});}
  public static bool IsLocal(IEnumerable<string> servers){return servers.Any(s=>Regex.IsMatch(s??"",@"^(10\.(?!64\.0\.1$)|127\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.|f[cd]|fe80:|::1$)",RegexOptions.IgnoreCase));}
 }
 

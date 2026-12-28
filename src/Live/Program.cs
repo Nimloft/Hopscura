@@ -190,7 +190,9 @@ static class Live {
    // Mullvad's test does not see the DNS servers of every exit.
    foreach(var land in new[]{"","NL","SE","DE"}){if(land!="")Go(("countries",land));r=Send("privacy");if(r.L("checked")>0)break;}
    Check("leak check",Ok(r,"leak") && r.Is("mullvad") && r.Is("dnsOk") && r.S("ipv6")!="leak","Mullvad "+r.S("mullvad")+", DNS "+r.S("dnsOk")+", "+r.S("checked")+" servers, IPv6 "+r.S("ipv6"));
-   r=Send("speed");Check("speed test",Ok(r,"speed") && r.N("down")>0,Say(r));
+   // Cloudflare refuses the speed test from some exits.
+   foreach(var land in new[]{"","SE","DE","IE"}){if(land!="")Go(("countries",land));r=Send("speed");if(Ok(r,"speed"))break;}
+   Check("speed test",Ok(r,"speed") && r.N("down")>0,Say(r));
   });
   Part("Kill",()=>{
    bool leaked;string seen;JsonObject r=null,s;if(Read("state.json").S("state")!="connected")Go();

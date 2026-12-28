@@ -266,6 +266,8 @@ public sealed partial class Engine {
   // DNS servers you chose: the ones in use, plus those the chosen provider really looks names up from.
   var chosen=D.InUse();var next=Js.Object(P.Try("https://test.nextdns.io",null,System.Net.Sockets.AddressFamily.Unspecified,5000,10000));if(next.S("status")=="ok")chosen.Add(next.S("destIP"));
   var provider=D.ProviderServers(token);var companies=provider.Select(x=>x.S("organization")).Where(x=>x!="").Distinct().ToList();chosen.AddRange(provider.Select(x=>x.S("ip")));
+  // When an oblivious server is slow, the next one is asked too, so all of them may be seen.
+  bool temp;var set=D.Current(out temp);if(set!=null && !temp && set.Relay=="oblivious")chosen.AddRange(DnsList.TargetsSeen());
   bool exitOk=me.Is("mullvad_exit_ip");
   Say("");Say("Traffic  "+me.S("ip")+"  "+me.S("city")+", "+me.S("country")+"  |  "+(exitOk?"Mullvad exit "+me.S("mullvad_exit_ip_hostname"):"not a Mullvad exit"),exitOk?"good":"warn");
   if(found.Count==0)Warn("DNS: no lookup reached the test server, so DNS could not be checked.");

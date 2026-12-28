@@ -104,10 +104,10 @@ partial class Desktop {
   var box=Box(to);Text(box,"Look",17,White,true);
   var pair=Columns(box,2);var a=Add(pair,new StackPanel());var b=Add(pair,new StackPanel());
   Label(a,"Theme");string now=Theme();
-  var theme=Named(Choice(a,new[]{(Os.Win?"Match Windows":"Match the desktop"),"Dark","Light"},now=="dark"?1:now=="light"?2:0),"Theme");
+  var theme=Named(Choice(a,new[]{(Os.Win?"Match Windows":"Match desktop"),"Dark","Light"},now=="dark"?1:now=="light"?2:0),"Theme");
   theme.SelectionChanged+=(o,e)=>Safe(()=>{Save("Theme",new[]{"","dark","light"}[theme.SelectedIndex]);ApplyLook();});
   Label(b,"Text and window size");int n;int.TryParse(Value("TextSize"),out n);
-  var size=Named(Choice(b,new[]{(Os.Win?"Match Windows":"Match the desktop")}.Concat(Sizes.Select(s=>s+"%")),Array.IndexOf(Sizes,n)+1),"Text and window size");
+  var size=Named(Choice(b,new[]{(Os.Win?"Match Windows":"Match desktop")}.Concat(Sizes.Select(s=>s+"%")),Array.IndexOf(Sizes,n)+1),"Text and window size");
   size.SelectionChanged+=(o,e)=>Safe(()=>{Save("TextSize",size.SelectedIndex==0?0:Sizes[size.SelectedIndex-1]);ApplyLook();});
   Gap(box,6);
   Setting(box,"Show the route map","On Overview. Drawn on this PC. Nothing is looked up.",Value("RouteMap")!="0",on=>Save("RouteMap",on?1:0));
