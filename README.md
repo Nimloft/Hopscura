@@ -234,7 +234,7 @@ Turn on the **kill switch** under **Protection → Kill switch** in the app. Whi
 
 These work while the app, including in the tray, or Stream Deck is open.
 
-- **Untrusted networks.** In **Automation → Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join, and starts Obscura’s service if that has stopped. If connecting fails, it tries four more times over about 18 minutes. Networks are recognised by name, and a name can be copied.
+- **Untrusted networks.** In **Automation → Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join, or when Hopscura starts there, and starts Obscura’s service if that has stopped. If connecting fails, it tries four more times over about 18 minutes. Networks are recognised by name, and a name can be copied.
 - **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected.
 - **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped. **Edit** changes a schedule or a program, and **Pause** keeps it without using it.
 - **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
@@ -315,7 +315,7 @@ Open `hopscura-engine.exe`. Windows asks for administrator rights to use the Obs
 | 6 | Connect or disconnect |
 | D / G | Toggle country separation or strict mode for the next ranked connection |
 | B / H | Compare three routes and connect to the best, or show recent measurements |
-| F / N | Inspect and refresh the firewall or bind a profile to this network |
+| F / N | Check the firewall rule for entry servers, or link a profile to this network |
 | M | Toggle Privacy Mode for this menu session |
 | K | Turn the kill switch on or off |
 | R | Choose which entry servers are allowed, by country or by name. It applies at once and stays |

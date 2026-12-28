@@ -35,7 +35,10 @@ partial class Desktop {
  List<Hit> Everything(){
   var all=new List<Hit>();Action<string,string,string,Action> add=(t,a,w,g)=>all.Add(new Hit{Title=t,About=a,Words=w,Go=g});
   bool on=S(state,"state")=="connected";
-  if(on || VpnActive)add("Disconnect","Action","stop off",ToggleVpn);else add("Connect","With "+Shown(LastProfile()),"start on",ToggleVpn);
+  // While something runs, the same button cancels it.
+  if(busy){if(Stoppable)add("Cancel",StageText(),"stop",CancelJob);}
+  else if(!ready && !preview)add(SetupState,"Action","install connect start",Install);
+  else if(on || VpnActive)add("Disconnect","Action","stop off",ToggleVpn);else add("Connect","With "+Shown(LastProfile()),"start on",ToggleVpn);
   if(on){
    add(ChangeExit,"Action","find new switch server",NewExit);
    add(ChangeEntry,"Action","find new switch server relay first hop",NewEntry);

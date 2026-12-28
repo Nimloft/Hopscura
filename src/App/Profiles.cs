@@ -156,6 +156,7 @@ partial class Desktop {
   Func<string> save=()=>{
    string n=mine?Mine:title.Text.Trim();
    if(!Regex.IsMatch(n,NameForm))throw new Exception("Use 1–32 letters, digits, hyphens or underscores for the profile name.");
+   if(Hopscura.Values.Reserved(n))throw new Exception("Windows keeps the name "+n+" for itself. Choose another.");
    if(!mine && IsMine(n))throw new Exception("That name is taken by My settings. Choose another.");
    int i=mode.SelectedIndex;
    var include=i==4?countries.Codes():"";

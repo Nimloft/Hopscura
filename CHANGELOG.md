@@ -2,7 +2,7 @@
 
 ## Hopscura 1.7.0
 
-A new Overview that shows at a glance whether the VPN is on. It also tells you when the VPN drops, puts things where you look for them, and fixes nineteen faults in 1.6.0. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+A new Overview that shows at a glance whether the VPN is on. It also tells you when the VPN drops, puts things where you look for them, and fixes more than twenty faults in 1.6.0. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
 
 ### New
 
@@ -67,8 +67,14 @@ A new Overview that shows at a glance whether the VPN is on. It also tells you w
 - **Privacy check:** with Oblivious DNS, it could warn of a DNS leak when there was none. That happened when one of its servers was slow and the next one was asked too.
 - **Speed results** from versions before 1.6.0 show "—" for an upload that was not measured, instead of program text.
 - **Holding a Stream Deck key** on a busy computer no longer counts as a short press, which disconnected the VPN.
-- **Terminal menu:** **D** and **G** no longer remove your entry server rules.
-- **Backups** include **Connect automatically on networks I have not trusted**.
+- **Terminal menu:** **D** and **G** no longer remove your entry server rules. Ctrl+C while **6** connects now stops Obscura too, instead of only saying **Cancelled**.
+- **`-NewExit`** by itself moves to another exit, within the profile in use. It only opened the menu.
+- **`-BothHops` and `-Where`** work with or without capitals, and a `-DnsSpec` that is not JSON says so.
+- **Search** says **Cancel** while something is running. It said **Connect** or **Disconnect**, and cancelled.
+- **An older privacy check** names the DNS provider it was made with. It says when you have changed DNS provider since or the VPN is off, and is only green while it still counts.
+- **Profile names** that Windows keeps for itself, such as `aux`, are refused. A profile with one could be lost.
+- **The next change of exit** says **tomorrow** when it is not today.
+- **Backups** include **Connect automatically on networks I have not trusted**, and the DNS providers you chose to spread lookups over.
 - **Entry server rules** can be restored, and Hopscura can be removed, after another program changed its firewall rule.
 - **`-AutoSwitch`** stays in the region of your profile, and no longer picks the exit that is failing.
 - **Schedules** also connect when Obscura's service has stopped.

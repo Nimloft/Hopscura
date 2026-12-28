@@ -15,7 +15,7 @@ static class Program {
  // The options, named as in the versions before 1.6.0. true: a switch.
  static readonly Dictionary<string,bool> Known=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
  static Program(){
-  foreach(var x in "Help OwnedOnly RamOnly Daita SeparateCountries StrictCountries CompareRoutes CompareSpeed SpeedTest PrivacyMode ClearRelayFilter History Learned NewExit SameCity NewEntry RankOnly Disconnect Monitor LeakCheck TurnOn BlockLan Status Connect AutoSwitch".Split(' '))Known[x]=true;
+  foreach(var x in "Help OwnedOnly RamOnly Daita SeparateCountries StrictCountries CompareRoutes CompareSpeed SpeedTest PrivacyMode ClearRelayFilter History Learned NewExit SameCity NewEntry RankOnly Disconnect Monitor LeakCheck TurnOn BlockLan Status AutoSwitch".Split(' '))Known[x]=true;
   foreach(var x in "Where Action Samples TimeoutMs Top MaxPerCity Rounds PerVisit SpeedMB CountryCode Provider ExcludeProvider BothHops AvoidCountries FirewallAction ProfileName RelayCountries ExcludeRelays EntryServer ExitCountries ExcludeCountries ExitId DnsAction DnsSpec ObscuraSetting KillSwitch StatusFile LogFile ResultFile CancelFile".Split(' '))Known[x]=false;
  }
  static readonly Dictionary<string,string> given=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -24,7 +24,11 @@ static class Program {
  static int Number(string name,int low,int high,int usual){
   if(!On(name))return usual;int n;if(!int.TryParse(A(name),out n) || n<low || n>high)throw new Exception("-"+name+" takes a number from "+low+" to "+high+".");return n;
  }
- static void OneOf(string name,params string[] allowed){if(On(name) && !allowed.Contains(A(name),StringComparer.OrdinalIgnoreCase))throw new Exception("-"+name+" must be one of: "+string.Join(", ",allowed)+".");}
+ // Capitals do not matter. From here on it is spelled as in the list.
+ static void OneOf(string name,params string[] allowed){
+  if(!On(name))return;string fits=allowed.FirstOrDefault(x=>x.Equals(A(name),StringComparison.OrdinalIgnoreCase));
+  if(fits==null)throw new Exception("-"+name+" must be one of: "+string.Join(", ",allowed.Where(x=>x!=""))+".");given[name]=fits;
+ }
  static void Read(string[] args){
   for(int i=0;i<args.Length;i++){
    string name=args[i].TrimStart('-');string value=null;int colon=name.IndexOf(':');if(args[i].StartsWith("-") && colon>0){value=name.Substring(colon+1);name=name.Substring(0,colon);}
@@ -115,6 +119,13 @@ static class Program {
   if(On("CountryCode")){var c=Countries.Of(A("CountryCode"));if(c==null)throw new Exception("Unknown country. Use -CountryCode with a two-letter country code, e.g. -CountryCode US.");r.HomeCode=c.TwoLetterISORegionName;r.HomeSet=true;}
   else{Job.Home(r);if(r.HomeCode=="")throw new Exception("Could not work out your country. Run again with -CountryCode, e.g. -CountryCode US.");}
   if(On("ProfileName"))return e.UseProfile(A("ProfileName"),r);
+  // By itself it moves like Change exit in the app: within the profile that is in use.
+  if(r.NewExit && r.Where=="" && !r.SameCity && !r.Compare && !On("ExitId")){
+   ObscuraState now=null;if(!r.RankOnly){now=e.State();if(!now.On)throw new Exception("Connect first. Then Hopscura can move to another exit.");}
+   bool own=r.Include.Count>0 || r.Exclude.Count>0 || r.BothHops!="" || r.Separate || r.Strict || r.ClearRules || On("RelayCountries") || On("ExcludeRelays") || On("EntryServer");
+   string profile=own || now==null?"":e.UsedProfile(now);if(profile!="")return e.UseProfile(profile,r);
+   r.Where="International";if(r.Pick=="")r.Pick="1";
+  }
   Job.Prepare(e,r,A("RelayCountries"),A("ExcludeRelays"),On("ExitId"));return r;
  }
  static int Work(Engine e){
@@ -125,7 +136,9 @@ static class Program {
   if(On("KillSwitch")){OneOf("KillSwitch","on","off","status","test");e.KillSwitch(A("KillSwitch").ToLowerInvariant(),!On("BlockLan"));return 0;}
   if(On("DnsAction")){
    OneOf("DnsAction","set","custom","pause","resume","blocking","speed");string spec=A("DnsSpec");if(spec.Length>4000)throw new Exception("The DNS request is too long.");
-   if(spec!="" && spec[0]!='{')spec=Encoding.UTF8.GetString(Convert.FromBase64String(spec));e.DnsAction(A("DnsAction").ToLowerInvariant(),Js.Parse(spec));return 0;
+   if(spec!="" && spec[0]!='{')try{spec=Encoding.UTF8.GetString(Convert.FromBase64String(spec));}catch(FormatException){spec="";}
+   if(A("DnsSpec")!="" && Js.Object(spec)==null)throw new Exception("-DnsSpec takes JSON, such as {\"provider\":\"quad9\"}.");
+   e.DnsAction(A("DnsAction").ToLowerInvariant(),Js.Parse(spec));return 0;
   }
   if(On("ObscuraSetting")){e.Setting(A("ObscuraSetting"),On("TurnOn"));return 0;}
   if(On("FirewallAction")){e.Firewall(A("FirewallAction").ToLowerInvariant());return 0;}
@@ -254,7 +267,7 @@ static class Program {
   e.User.Set("Networks",Js.Of(all));Print(name==""?"This network has no profile now.":"The background helper connects with "+name+" on this network.","good");
  }
  static void SaveProfile(Engine e,Route r){
-  string name=Ask("Profile name (letters, digits, underscore or dash)");if(!Regex.IsMatch(name,Engine.ProfilePattern))throw new Exception("Invalid name.");
+  string name=Ask("Profile name (letters, digits, underscore or dash)");if(!Regex.IsMatch(name,Engine.ProfilePattern))throw new Exception("Invalid name.");if(Values.Reserved(name))throw new Exception("Windows keeps the name "+name+" for itself. Choose another.");
   if(e.Profiles.Has(name) && !Yes("Overwrite this profile?"))return;
   string mode=Ask("Exit selection: Local, International, Countries, Abroad (both hops) or Exclude (both hops). Private fills in everything for maximum privacy");
   if(mode.Equals("Private",StringComparison.OrdinalIgnoreCase)){

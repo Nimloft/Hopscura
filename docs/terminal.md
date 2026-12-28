@@ -36,7 +36,7 @@ hopscura-engine -Monitor -AutoSwitch
 | `-ExitId` | | Connect to this exit, as Obscura names it (e.g. `mullvad-nl-ams-wg-005`), and exit |
 | `-Status` | | Show the connection now |
 | `-ProfileName` | | Connect with a saved profile |
-| `-NewExit` | | Move to another exit |
+| `-NewExit` | | Move to another exit, within the profile in use. Add `-ExitCountries`, `-Where` or `-ProfileName` to choose where |
 | `-SameCity` | | Other server in the city you are connected to |
 | `-NewEntry` | | Keep the exit and move to another entry server. Skips the ones just used until the next normal connection. Needs administrator rights |
 | `-EntryServer` | | Only this entry server, e.g. `BRU-001`. Stays until you choose another or use `-ClearRelayFilter` |
@@ -60,7 +60,7 @@ hopscura-engine -Monitor -AutoSwitch
 
 ## Timeline
 
-Connections, drops and changes are added to `%LOCALAPPDATA%\Hopscura\events.ndjson`, one JSON object per line: `k` is the kind, `t` the time in milliseconds and `why` what caused it. It has no names of networks, programs or profiles, no addresses, and an error only when its text is a fixed one. The file is trimmed to the last 500 events when it passes 200 KB. Turn it off with **Keep a timeline** under **Settings → App** in the app.
+Connections, drops and changes are added to `%LOCALAPPDATA%\Hopscura\events.ndjson`, one JSON object per line: `k` is the kind, `t` the time in milliseconds and `why` what caused it. It has no names of networks, programs or profiles, no addresses, and never the text of an error, only that there was one. The file is trimmed to the last 500 events when it passes 200 KB. Turn it off with **Keep a timeline** under **Settings → App** in the app.
 
 ## Connection warnings
 

@@ -63,7 +63,7 @@ partial class Desktop {
   if(S(root,"app")!="Hopscura" || Num(root,"format")!=1)throw new Exception("This is not a Hopscura backup, or it was made by a newer version.");
   var b=new Backup();
   foreach(var p in Val(root,"profiles") as Map??new Map()){
-   var clean=Regex.IsMatch(p.Key,@"\A[a-zA-Z0-9_-]{1,32}\z")?CleanProfile(p.Value as Map):null;
+   var clean=Regex.IsMatch(p.Key,@"\A[a-zA-Z0-9_-]{1,32}\z") && !Hopscura.Values.Reserved(p.Key)?CleanProfile(p.Value as Map):null;
    if(clean==null)b.Skipped++;else b.Profiles[p.Key]=clean;
   }
   foreach(var f in Rows(Json.Serialize(Val(root,"favourites")))){
@@ -81,6 +81,7 @@ partial class Desktop {
   if(int.TryParse(S(s,"TextSize"),out n) && Sizes.Contains(n))b.Settings["TextSize"]=n.ToString();
   if(int.TryParse(S(s,"RotateHours"),out n) && Hours.Contains(n))b.Settings["RotateHours"]=n.ToString();
   string key=S(s,"KeyChange").Trim('"');if(key!="" && KeyTimes.Contains(key))b.Settings["KeyChange"]=key;
+  var spread=S(s,"DnsSpread").Trim('"').Split(',');if(spread.Length>=2 && spread.Length<=8 && spread.Distinct().Count()==spread.Length && spread.All(x=>Presets.Any(c=>c.Id==x)))b.Settings["DnsSpread"]=string.Join(",",spread);
   // Kept as the JSON text the app and the monitor read. Checked entry by entry.
   Func<string,int> rows=k=>Rows(S(s,k)).Count;
   if(S(s,"AppProfiles")!=""){var list=AppRules(S(s,"AppProfiles"));b.Skipped+=rows("AppProfiles")-list.Count;b.Settings["AppProfiles"]=Json.Serialize(list);}
@@ -90,7 +91,7 @@ partial class Desktop {
  }
  static string BackupText(IEnumerable<KeyValuePair<string,Map>> profiles,List<Map> favourites,Func<string,string> setting){
   var p=new Map();foreach(var x in profiles)p[x.Key]=x.Value;
-  var s=new Map();foreach(var k in Switches.Concat(new[]{"SlowPercent","SlowExtraMs","AppProfiles","Schedules","Hotkeys","Theme","TextSize","RotateHours","KeyChange"}))if(setting(k)!="")s[k]=setting(k);
+  var s=new Map();foreach(var k in Switches.Concat(new[]{"SlowPercent","SlowExtraMs","AppProfiles","Schedules","Hotkeys","Theme","TextSize","RotateHours","KeyChange","DnsSpread"}))if(setting(k)!="")s[k]=setting(k);
   return Json.Serialize(new Map{{"app","Hopscura"},{"format",1},{"profiles",p},{"favourites",favourites},{"settings",s}});
  }
  void Export(){

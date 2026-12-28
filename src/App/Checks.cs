@@ -39,12 +39,12 @@ partial class Desktop {
   Save("PrivacyReport",report);
  }
  List<Finding> Privacy(Map r){
-  var list=new List<Finding>();string provider=S(Dns,"provider"),ipv6=S(r,"ipv6"),kill=KillText();
+  var list=new List<Finding>();string provider=S(r,"dns")==""?S(Dns,"provider"):S(r,"dns"),ipv6=S(r,"ipv6"),kill=KillText();
   Action other=NewExit,dnsPage=()=>Open(DnsPage),firewall=()=>Open(5);
   list.Add(Yes(r,"mullvad")?Found("ok","Your traffic leaves through Mullvad","Sites see the address of "+S(r,"server","your exit")+", not yours.")
    :Found("look","Your traffic is not leaving through Mullvad","Sites may see your own address. Try another exit.",ChangeExit,other));
   list.Add(Num(r,"checked")==0?Found("look","DNS could not be checked","No lookup reached the test server. Run the check again, or try another exit.","DNS settings",dnsPage)
-   :Yes(r,"dnsOk")?Found("ok","Your DNS lookups go where you chose",S(Dns,"name","Mullvad DNS")+" answers them, through the VPN.")
+   :Yes(r,"dnsOk")?Found("ok","Your DNS lookups go where you chose",(provider==S(Dns,"provider")?S(Dns,"name","Mullvad DNS"):NameOf(provider).Split(':')[0])+" answers them, through the VPN.")
    :provider=="network"?Found("look","DNS goes outside the VPN, as you chose","Your router and its provider see the sites you look up.","DNS settings",dnsPage)
    :Found("look","Some DNS lookups go somewhere else","A server you did not choose also answered. A browser with its own secure DNS setting can cause this.","DNS settings",dnsPage));
   list.Add(ipv6=="none"?Found("ok","Nothing can leak over IPv6","This connection has no IPv6 route.")
@@ -68,23 +68,25 @@ partial class Desktop {
   measured=Add(content,new StackPanel());FillMeasured();UpdateChecks();
  }
  // The result arrives while the job is still ending, so the page follows both.
- bool checkingShown,onShown;
+ bool checkingShown;string checkedFor="";
+ // What the page says about the last check depends on these.
+ string CheckedFor(){return S(state,"state")+"|"+S(state,"server")+"|"+S(Dns,"provider");}
  bool Checking {get{return busy && lastAction=="privacy" && Num(PrivacyReport(),"time")<requested;}}
  void FillPrivacy(){
   if(privacyRows==null)return;
   privacyRows.Children.Clear();var r=PrivacyReport();
-  checkingShown=Checking;onShown=S(state,"state")=="connected";
+  bool on=S(state,"state")=="connected";checkingShown=Checking;checkedFor=CheckedFor();
   if(checkingShown){Hint(privacyRows,"Checking…");return;}
-  if(Num(r,"time")==0){Hint(privacyRows,onShown?"Not checked yet.":"Not checked yet. Connect first.");return;}
+  if(Num(r,"time")==0){Hint(privacyRows,on?"Not checked yet.":"Not checked yet. Connect first.");return;}
   var all=Privacy(r);Gap(privacyRows,10);
-  Text(privacyRows,Verdict(all),20,all.Any(f=>f.Level=="look")?Amber:Good,true);
-  string at=S(r,"server");
-  Text(privacyRows,"Checked "+Stamp(r,"time")+" on "+at+(S(state,"server")!="" && at!="" && at!=S(state,"server")?". You have moved to "+S(state,"server")+" since.":""),13,Muted).Margin=new Thickness(0,3,0,4);
+  Text(privacyRows,Verdict(all),20,all.Any(f=>f.Level=="look")?Amber:CheckedHere(r,state,Now)?Good:White,true);
+  string at=S(r,"server"),dns=S(r,"dns"),since=!on?". The VPN is off now.":S(state,"server")!="" && at!="" && at!=S(state,"server")?". You have moved to "+S(state,"server")+" since.":dns!="" && S(Dns,"provider")!="" && dns!=S(Dns,"provider")?". You have changed DNS provider since.":"";
+  Text(privacyRows,"Checked "+Stamp(r,"time")+" on "+at+since,13,Muted).Margin=new Thickness(0,3,0,4);
   ShowAll(Pair(privacyRows,10),all);
  }
  void UpdateChecks(){
   bool on=preview || (ready && S(state,"state")=="connected");
-  if(privacyRows!=null && (checkingShown!=Checking || onShown!=(S(state,"state")=="connected")))FillPrivacy();
+  if(privacyRows!=null && (checkingShown!=Checking || checkedFor!=CheckedFor()))FillPrivacy();
   if(privacyRun!=null)privacyRun.IsEnabled=on && !busy;
   if(siteRun!=null)siteRun.IsEnabled=on && !siteBusy;
  }

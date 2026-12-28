@@ -9,7 +9,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // The weekly summary, exits by time of day, and the moving parts of the Overview.
 partial class Desktop {
  static double Real(Map m,string k){double n;return double.TryParse(Convert.ToString(Val(m,k),CultureInfo.InvariantCulture),NumberStyles.Float,CultureInfo.InvariantCulture,out n)?n:0;}
- static string Span(double seconds){int min=(int)(seconds/60);return min<60?min+" min":min/60+" h "+(min%60>0?min%60+" min":"");}
+ static string Span(double seconds){int min=(int)(seconds/60);return min<60?min+" min":min/60+" h"+(min%60>0?" "+min%60+" min":"");}
  // Seven days ending today. Days without data are kept, so the bars line up.
  static List<Map> LastDays(List<Map> days,DateTime today){
   return Enumerable.Range(0,7).Select(i=>today.AddDays(i-6).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)).Select(d=>days.FirstOrDefault(x=>S(x,"d")==d)??new Map{{"d",d}}).ToList();

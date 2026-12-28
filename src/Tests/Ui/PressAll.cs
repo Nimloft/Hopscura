@@ -344,6 +344,7 @@ partial class Desktop {
    want(Shows(dnsSpeed) && dnsSpeed.IsEnabled,"The DNS speed test is not on DNS");
   }
   if(Os.Win && scene=="connected")Place(want);
+  Honest(want);
   Eight(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
   // On or off, in words, in colour and on the button, on every page.
   {Fresh(0,0);string head=scene=="blocked"?"Internet blocked":scene=="disconnected"?"VPN is off":scene=="setup"?"Not set up yet":scene=="busy"?"Finding an exit…":"VPN is on",does=scene=="disconnected"?"Connect":scene=="setup"?"Set up helper":scene=="busy"?"Cancel":"Disconnect";
@@ -717,4 +718,37 @@ partial class Desktop {
    if(Os.Win){want(Under(hero).OfType<Button>().Count(b=>Shows(b) && b.Content as string==KillOffTitle)==1,"Turning the kill switch off is not in the panel");press(KillOffTitle);var asked=File.Exists(F("request.json"))?Parse(File.ReadAllText(F("request.json"))):new Map();want(S(asked,"action")=="killswitch" && S(asked,"mode")=="off","Turn off kill switch asks for "+Json.Serialize(asked));}
   }
  }
+ // What the pages say stays true when something changes meanwhile.
+ void Honest(Action<bool,string> want){
+  string hk="HKEY_CURRENT_USER\\"+HK;Func<string> words=()=>string.Join(" | ",Under(content).OfType<TextBlock>().Where(Shows).Select(t=>t.Text));
+  // Search: while something runs, its first line cancels. So it may not be called Connect or Disconnect.
+  Func<List<string>> found=()=>Everything().Select(h=>h.Title).ToList();
+  if(scene=="connected" || scene=="disconnected"){
+   Fresh(0,0);want(found().Contains(scene=="connected"?"Disconnect":"Connect") && !found().Contains("Cancel"),"Search does not offer the connection");
+   busy=true;lastAction="connect";stageNow=new Map{{"stage","ping"},{"time",Now}};want(!found().Contains("Connect") && !found().Contains("Disconnect") && found()[0]=="Cancel","While connecting, search offers "+found()[0]+", which cancels");
+   stageNow=new Map{{"stage","connected"},{"time",Now}};want(!found().Contains("Connect") && !found().Contains("Disconnect") && !found().Contains("Cancel"),"Search offers "+found()[0]+" for something that has ended");Forget();busy=false;
+  }
+  if(scene=="setup"){Fresh(0,0);want(!found().Contains("Connect") && found()[0]==SetupState,"Before setup, search offers "+found()[0]);}
+  // A privacy check says something about the DNS and connection of that moment.
+  Action<string,string> checkedWith=(dns,server)=>{Fresh(CheckPage,0);busy=false;Fake.SetValue(hk,"PrivacyReport",Json.Serialize(new Map{{"time",Now-60000},{"server",server},{"dns",dns},{"mullvad",true},{"dnsOk",true},{"checked",2},{"ipv6","none"}}));FillPrivacy();Lay();};
+  if(scene=="connected"){
+   string mine=S(Dns,"provider"),here=S(state,"server");checkedWith(mine,here);want(words().Contains("Everything checked is private") && !words().Contains("since."),"A check of now: "+words());
+   checkedWith("quad9",here);want(words().Contains("Quad9 answers them") && words().Contains("changed DNS provider since"),"A check with another DNS provider: "+words());
+   checkedWith(mine,here);((Map)state["dns"])["provider"]="cloudflare";((Map)state["dns"])["name"]="Cloudflare";UpdateChecks();Lay();want(words().Contains("changed DNS provider since"),"The page does not follow a change of DNS");
+   checkedWith(S(Dns,"provider"),here);state["server"]="ie-dub-wg-101";UpdateChecks();Lay();want(words().Contains("You have moved to ie-dub-wg-101 since"),"The page does not follow a change of exit");
+  }
+  if(scene=="disconnected"){checkedWith("quad9","nl-ams-wg-006");want(words().Contains("The VPN is off now"),"While off, the last check says: "+words());
+   want(Under(content).OfType<TextBlock>().Where(t=>t.Text.StartsWith("Everything checked")).All(t=>t.Foreground!=B(Good)),"While off, the last check is still green");}
+  // Tomorrow is not today.
+  {var at=new DateTime(2026,3,2,20,0,0);string next=NextUp(new List<Map>(),new DateTimeOffset(at.AddHours(12)).ToUnixTimeMilliseconds(),at);want(next=="Changes exit tomorrow after 08:00","Next: "+next);
+   Fresh(AutoPage,0);Save("RotateHours",24);state["rotateAt"]=Now+24*3600000L-60000;UpdateRotation();want(rotateNext.Text.Contains("tomorrow"),"The next change of exit: "+rotateNext.Text);Save("RotateHours",0);}
+  want(Span(7200)=="2 h" && Span(7260)=="2 h 1 min" && Span(120)=="2 min","A time in words: '"+Span(7200)+"'");
+  // A backup has the providers that lookups are spread over, because profiles and schedules use them.
+  Func<string,Backup> back=spread=>ReadBackup(BackupText(new KeyValuePair<string,Map>[0],new List<Map>(),k=>k=="DnsSpread"?spread:""));
+  want(S(back("quad9,cloudflare").Settings,"DnsSpread")=="quad9,cloudflare","A backup leaves out the providers to spread over");want(!back("quad9,nobody").Settings.ContainsKey("DnsSpread") && !back("quad9,quad9").Settings.ContainsKey("DnsSpread"),"A backup brings back providers that do not work");
+  // Names that Windows keeps for devices cannot be a file, so such a profile would be lost.
+  var odd=ReadBackup(Json.Serialize(new Map{{"app","Hopscura"},{"format",1},{"profiles",new Map{{"con",PrivateProfile("NL")},{"LPT1",PrivateProfile("NL")},{"Console",PrivateProfile("NL")}}}}));want(odd.Profiles.Count==1 && odd.Profiles.ContainsKey("Console") && odd.Skipped==2,"Profiles with a name of Windows: "+string.Join(" ",odd.Profiles.Keys));
+  if(scene!="setup"){Fresh(1,3);Under(content).OfType<TextBox>().First().Text="aux";Under(root1()).OfType<Button>().First(b=>"Save profile".Equals(b.Content)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();want(!Names().Contains("aux") && notice.Text.Contains("Windows"),"Saving a profile called aux: "+notice.Text);editor=null;}
+ }
+ Control root1(){return Find<Grid>("Root");}
 }

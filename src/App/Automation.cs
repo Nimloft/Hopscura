@@ -30,8 +30,10 @@ partial class Desktop {
  // For the bar at the bottom: a schedule or a regular change of exit, whichever comes first.
  static string NextUp(List<Map> list,long rotate,DateTime now){
   DateTime when;string run=NextRun(list,now,out when);if(rotate<=0)return run;
-  var at=DateTimeOffset.FromUnixTimeMilliseconds(rotate).LocalDateTime;return at>=when?run:at<=now?"Changes exit once the connection is quiet":"Changes exit after "+at.ToString("HH:mm");
+  var at=DateTimeOffset.FromUnixTimeMilliseconds(rotate).LocalDateTime;return at>=when?run:at<=now?"Changes exit once the connection is quiet":"Changes exit"+After(at,now);
  }
+ // It can be up to a day away.
+ static string After(DateTime at,DateTime now){return (at.Date>now.Date?" tomorrow":"")+" after "+at.ToString("HH:mm");}
  static string NextRun(List<Map> list,DateTime now,out DateTime when){
   Map first=null;when=DateTime.MaxValue;
   foreach(var s in list.Where(x=>Yes(x,"on")))for(int d=0;d<8;d++){
@@ -190,7 +192,7 @@ partial class Desktop {
  void UpdateRotation(){
   if(rotateNext==null)return;
   long at=Num(state,"rotateAt");bool on=Value("RotateHours")!="" && Value("RotateHours")!="0";
-  rotateNext.Text=!on || at==0?"":at<Now?"Due now. Waiting for the connection to be quiet.":"Next change after "+DateTimeOffset.FromUnixTimeMilliseconds(at).LocalDateTime.ToString("HH:mm")+", once the connection is quiet.";
+  rotateNext.Text=!on || at==0?"":at<Now?"Due now. Waiting for the connection to be quiet.":"Next change"+After(DateTimeOffset.FromUnixTimeMilliseconds(at).LocalDateTime,DateTime.Now)+", once the connection is quiet.";
   rotateNext.Margin=new Thickness(0,rotateNext.Text==""?0:9,0,0);rotateNext.Visibility=rotateNext.Text==""?Visibility.Collapsed:Visibility.Visible;
  }
 

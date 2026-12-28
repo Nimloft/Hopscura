@@ -73,6 +73,8 @@ public static class Files {
 // ---- Saved values: a file per value in one folder. Names do not depend on capitals.
 public sealed class Values {
  public readonly string Folder;
+ // Windows keeps these names for devices, also with an extension. A file with one is lost, at least on Windows 10.
+ public static bool Reserved(string name){return Regex.IsMatch(name??"",@"\A(con|prn|aux|nul|com[0-9]|lpt[0-9])\z",RegexOptions.IgnoreCase);}
  public Values(string folder){Folder=folder;}
  public Action<string> Saving;                          // The tests listen here.
  string FileOf(string name){

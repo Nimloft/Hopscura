@@ -283,7 +283,17 @@ public sealed partial class Engine {
   }finally{CancelFile=cancel;}
  }
  // Obscura's own last exit, as its app connects.
- public void ConnectLast(){StartService();var s=State();R=new Route{Rules=NextRules()};SetTunnel(s.LastExit?.DeepClone(),true);var now=WaitOn(null);Finish(now.ExitId);Say("Connected: "+now,"good");}
+ public void ConnectLast(){
+  StartService();rulesReady=false;rulesBefore=null;R=new Route{Rules=NextRules()};var was=Keep();ObscuraState now;
+  try{SetTunnel(was.Selector?.DeepClone(),true);now=WaitOn(null);}
+  catch(OperationCanceledException){
+   // Obscura goes on connecting until it is told to stop.
+   Say("Cancelled. Going back to how it was...");Undo(was);string left=UndoProblem(was);
+   if(left!="")throw new Exception("Cancelled. "+left);throw;
+  }
+  string kill=Finish(now.ExitId);Say("Connected: "+now,"good");
+  Status("connected",("killError",kill),("exit",now.ExitId),("server",now.Server),("city",now.ExitCity),("country",now.ExitCountry.ToUpperInvariant()));
+ }
 
  // ---- What a connection was made for
  public string LastProfile(){string n=ProfileNow(User.Text("LastProfile"));return Regex.IsMatch(n,ProfilePattern) && Profiles.Has(n)?n:"";}
