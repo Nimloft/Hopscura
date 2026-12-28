@@ -2,7 +2,7 @@
 
 ## Hopscura 1.7.0
 
-A new Overview that shows at a glance whether the VPN is on. It also tells you when the VPN drops, puts things where you look for them, and fixes seventeen faults in 1.6.0. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+A new Overview that shows at a glance whether the VPN is on. It also tells you when the VPN drops, puts things where you look for them, and fixes nineteen faults in 1.6.0. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
 
 ### New
 
@@ -65,6 +65,8 @@ A new Overview that shows at a glance whether the VPN is on. It also tells you w
 ### Fixed
 
 - **Privacy check:** with Oblivious DNS, it could warn of a DNS leak when there was none. That happened when one of its servers was slow and the next one was asked too.
+- **Speed results** from versions before 1.6.0 show "—" for an upload that was not measured, instead of program text.
+- **Holding a Stream Deck key** on a busy computer no longer counts as a short press, which disconnected the VPN.
 - **Terminal menu:** **D** and **G** no longer remove your entry server rules.
 - **Backups** include **Connect automatically on networks I have not trusted**.
 - **Entry server rules** can be restored, and Hopscura can be removed, after another program changed its firewall rule.

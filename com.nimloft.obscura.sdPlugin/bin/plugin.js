@@ -51,7 +51,15 @@ for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^
 
 /* ------------------------------------------------------------------ state */
 const actions = new Map();    // context -> { action, settings, selected }
-const pressedAt = new Map();  // context -> time of keyDown
+const pressedAt = new Map();  // context -> time of keyDown, and the earliest it can have been
+// Stream Deck does not say when a key went down. When this process could not run for a moment, that was up to so much earlier.
+let tickedAt = Date.now(), stuck = { from: 0, to: 0 };
+function pressTime() {
+  const now = Date.now(), from = now - tickedAt > 90 ? tickedAt : now - stuck.to < 50 ? stuck.from : now;
+  return { now, from: Math.max(from, now - 1500) };
+}
+// A hold must not pass for a short press, which disconnects. A press that was over at once is short either way.
+function heldFor(press) { const held = press ? Date.now() - press.now : 0; return held > 100 ? Date.now() - press.from : held; }
 const lastImage = new Map();  // context -> last image sent
 let obscura = { state: 'unknown', source: 'none' };   // what Obscura is doing now
 let lastConnect = null;       // { exit, server, city, country, ms, at } from our last connect
@@ -472,7 +480,7 @@ function renderAll() {
 }
 
 function onKeyUp(context, a) {
-  const held = Date.now() - (pressedAt.get(context) || Date.now());
+  const held = heldFor(pressedAt.get(context));
   pressedAt.delete(context);
   if (job) {
     if (held >= LONG_PRESS_MS) cancel(); else send({ event: 'showAlert', context });
@@ -657,7 +665,7 @@ ws.on('message', (text) => {
       renderAll();
       break;
     case 'keyDown':
-      pressedAt.set(context, Date.now());
+      pressedAt.set(context, pressTime());
       break;
     case 'keyUp': {
       const a = actions.get(context);
@@ -717,6 +725,7 @@ setInterval(() => {
 }, 125);
 
 setInterval(() => { keepMonitor().catch((e) => log('monitor', e.name, e.code)); }, 5000);
+setInterval(() => { const now = Date.now(); if (now - tickedAt > 90) stuck = { from: tickedAt, to: now }; tickedAt = now; }, 50);
 
 (async () => {
   const last = readJson(STATUS);

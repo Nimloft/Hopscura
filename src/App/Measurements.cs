@@ -45,6 +45,8 @@ partial class Desktop {
  }
  List<Map> Measured(){
   var rows=Rows(Value("Benchmarks"));
+  // Versions before 1.6.0 saved what was not measured as {}.
+  foreach(var x in rows)foreach(var k in x.Keys.Where(k=>x[k] is Map).ToArray())x.Remove(k);
 #if PREVIEW
   if(preview && S(state,"server")!="")rows=Enumerable.Range(0,5).Select(i=>new Map{{"time",Now-i*(i<2?9000000L:70000000L)},{"relay",i%2==0?"BRU-001":"PAR-002"},{"exit",new[]{"nl-ams-wg-006","be-bru-wg-101","de-fra-wg-402","nl-ams-wg-006","ie-dub-wg-101"}[i]},{"ms",31+i*4},{"jitter",1.2+i*.4},{"failed",0},{"attempts",5},{"down",i==4?null:(object)(412-i*57)},{"up",i==4?null:(object)(96-i*9)}}).ToList();
 #endif

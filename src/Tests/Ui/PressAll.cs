@@ -171,6 +171,10 @@ partial class Desktop {
   Fresh(CheckPage,0);want(Find<StackPanel>("Tabs").Children.Count==0 && reads("Privacy check") && reads("Why won't a site load?") && reads("Compare three routes") && reads("Speed of this exit"),"Tests is not one page");
   siteName.Text="example.com";var site=siteName;Save("Benchmarks",new[]{new Map{{"time",Now},{"relay","BRU-001"},{"exit","nl-ams-wg-006"},{"ms",30},{"failed",0},{"attempts",5},{"down",321},{"up",45}}});FillMeasured();Lay();
   want(siteName==site && siteName.Text=="example.com" && reads("Recent measurements") && (S(state,"server")=="" || mineDown.Text=="321 Mbps"),"The results of a speed test: "+mineDown.Text);
+  // Versions before 1.6.0 saved a missing speed as {}.
+  Save("Benchmarks",new[]{new Map{{"time",Now},{"relay","BRU-001"},{"exit",S(state,"server","nl-ams-wg-006")},{"ms",30},{"jitter",new Map()},{"failed",0},{"attempts",5},{"down",129},{"up",new Map()}}});FillMeasured();Lay();
+  foreach(var t in Under(content).OfType<TextBlock>())want(!(t.Text??"").Contains("System."),"A missing speed shows as "+t.Text);
+  want(S(state,"server")=="" || mineDown.Text=="129 Mbps" && mineUp.Text=="—","A missing upload speed: "+mineDown.Text+", "+mineUp.Text);
   // One button for a new profile, with both kinds.
   foreach(var (item,privately) in new[]{("Empty profile",false),("Private profile",true)}){Fresh(1,0);want(Targets().OfType<Button>().Count(b=>Words(b).Contains("ew p"))==1,"There is more than one button for a new profile");Pick(Targets().OfType<Button>().First(b=>AutomationProperties.GetName(b)=="New profile"),item);want(editor!=null && Under(content).OfType<TextBox>().First().Text==(privately?PrivateName:""),item+" opens "+(editor==null?"nothing":"something else"));editor=null;}
   // The latency says nothing while its normal value is not known yet. The tip still explains it.

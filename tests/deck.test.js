@@ -17,6 +17,8 @@ const read=f=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch{return {}}
 let known={};const world=()=>{const w=read(process.env.DECK_WORLD);return known=Object.keys(w).length?w:known};
 const vpn={state:'disconnected'};let monitor=false,running=null;
 const place=id=>({exit:id,server:id.replace('mullvad-',''),country:id.split('-')[1].toUpperCase(),city:'Test city'});
+// A computer that is too busy to run the plugin for a moment.
+let stalled=0;setInterval(()=>{const w=world();if(!w.stall||w.stall===stalled)return;stalled=w.stall;note('stall',stalled);Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,600)},50);
 setInterval(()=>{if(!monitor)return;const w=world();
   const s={stage:'monitor',time:Date.now(),sampleAt:Date.now(),ms:vpn.state==='connected'?31:null,health:'ok',relay:'BRU-001',relayCountry:'BE',transport:'QUIC',route:'Match',...vpn,...w.monitor};
   fs.writeFileSync(F('state.tmp'),JSON.stringify(s));try{fs.renameSync(F('state.tmp'),F('state.json'))}catch{/* being read, so next time */}},200);
@@ -98,6 +100,8 @@ const parts={
     await d.asks(()=>d.press('k',800),{action:'connect',sameCity:undefined});
     d.settings('k',{holdAction:'city',showRoute:true});await d.shows('k',/BE→NL QUIC/);
     await d.asks(()=>d.press('k',800),{action:'connect',sameCity:true});
+    // Held while the plugin could not run for a moment: still a hold, which connects. A short press would disconnect.
+    for(let i=1;i<=2;i++){d.world({stall:i});await until(()=>d.log('stall').includes(i),'the plugin stalls');await d.asks(()=>d.press('k',800),{action:'connect'},'a hold during a stall');}
     // Cancelled while it works, and a failure.
     d.world({slow:true});const n=d.log('request').length;await d.press('k',800);await until(()=>d.log('request').length>n,'the slow job');await sleep(400);await d.press('k',800);await d.shows('k',/CANCELLED/);
     d.world({slow:false,fail:'SECRET reason'});await sleep(300);await d.press('k',800);await d.shows('k',/FAILED/);d.world({fail:''});await sleep(300);
