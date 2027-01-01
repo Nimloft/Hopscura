@@ -98,7 +98,7 @@ partial class Desktop {
   text=text.Trim();Uri uri;
   if(!Regex.IsMatch(text,"^[a-z]+://",RegexOptions.IgnoreCase))text="https://"+text;
   string host=Uri.TryCreate(text,UriKind.Absolute,out uri) && (uri.Scheme=="https" || uri.Scheme=="http")?uri.IdnHost.ToLowerInvariant().TrimEnd('.'):"";
-  if(host.Length>253 || !Regex.IsMatch(host,@"\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]\z") || Regex.IsMatch(host,@"\.(local|lan|home|internal|localhost|arpa)\z"))throw new Exception("Enter a website, such as example.com.");
+  if(!Hopscura.Net.SiteName(host))throw new Exception("Enter a website, such as example.com.");
   return host;
  }
  // Filters answer with an empty address instead of the real one.

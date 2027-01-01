@@ -166,7 +166,7 @@ partial class Desktop {
   startUntil=0;
   if(next=="connect")Connect(LastProfile(),false,false,false,"start");
  }
- void Connect(string profile,bool compare,bool fresh,bool speed=false,string why="",bool city=false){
+ void Connect(string profile,bool compare,bool fresh,bool speed=false,string why="",bool city=false,bool leave=false){
   // A change to My settings made a moment ago counts. The first one also makes them the choice.
   if((profile=="" || IsMine(profile)) && SaveNow() && profile=="" && !city)profile=LastProfile();
   var req=new Map{{"action","connect"},{"where","International"},{"privacyMode",true}};
@@ -175,14 +175,17 @@ partial class Desktop {
   if(speed)req["speed"]=true;
   if(fresh)req["newExit"]=true;
   if(city)req["sameCity"]=true;
+  if(leave)req["leave"]=true;
   if(why!="")req["why"]=why;
   Send(req);picked=false;edited="";
  }
  // Another server where you already are, keeping the rules this connection was made with.
- void SwitchCity(){
+ // leave: to another city when this one has no other.
+ void SwitchCity(){SwitchCity(false);}
+ void SwitchCity(bool leave){
   if(S(state,"state")!="connected")throw new Exception("Connect first.");
   var made=Parse(Value("ActiveProfile"));string name=S(made,"exit")==S(state,"exit")?Called(S(made,"profile")):"";
-  Connect(All().Contains(name)?name:"",false,false,false,"",true);
+  Connect(All().Contains(name)?name:"",false,false,false,"",true,leave);
  }
  string goingTo="";                                             // The city that was asked for, before the helper says it.
 }

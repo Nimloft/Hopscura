@@ -112,7 +112,8 @@ public sealed partial class Engine {
      internet="";if(wasUp!=true)try{internet=P.Online()??"";}catch(Exception){}auto.Look(internet);
      string there=P.NetworkName()??"";if(there!="" && there!=network)joined=now;if(opened=="")opened=there;      // The network at the start. Opening Hopscura again does not end a pause.
      binding=LinkedProfile(there);networkError="";
-     if(there=="" || binding=="")handled="";
+     if(there=="" && Automation.PausedUntil(this)>0){}       // A moment without a network does not end a pause.
+     else if(there=="" || binding=="")handled="";
      // Already connected with it, for example because the app was opened again: nothing to do.
      else if(there==network && !Handled(handled,there,binding)){if(InUse(binding,TryState()) || (opened==there && Automation.PausedUntil(this)>0) || (!auto.Portal(now) && SendJob(Js.Make(("action","connect"),("profile",binding),("why","network")))))handled=there+"|"+binding;}
      // Remember the name of now. Another profile may take the old one later.
@@ -222,7 +223,7 @@ public sealed partial class Engine {
     long paused=on?0:Automation.PausedUntil(this);if(paused>0)data["pausedUntil"]=paused;if(auto.PauseFailed)data["pauseFailed"]=true;
     // "yes" is the system's own word. "maybe": on a network just joined Obscura cannot get through, and the system does not see the internet either.
     if(s==null || s.State!="connecting")trying=DateTime.MinValue;else if(trying==DateTime.MinValue)trying=now;
-    if(!on && paused==0)data["signIn"]=internet=="portal"?"yes":internet!="full" && trying!=DateTime.MinValue && (now-trying).TotalSeconds>=20 && (now-joined).TotalMinutes<15?"maybe":"";
+    if(!on && paused==0)data["signIn"]=internet=="portal"?"yes":network!="" && internet!="full" && trying!=DateTime.MinValue && (now-trying).TotalSeconds>=20 && (now-joined).TotalMinutes<15?"maybe":"";
     if(auto.ToldAt>0){data["told"]=auto.Told;data["toldAt"]=auto.ToldAt;}
     data["rotateAt"]=Js.Of(auto.RotateAt);data["offer"]=Js.Of(auto.Offer);data["autoNote"]=auto.Note;data["autoNoteAt"]=auto.NoteAt;
    }

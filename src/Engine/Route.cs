@@ -9,7 +9,7 @@ namespace Hopscura {
 
 // What was asked for: where the exit may be, what the entry server must keep to, and how to choose.
 public sealed class Route {
- public string Where="",Pick="",HomeCode="",BothHops="",Avoid="",EntryServer="",ProfileName="",InheritedCountry="";
+ public string Where="",Pick="",HomeCode="",BothHops="",Avoid="",EntryServer="",ProfileName="",InheritedCountry="",Near="";          // Near: where the exit was that it goes back to, "nl-ams"
  public bool HomeSet,HomeGuessed;                       // HomeSet: given by the person
  public List<string> Include=new List<string>(),Cities=new List<string>(),Exclude=new List<string>(),Hosts=new List<string>(),OnlyHosts=new List<string>();
  public bool Owned,Separate,Strict,Privacy,NewExit,SameCity,Compare,CompareSpeed,Learned,ClearRules,RankOnly,Picked,Back;                  // Picked: the person chose this very server. Back: going back to an earlier one

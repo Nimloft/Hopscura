@@ -2,7 +2,7 @@
 
 ## Hopscura 1.8.0
 
-Pause the VPN for a while, choose a city or server, sign in to hotel Wi-Fi, and let Hopscura move away from a slow exit. Also seven faults in 1.7.0 fixed, and six things made clearer. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+Pause the VPN for a while, choose a city or server, sign in to hotel Wi-Fi, and let Hopscura move away from a slow exit. Also eight faults in 1.7.0 fixed, and nine things made clearer. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
 
 ### New
 
@@ -27,9 +27,13 @@ Pause the VPN for a while, choose a city or server, sign in to hotel Wi-Fi, and 
 - **A trusted network** says **Trusted** beside its name under **Automation → Networks**.
 - **City names on Overview** are no longer cut short with large text. The entry and exit are under each other when there is no room beside each other.
 - **Slow connection warning** says from which latency you get a warning, without the word that Stream Deck keys use for it.
+- **Turn off** and **Turn on** are the new names of **Pause** and **Resume** beside a program or schedule. Pausing is now only about the VPN and the DNS filter, and **Protection → DNS** says **Pause filter for 5 minutes**.
+- **Keep printers and other devices on my network working** can be changed while the kill switch is on, without turning it off. While it is off, the choice does nothing and is grey.
+- **What happens next** has a clock beside it on **Overview**, instead of a dot that looked like the state of the connection. It is shorter, and starts with the time.
 
 ### Fixed
 
+- **Clicking a notification** about something else could count as a yes to an earlier question, such as **Switch to Work?** It now only opens Hopscura.
 - **A new WireGuard key for every connection:** after a connection that failed in the terminal menu, the next one used the same key again.
 - **Change entry** says so when it goes back to your old entry server and the kill switch does not start again.
 - **Updating the helper during a DNS pause** could leave Obscura's own DNS filter off after the pause should have ended. It now comes back on time. A pause of another provider's filter also goes on for the time you chose.

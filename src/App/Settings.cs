@@ -32,9 +32,10 @@ partial class Desktop {
   Setting(app,"Keep a timeline","What happened to your connection. Only on this PC, without network, program or profile names.",Value("Timeline")!="0",on=>Save("Timeline",on?1:0));
   ShortcutCard(right);
  }
- void Setting(Panel p,string name,string about,bool value,Action<bool> save){
+ void Setting(Panel p,string name,string about,bool value,Action<bool> save,string more=""){
   var box=Check(p,name,value);
   box.Margin=new Thickness(0,9,0,0);
+  if(more!="")Explain(box,p,more);                       // Behind an "i"
   Text(p,about,13,Muted).Margin=new Thickness(0,2,60,4);
   bool reverting=false;
   // Not Click: assistive tools flip the switch without one.

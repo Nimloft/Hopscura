@@ -39,7 +39,7 @@ static partial class Tests {
   Must(x.Sent.Count==1 && x.Sent[0].S("profile")=="Home" && x.Sent[0].S("why")=="pause","After the pause: "+string.Join(" ",x.Sent.Select(j=>Js.Text(j))));
   // Failed: again after longer and longer, ten times in all, also when the app was opened again meanwhile.
   x.End("error");x.A.Resume(Off1,"");Same(1,x.Sent.Count,"Tried again at once");x.P.Seconds+=31;x.New();x.A.Resume(Off1,"");Same(2,x.Sent.Count,"Did not try again");
-  for(int i=0;i<30;i++){x.P.Seconds+=301;x.A.Resume(Off1,"");x.End("error");}Must(x.Sent.Count==10 && Paused(x.E)==null && x.A.Note.Contains("not protected"),"Tries: "+x.Sent.Count+", "+x.A.Note);
+  for(int i=0;i<30;i++){x.P.Seconds+=301;x.A.Resume(Off1,"");x.End("error");}Must(x.Sent.Count==10 && Automation.PausedUntil(x.E)==0 && !Paused(x.E).Has("job") && x.A.PauseFailed && x.A.Note.Contains("not protected"),"Tries: "+x.Sent.Count+", "+x.A.Note);
   // Connected, cancelled by the person, or long ago.
   x=at(5);x.A.Resume(OnX,"");Must(Paused(x.E)==null,"Connected, and still paused");
   x=at(5);x.P.Seconds+=301;x.A.Resume(Off1,"");x.P.Seconds+=5;x.End("cancelled");x.P.Seconds+=600;x.A.Resume(Off1,"");Must(x.Sent.Count==1 && Paused(x.E)==null,"Connected again after it was cancelled");

@@ -160,7 +160,7 @@ partial class Desktop {
   dnsServers.FontSize=14;
   Gap(now,14);
   var bar=Line(now);
-  dnsPause=Btn(bar,"Pause for 5 minutes",()=>Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}}));
+  dnsPause=Btn(bar,"Pause filter for 5 minutes",()=>Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}}));
   dnsPause.ToolTip="Turns filtering off for a site that will not load. Lookups stay inside the VPN.";
   dnsReset=Btn(bar,"Use Obscura DNS",()=>Send(new Map{{"action","dns"},{"mode","set"},{"provider","obscura"}}));
 
@@ -328,7 +328,7 @@ partial class Desktop {
   dnsHealth.Foreground=B(health=="ok"?Good:health=="failing" || health=="stopped" || paused?Amber:Muted);
   dnsServers.Text=!live?"—":S(d,"relay")=="spread" && !paused?S(d,"over"):S(d,"relay")!="" && !paused?"dnscry.pt, through a relay":S(d,"servers").Replace(";","\n");
   bool idle=ready && !busy || preview;dnsSpeed.IsEnabled=idle && S(state,"state")=="connected";
-  dnsPause.Content=paused?"Resume filtering":"Pause for 5 minutes";
+  dnsPause.Content=paused?"Resume filter":"Pause filter for 5 minutes";
   dnsPause.IsEnabled=idle && live && (paused || !own || blocking);
   dnsReset.Visibility=known && !own?Visibility.Visible:Visibility.Collapsed;dnsReset.IsEnabled=idle;
   ShowApply();blockSave.IsEnabled=idle && blocksShown;

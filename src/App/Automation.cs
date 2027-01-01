@@ -26,12 +26,12 @@ partial class Desktop {
  static string DaysText(string days){
   return days=="1111111"?"Every day":days=="1111100"?"Weekdays":days=="0000011"?"Weekends":string.Join(", ",DayNames.Where((d,i)=>days[i]=='1'));
  }
- // The schedule that runs first, such as "Connects with Work tomorrow at 08:30".
+ // The schedule that runs first, such as "Connects tomorrow 08:30 with Work". The time comes before what can be cut short.
  static string NextRun(List<Map> list,DateTime now){DateTime when;return NextRun(list,now,out when);}
  // For the bar at the bottom: a schedule or a regular change of exit, whichever comes first.
  static string NextUp(List<Map> list,long rotate,DateTime now){
   DateTime when;string run=NextRun(list,now,out when);if(rotate<=0)return run;
-  var at=DateTimeOffset.FromUnixTimeMilliseconds(rotate).LocalDateTime;return at>=when?run:at<=now?"Changes exit once the connection is quiet":"Changes exit"+After(at,now);
+  var at=DateTimeOffset.FromUnixTimeMilliseconds(rotate).LocalDateTime;return at>=when?run:at<=now?"Changes exit when quiet":"Changes exit"+After(at,now);
  }
  // It can be up to a day away.
  static string After(DateTime at,DateTime now){return (at.Date>now.Date?" tomorrow":"")+" after "+at.ToString("HH:mm");}
@@ -45,8 +45,8 @@ partial class Desktop {
   if(first==null)return "";
   int days=(when.Date-now.Date).Days;
   string kind=S(first,"kind");
-  return (kind=="disconnect"?"Disconnects":kind=="pause"?"Pauses for "+PauseTime((int)Num(first,"minutes")):kind=="dns"?"DNS changes to "+NameOf(S(first,"provider")).Split(':')[0]:S(first,"profile")==""?"Connects":"Connects with "+S(first,"profile"))
-   +(days==0?"":days==1?" tomorrow":" on "+when.ToString("dddd",System.Globalization.CultureInfo.InvariantCulture))+" at "+S(first,"time");
+  string at1=(days==0?" at ":days==1?" tomorrow ":" "+when.ToString("ddd",System.Globalization.CultureInfo.InvariantCulture)+" ")+S(first,"time");
+  return kind=="disconnect"?"Disconnects"+at1:kind=="pause"?"Pauses"+at1+" for "+PauseTime((int)Num(first,"minutes")):kind=="dns"?"DNS changes"+at1+" to "+NameOf(S(first,"provider")).Split(':')[0]:"Connects"+at1+(S(first,"profile")==""?"":" with "+S(first,"profile"));
  }
  static string CleanTime(string text){
   var m=Regex.Match(text.Trim(),@"\A(\d{1,2})[:.](\d{2})\z");
@@ -90,13 +90,13 @@ partial class Desktop {
   Action<List<Map>> store=list=>{Save("AppProfiles",list);Open(AutoPage);};
   Action<Map> edit=null;
   foreach(var item in rules){
-   var r=item;UndoDrop(box,"AppProfiles",rules.IndexOf(r));var buttons=Entry(box,S(r,"app")+"  →  "+S(r,"profile"),!Yes(r,"on")?"Paused":Yes(r,"auto")?"Switches by itself once the connection is quiet.":"Asks you first.");
+   var r=item;UndoDrop(box,"AppProfiles",rules.IndexOf(r));var buttons=Entry(box,S(r,"app")+"  →  "+S(r,"profile"),!Yes(r,"on")?"Off":Yes(r,"auto")?"Switches by itself once the connection is quiet.":"Asks you first.");
    if(rules.IndexOf(r)>0){
     var up=Named(Btn(buttons,"",()=>{int i=rules.IndexOf(r);rules.RemoveAt(i);rules.Insert(i-1,r);store(rules);}),"Move "+S(r,"app")+" up");
     up.Content=Glyph("\U000F0554");up.ToolTip="Move up. The first in the list wins.";WordOnly(up);
    }
    Named(WordOnly(Btn(buttons,"Edit",()=>edit(r))),"Edit "+S(r,"app"));
-   Named(WordOnly(Btn(buttons,Yes(r,"on")?"Pause":"Resume",()=>{r["on"]=!Yes(r,"on");store(rules);})),(Yes(r,"on")?"Pause ":"Resume ")+S(r,"app"));
+   Named(WordOnly(Btn(buttons,Yes(r,"on")?"Turn off":"Turn on",()=>{r["on"]=!Yes(r,"on");store(rules);})),(Yes(r,"on")?"Turn off ":"Turn on ")+S(r,"app"));
    var remove=Btn(buttons,"Remove",()=>{int at=rules.IndexOf(r);Drop("AppProfiles","Removed "+S(r,"app"),at,()=>{rules.Remove(r);Save("AppProfiles",rules);});});WordOnly(remove);Named(remove,"Remove "+S(r,"app"));
   }
   UndoDrop(box,"AppProfiles",-1);
@@ -139,9 +139,9 @@ partial class Desktop {
   var shown=list.OrderBy(x=>S(x,"time")).ToList();Action<Map> edit=null;
   foreach(var item in shown){
    var s=item;UndoDrop(box,"Schedules",shown.IndexOf(s));string what=S(s,"kind")=="disconnect"?"Disconnect":S(s,"kind")=="pause"?"Pause for "+PauseTime((int)Num(s,"minutes")):S(s,"kind")=="dns"?"DNS: "+NameOf(S(s,"provider")):"Connect: "+(S(s,"profile")==""?AnyExit:S(s,"profile"));
-   var buttons=Entry(box,S(s,"time")+"   "+what,DaysText(S(s,"days"))+(Yes(s,"on")?"":"  ·  Paused"));
+   var buttons=Entry(box,S(s,"time")+"   "+what,DaysText(S(s,"days"))+(Yes(s,"on")?"":"  ·  Off"));
    Named(WordOnly(Btn(buttons,"Edit",()=>edit(s))),"Edit "+S(s,"time"));
-   Named(WordOnly(Btn(buttons,Yes(s,"on")?"Pause":"Resume",()=>{s["on"]=!Yes(s,"on");store();})),(Yes(s,"on")?"Pause ":"Resume ")+S(s,"time"));
+   Named(WordOnly(Btn(buttons,Yes(s,"on")?"Turn off":"Turn on",()=>{s["on"]=!Yes(s,"on");store();})),(Yes(s,"on")?"Turn off ":"Turn on ")+S(s,"time"));
    var remove=Btn(buttons,"Remove",()=>Drop("Schedules","Removed "+S(s,"time")+"   "+what,shown.IndexOf(s),()=>{list.Remove(s);Save("Schedules",list);}));WordOnly(remove);Named(remove,"Remove "+S(s,"time"));
   }
   UndoDrop(box,"Schedules",-1);
@@ -151,8 +151,8 @@ partial class Desktop {
   var b=Add(fields,new StackPanel());Label(b,"Use");var use=(TextBlock)b.Children[0];
   var profile=Named(Choice(b,new[]{AnyExit}.Concat(Names())),"Scheduled profile");var choose=Add(b,new StackPanel());DnsPick provider=null;
   Action<string> offer=id=>{choose.Children.Clear();provider=new DnsPick(choose,choose,id,"Scheduled DNS provider",false);};offer("obscura");
-  var length=Named(Add(b,new TextBox{Text="30",MaxLength=20,ToolTip=PauseSays}),"Length of the pause");
-  Action swap=()=>{use.Text=kind.SelectedIndex==3?"For (minutes, or such as 2h)":"Use";b.Visibility=kind.SelectedIndex==2?Visibility.Collapsed:Visibility.Visible;length.Visibility=kind.SelectedIndex==3?Visibility.Visible:Visibility.Collapsed;profile.Visibility=kind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;choose.Visibility=kind.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;};
+  var length=Named(Add(b,new TextBox{Text=PauseTime(30),MaxLength=20,ToolTip=PauseSays}),"Length of the pause");
+  Action swap=()=>{use.Text=kind.SelectedIndex==3?"How long":"Use";b.Visibility=kind.SelectedIndex==2?Visibility.Collapsed:Visibility.Visible;length.Visibility=kind.SelectedIndex==3?Visibility.Visible:Visibility.Collapsed;profile.Visibility=kind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;choose.Visibility=kind.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;};
   kind.SelectionChanged+=(o,e)=>swap();swap();
   Label(form,"Days");
   var days=Line(form);var picks=DayNames.Select(d=>{var c=Check(days,d,true);c.Style=(Style)window.FindResource("Pill");return c;}).ToArray();
@@ -173,10 +173,10 @@ partial class Desktop {
    int at=editing==null?-1:list.IndexOf(editing);if(at>=0)list[at]=s;else list.Add(s);store();
   });
   Action<string,string,int,int,string,string> fill=(when,which,what,who,dns,lasts)=>{length.Text=lasts;time.Text=when;for(int i=0;i<7;i++)picks[i].IsChecked=which[i]=='1';kind.SelectedIndex=what;profile.SelectedIndex=who;offer(dns);swap();};
-  Btn(last,"Cancel",()=>{editing=null;fill("08:30","1111111",0,0,"obscura","30");add.Content="Save schedule";close();});
+  Btn(last,"Cancel",()=>{editing=null;fill("08:30","1111111",0,0,"obscura",PauseTime(30));add.Content="Save schedule";close();});
   edit=s=>{
    bool dns=S(s,"kind")=="dns",pause=S(s,"kind")=="pause";editing=s;add.Content="Save changes";
-   fill(S(s,"time"),S(s,"days"),Array.IndexOf(ScheduleKinds,S(s,"kind")),S(s,"profile")==""?0:1+Array.FindIndex(Names(),n=>Same(n,S(s,"profile"))),dns?S(s,"provider"):"obscura",pause?S(s,"minutes"):"30");
+   fill(S(s,"time"),S(s,"days"),Array.IndexOf(ScheduleKinds,S(s,"kind")),S(s,"profile")==""?0:1+Array.FindIndex(Names(),n=>Same(n,S(s,"profile"))),dns?S(s,"provider"):"obscura",PauseTime(pause?(int)Num(s,"minutes"):30));
    ((Action)form.Tag)();form.UpdateLayout();time.Focus();
   };
   ((FrameworkElement)add.Parent).Margin=new Thickness(0,16,0,0);
@@ -197,7 +197,8 @@ partial class Desktop {
  }
  void SlowCard(){
   var box=Box(content);
-  Setting(box,SlowTitle,"After a minute of SLOW or LOSS, Hopscura moves to another exit within the same profile. A city or server you chose yourself stays in its city. It waits for a quiet moment unless data is being lost, and moves at most every 10 minutes. Each move drops the connection for a few seconds.",Value("SlowSwitch")=="1",on=>Save("SlowSwitch",on?1:0));
+  Setting(box,SlowTitle,"Changes exit when the connection stays slow or loses data for a minute, which drops it for a few seconds.",Value("SlowSwitch")=="1",on=>Save("SlowSwitch",on?1:0),
+   "The new exit is within the same profile. If you chose a city or server yourself, it is in the same city. Hopscura waits for a quiet moment unless data is being lost, and moves at most every 10 minutes.");
  }
  void UpdateRotation(){
   if(rotateNext==null)return;
@@ -320,7 +321,7 @@ partial class Desktop {
  static Map SavedKill(){return Parse((string)Registry.GetValue(@"HKEY_LOCAL_MACHINE\"+HK,"KillSwitch","")??"");}
 #endif
  TextBlock killAbout,killStatus,killHint;
- CheckBox killLan,killBox;bool killSetting,killAsking;
+ CheckBox killLan,killBox;bool killSetting,killAsking;bool? lanWanted;
  bool? killWanted;                                        // What was asked for, until Windows has done it.
  Border killCard;
  string KillText(){
@@ -351,24 +352,31 @@ partial class Desktop {
   killBox.Checked+=flip;killBox.Unchecked+=flip;
   killAbout=Text(box,"",14,Muted);killAbout.Margin=new Thickness(0,6,60,10);
   killLan=Check(box,"Keep printers and other devices on my network working",KeepLan);
+  // Windows changes all its filters at once, so nothing is open in between.
+  RoutedEventHandler share=(o,e)=>{
+   if(killSetting)return;
+   bool want=killLan.IsChecked==true;
+   Safe(()=>{Send(new Map{{"action","killswitch"},{"mode","on"},{"lan",want}});lanWanted=want;});UpdateKill();
+  };
+  killLan.Checked+=share;killLan.Unchecked+=share;
   killHint=Text(box,"",13,Muted);killHint.Margin=new Thickness(0,6,0,4);
   UpdateKill();
  }
- // The choice above it can only be changed while the kill switch is off.
- static string KillHint(bool on){return (on?"Turn the kill switch off to change this. ":"")+"Virtual machines, WSL and devices sharing this PC's connection are not covered.";}
+ // The choice above it is about the kill switch, and does nothing without it.
+ static string KillHint(bool on){return (on?"":"You can change this once the kill switch is on. ")+"Virtual machines, WSL and devices sharing this PC's connection are not covered.";}
  // Every second, so a request that is done is not remembered while another page is open.
- void ForgetKill(){if(!killAsking && !installing && !(busy && lastAction=="killswitch"))killWanted=null;}
+ void ForgetKill(){if(!killAsking && !installing && !(busy && lastAction=="killswitch")){killWanted=null;lanWanted=null;}}
  void UpdateKill(){
   if(!Os.Win){UpdateOwnKill();return;}
   if(killBox==null)return;
   bool on=Yes(SavedKill(),"on");string now=S(state,"killSwitch");
   ForgetKill();
-  killSetting=true;killBox.IsChecked=killWanted??on;killSetting=false;
+  killSetting=true;killBox.IsChecked=killWanted??on;killLan.IsChecked=lanWanted??KeepLan;killSetting=false;
   killAbout.Foreground=B(now=="blocking" || S(state,"killError")!=""?Amber:Muted);
   killAbout.Text=S(state,"killError")!=""?"Windows did not accept the kill switch, so traffic is not protected. "+S(state,"killError")
    :now=="blocking"?"Blocking now. The VPN is down. Only Obscura can use the internet until it reconnects.":now=="ready"?"Ready. Starts with the next connection. Nothing is blocked now."
    :on?"If the VPN drops, only Obscura can use the internet.":"If the VPN drops, programs keep using your normal connection.";
-  killBox.IsEnabled=on || (ready && !busy);killLan.IsEnabled=!on;killHint.Text=KillHint(on);
+  killBox.IsEnabled=on || (ready && !busy);killLan.IsEnabled=on && ready && !busy;killHint.Text=KillHint(on);
  }
  // Must work when nothing else does: with the helper busy or missing, it asks Windows for approval and runs the tool directly.
  void KillOff(){

@@ -313,12 +313,13 @@ partial class Desktop {
  // ---- The same button on every other page, in the bar at the bottom
  Border footer;TextBlock barTitle,barText;Button barGo;
  // The tabs and, on Overview, what is going on are beside the title. Every other page has one line for it at the bottom.
- DockPanel topRow,topWords,barWords;Ellipse dot;
+ DockPanel topRow,topWords,barWords;Ellipse dot;TextBlock clock;
  void BuildBar(){
   var row=(DockPanel)notice.Parent;footer=(Border)row.Parent;dot=Find<Ellipse>("FooterDot");foreach(var x in new Control[]{notice,Find<Button>("Cancel"),dot})row.Children.Remove(x);
   footer.Padding=new Thickness(32,6,32,6);
   barTitle=new TextBlock{FontSize=15,FontWeight=FontWeights.SemiBold,Foreground=B(White),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,16,0)};
   barGo=new Button{MinWidth=118,MinHeight=38,Padding=new Thickness(16,6,16,7),Margin=new Thickness(18,0,0,0),VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(barGo,Dock.Right);
+  clock=Glyph(Icons[AutoPage]);clock.FontSize=15;clock.VerticalAlignment=VerticalAlignment.Center;clock.Margin=new Thickness(0,1,8,0);clock.Visibility=Visibility.Collapsed;
   barText=new TextBlock();barGo.Click+=(o,e)=>Safe(()=>{ToggleVpn();UpdateBar();});
   row.MinHeight=38;row.Children.Insert(0,barGo);barWords=Add(row,new DockPanel());
   // The tabs were on a line of their own.
@@ -333,11 +334,14 @@ partial class Desktop {
  void PlaceNotice(){
   var to=page==0?topWords:barWords;footer.Visibility=page==0?Visibility.Collapsed:Visibility.Visible;
   if(notice.Parent==to)return;
-  foreach(var x in new Control[]{dot,barTitle,notice}){if(x.Parent!=null)((Panel)x.Parent).Children.Remove(x);if(x==barTitle && page==0)continue;Add(to,x);if(x!=notice)DockPanel.SetDock(x,Dock.Left);}
+  foreach(var x in new Control[]{dot,clock,barTitle,notice}){if(x.Parent!=null)((Panel)x.Parent).Children.Remove(x);if(x==barTitle && page==0)continue;Add(to,x);if(x!=notice)DockPanel.SetDock(x,Dock.Left);}
   notice.Margin=new Thickness(0);
  }
  // One line, unless it is about something that went wrong.
- void Say(string words,bool all){notice.Text=words;notice.TextWrapping=all?TextWrapping.Wrap:TextWrapping.NoWrap;notice.TextTrimming=TextTrimming.CharacterEllipsis;notice.ToolTip=words==""?null:words;dot.Visibility=words==""?Visibility.Collapsed:Visibility.Visible;}
+ void Say(string words,bool all){notice.Text=words;notice.TextWrapping=all?TextWrapping.Wrap:TextWrapping.NoWrap;notice.TextTrimming=TextTrimming.CharacterEllipsis;notice.ToolTip=words==""?null:words;
+  // A dot is about the connection now. What is planned gets a clock.
+  bool next=page==0 && words!="" && words==NextLine();clock.Visibility=next?Visibility.Visible:Visibility.Collapsed;dot.Visibility=words=="" || next?Visibility.Collapsed:Visibility.Visible;
+ }
  void UpdateBar(){
   bool show=page!=0 && page!=WelcomePage && (ready || preview),on=S(state,"state")=="connected",working=busy && !Quiet;
   barTitle.Visibility=barGo.Visibility=show?Visibility.Visible:Visibility.Collapsed;

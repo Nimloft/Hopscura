@@ -204,11 +204,11 @@ partial class Desktop {
   string rules="[{\"app\":\"a.exe\",\"profile\":\"Work\",\"auto\":true},{\"app\":\"b.exe\",\"profile\":\"Work\",\"auto\":false},{\"app\":\"c.exe\",\"profile\":\"Travel\",\"auto\":true}]";
   if(Os.Win){
    Action begin=()=>{Fresh(AutoPage,0);Save("AppProfiles",Json.Deserialize<object>(rules));Open(AutoPage);Lay();};
-   begin();hit("Pause b.exe");want(reads("Paused") && by("Resume b.exe")!=null && !Yes(AppRules(Value("AppProfiles"))[1],"on"),"A program cannot be paused");
+   begin();hit("Turn off b.exe");want(reads("Off") && by("Turn on b.exe")!=null && !Yes(AppRules(Value("AppProfiles"))[1],"on"),"A program cannot be turned off");
    hit("Edit b.exe");want(box("Program file name").Text=="b.exe" && pick("Profile for this program").SelectedItem as string=="Work" && named("Save changes")!=null,"Edit does not fill in the program");
    box("Program file name").Text="z.exe";pick("Profile for this program").SelectedItem="Travel";press("Save changes");
    want(each("AppProfiles","app")=="a.exe z.exe c.exe" && each("AppProfiles","profile")=="Work Travel Travel" && !Yes(AppRules(Value("AppProfiles"))[1],"on"),"The programs after an edit: "+Value("AppProfiles"));
-   hit("Resume z.exe");want(Yes(AppRules(Value("AppProfiles"))[1],"on"),"A program cannot be resumed");
+   hit("Turn on z.exe");want(Yes(AppRules(Value("AppProfiles"))[1],"on"),"A program cannot be turned on");
    hit("Edit z.exe");box("Program file name").Text="c.exe";press("Save changes");want(each("AppProfiles","app")=="a.exe c.exe","Editing one into another keeps both: "+each("AppProfiles","app"));
    begin();hit("Edit a.exe");press("Cancel");press("Add program");want(box("Program file name").Text=="" && named("Save program")!=null,"Cancel leaves the program in the form");box("Program file name").Text="d.exe";press("Save program");want(each("AppProfiles","app")=="a.exe b.exe c.exe d.exe","Adding after Cancel: "+each("AppProfiles","app"));
    begin();hit("Move c.exe up");want(each("AppProfiles","app")=="a.exe c.exe b.exe","Moving one up: "+each("AppProfiles","app"));
@@ -350,7 +350,7 @@ partial class Desktop {
   }
   if(Os.Win && scene=="connected")Place(want);
   Honest(want);
-  Eight(want,press,named);Clearer(want,press,named);Newest(want,press,named);Ten(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
+  Eight(want,press,named);Clearer(want,press,named);Newest(want,press,named);Ten(want,press,named);Latest(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
   // On or off, in words, in colour and on the button, on every page.
   {Fresh(0,0);string head=scene=="blocked"?"Internet blocked":scene=="disconnected"?"VPN is off":scene=="setup"?"Not set up yet":scene=="busy"?"Finding an exit…":"VPN is on",does=scene=="disconnected"?"Connect":scene=="setup"?"Set up helper":scene=="busy"?"Cancel":"Disconnect";
    want(link.Text==head,"The panel says "+link.Text+", not "+head);want(toggleText.Text==does && AutomationProperties.GetName(toggle)==does,"The large button says "+toggleText.Text+" and is called "+AutomationProperties.GetName(toggle)+", not "+does);
@@ -372,7 +372,7 @@ partial class Desktop {
   }
   // What the bar at the bottom says is next.
   {var at=new DateTime(2026,3,2,8,0,0);Func<DateTime,long> ms=t=>new DateTimeOffset(t).ToUnixTimeMilliseconds();var list2=SchedulesIn("[{\"id\":\"a1\",\"time\":\"09:00\",\"days\":\"1111111\",\"kind\":\"connect\",\"profile\":\"Work\",\"on\":true}]");var no=new List<Map>();
-   foreach(var (list3,rotate,says2) in new[]{(list2,0L,"Connects with Work at 09:00"),(list2,ms(at.AddMinutes(30)),"Changes exit after 08:30"),(list2,ms(at.AddHours(2)),"Connects with Work at 09:00"),(no,ms(at.AddMinutes(-5)),"Changes exit once the connection is quiet"),(no,0L,"")})want(NextUp(list3,rotate,at)==says2,"Next: "+NextUp(list3,rotate,at)+", not "+says2);}
+   foreach(var (list3,rotate,says2) in new[]{(list2,0L,"Connects at 09:00 with Work"),(list2,ms(at.AddMinutes(30)),"Changes exit after 08:30"),(list2,ms(at.AddHours(2)),"Connects at 09:00 with Work"),(no,ms(at.AddMinutes(-5)),"Changes exit when quiet"),(no,0L,"")})want(NextUp(list3,rotate,at)==says2,"Next: "+NextUp(list3,rotate,at)+", not "+says2);}
   // So can an entry of every other list, in its place, until the list changes or the page is left.
   foreach(var (key,at,raw,label) in new[]{("AppProfiles",AutoPage,"[{\"app\":\"a.exe\",\"profile\":\"Work\",\"auto\":true},{\"app\":\"b.exe\",\"profile\":\"Work\",\"auto\":false},{\"app\":\"c.exe\",\"profile\":\"Travel\",\"auto\":true}]","Remove b.exe"),
    ("Schedules",AutoPage,"[{\"id\":\"a1\",\"time\":\"09:00\",\"days\":\"1100000\",\"kind\":\"connect\",\"profile\":\"Work\",\"on\":true},{\"id\":\"a2\",\"time\":\"07:00\",\"days\":\"0010000\",\"kind\":\"connect\",\"profile\":\"\",\"on\":false}]","Remove 07:00"),
@@ -437,8 +437,8 @@ partial class Desktop {
    Func<string,bool> says=t=>{Lay();return Under(Find<Grid>("Root")).OfType<TextBlock>().Any(x=>Shows(x) && (x.Text??"").StartsWith(t));};
    Fresh(0,0);state=new Map{{"state","connecting"},{"time",Now},{"killSwitch","off"}};UpdatePage();want(!says("Waiting for the background monitor") && says("Obscura is trying to connect"),"While Obscura connects by itself: "+connectionDetail.Text);
    Fresh(CheckPage,0);want(says("Not checked yet."),"Connected, and Checks says to connect first");state["state"]="disconnected";UpdatePage();want(says("Not checked yet. Connect first."),"Disconnected, and Checks does not say to connect first");
-   if(Os.Win){Fresh(5,0);want(says("Turn the kill switch off to change this")==!killLan.IsEnabled,"The text under the kill switch, which is "+(killBox.IsChecked==true?"on":"off"));}
-   want(KillHint(true).StartsWith("Turn the kill switch off") && !KillHint(false).Contains("Turn the kill switch off"),"When it says to turn the kill switch off");
+   if(Os.Win){Fresh(5,0);want(says("You can change this once the kill switch is on")==(killBox.IsChecked!=true) && killLan.IsEnabled==(killBox.IsChecked==true && ready && !busy),"The choice under the kill switch, which is "+(killBox.IsChecked==true?"on":"off"));}
+   want(KillHint(false).StartsWith("You can change this once") && !KillHint(true).Contains("You can change this"),"When it says to turn the kill switch on");
    want(OfferText(new Map{{"app","game.exe"},{"profile",""},{"city","Oslo"},{"opened",false}})=="game.exe has closed. Switch back to your exit in Oslo?","The question about going back to a favourite");
    Fresh(0,0);Save("NetworkGuard",1);var kept1=ReadBackup(BackupText(new KeyValuePair<string,Map>[0],new List<Map>(),Value));want(S(kept1.Settings,"NetworkGuard")=="1","A backup leaves out connecting on networks that are not trusted");
   }
@@ -735,7 +735,7 @@ partial class Desktop {
    // A slow connection says so, with what can be done about it beside it.
    Fresh(0,0);want(!Shows(latencyNote) && !Shows(switchRoute),"A normal connection has a note");state["health"]="slow";UpdateOverview();Lay();want(Shows(routeCard) && Shows(switchRoute) && latencyNote.Text=="Slow","A slow connection does not offer another exit");
    // Beside the title there is only what is about to happen.
-   Fresh(0,0);feedbackUntil=0;ShowNotice();want(notice.Text.StartsWith("Connects with Work"),"Beside the title: "+notice.Text);Save("Schedules",new Map[0]);ShowNotice();want(notice.Text=="" && !Shows(dot),"With nothing planned it says "+notice.Text);Open(1);feedbackUntil=0;ShowNotice();want(notice.Text=="Network: Home" && Shows(dot),"The bar says "+notice.Text);
+   Fresh(0,0);feedbackUntil=0;ShowNotice();want(notice.Text.StartsWith("Connects ") && notice.Text.EndsWith(" with Work") && Shows(clock) && !Shows(dot),"Beside the title: "+notice.Text);Save("Schedules",new Map[0]);ShowNotice();want(notice.Text=="" && !Shows(dot) && !Shows(clock),"With nothing planned it says "+notice.Text);Open(1);feedbackUntil=0;ShowNotice();want(notice.Text=="Network: Home" && Shows(dot) && !Shows(clock),"The bar says "+notice.Text);
    // Rules that belong to the profile in use are not "still" there.
    Fresh(0,0);Fake.SetValue(hk,"LastProfile","\"\"");policy=Parse("{\"exclude\":\"FR\"}");UpdateOverview();want(InUse()=="" || !Shows(filterRow),"The rules of the profile in use are said to still apply");policy=new Map();
    // A profile that was changed says so, until it is connected with again.

@@ -91,7 +91,7 @@ public sealed class FakePlatform:Platform {
  public Func<string,int> Code=e=>200;public List<string> Opened=new List<string>();       // What a site answers through an exit.
  public override int SiteCode(string host,string from){Step("sample");Opened.Add(host+" "+Exit.S("id"));return Code(Exit.S("id"));}
  public override List<string> Programs(){return Running;}
- public override long[] Counters(){return Moved;}
+ public Action Counted;public override long[] Counters(){if(Counted!=null)Counted();return Moved;}
  public override int[] Ping(string source,string[] targets,int timeoutMs,int parallel){if(Pinged==null)throw new Exception("No direct pings allowed.");return Pinged(targets);}
  // Edited: something else changed the firewall rule. Auto: not null while Obscura chooses the exit itself, and Choice is what it takes.
  public bool Edited;public string Auto,Choice="other-exit";

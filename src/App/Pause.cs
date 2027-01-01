@@ -10,7 +10,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 partial class Desktop {
  const string StayOffTitle="Stay disconnected",PauseAbout="Programs use your normal connection until then, also with the kill switch on. Hopscura connects again by itself while it is open, also in the tray.";
  static readonly int[] PauseTimes={5,15,30,60};
- const int AddTime=15,MostPause=1440;const string OwnTitle="Another length…",AddTitle="Add 15 minutes",PauseSays="Enter 1 minute to 24 hours, such as 45, 2h or 1:30.";
+ const int AddTime=15,MostPause=1440;const string OwnTitle="Another length…",AddTitle="Add 15 minutes",PauseSays="Enter 1 minute to 24 hours, such as 45, 2h or 1:30.",PauseHint="Up to 24 hours. A number alone is minutes.",PauseExample="45, 2h or 1:30";
  static string PauseTime(int minutes){
   int h=minutes/60,m=minutes%60;string hours=h==0?"":h==1?"1 hour":h+" hours",rest=m==0?"":m==1?"1 minute":m+" minutes";return hours+(hours!="" && rest!=""?" ":"")+rest;
  }
@@ -34,7 +34,7 @@ partial class Desktop {
  }
  void PauseOwn(){
   if(S(state,"state")!="connected")throw new Exception("Connect first.");
-  string typed=AskText("Pause for how long?",PauseSays,"","Pause",t=>PauseLength(t));if(typed!=null)PauseVpn(PauseLength(typed));
+  string typed=AskText("Pause for how long?",PauseHint,"","Pause",t=>PauseLength(t),PauseExample);if(typed!=null)PauseVpn(PauseLength(typed));
  }
  // Only the time moves. What to go back to stays.
  void PauseLonger(){
@@ -107,15 +107,21 @@ partial class Desktop {
   string name=job==null?"":Called(S(job,"profile"));
   Connect(name!="" && All().Contains(name)?name:LastProfile(),false,false);
  }
- Button pauseGo;
+ Button pauseGo;StackPanel pauseBars;bool pauseWords;
  void PauseButton(Panel p){
   pauseGo=Btn(p,"",PauseMenu);Rounded(pauseGo,46);pauseGo.Width=46;pauseGo.MinWidth=46;pauseGo.Padding=new Thickness(0);pauseGo.Margin=new Thickness(0,0,8,0);
   var bars=new StackPanel{Orientation=Orientation.Horizontal,IsHitTestVisible=false,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
   foreach(int left in new[]{0,5})Add(bars,new Border{Width=4,Height=15,CornerRadius=new CornerRadius(1),Background=B(White),Margin=new Thickness(left,0,0,0)});
-  pauseGo.Content=bars;
+  pauseGo.Content=pauseBars=bars;pauseWords=false;
  }
  void UpdatePause(bool on){
   bool shown=!busy && !Held && ready && (on || Paused);pauseGo.Visibility=shown?Visibility.Visible:Visibility.Collapsed;
+  // During a pause two bars would say that it is not paused yet.
+  if(Paused!=pauseWords){
+   pauseWords=Paused;pauseGo.Width=pauseWords?double.NaN:46;pauseGo.Padding=new Thickness(pauseWords?16:0,0,pauseWords?14:0,0);
+   if(pauseWords){var words=new StackPanel{Orientation=Orientation.Horizontal,IsHitTestVisible=false,VerticalAlignment=VerticalAlignment.Center};Text(words,"Options",14,White,true);Icon(words,"\U000F014C",Muted,10).Margin=new Thickness(8,1,0,0);pauseGo.Content=words;}
+   else pauseGo.Content=pauseBars;
+  }
   string says=Paused?"Options for the pause":"Pause the VPN";if(AutomationProperties.GetName(pauseGo)!=says){Named(pauseGo,says);pauseGo.ToolTip=says;}
  }
  void PauseMenu(){

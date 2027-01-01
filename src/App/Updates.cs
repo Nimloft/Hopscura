@@ -9,7 +9,13 @@ using Hopscura;
 partial class Desktop {
  Release newer;CancellationTokenSource getting;string gotten="";
  Button UpdateButton {get{return Find<Button>("Update");}}
- void Offer1(Release found){newer=found;gotten="";if(getting==null){UpdateButton.Content="Get version "+found.Version;UpdateButton.Visibility=Visibility.Visible;}}
+ // What is being downloaded keeps its own name. A version that came out meanwhile is offered after that.
+ Release later;
+ void Offer1(Release found){
+  if(getting!=null){later=found;return;}
+  if(newer!=null && newer.Version==found.Version && gotten!="")return;      // Downloaded already
+  newer=found;gotten="";UpdateButton.Content="Get version "+found.Version;UpdateButton.Visibility=Visibility.Visible;
+ }
  static string Downloads(){
   string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),to=Path.Combine(home,"Downloads");return Directory.Exists(to)?to:home;
  }
@@ -34,8 +40,10 @@ partial class Desktop {
  void Pulled(CancellationTokenSource of,string file,string problem){
   if(getting!=of)return;
   getting=null;gotten=file??"";UpdateButton.Content=(file==null?"Get version ":"Install version ")+newer.Version;
-  if(problem!=null){Note(problem,true);return;}
+  var next=later;later=null;if(next!=null && next.Version==newer.Version)next=null;
+  if(problem!=null){Note(problem,true);if(next!=null)Offer1(next);return;}
   Note("Version "+newer.Version+" is downloaded and checked.");ShowUpdate();
+  if(next!=null){Note("Version "+next.Version+" came out meanwhile.");Offer1(next);}
  }
  static string Pull(Release what,string folder,Action<int> percent,CancellationToken stop){return what.Get(folder,percent,stop);}
  void ShowUpdate(){

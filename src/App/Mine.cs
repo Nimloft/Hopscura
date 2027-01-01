@@ -93,6 +93,6 @@ partial class Desktop {
  // The window is going away, and a change is only saved by itself while it is on screen.
  void Leaving(){
   if(exiting)return;
-  try{SaveNow();}catch(Exception e){Note(e.Message,true);tray.ShowBalloonTip(5000,"Hopscura",e.Message,System.Windows.Forms.ToolTipIcon.Warning);}
+  try{SaveNow();}catch(Exception e){Note(e.Message,true);balloonAnswers=false;tray.ShowBalloonTip(5000,"Hopscura",e.Message,System.Windows.Forms.ToolTipIcon.Warning);}
  }
 }

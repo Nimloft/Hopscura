@@ -106,7 +106,7 @@ public sealed partial class Engine {
    // Without a connection: the profile of the last one.
    string made=now.On?MadeWith(now):ProfileNow(User.Object("ActiveProfile").S("profile"));if(!now.On && (made=="" || !Profiles.Has(made)))made=LastProfile();
    var job=made=="" && now.On?SameAgain(now):null;if(job==null)job=Automation.Connect(made,"pause");job["why"]="pause";
-   var pause=Js.Make(("until",P.Unix+60000L*minutes),("minutes",minutes),("job",job));if(signin){pause["signin"]=true;pause["from"]=P.Unix;}User.Set(PauseName,pause);
+   var pause=Js.Make(("until",P.Unix+60000L*minutes),("minutes",minutes),("from",P.Unix),("job",job));if(signin)pause["signin"]=true;User.Set(PauseName,pause);
    // Not disconnected, so nothing is paused.
    try{Disconnected(minutes);}catch(Exception){var s=TryState();if(s!=null && s.State!="disconnected")User.Delete(PauseName);throw;}
    return;
@@ -263,13 +263,20 @@ public sealed partial class Engine {
   if(!Regex.IsMatch(id??"",IdPattern))throw new Exception("'"+id+"' is not an Obscura exit id, e.g. mullvad-nl-ams-wg-005.");
   var r=from;bool companies=r.Hosts.Count>0 || r.Owned;
   if(companies)ReadAhead(Api+"/exits2",MullvadApi);else ReadAhead(Api+"/exits2");
-  var all=Catalog(Api+"/exits2","exits").Rows("exits");var x=all.FirstOrDefault(e=>e.S("id")==id);if(x==null)throw new Exception("Obscura has no exit "+id+".");
-  var never=Never();
-  if(never.Contains(id)){
+  var all=Catalog(Api+"/exits2","exits").Rows("exits");var x=all.FirstOrDefault(e=>e.S("id")==id);
+  // Others in the same country that the choices allow, those in the same city first.
+  var never=Never();Func<string,string,List<JsonObject>> nearby=(land,town)=>{
+   var ok=companies?Catalog(MullvadApi,"mullvad").O("wireguard").Rows("relays").Where(m=>(!r.Owned || m.Is("owned")) && (r.Hosts.Count==0 || (m.S("provider")!="" && !r.Hosts.Contains(m.S("provider"),StringComparer.OrdinalIgnoreCase)))).Select(m=>m.S("hostname")).ToHashSet():null;
+   return all.Where(o=>o.S("id")!=id && !never.Contains(o.S("id")) && Regex.IsMatch(o.S("id"),IdPattern) && o.S("country_code").Equals(land,StringComparison.OrdinalIgnoreCase) && (ok==null || ok.Contains(o.S("provider_id")))).OrderBy(o=>o.S("city_code")==town?0:1).ToList();
+  };
+  if(x==null){
+   // It has left the list. Going back to it after a pause or a program, one nearby is better than staying offline.
+   x=r.Back && r.Near!=""?nearby(r.Near.Substring(0,2),r.Near.Substring(3)).FirstOrDefault():null;if(x==null)throw new Exception("Obscura has no exit "+id+".");
+   id=x.S("id");Say("Your earlier exit is gone. Going to "+x.S("provider_id")+" instead.");
+  }else if(never.Contains(id)){
    if(!r.Back)throw new Exception("You chose never to use "+x.S("provider_id")+". Allow it again under Profiles, or choose another server.");
    // Going back to it after a pause or a program. Staying offline would be worse than another server nearby.
-   var ok=companies?Catalog(MullvadApi,"mullvad").O("wireguard").Rows("relays").Where(m=>(!r.Owned || m.Is("owned")) && (r.Hosts.Count==0 || (m.S("provider")!="" && !r.Hosts.Contains(m.S("provider"),StringComparer.OrdinalIgnoreCase)))).Select(m=>m.S("hostname")).ToHashSet():null;
-   var near=all.Where(o=>!never.Contains(o.S("id")) && o.S("country_code").Equals(x.S("country_code"),StringComparison.OrdinalIgnoreCase) && (ok==null || ok.Contains(o.S("provider_id")))).OrderBy(o=>o.S("city_code")==x.S("city_code")?0:1).FirstOrDefault();
+   var near=nearby(x.S("country_code"),x.S("city_code")).FirstOrDefault();
    if(near==null)throw new Exception("You chose never to use "+x.S("provider_id")+", and no other server in "+Countries.Name(x.S("country_code").ToUpperInvariant())+" fits. Choose a new route.");
    x=near;id=x.S("id");Say("Skipping a server you chose never to use. Going to "+x.S("provider_id")+" instead.");
   }
@@ -285,7 +292,10 @@ public sealed partial class Engine {
    if(r.Owned && !m.Is("owned"))throw new Exception("Mullvad does not own the server of that exit, and your settings allow only servers it owns.");
    if(r.Hosts.Count>0 && (host=="" || r.Hosts.Contains(host,StringComparer.OrdinalIgnoreCase)))throw new Exception("That exit is at "+(host==""?"an unknown hosting company":host)+", and your settings avoid "+string.Join(", ",r.Hosts)+".");
   }
-  r.Picked=true;ConnectExit(r,new Ranked{Exit=new Server{Id=x.S("id"),Name=x.S("provider_id"),City=x.S("city_name"),Code=code}});
+  Func<JsonNode,Ranked> row=o=>new Ranked{Exit=new Server{Id=o.S("id"),Name=o.S("provider_id"),City=o.S("city_name"),Code=code}};
+  // Going back without a connection to fall back on: if it is silent, two nearby get a turn.
+  List<Ranked> others=null;if(r.Back){var now=TryState();if(now!=null && !now.On)others=nearby(code,x.S("city_code")).Take(2).Select(o=>row(o)).ToList();}
+  r.Picked=true;ConnectExit(r,row(x),others!=null && others.Count>0?others:null);
  }
  // Keeps the exit. Obscura only looks for another entry server after a disconnect. If it finds none, the old one is put back.
  public void NewEntry(){
@@ -365,7 +375,7 @@ public sealed partial class Engine {
  public JsonObject SameAgain(ObscuraState s){
   if(!Regex.IsMatch(s.ExitId,IdPattern))return null;
   var saved=SavedRules();var own=saved.Base();var a=User.Object("ActiveProfile");
-  var job=Js.Make(("action","connectExit"),("exit",s.ExitId),("ownRules",true),("separateCountries",saved.Split),("strictCountries",saved.Strict),("why","programend"));
+  var job=Js.Make(("action","connectExit"),("exit",s.ExitId),("ownRules",true),("separateCountries",saved.Split),("strictCountries",saved.Strict),("why","programend"),("near",Route.City(s.ExitCountry,s.ExitCityCode)));
   if(own.Limits)foreach(var x in new[]{("relayCountries",own.Only),("excludeRelays",own.Exclude),("entryServer",own.Entry)}){if(x.Item2!="")job[x.Item1]=x.Item2;}
   else job["clearRelayFilter"]=true;
   if(a!=null && a.S("exit")==s.ExitId){if(a.S("hosts")!="")job["excludeHosts"]=a.S("hosts");if(a.Is("owned"))job["ownedOnly"]=true;}

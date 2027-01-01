@@ -160,7 +160,7 @@ static class Live {
   try{
    if(Os.Win)Send("killswitch",("mode","off"));Send("dns",("mode","set"),("provider","obscura"));Send("firewall",("mode","reset"));Send("disconnect");
    // Rules, schedules and key changes of your own would act during the test.
-   User.Delete("AppProfiles","Schedules","Networks","NetworkGuard","RotateHours","KeyChange","ConnectOnStart");
+   User.Delete("AppProfiles","Schedules","Networks","NetworkGuard","RotateHours","KeyChange","ConnectOnStart","SlowSwitch","TrustedOff","TrustedNetworks","NetworkSeen","BlockedExits","VpnPause");
    home=Country();if(home=="none")throw new Exception("The internet does not answer outside the VPN.");Note("Outside the VPN: "+home);Tests();
   }catch(Exception e){Check("The run did not finish",false,e.Message);}
   finally{Restore();}
@@ -278,16 +278,60 @@ static class Live {
    Profiles.Set("live-test","{\"where\":\"International\",\"countries\":\"SE\",\"exclude\":\"\",\"relay\":{\"only\":\"\",\"exclude\":\"\"},\"privacy\":true,\"test\":false}");
    Go(("countries","NL"));State("connected",x=>Has(x,"NL"));Thread.Sleep(12000);
    string name=Os.Win?"hopscura-sample.exe":"hopscura-sample",copy=Path.Combine(Path.GetTempPath(),name);/* Not the name of this test itself. */File.Copy(Os.Win?Path.Combine(Environment.SystemDirectory,"PING.EXE"):File.ResolveLinkTarget("/bin/bash",true)?.FullName??"/bin/bash",copy,true);
-   User.Set("AppProfiles","[{\"app\":\""+name+"\",\"profile\":\"live-test\",\"auto\":true}]");Thread.Sleep(6000);long from=Now;
+   // A busy connection is not interrupted. Then the rule asks first, and the answer here is yes.
+   var b0=P.Counters();Thread.Sleep(6000);var b1=P.Counters();bool auto=b0!=null && b1!=null && (b1[0]+b1[1]-b0[0]-b0[1])*8/6.0<500000;if(!auto)Note("Left out: switching without asking, because this computer is using the connection now");
+   User.Set("AppProfiles","[{\"app\":\""+name+"\",\"profile\":\"live-test\",\"auto\":"+(auto?"true":"false")+"}]");
+   Func<string,long,int,bool> comes=(why,since,most)=>{string said="";while(Now-since<most*1000){if(Event(why,since,(int)((Now-since)/1000)+2))return true;string id=Read("state.json").O("offer").S("id");if(!auto && id!="" && id!=said){said=id;User.Set("AppAnswer","\""+id+" yes\"");}}return false;};Thread.Sleep(6000);long from=Now;
    var how=new ProcessStartInfo(copy){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=Os.Win,RedirectStandardInput=!Os.Win};foreach(var x in Os.Win?new[]{"-t","127.0.0.1"}:new[]{"-c","read x"})how.ArgumentList.Add(x);
-   bool ok;using(var p=Process.Start(how)){if(Os.Win){p.OutputDataReceived+=(o,e)=>{};p.BeginOutputReadLine();}try{ok=Event("program",from,150);var s=State("connected",x=>Has(x,"SE"));Check("a program opens: its profile",ok && Has(s,"SE"),s.S("autoNote"));}finally{from=Now;p.Kill();p.WaitForExit();}}
-   ok=Event("programend",from,260);Check("and closes",ok,State().S("autoNote"));User.Delete("AppProfiles");File.Delete(copy);
+   bool ok;using(var p=Process.Start(how)){if(Os.Win){p.OutputDataReceived+=(o,e)=>{};p.BeginOutputReadLine();}try{ok=comes("program",from,150);var s=State("connected",x=>Has(x,"SE"));Check("a program opens: its profile",ok && Has(s,"SE"),s.S("autoNote"));}finally{from=Now;p.Kill();p.WaitForExit();}}
+   ok=comes("programend",from,260);Check("and closes",ok,State().S("autoNote"));User.Delete("AppProfiles");File.Delete(copy);
    Thread.Sleep(17000);Go(("countries","NL"));State("connected",x=>Has(x,"NL"));from=Now;
    User.Set("Schedules","[{\"id\":\"livetest\",\"time\":\""+DateTime.Now.AddMinutes(1).ToString("HH:mm")+"\",\"days\":\"1111111\",\"kind\":\"connect\",\"on\":true,\"profile\":\"live-test\"}]");
    ok=Event("schedule",from,110);User.Delete("Schedules");Check("a schedule",ok && Has(State(),"SE"),State().S("autoNote"));
    Send("disconnect");var d=State("disconnected",x=>x.S("network")!="");Thread.Sleep(12000);from=Now;
    User.Set("Networks",Js.Of(new[]{Js.Make(("network",d.S("network")),("profile","live-test"))}));ok=Event("network",from,60);User.Delete("Networks");Check("a network with its own profile connects",ok && Has(State(),"SE"));
    Profiles.Delete("live-test");
+  });
+  // Needs the helper of this version.
+  int helped;bool newer=Run(out helped,Tool,"-Help").Contains("-Resume");if(!newer)Note("Left out, because the installed helper is older: Pause, City, Never, Site, Trusted, Off");
+  if(newer)Part("Pause",()=>{
+   var r=Go(("countries","NL"));var s=State();string was=s.S("server");long from=Now;
+   r=Send("disconnect",("minutes",1));s=State("disconnected",x=>x.L("pausedUntil")>0);Check("pausing disconnects, and says until when",Ok(r,"disconnected") && s.L("pausedUntil")>from && Country()==home,Say(r));
+   bool ok=Event("pause",from,150);double took=(Now-from)/1000.0;s=State();Check("it connects again by itself, to the same exit",ok && took>=55 && s.S("server")==was && Inside(Country()),was+", then "+s.S("server")+" after "+Math.Round(took)+" s");
+   Send("disconnect",("minutes",1));Send("disconnect");ok=Event("pause",Now,80);Check("a disconnect during a pause stays",!ok && State("disconnected").S("state")=="disconnected" && Country()==home);
+   Send("disconnect",("minutes",5));r=Go(("countries","NL"));s=State();Check("connecting ends a pause",Ok(r) && s.L("pausedUntil")==0,Say(r));
+   r=Send("disconnect",("minutes",1441));Check("a pause of more than a day is refused, still connected",Ok(r,"error") && State().S("state")=="connected",Say(r));
+  });
+  if(newer)Part("City",()=>{
+   var r=Go(("cities","nl-ams"));var s=State();Check("a city",Ok(r) && s.S("city")=="Amsterdam" && Inside(Country()),Say(r));
+   r=Go(("cities","se-sto,de-fra"));s=State();Check("one of two cities",Ok(r) && new[]{"Stockholm","Frankfurt"}.Any(x=>s.S("city").StartsWith(x)),s.S("city")+", "+Say(r));
+   string was=s.S("server");r=Go(("cities","xx-zzz"));Check("a city that does not exist is refused, still connected",Ok(r,"error") && State().S("server")==was,Say(r));
+  });
+  if(newer)Part("Never",()=>{
+   var r=Go(("countries","NL"));var s=State();string was=s.S("exit"),name=s.S("server");User.Set("BlockedExits",Js.Of(new[]{Js.Make(("id",was),("server",name))}));
+   r=Go(("countries","NL"),("newExit",true));Check("moves to another",Ok(r) && State().S("exit")!=was,Say(r));string now=State().S("exit");
+   r=Send("connectExit",("exit",was));Check("choosing it is refused, still connected",Ok(r,"error") && State().S("exit")==now,Say(r));
+   r=Send("connectExit",("exit",was),("back",true));s=State();Check("going back to it takes another in the same country",Ok(r) && s.S("exit")!=was && Has(s,"NL"),Say(r));User.Delete("BlockedExits");
+  });
+  if(newer)Part("Site",()=>{
+   var r=Go(("countries","NL"));string was=State().S("server");
+   r=Send("site",("host","example.org"));Check("a site that loads: nothing moves",Ok(r) && r.Is("stayed") && State().S("server")==was,Say(r));
+   r=Send("site",("host","nothing.example.org"));Check("one that loads nowhere: back where it was",Ok(r,"error") && State().S("server")==was,Say(r));
+   r=Send("site",("host","router.local"));Check("a name at home is refused",Ok(r,"error"),Say(r));
+  });
+  if(newer)Part("Trusted",()=>{
+   Go();var s=State("connected",x=>x.S("network")!="");long from=Now;User.Set("TrustedNetworks",Js.Of(new[]{s.S("network")}));User.Set("NetworkSeen","\"Somewhere else\"");User.Set("TrustedOff","1");
+   bool ok=Event("trusted",from,60);Check("joining a trusted network disconnects",ok && State("disconnected").S("state")=="disconnected");Thread.Sleep(16000);
+   from=Now;var r=Go();ok=Event("trusted",from,30);Check("connecting there by hand stays",Ok(r) && !ok && State().S("state")=="connected");User.Delete("TrustedOff","TrustedNetworks","NetworkSeen");
+  });
+  if(newer)Part("Off",()=>{
+   foreach(var kind in new[]{"disconnect","pause"}){
+    Go(("countries","NL"));State();Thread.Sleep(16000);long from=Now;User.Set("Schedules","[{\"id\":\"livetest\",\"time\":\""+DateTime.Now.AddMinutes(1).ToString("HH:mm")+"\",\"days\":\"1111111\",\"kind\":\""+kind+"\",\"minutes\":1,\"on\":true}]");
+    bool ok=Event("schedule",from,110);User.Delete("Schedules");var s=State("disconnected");Check("a scheduled "+kind,ok && s.S("state")=="disconnected" && Country()==home);
+    if(kind=="pause")Check("and back after it",Event("pause",Now,120) && State().S("state")=="connected" && Inside(Country()));
+   }
+   var r=Send("disconnect",("minutes",1),("signin",true));long at=Now;Check("a pause to sign in, and back",Ok(r,"disconnected") && Event("pause",at,120) && State().S("state")=="connected",Say(r));
+   int code;string said=Run(out code,Tool,"-City","Amsterdam","-RankOnly","-PrivacyMode");Check("-City in the terminal",code==0 && said.Contains("nl-ams-wg-"),"exit code "+code);
   });
   Part("Service",()=>{
    if(Os.Win && Admin==""){Note("Left out: this needs administrator rights");return;}

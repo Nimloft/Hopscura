@@ -58,6 +58,7 @@ public sealed partial class Engine {
  }
  static string Land(string code){return Countries.Name(code);}
 
+ public sealed class LastInCity:Exception {public LastInCity(string text):base(text){}}
  public Ranking Rank(Route from,bool local){
   var r=from.Copy();Say("Reading the entry server and exit lists...");Status("lists");
   if(r.Rules.Split)r.Rules=r.Rules.Base();
@@ -107,7 +108,7 @@ public sealed partial class Engine {
   if(r.Exclude.Count>0)place+=" (not "+string.Join(", ",r.Exclude.OrderBy(c=>c,StringComparer.Ordinal))+")";
   if(exits.Count==0){
    Func<string,string> tidy=t=>t.Replace("  "," ").Trim();string limits=filtered>0?Limits(r):"";
-   if(r.SameCity)throw new Exception(tidy("No other server in "+hereName+" fits your choices. "+Limits(r)+" Use Change exit to leave the city."));
+   if(r.SameCity)throw new LastInCity(tidy("No other server in "+hereName+" fits your choices. "+Limits(r)+" Use Change exit to leave the city."));
    // Every other country was left out above, so the reasons below would be wrong.
    if(r.InheritedCountry!="")throw new Exception(tidy("Strict mode keeps your exit in "+Land(r.InheritedCountry)+", and no exit there fits this choice. "+limits+" To change country, connect with a profile or My settings."));
    if(r.Chosen)throw new Exception(tidy("Obscura has no Mullvad exits in "+place+" that match. "+limits));

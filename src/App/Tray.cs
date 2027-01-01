@@ -58,7 +58,7 @@ partial class Desktop {
  // The window may be hidden, so say what went wrong next to the icon.
  void FromTray(Action a){
   try{a();if(page==0)UpdateOverview();}
-  catch(Exception e){Note(e.Message,true);if(!window.IsVisible)tray.ShowBalloonTip(5000,"Hopscura",e.Message,Forms.ToolTipIcon.Warning);}
+  catch(Exception e){Note(e.Message,true);if(!window.IsVisible){balloonAnswers=false;tray.ShowBalloonTip(5000,"Hopscura",e.Message,Forms.ToolTipIcon.Warning);}}
  }
  void Quit(){
   if(editor!=null || Paused){Restore();bool leave=false;Safe(()=>leave=(editor==null || MayLeave()) && MayQuit());if(!leave)return;}

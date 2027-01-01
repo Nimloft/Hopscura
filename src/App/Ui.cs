@@ -55,14 +55,17 @@ partial class Desktop {
   dialog.WindowStartupLocation=over?WindowStartupLocation.CenterOwner:WindowStartupLocation.CenterScreen;
  }
  // One line to type, or null for Cancel. "check" throws when it cannot be used, and then the question stays open.
- string AskText(string title,string about,string value,string action,Action<string> check){
+ string AskText(string title,string about,string value,string action,Action<string> check,string example=""){
   string typed=null;var dialog=Plain(440);Centre(dialog);TextBox field;
-  var card=TypeCard(title,about,value,action,check,t=>{typed=t;dialog.Close();},out field);dialog.Content=card;Scale(card);
+  var card=TypeCard(title,about,value,action,check,t=>{typed=t;dialog.Close();},out field,example);dialog.Content=card;Scale(card);
   dialog.ContentRendered+=(o,e)=>{field.Focus();field.SelectAll();};dialog.ShowDialog();return typed;
  }
- static Border TypeCard(string title,string about,string value,string action,Action<string> check,Action<string> done,out TextBox typed){
+ static Border TypeCard(string title,string about,string value,string action,Action<string> check,Action<string> done,out TextBox typed,string example=""){
   var body=new StackPanel();Text(body,title,18,White,true);Text(body,about,14,"#C9C5C2").Margin=new Thickness(0,10,0,12);
-  var field=typed=Named(Add(body,new TextBox{Text=value,MaxLength=60}),title);
+  // The example is in the field until something is typed.
+  var place=Add(body,new Grid());var field=typed=Named(Add(place,new TextBox{Text=value,MaxLength=60}),title);
+  var hint=Text(place,example,14,Muted);hint.Margin=new Thickness(13,0,12,0);hint.VerticalAlignment=VerticalAlignment.Center;hint.IsHitTestVisible=false;
+  Action show=()=>hint.Visibility=field.Text=="" && example!=""?Visibility.Visible:Visibility.Collapsed;show();field.TextChanged+=(o,e)=>show();
   var wrong=Text(body,"",13,Amber);wrong.Margin=new Thickness(0,8,0,0);wrong.Visibility=Visibility.Collapsed;
   var row=Line(body);row.HorizontalAlignment=HorizontalAlignment.Right;row.Margin=new Thickness(0,20,0,0);
   var cancel=Add(row,new Button{Content="Cancel",IsCancel=true,MinWidth=88});cancel.Click+=(o,e)=>done(null);

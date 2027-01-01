@@ -76,8 +76,8 @@ partial class Desktop {
   var row=new Map(f);row.Remove("name");row.Remove("kind");rows.Add(row);Save("BlockedExits",rows);
   var kept=Favourites();if(kept.RemoveAll(x=>S(x,"id")==S(f,"id"))>0)Save("Favourites",kept);removed=null;
   Note(S(f,"server")+" is never used again.");if(page==0)UpdateFavourites();
-  // One the person chose for its city stays in the city.
-  if(here){var made=Parse(Value("ActiveProfile"));if(S(made,"exit")==S(f,"id") && Yes(made,"chosen"))SwitchCity();else NewExit();}
+  // One the person chose for its city stays in the city, if that has another server.
+  if(here){var made=Parse(Value("ActiveProfile"));if(S(made,"exit")==S(f,"id") && Yes(made,"chosen"))SwitchCity(true);else NewExit();}
  }
  static void UseAgain(string id){var rows=Blocked();rows.RemoveAll(x=>S(x,"id")==id);Save("BlockedExits",rows);}
  void NeverCard(){

@@ -13,7 +13,7 @@ namespace Hopscura {
 // provider, and every job still goes through the checks of the helper.
 public sealed class Automation {
  sealed class Try {public string Network;public int Count,Silent;public long Sent;public DateTime Next=DateTime.MinValue;}
- sealed class Pending {public string Profile,App,Id;public JsonObject Job;public bool Auto,Opened;public DateTime At;}
+ sealed class Pending {public string Profile,App,Id,Was,Back;public JsonObject Job;public bool Auto,Opened;public DateTime At;}
  readonly Engine e;readonly Platform p;readonly Values user;
  public Automation(Engine engine){e=engine;p=e.P;user=e.User;}
  public Func<JsonObject,bool> Send;                     // The tests listen here.
@@ -41,6 +41,8 @@ public sealed class Automation {
  // for the first connection itself, and only the tries after it come from here.
  public void Guard(string network,ObscuraState s,string service,DateTime now,string binding=""){
   bool opened=first && !string.IsNullOrEmpty(network);if(opened)first=false;
+  // A moment without a network, such as weak Wi-Fi or a PC that slept, is not joining it again. During a pause that would end the pause.
+  if(string.IsNullOrEmpty(network) && user.Text("NetworkGuard")=="1" && PausedUntil(e)>0)return;
   if(user.Text("NetworkGuard")!="1" || string.IsNullOrEmpty(network) || Trusted().Contains(network)){Guarded="";guard=null;return;}
   if(Guarded==network)return;
   if(guard==null || guard.Network!=network)guard=new Try{Network=network};
@@ -106,15 +108,21 @@ public sealed class Automation {
 
  // A pause that is over: connect as before it. One that failed is tried again after 30 seconds, and then after longer, up to ten times.
  // Any connection ends a pause, and so does cancelling this one. A day later, for example after a night with the computer off, it is dropped.
- public bool PauseFailed;                                       // Until there is a connection. The app tells the person.
+ // Until there is a connection or the person disconnects, which both remove it. The app tells the person.
+ public bool PauseFailed {get{long at=user.Object(Engine.PauseName).L("failed");return at>p.Unix-86400000 && at<=p.Unix+86400000;}}
+ // Disconnecting can take 20 seconds, and the pause is written before it. What the monitor saw just before that is no new connection.
+ const int Leaving=30000;
  public void Resume(ObscuraState s,string service){
-  if(s!=null && s.On)PauseFailed=false;
   var x=user.Object(Engine.PauseName);if(x==null)return;
   long now=p.Unix,until=x.L("until");var job=x.O("job");
+  if(x.L("failed")>0){if((s!=null && s.On) || !PauseFailed)user.Delete(Engine.PauseName);return;}
+  if(s!=null && s.On && x.L("from")>0 && Math.Abs(now-x.L("from"))<Leaving)return;
   var last=Js.Object(Files.TryRead(Path.Combine(e.Data,"status.json")));bool cancelled=x.L("sent")>0 && last.L("time")>=x.L("sent") && last.S("stage")=="cancelled";
   if((s!=null && s.On) || cancelled || until<now-86400000 || until>now+86400000 || (job.S("action")!="connect" && job.S("action")!="connectExit")){user.Delete(Engine.PauseName);return;}
-  if(now<until || now<x.L("next") || (s==null?service!="stopped":s.State!="disconnected"))return;
-  long tries=x.L("tries");if(tries>=10){user.Delete(Engine.PauseName);PauseFailed=true;Say("The pause ended, but connecting failed ten times. You are not protected.");return;}
+  // After a try that failed, Obscura goes on with the same exit by itself. One that stays silent would keep the VPN off for good.
+  long tries=x.L("tries");
+  if(now<until || now<x.L("next") || (s==null?service!="stopped":s.State!="disconnected" && !(tries>0 && s.State=="connecting")))return;
+  if(tries>=10){user.Set(Engine.PauseName,Js.Make(("failed",now)));Say("The pause ended, but connecting failed ten times. You are not protected.");return;}
   var ask=Back(e,job);if(!Send(ask))return;
   x["sent"]=now;x["tries"]=tries+1;x["next"]=now+Math.Min(300000,30000L<<(int)tries);user.Set(Engine.PauseName,x);
   Say(tries==0?"The pause is over. Connecting again.":"The pause is over. Trying again to connect.");
@@ -131,12 +139,14 @@ public sealed class Automation {
   // Follow a rename at once. Another profile may take the old name before the program closes.
   if(!string.IsNullOrEmpty(back))back=e.ProfileNow(back);
   if(pending!=null)pending.Profile=e.ProfileNow(pending.Profile);
+  // What opens or closes during a pause counts once the VPN is back. So does a switch that had not happened yet.
+  if(s!=null && !s.On && PausedUntil(e)>0){if(pending!=null){App=pending.Was;back=pending.Back;pending=null;}Offer=null;return;}
   var rules=user.Rows("AppProfiles").Where(r=>!r.IsFalse("on")).ToList();      // A paused one counts as removed.
   if(rules.Count>0 && (now-runningAt).TotalSeconds>=5){running=p.Programs();runningAt=now;}
   var rule=rules.Count>0?Rule(rules,running):null;string app=rule.S("app");
   // While Obscura is connecting, it is too early to say. The same goes for a program that closes then.
   if(app!=App && (s==null || s.State!="connecting")){
-   pending=null;Offer=null;
+   pending=null;Offer=null;string wasBack=back;
    if(s!=null && s.On){
     if(rule!=null){if(back==null){back=e.MadeWith(s);backTo=back==""?e.SameAgain(s):null;if(back=="" && backTo==null)back=e.UsedProfile(s);backCity=s.ExitCity;}pending=new Pending{Profile=rule.S("profile"),App=app,Auto=rule.Is("auto"),Opened=true};}
     else if(back!=null){
@@ -146,6 +156,7 @@ public sealed class Automation {
      back=null;
     }
    }else if(rule==null)back=null;
+   if(pending!=null){pending.Was=App;pending.Back=wasBack;}
    App=app;quiet=0;
    if(pending!=null){if(e.InUse(pending.Profile,s))pending=null;else{pending.At=now;pending.Id=Guid.NewGuid().ToString("N");}}
   }
@@ -227,8 +238,14 @@ public sealed class Automation {
    skip=s.State=="disconnected";job=Js.Make(("action","disconnect"),("why","schedule"));text="Scheduled for "+x.S("time")+": disconnecting.";
    if(skip && PausedUntil(e)>0){user.Delete(Engine.PauseName);Say("Scheduled for "+x.S("time")+": the VPN stays off.");}
   }else if(x.S("kind")=="pause"){
-   if(s==null)return;
-   skip=!s.On;job=Js.Make(("action","disconnect"),("minutes",x.L("minutes")),("why","schedule"));text="Scheduled for "+x.S("time")+": pausing the VPN.";
+   if(s==null || s.State=="connecting")return;        // Reconnecting: once that is done.
+   skip=!s.On;
+   // Paused already: never shorter than what was planned. The way back stays.
+   if(skip && PausedUntil(e)>0){
+    var now1=user.Object(Engine.PauseName);long until=p.Unix+60000L*x.L("minutes");
+    if(until>now1.L("until")){now1["until"]=until;now1["minutes"]=x.L("minutes");foreach(var k in new[]{"signin","sent","tries","next"})now1.Remove(k);user.Set(Engine.PauseName,now1);Say("Scheduled for "+x.S("time")+": the pause is longer.");}
+   }
+   job=Js.Make(("action","disconnect"),("minutes",x.L("minutes")),("why","schedule"));text="Scheduled for "+x.S("time")+": pausing the VPN.";
   }else{skip=dnsNow==x.S("provider");job=Js.Make(("action","dns"),("mode","set"),("provider",x.S("provider")),("why","schedule"));text="Scheduled for "+x.S("time")+": changing DNS.";}
   job["about"]=x.S("time");
   if(!skip){if(!Send(job))return;Say(text);}

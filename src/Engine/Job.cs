@@ -31,7 +31,7 @@ public static class Job {
    r.Hosts=Net.Hosts(Checked(q,"excludeHosts",@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}(,[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}){0,29}\z","Invalid hosting companies."));
    r.Separate=q.Is("separateCountries");r.Strict=q.Is("strictCountries");r.Owned=q.Is("ownedOnly");r.Privacy=q.Is("privacyMode");r.ClearRules=q.Is("clearRelayFilter");
    // Going back to a connection with all its own rules. Those of the profile in between do not count.
-   if(q.Is("ownRules"))r.Rules=new Rules();r.Back=q.Is("ownRules") || q.Is("back");
+   if(q.Is("ownRules"))r.Rules=new Rules();r.Back=q.Is("ownRules") || q.Is("back");if(Regex.IsMatch(q.S("near"),@"\A[a-z]{2}-[a-z0-9]{0,8}\z"))r.Near=q.S("near");
    Prepare(e,r,only,deny,action=="connectExit");
   }
   if(profile!="")r=e.UseProfile(profile,r);
@@ -96,7 +96,15 @@ public static class Job {
   }
  }
  public static void Connect(Engine e,JsonNode q){
-  if(q.S("action")=="connect"){var r=Read(e,q);e.Status("start");e.RankAndAct(r,r.Where=="Local",r.Pick==""?"1":r.Pick);return;}
+  if(q.S("action")=="connect"){
+   var r=Read(e,q);e.Status("start");
+   try{e.RankAndAct(r,r.Where=="Local",r.Pick==""?"1":r.Pick);}
+   // Away from a server that is never used again. Nothing has changed yet, so this is Change exit.
+   catch(Engine.LastInCity x) when(q.Is("leave")){
+    e.Say(x.Message,"warn");var to=Automation.Connect(e.UsedProfile(e.State()),"app");to["newExit"]=true;r=Read(e,to);e.RankAndAct(r,r.Where=="Local",r.Pick==""?"1":r.Pick);
+   }
+   return;
+  }
   string id=q.S("exit");if(!Regex.IsMatch(id,@"\A[a-z0-9][a-z0-9-]{2,63}\z"))throw new Exception("Not an exit id: '"+id+"'.");
   var one=Read(e,q);if(one.BothHops!="")one=e.UseBothHops(one);e.Status("start");e.CheckCancel();e.StartService();e.ConnectById(one,id);
  }
