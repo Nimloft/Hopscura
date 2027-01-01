@@ -1,11 +1,11 @@
 'use strict';
-// Draws the plugin's PNG icons from the original Hopscura hare grid. Run: node tools/make-icons.js
+// Draws the plugin's PNG icons from the original Hopscura hare grid. Run: node src/Tools/make-icons.js
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { GRID, PALETTES } = require('../com.nimloft.obscura.sdPlugin/bin/logo');
+const { GRID, PALETTES } = require('../../com.nimloft.obscura.sdPlugin/bin/logo');
 
-const OUT = path.join(__dirname, '..', 'com.nimloft.obscura.sdPlugin', 'imgs');
+const OUT = path.join(__dirname, '..', '..', 'com.nimloft.obscura.sdPlugin', 'imgs');
 
 const CRC = new Int32Array(256).map((_, n) => {
   let c = n;
@@ -90,4 +90,4 @@ const images = sizes.map((size, i) => {
   offset += frame.length;
   return frame;
 });
-fs.writeFileSync(path.join(__dirname, '..', 'gui', 'Hopscura.ico'), Buffer.concat([header, ...images]));
+fs.writeFileSync(path.join(__dirname, '..', 'App', 'Hopscura.ico'), Buffer.concat([header, ...images]));
