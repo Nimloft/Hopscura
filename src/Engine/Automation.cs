@@ -25,6 +25,11 @@ public sealed class Automation {
  public bool Waiting {get{return pending!=null;}}
  // When a pause ends, or 0. Nothing that only looks at the connection may end it early.
  public static long PausedUntil(Engine e){var x=e.User.Object(Engine.PauseName);long until=x.L("until");return until>e.P.Unix-86400000 && until<=e.P.Unix+86400000?until:0;}
+ // The way back from a pause. Its profile can have another name by now, or be gone.
+ public static JsonObject Back(Engine e,JsonObject job){
+  if(job.S("profile")=="")return (JsonObject)job.DeepClone();
+  string name=e.ProfileNow(job.S("profile"));return Connect(e.Profiles.Has(name)?name:e.LastProfile(),"pause");
+ }
  void Say(string text){Note=text;NoteAt=p.Unix;}
  public static JsonObject Connect(string profile,string why){
   return string.IsNullOrEmpty(profile)?Js.Make(("action","connect"),("where","International"),("privacyMode",true),("why",why)):Js.Make(("action","connect"),("profile",profile),("why",why));
@@ -57,6 +62,8 @@ public sealed class Automation {
    return;
   }
   if(s!=null && s.State!="disconnected")return;
+  if(user.Object(Engine.PauseName).Is("signin") && PausedUntil(e)>0)return;
+  if(Portal(now)){if(portalSaid!=network){portalSaid=network;Say("This network wants you to sign in first. Hopscura connects after that. You are not protected.");}return;}
   long sent=p.Unix;
   if(Send(Connect(string.IsNullOrEmpty(binding)?e.LastProfile():e.ProfileNow(binding),"guard"))){
    guard.Sent=sent;guard.Next=now.AddMinutes(new[]{1,2,5,10,1}[guard.Count++]);
@@ -64,6 +71,38 @@ public sealed class Automation {
   }
  }
  List<string> Trusted(){var a=Js.Parse(user.Get("TrustedNetworks")) as JsonArray;return a==null?new List<string>():a.Select(Js.Plain).ToList();}
+
+ // Turned on by the person: joining a trusted network turns the VPN off, once. Connecting by hand there afterwards is respected.
+ // The network seen last is kept in a file, so opening Hopscura again, or waking up at home, is not joining.
+ public const string SeenName="NetworkSeen";
+ public void Trust(string network,ObscuraState s,string binding){
+  if(user.Text("TrustedOff")!="1" || string.IsNullOrEmpty(network))return;
+  string was=user.Get(SeenName);if(was==network)return;
+  if(was!="" && string.IsNullOrEmpty(binding) && Trusted().Contains(network)){
+   if(s!=null && s.State!="disconnected"){
+    if(!Send(Js.Make(("action","disconnect"),("why","trusted"))))return;
+    Say("The VPN is off, because this network is trusted.");Told="trusted";ToldAt=p.Unix;
+   }else if(PausedUntil(e)>0){user.Delete(Engine.PauseName);Say("The pause is over and the VPN stays off, because this network is trusted.");}
+  }
+  user.Set(SeenName,network);
+ }
+ public string Told="";public long ToldAt;                     // For a notification: what happened by itself, as a fixed word.
+
+ // ---- Wi-Fi that wants you to sign in on a web page. Only the system's own word for it: full, portal, limited or none. Empty is unknown.
+ public string Internet="";DateTime portalFrom=DateTime.MinValue;string portalSaid="";int opened;bool closed;
+ // Connecting cannot work before that. After ten minutes it is tried anyway.
+ public bool Portal(DateTime now){
+  if(Internet!="portal"){portalFrom=DateTime.MinValue;return false;}
+  if(portalFrom==DateTime.MinValue)portalFrom=now;return (now-portalFrom).TotalMinutes<10;
+ }
+ // A pause for signing in ends by itself: the system said no internet during it, and then twice that there is.
+ public void Look(string internet){
+  Internet=internet;var x=user.Object(Engine.PauseName);
+  if(!x.Is("signin") || PausedUntil(e)<=p.Unix){opened=0;closed=false;return;}
+  if(internet=="portal" || internet=="limited")closed=true;
+  opened=closed && internet=="full"?opened+1:0;
+  if(opened>=2 && p.Unix-x.L("from")>=20000){x["until"]=p.Unix;user.Set(Engine.PauseName,x);opened=0;closed=false;}
+ }
 
  // A pause that is over: connect as before it. One that failed is tried again after 30 seconds, and then after longer, up to ten times.
  // Any connection ends a pause, and so does cancelling this one. A day later, for example after a night with the computer off, it is dropped.
@@ -76,9 +115,7 @@ public sealed class Automation {
   if((s!=null && s.On) || cancelled || until<now-86400000 || until>now+86400000 || (job.S("action")!="connect" && job.S("action")!="connectExit")){user.Delete(Engine.PauseName);return;}
   if(now<until || now<x.L("next") || (s==null?service!="stopped":s.State!="disconnected"))return;
   long tries=x.L("tries");if(tries>=10){user.Delete(Engine.PauseName);PauseFailed=true;Say("The pause ended, but connecting failed ten times. You are not protected.");return;}
-  // Its profile can have another name by now, or be gone.
-  var ask=(JsonObject)job.DeepClone();if(ask.S("profile")!=""){string name=e.ProfileNow(ask.S("profile"));ask=Connect(e.Profiles.Has(name)?name:e.LastProfile(),"pause");}
-  if(!Send(ask))return;
+  var ask=Back(e,job);if(!Send(ask))return;
   x["sent"]=now;x["tries"]=tries+1;x["next"]=now+Math.Min(300000,30000L<<(int)tries);user.Set(Engine.PauseName,x);
   Say(tries==0?"The pause is over. Connecting again.":"The pause is over. Trying again to connect.");
  }
@@ -168,6 +205,8 @@ public sealed class Automation {
   foreach(var x in items){
    if(x.IsFalse("on") || !Regex.IsMatch(x.S("id"),@"\A[a-z0-9]{1,16}\z") || !Regex.IsMatch(x.S("time"),@"\A([01][0-9]|2[0-3]):[0-5][0-9]\z") || !Regex.IsMatch(x.S("days"),@"\A[01]{7}\z"))continue;
    if(x.S("kind")=="connect"){if(x.S("profile")!="" && !Regex.IsMatch(x.S("profile"),Engine.ProfilePattern))continue;}
+   else if(x.S("kind")=="pause"){if(x.L("minutes")<1 || x.L("minutes")>1440)continue;}
+   else if(x.S("kind")=="disconnect"){}
    else if(x.S("kind")!="dns" || x.S("provider")=="network" || !Regex.IsMatch(x.S("provider"),@"\A[a-z0-9-]{3,40}\z"))continue;
    foreach(var day in new[]{now.Date,now.Date.AddDays(-1)}){
     var at=day+TimeSpan.Parse(x.S("time"));double late=(now-at).TotalMinutes;
@@ -183,6 +222,13 @@ public sealed class Automation {
   bool skip;JsonObject job;string text;
   if(x.S("kind")=="connect"){
    skip=e.InUse(x.S("profile"),s);job=Connect(x.S("profile"),"schedule");text="Scheduled for "+x.S("time")+": connecting"+(x.S("profile")==""?"":" with "+x.S("profile"))+".";
+  }else if(x.S("kind")=="disconnect"){
+   if(s==null)return;                                 // No answer yet: in a moment.
+   skip=s.State=="disconnected";job=Js.Make(("action","disconnect"),("why","schedule"));text="Scheduled for "+x.S("time")+": disconnecting.";
+   if(skip && PausedUntil(e)>0){user.Delete(Engine.PauseName);Say("Scheduled for "+x.S("time")+": the VPN stays off.");}
+  }else if(x.S("kind")=="pause"){
+   if(s==null)return;
+   skip=!s.On;job=Js.Make(("action","disconnect"),("minutes",x.L("minutes")),("why","schedule"));text="Scheduled for "+x.S("time")+": pausing the VPN.";
   }else{skip=dnsNow==x.S("provider");job=Js.Make(("action","dns"),("mode","set"),("provider",x.S("provider")),("why","schedule"));text="Scheduled for "+x.S("time")+": changing DNS.";}
   job["about"]=x.S("time");
   if(!skip){if(!Send(job))return;Say(text);}

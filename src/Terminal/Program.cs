@@ -15,8 +15,8 @@ static class Program {
  // The options, named as in the versions before 1.6.0. true: a switch.
  static readonly Dictionary<string,bool> Known=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
  static Program(){
-  foreach(var x in "Help OwnedOnly RamOnly Daita SeparateCountries StrictCountries CompareRoutes CompareSpeed SpeedTest PrivacyMode ClearRelayFilter History Learned NewExit SameCity NewEntry RankOnly Disconnect Monitor LeakCheck TurnOn BlockLan Status AutoSwitch".Split(' '))Known[x]=true;
-  foreach(var x in "Where Action Samples TimeoutMs Top MaxPerCity Rounds PerVisit SpeedMB CountryCode Provider ExcludeProvider BothHops AvoidCountries FirewallAction ProfileName RelayCountries ExcludeRelays EntryServer ExitCountries ExcludeCountries ExitId DnsAction DnsSpec ObscuraSetting KillSwitch StatusFile LogFile ResultFile CancelFile".Split(' '))Known[x]=false;
+  foreach(var x in "Help OwnedOnly RamOnly Daita SeparateCountries StrictCountries CompareRoutes CompareSpeed SpeedTest PrivacyMode ClearRelayFilter History Learned NewExit SameCity NewEntry RankOnly Disconnect Monitor LeakCheck Resume TurnOn BlockLan Status AutoSwitch".Split(' '))Known[x]=true;
+  foreach(var x in "Where Action Samples TimeoutMs Top MaxPerCity Rounds PerVisit SpeedMB CountryCode Provider ExcludeProvider BothHops AvoidCountries FirewallAction ProfileName RelayCountries ExcludeRelays EntryServer ExitCountries ExcludeCountries City Pause ExitId DnsAction DnsSpec ObscuraSetting KillSwitch StatusFile LogFile ResultFile CancelFile".Split(' '))Known[x]=false;
  }
  static readonly Dictionary<string,string> given=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  static string A(string name){string v;return given.TryGetValue(name,out v)?v:"";}
@@ -107,7 +107,8 @@ static class Program {
   string n=Os.Win?"hopscura-engine":"hopscura";
   Console.WriteLine("Hopscura for the terminal\n\n  "+n+"                              the menu\n  "+n+" -Status                      the connection now\n  "+n+" -Where International         rank exits outside your country (Local: inside it)\n  "+n+" -Where International -Action 1    and connect to the best one\n"
    +"  "+n+" -ExitCountries NL,BE -Where International -Action 1\n  "+n+" -BothHops Abroad -CompareRoutes   compare three routes and keep the best\n  "+n+" -ProfileName Travel          connect with a saved profile\n  "+n+" -NewExit, -SameCity or -NewEntry  move to another server\n"
-   +"  "+n+" -LeakCheck                   check the exit, DNS and IPv6\n  "+n+" -SpeedTest                   latency, download and upload of this exit\n  "+n+" -DnsAction pause             or resume, or speed to compare providers\n  "+n+" -Disconnect\n\nAll options: "+string.Join(" ",Known.Keys.OrderBy(k=>k).Select(k=>"-"+k)));
+   +"  "+n+" -LeakCheck                   check the exit, DNS and IPv6\n  "+n+" -SpeedTest                   latency, download and upload of this exit\n  "+n+" -DnsAction pause             or resume, or speed to compare providers\n"
+   +"  "+n+" -City Amsterdam              connect to a fast server in a city\n  "+n+" -Pause 15                    disconnect for 15 minutes. -Resume ends it\n  "+n+" -Disconnect\n\nAll options: "+string.Join(" ",Known.Keys.OrderBy(k=>k).Select(k=>"-"+k)));
  }
 
  // move: away from the exit in use, as with -NewExit.
@@ -117,6 +118,10 @@ static class Program {
   r.Where=A("Where");r.Pick=A("Action");r.Owned=On("OwnedOnly");r.OnlyHosts=Net.Hosts(A("Provider"));r.Hosts=Net.Hosts(A("ExcludeProvider"));r.BothHops=A("BothHops");r.Avoid=A("AvoidCountries");r.Separate=On("SeparateCountries");r.Strict=On("StrictCountries");
   r.Compare=On("CompareRoutes");r.CompareSpeed=On("CompareSpeed");r.Privacy=On("PrivacyMode");r.EntryServer=A("EntryServer");r.ClearRules=On("ClearRelayFilter");r.Learned=On("Learned");r.NewExit=move || On("NewExit");r.SameCity=On("SameCity");r.RankOnly=On("RankOnly");
   r.Include=Countries.Set(A("ExitCountries"),"-ExitCountries");r.Exclude=Countries.Set(A("ExcludeCountries"),"-ExcludeCountries");
+  if(On("City")){
+   foreach(var x in new[]{"ProfileName","ExitId","ExitCountries","BothHops","SameCity"})if(On(x))throw new Exception("-City cannot be used with -"+x+".");
+   r.Cities=e.CityCodes(A("City"));r.Where="International";if(r.Pick=="" && !r.RankOnly && !r.Compare)r.Pick="1";
+  }
   if(On("CountryCode")){var c=Countries.Of(A("CountryCode"));if(c==null)throw new Exception("Unknown country. Use -CountryCode with a two-letter country code, e.g. -CountryCode US.");r.HomeCode=c.TwoLetterISORegionName;r.HomeSet=true;}
   else{Job.Home(r);if(r.HomeCode=="")throw new Exception("Could not work out your country. Run again with -CountryCode, e.g. -CountryCode US.");}
   if(On("ProfileName"))return e.UseProfile(A("ProfileName"),r);
@@ -133,6 +138,13 @@ static class Program {
   var p=e.P;
   if(On("History")){Sessions(e);return 0;}
   if(On("Disconnect")){e.Disconnect();return 0;}
+  if(On("Pause")){
+   int minutes=Number("Pause",1,1440,15);e.Disconnect(minutes);
+   if(e.Watched())Print("Hopscura connects again at "+p.Now.AddMinutes(minutes).ToString("HH:mm")+".","");
+   else Print("Nothing connects again by itself now. Open the Hopscura app"+(Os.Win?" or Stream Deck":"")+" before the pause ends, or use -Resume.","warn");
+   return 0;
+  }
+  if(On("Resume")){e.EndPause();return 0;}
   // Before anything that needs Obscura or a connection: turning it off must always work.
   if(On("KillSwitch")){OneOf("KillSwitch","on","off","status","test");e.KillSwitch(A("KillSwitch").ToLowerInvariant(),!On("BlockLan"));return 0;}
   if(On("DnsAction")){

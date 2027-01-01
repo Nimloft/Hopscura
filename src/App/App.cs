@@ -66,7 +66,7 @@ partial class Desktop {
   if(Num(st,"time")>lastStatus && Num(st,"time")>=requested && Now-Num(st,"time")<30000){
    status=st;lastStatus=Num(st,"time");
    string stage=S(st,"stage");
-   string msg=S(st,"text",stage=="connected"?(Yes(st,"entry")?"Entry server is now "+S(st,"relayCity",S(st,"relay"))+". Your exit is the same":"Connected to "+S(st,"city")):stage=="disconnected"?Num(st,"minutes")>0?"The VPN is paused for "+PauseTime((int)Num(st,"minutes")):"VPN is off":stage=="cancelled"?CancelledText(st):StageText());
+   string msg=S(st,"text",stage=="connected"?(Yes(st,"entry")?"Entry server is now "+S(st,"relayCity",S(st,"relay"))+". Your exit is the same":Yes(st,"stayed")?"The site loads through the exit you have":Yes(st,"site")?"The site loads through "+S(st,"city")+". You are connected there now":"Connected to "+S(st,"city")):stage=="disconnected"?Num(st,"minutes")>0?"The VPN is paused for "+PauseTime((int)Num(st,"minutes")):"VPN is off":stage=="cancelled"?CancelledText(st):StageText());
    if(stage=="leak"){KeepPrivacy(st);msg=Verdict(Privacy(st))+".";}
    if(stage=="killswitch" && page==0)UpdateOverview();
    bool killFailed=stage=="connected" && S(st,"killError")!="";
@@ -74,7 +74,7 @@ partial class Desktop {
    bool dnsFailed=S(st,"dnsError")!="";
    if(dnsFailed)msg+=", but its DNS was not applied. "+S(st,"dnsError");
    Note(msg,stage=="error" || dnsFailed || killFailed || (stage=="dns" && !Yes(st,"ok")));
-   ObscuraDone(st);
+   ObscuraDone(st);SignOpen(st);SiteDone(st);
    if(stage=="dns" && page==DnsPage && S(st,"mode")=="speed"){FillSpeed();ShowSpeedRows();}
    if((stage=="firewall" || stage=="killswitch") && page==5){bool shown=stage=="firewall" || entryServers.Shown;Open(5);entryServers.Show(shown);}   // What was asked for is in there.
    if((stage=="connected" || stage=="speed") && page==CheckPage)FillMeasured();
@@ -85,7 +85,7 @@ partial class Desktop {
   if(Seen)UpdatePage();
   if(page==WelcomePage && step==0 && ready!=welcomeReady){welcomeReady=ready;Open(WelcomePage);}
   RunTasks();UpdateMini();
-  Alert();ShowOffer();
+  Alert();ShowOffer();PauseSoon();TellDone();SignTell();
   UpdateTray();UpdateBar();
   UpdateHare();
  }

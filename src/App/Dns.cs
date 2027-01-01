@@ -362,10 +362,18 @@ partial class Desktop {
  // ---- The user's own Control D or NextDNS account. Read-only: it lists what the key can see and never changes it.
  static readonly byte[] Salt=Encoding.UTF8.GetBytes("Hopscura account key");
  static string KeyName(string provider){return provider=="nextdns"?"NextDnsKey":"ControlDKey";}
- static string ReadKey(string provider){
-  try{return Secret.Open(Value(KeyName(provider)));}catch{return "";}
+ static bool HasKey(string provider){return Value(KeyName(provider))!="";}
+ static void PutKey(string provider,string kept){Registry.SetValue(@"HKEY_CURRENT_USER\"+HK,KeyName(provider),kept);}
+ // The keyring of a Linux desktop may have to be unlocked first, so never where the window waits for it.
+ static void ForgetKey(string provider){
+  string name=KeyName(provider),kept=Value(name);using(var key=Registry.CurrentUser.OpenSubKey(HK,true))if(key!=null)key.DeleteValue(name,false);
+  Task.Run(()=>{try{Hopscura.Keyring.Forget(name,kept);}catch(Exception){}});
  }
- static void ForgetKey(string provider){using(var key=Registry.CurrentUser.OpenSubKey(HK,true))if(key!=null)key.DeleteValue(KeyName(provider),false);}
+ static string KeyPlace(bool saved,bool ring){
+  return Os.Win?saved?"Your key is saved, encrypted for your Windows account.":"The key is encrypted for your Windows account and stays on this PC."
+   :saved?ring?"Your key is saved in your desktop's keyring, which is encrypted.":"Your key is saved in a file only your user can read. It is not encrypted, because no keyring accepted it."
+   :"The key goes into your desktop's keyring, which is encrypted. Without a keyring it is saved in a file only your user can read.";
+ }
  static string Download(string provider,string key){
   ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
   var web=(HttpWebRequest)WebRequest.Create(provider=="nextdns"?"https://api.nextdns.io/profiles":"https://api.controld.com/devices");
@@ -393,7 +401,7 @@ partial class Desktop {
  }
  void Account(){
   string provider=Chosen;if(!Personal(provider))return;
-  bool next=provider=="nextdns",saved=ReadKey(provider)!="";
+  bool next=provider=="nextdns",saved=HasKey(provider);
   string brand=next?"NextDNS":"Control D";
   accountCard.Children.Clear();
   Text(accountCard,"Pick from your "+brand+" account (optional)",17,White,true);
@@ -403,7 +411,7 @@ partial class Desktop {
   var row=Add(accountCard,new DockPanel{Margin=new Thickness(0,saved?6:0,0,0)});var right=Line(row);DockPanel.SetDock(right,Dock.Right);
   if(saved){
    Btn(right,"Remove key",()=>{ForgetKey(provider);Account();Note("Removed the "+brand+" key.");}).Margin=new Thickness(0);
-   Btn(Line(row),next?"Show my profiles":"Show my endpoints",()=>LoadAccount(provider,ReadKey(provider),false));
+   Btn(Line(row),next?"Show my profiles":"Show my endpoints",()=>LoadAccount(provider,null,false));
   }else{
    Btn(right,"Connect",()=>{
     string key=accountKey.Password.Trim();
@@ -412,21 +420,27 @@ partial class Desktop {
    }).Margin=new Thickness(0);
    accountKey=Named(Add(row,new PasswordBox{Margin=new Thickness(0,0,12,0),MaxLength=300}),brand+" key");
   }
-  accountNote=Text(accountCard,saved?(Os.Win?"Your key is saved, encrypted for your Windows account.":"Your key is saved in a file only your user can read. It is not encrypted."):(Os.Win?"The key is encrypted for your Windows account and stays on this PC.":"The key is saved on this computer, in a file only your user can read. It is not encrypted."),13,Muted);
+  accountNote=Text(accountCard,KeyPlace(saved,Hopscura.Keyring.Holds(Value(KeyName(provider)))),13,Muted);
   accountNote.Margin=new Thickness(0,9,0,0);
   accountList=Add(accountCard,new StackPanel());
  }
+ // key: one typed just now, or null for the saved one.
  void LoadAccount(string provider,string key,bool save){
   if(preview)return;
-  var list=accountList;accountNote.Text="Reading your account…";accountNote.Foreground=B(Muted);
+  string name=KeyName(provider),kept=Value(name);var list=accountList;accountNote.Text="Reading your account…";accountNote.Foreground=B(Muted);
   Task.Run(()=>{
-   List<Map> rows=null;string error=null;
-   try{rows=Endpoints(provider,Download(provider,key));}catch(Exception e){error=e.Message;}
+   List<Map> rows=null;string error=null,put=null;
+   if(key==null)try{key=Hopscura.Keyring.Open(name,kept,out put);}catch(Exception){key="";}
+   try{
+    if(key=="")throw new Exception(Hopscura.Keyring.Holds(kept)?"Your desktop's keyring did not give the key. Unlock it and try again, or remove the key and paste it again.":"The saved key cannot be read. Remove it and paste it again.");
+    rows=Endpoints(provider,Download(provider,key));if(save)put=Hopscura.Keyring.Close(name,key);
+   }catch(Exception e){error=e.Message;}
    window.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>{
-    if(error==null && save)Registry.SetValue(@"HKEY_CURRENT_USER\"+HK,KeyName(provider),Secret.Close(key));
+    // Not when it was removed meanwhile.
+    if(put!=null && Value(name)==kept)PutKey(provider,put);
     if(page!=DnsPage || list!=accountList)return;      // The user moved on.
     if(error!=null){accountNote.Text=error;accountNote.Foreground=B(Amber);return;}
-    if(save)Account();
+    if(put!=null)Account();
     ShowEndpoints(provider,rows);
    })));
   });

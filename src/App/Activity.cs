@@ -42,6 +42,7 @@ partial class Desktop {
    // No names: the timeline does not keep which network or program it was.
    case "network":return "This PC joined a linked network";
    case "guard":return "This PC was on a network you do not trust";
+   case "trusted":return "This PC joined a network you trust";
    case "program":return "A program with its own profile opened";
    case "programend":return "A program with its own profile closed";
    case "schedule":return "Scheduled for "+about;

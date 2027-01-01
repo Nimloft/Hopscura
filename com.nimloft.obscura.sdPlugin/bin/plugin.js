@@ -519,7 +519,7 @@ function onKeyUp(context, a) {
       const exit=type==='instant'?sessions.db.good:favorite(a.settings);
       if(type==='instant' && (!exit || sessions.db.servers[exit]?.until>Date.now())) return start('connect',{privacyMode:true});
       if(!idOK(exit)) return showError('SET EXIT','Enter server in settings');
-      if(obscura.exit!==exit) start('connectExit',{},{exit,label:{server:exit.replace(/^mullvad-/,'')}});
+      if(obscura.exit!==exit) start('connectExit',{},{exit,back:type==='instant',label:{server:exit.replace(/^mullvad-/,'')}});
     }
     return;
   }

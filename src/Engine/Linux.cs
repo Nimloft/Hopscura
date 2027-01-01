@@ -95,6 +95,8 @@ public sealed class LinuxPlatform:Platform {
  }
  public override string TunnelSource(){string ip=AddressOf("obscuravpn");if(ip=="")throw new Exception("Obscura's tunnel is not up.");return ip;}
  public override string NetworkName(){var a=Physical();return a==null?"":Run("nmcli","-e","no","-g","GENERAL.CONNECTION","device","show",a.Name).Split('\n')[0].Trim();}
+ // NetworkManager's own last check. Without NetworkManager, or with its check turned off, nobody knows.
+ public override string Online(){string s=Run("nmcli","networking","connectivity").Trim();return new[]{"full","portal","limited","none"}.Contains(s)?s:"";}
  public override int[] Ping(string source,string[] targets,int timeoutMs,int parallel){return Pings.Run(targets,timeoutMs,parallel);}
  // On Linux only the short names are there, cut at 15 characters. The file behind the process has the whole one.
  public override List<string> Programs(){

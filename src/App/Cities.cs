@@ -44,13 +44,13 @@ partial class Desktop {
   var q=new Map{{"action","connect"},{"where","International"},{"countries",code},{"exclude",not},{"privacyMode",true},{"excludeHosts",string.Join(",",HostList(S(ChosenRules(),"hosts")))},{"ownedOnly",owned}};
   if(city!="")q["cities"]=city;return q;
  }
- void ConnectCity(string key){Send(There("","",Yes(ChosenRules(),"owned"),key),CityName(key));}
+ void ConnectCity(string key,string name=""){string known=CityName(key);Send(There("","",Yes(ChosenRules(),"owned"),key),known==key && name!=""?name:known);}
  static string Servers(int n){return n==1?"1 server":n+" servers";}
  // Every city, by country, and every server. A server only shows once something is typed. In the search of the whole app they come after everything else.
  List<Hit> PlaceHits(bool whole){
-  var all=ExitServers();var kept=new HashSet<string>(whole?Favourites().Select(f=>S(f,"id")):new string[0]);string to=whole?"Connect to ":"";
+  var all=ExitServers();var kept=new HashSet<string>(whole?Favourites().Select(f=>S(f,"id")):new string[0]);var never=new HashSet<string>(Blocked().Select(f=>S(f,"id")));string to=whole?"Connect to ":"";
   return all.GroupBy(x=>x.Key).OrderBy(g=>CountryName(g.First().Code)).ThenBy(g=>g.First().City).Select(g=>new Hit{Title=to+g.First().City,About=CountryName(g.First().Code)+"  ·  "+Servers(g.Count()),Words=g.First().Code+" city",Go=()=>ConnectCity(g.Key)})
-   .Concat(all.Where(x=>!kept.Contains(x.Id)).OrderBy(x=>x.Server,StringComparer.Ordinal).Select(x=>new Hit{Title=to+x.Server,About=x.City+", "+CountryName(x.Code),Words="server",Last=true,Go=()=>ConnectExit(new Map{{"id",x.Id},{"city",x.City}})})).ToList();
+   .Concat(all.Where(x=>!kept.Contains(x.Id)).OrderBy(x=>x.Server,StringComparer.Ordinal).Select(x=>new Hit{Title=to+x.Server,About=x.City+", "+CountryName(x.Code)+(never.Contains(x.Id)?"  ·  Never used":""),Words="server",Last=true,Go=()=>ConnectExit(new Map{{"id",x.Id},{"server",x.Server},{"city",x.City}})})).ToList();
  }
  void ChoosePlace(){
   var all=PlaceHits(false);if(all.Count==0)throw new Exception("The list of cities and servers appears after your first connection.");

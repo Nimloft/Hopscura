@@ -63,6 +63,9 @@ test('buildRequest: refuses bad settings with a short message', () => {
   assert.throws(() => L.buildRequest('connect', { where: 'Countries', countries: '' }), /Choose countries/);
   assert.throws(() => L.buildRequest('connect', { where: 'Countries', countries: 'Germany' }), /codes/);
   assert.throws(() => L.buildRequest('connect', { exclude: 'U$' }), /codes/);
+  for (const reason of ['Rollback', 'Pause ended', 'Recovery']) assert.equal(L.buildRequest('connectExit', {}, { exit: 'mullvad-nl-ams-wg-005', reason }).back, true);
+  assert.equal(L.buildRequest('connectExit', {}, { exit: 'mullvad-nl-ams-wg-005', back: true }).back, true);
+  assert.equal(L.buildRequest('connectExit', {}, { exit: 'mullvad-nl-ams-wg-005', reason: 'Sustained slowdown' }).back, undefined);
   assert.throws(() => L.buildRequest('connectExit', {}, { exit: '../evil' }), /exit id/);
   assert.throws(() => L.buildRequest('connectExit', {}, { exit: 'A' }), /exit id/);
 });

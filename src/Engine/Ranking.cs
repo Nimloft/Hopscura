@@ -80,7 +80,7 @@ public sealed partial class Engine {
    hereId=r.CityNow.ExitId;hereCity=here==null?r.CityNow.ExitCityCode:here.S("city_code");hereCode=here==null?r.CityNow.ExitCountry:here.S("country_code");hereName=here==null?r.CityNow.ExitCity:here.S("city_name");
   }
   var names=new Dictionary<string,string>();                    // Of the chosen cities
-  int skipped=0,filtered=0;var exits=new List<Server>();
+  int skipped=0,filtered=0;r.Blocked=0;var never=Never();var exits=new List<Server>();
   foreach(var x in exitList){
    string code=x.S("country_code").ToUpperInvariant();
    if(r.InheritedCountry!="" && code!=r.InheritedCountry.ToUpperInvariant())continue;
@@ -93,6 +93,7 @@ public sealed partial class Engine {
    if(r.Separate && (!Regex.IsMatch(code,"^[A-Z]{2}$") || entries.All(n=>n.Code==code)))continue;
    JsonObject m;hosts.TryGetValue(x.S("provider_id"),out m);string ip=m.S("ipv4_addr_in"),company=m.S("provider");
    if(m==null || !m.Is("active") || !Net.Public(ip)){skipped++;continue;}
+   if(never.Contains(x.S("id"))){if(x.S("id")!=hereId)r.Blocked++;filtered++;continue;}
    // An exit without a known company may be at the one to avoid.
    if((r.Owned && !m.Is("owned")) || (r.OnlyHosts.Count>0 && !r.OnlyHosts.Contains(company,StringComparer.OrdinalIgnoreCase)) || (r.Hosts.Count>0 && (company=="" || r.Hosts.Contains(company,StringComparer.OrdinalIgnoreCase)))){filtered++;continue;}
    if(!got.ContainsKey(ip))got[ip]=new List<int>();

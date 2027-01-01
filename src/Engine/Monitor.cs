@@ -98,6 +98,7 @@ public sealed partial class Engine {
   string network="",handled="",binding="",blocked="",networkError="",exitId="",lastEntry="",killError="",kill="off",dnsStamp="",opened="",hopsFor="",lastLine="";
   JsonObject dnsInfo=null,options=null;JsonNode dnsBlock=null;var samples=new List<double?>();double? lastMs=null;bool? pingOk=null,wasUp=null;
   var auto=new Automation(this){Send=SendJob};var ledger=new Ledger(User);var seen=new Seen();Hops hops=null;int hopTries=0,port=0,portTries=0;bool inJob=false,lanSeen=true;
+  string internet="";DateTime joined=DateTime.MinValue,trying=DateTime.MinValue;
   List<JsonObject> routes=new List<JsonObject>(),benchmarks=new List<JsonObject>(),renamed=new List<JsonObject>();long movedAt=0,movedTotal=-1;var switched=DateTime.MinValue;
   while(KeepWatching()){
    var now=P.Now;
@@ -107,11 +108,13 @@ public sealed partial class Engine {
     try{routes=RouteSamples(12);benchmarks=User.Rows("Benchmarks").Take(10).ToList();renamed=RenamedNow();}catch(Exception){}
     polledAt=now;
     try{
-     string there=P.NetworkName()??"";if(opened=="")opened=there;      // The network at the start. Opening Hopscura again does not end a pause.
+     // Inside the tunnel the system's word is about the tunnel.
+     internet="";if(wasUp!=true)try{internet=P.Online()??"";}catch(Exception){}auto.Look(internet);
+     string there=P.NetworkName()??"";if(there!="" && there!=network)joined=now;if(opened=="")opened=there;      // The network at the start. Opening Hopscura again does not end a pause.
      binding=LinkedProfile(there);networkError="";
      if(there=="" || binding=="")handled="";
      // Already connected with it, for example because the app was opened again: nothing to do.
-     else if(there==network && !Handled(handled,there,binding)){if(InUse(binding,TryState()) || (opened==there && Automation.PausedUntil(this)>0) || SendJob(Js.Make(("action","connect"),("profile",binding),("why","network"))))handled=there+"|"+binding;}
+     else if(there==network && !Handled(handled,there,binding)){if(InUse(binding,TryState()) || (opened==there && Automation.PausedUntil(this)>0) || (!auto.Portal(now) && SendJob(Js.Make(("action","connect"),("profile",binding),("why","network")))))handled=there+"|"+binding;}
      // Remember the name of now. Another profile may take the old one later.
      else if(Handled(handled,there,binding))handled=there+"|"+binding;
      network=there;
@@ -204,11 +207,12 @@ public sealed partial class Engine {
     if(!job)try{
      auto.Resume(s,service);
      if(s!=null){
-      if(polled){auto.Schedule(s,dnsInfo.S("provider"),now);auto.Guard(network,s,"",now,binding);}
+      if(polled){auto.Schedule(s,dnsInfo.S("provider"),now);auto.Trust(network,s,binding);auto.Guard(network,s,"",now,binding);}
       auto.Programs(s,bits,now);auto.Slow(s,q,bits,now);auto.Rotate(s,bits,now);
      }else if(polled){
       // Connecting starts the service.
       if(service=="stopped")auto.Schedule(null,dnsInfo.S("provider"),now);
+      if(service=="stopped")auto.Trust(network,null,binding);
       auto.Guard(network,null,service,now,binding);
      }
     }catch(Exception e){data["autoError"]=PlaceOf(e);}
@@ -216,6 +220,10 @@ public sealed partial class Engine {
     // For the app's notification. Not while a job runs, and not after someone disconnected.
     data["dropped"]=seen.Dropped || (service=="stopped" && seen.State=="connected" && !job);
     long paused=on?0:Automation.PausedUntil(this);if(paused>0)data["pausedUntil"]=paused;if(auto.PauseFailed)data["pauseFailed"]=true;
+    // "yes" is the system's own word. "maybe": on a network just joined Obscura cannot get through, and the system does not see the internet either.
+    if(s==null || s.State!="connecting")trying=DateTime.MinValue;else if(trying==DateTime.MinValue)trying=now;
+    if(!on && paused==0)data["signIn"]=internet=="portal"?"yes":internet!="full" && trying!=DateTime.MinValue && (now-trying).TotalSeconds>=20 && (now-joined).TotalMinutes<15?"maybe":"";
+    if(auto.ToldAt>0){data["told"]=auto.Told;data["toldAt"]=auto.ToldAt;}
     data["rotateAt"]=Js.Of(auto.RotateAt);data["offer"]=Js.Of(auto.Offer);data["autoNote"]=auto.Note;data["autoNoteAt"]=auto.NoteAt;
    }
    Status("monitor",data);

@@ -9,7 +9,7 @@ namespace Hopscura {
 
 // One run of the helper: reads request.json and accepts only the fixed choices below. Any program of the person can write that file.
 public static class Job {
- static readonly string[] Logged={"connect","connectExit","disconnect","entry","firewall","dns","killswitch","obscura","privacy","speed"};
+ static readonly string[] Logged={"connect","connectExit","disconnect","entry","firewall","dns","killswitch","obscura","privacy","speed","site"};
  static readonly string[] Ends={"connected","disconnected","cancelled","error","leak","firewall","dns","killswitch","speed","obscura"};
  const string Codes="^[A-Za-z]{2}(,[A-Za-z]{2}){0,99}$",Loose=@"^\s*([A-Za-z]{2}([,; ]+[A-Za-z]{2})*)?\s*$";
  static string Checked(JsonNode q,string field,string form,string problem){string v=q.S(field);if(v!="" && !Regex.IsMatch(v,form,RegexOptions.Singleline) || v.EndsWith("\n"))throw new Exception(problem);return v;}
@@ -31,7 +31,7 @@ public static class Job {
    r.Hosts=Net.Hosts(Checked(q,"excludeHosts",@"\A[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}(,[A-Za-z0-9][A-Za-z0-9 ._&-]{0,39}){0,29}\z","Invalid hosting companies."));
    r.Separate=q.Is("separateCountries");r.Strict=q.Is("strictCountries");r.Owned=q.Is("ownedOnly");r.Privacy=q.Is("privacyMode");r.ClearRules=q.Is("clearRelayFilter");
    // Going back to a connection with all its own rules. Those of the profile in between do not count.
-   if(q.Is("ownRules"))r.Rules=new Rules();
+   if(q.Is("ownRules"))r.Rules=new Rules();r.Back=q.Is("ownRules") || q.Is("back");
    Prepare(e,r,only,deny,action=="connectExit");
   }
   if(profile!="")r=e.UseProfile(profile,r);
@@ -85,14 +85,20 @@ public static class Job {
    case "speed":e.SpeedTest();break;
    case "disconnect":
     int pause=0;if(q.S("minutes")!="" && (!Regex.IsMatch(q.S("minutes"),@"\A[0-9]{1,4}\z") || (pause=int.Parse(q.S("minutes")))<1 || pause>1440))throw new Exception("A pause takes 1 to 1440 minutes.");
-    e.Disconnect(pause);break;
+    e.Disconnect(pause,q.Is("signin"));break;
+   case "site":
+    string site=q.S("host");if(!Net.SiteName(site))throw new Exception("Enter a website, such as example.com.");
+    e.Status("start");var used=e.State();if(!used.On)throw new Exception("Connect first. Then Hopscura can try other exits.");
+    e.FindExit(Read(e,Automation.Connect(e.UsedProfile(used),"app")),site);break;
    case "entry":e.Status("start");e.NewEntry();break;
-   case "connectExit":
-    string id=q.S("exit");if(!Regex.IsMatch(id,@"\A[a-z0-9][a-z0-9-]{2,63}\z"))throw new Exception("Not an exit id: '"+id+"'.");
-    var one=Read(e,q);if(one.BothHops!="")one=e.UseBothHops(one);e.Status("start");e.CheckCancel();e.StartService();e.ConnectById(one,id);break;
-   case "connect":var r=Read(e,q);e.Status("start");e.RankAndAct(r,r.Where=="Local",r.Pick==""?"1":r.Pick);break;
+   case "connectExit":case "connect":Connect(e,q);break;
    default:throw new Exception("Unknown request '"+action+"'.");
   }
+ }
+ public static void Connect(Engine e,JsonNode q){
+  if(q.S("action")=="connect"){var r=Read(e,q);e.Status("start");e.RankAndAct(r,r.Where=="Local",r.Pick==""?"1":r.Pick);return;}
+  string id=q.S("exit");if(!Regex.IsMatch(id,@"\A[a-z0-9][a-z0-9-]{2,63}\z"))throw new Exception("Not an exit id: '"+id+"'.");
+  var one=Read(e,q);if(one.BothHops!="")one=e.UseBothHops(one);e.Status("start");e.CheckCancel();e.StartService();e.ConnectById(one,id);
  }
  public static int Run(Engine e){
   Files.Hold(e.Data);string at(string n)=>Path.Combine(e.Data,n);string request=at("request.json"),cancel=at("cancel"),status=at("status.json"),runFile=at("run.json"),log=at("last-run.log");
@@ -113,7 +119,7 @@ public static class Job {
     // The app may not have started this one, and shows what it does.
     if(Regex.IsMatch(action,@"\A[A-Za-z]{1,16}\z")){info["action"]=action;Files.WriteWhole(runFile,Js.Text(info));}
     if(Logged.Contains(action))e.LogRaw("action "+action);
-    e.Desktop=q.S("origin")=="desktop";Do(e,q);
+    e.Desktop=q.S("origin")!="";Do(e,q);              // Not from a key: the keys respect a disconnect that the app or the helper asked for.
    }catch(OperationCanceledException){e.SayCancelled();code=2;}
    catch(Exception x){problem=x;e.Say(x.Message,"bad");e.Status("error",("text",x.Message));code=1;}
    finally{
@@ -131,7 +137,7 @@ public static class Job {
  }
  // The timeline: what this run did, and what asked for it. Checks and speed tests change nothing, so they are left out.
  static void Note(Engine e,JsonNode q,JsonObject last,Exception problem){
-  string stage=last.S("stage");if(q==null || last.S("mode")=="speed" || !new[]{"connected","disconnected","cancelled","error","dns","killswitch","obscura"}.Contains(stage))return;
+  string stage=last.S("stage");if(q==null || last.S("mode")=="speed" || last.Is("stayed") || !new[]{"connected","disconnected","cancelled","error","dns","killswitch","obscura"}.Contains(stage))return;
   string why=q.S("why");if(!Regex.IsMatch(why,@"\A[a-z]{1,12}\z"))why=q.S("origin")=="desktop"?"app":q.S("origin")=="network"?"auto":"deck";
   var o=Js.Make(("why",why));
   // Nothing personal: a time or a number of hours, and of an error only that there was one. Its text can have a name, a country or an address in it.

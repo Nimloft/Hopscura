@@ -2,13 +2,22 @@
 
 ## Hopscura 1.8.0
 
-Pause the VPN for a while, choose a city or server, and let Hopscura move away from a slow exit. Also seven faults in 1.7.0 fixed, and six things made clearer. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+Pause the VPN for a while, choose a city or server, sign in to hotel Wi-Fi, and let Hopscura move away from a slow exit. Also seven faults in 1.7.0 fixed, and six things made clearer. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
 
 ### New
 
-- **Pause the VPN** for 5, 15 or 30 minutes or an hour, with the round button beside **Disconnect** on **Overview**, from the tray menu or from search. Hopscura then connects again by itself, with the profile or exit you had. **Connect** ends the pause early, and **Stay disconnected** keeps the VPN off. Programs use your normal connection during a pause, also with the kill switch on.
+- **Pause the VPN** for 5, 15 or 30 minutes, an hour or your own length, with the round button beside **Disconnect** on **Overview**, from the tray menu or from search. Hopscura then connects again by itself, with the profile or exit you had. **Connect** ends the pause early, **Add 15 minutes** makes it longer, and **Stay disconnected** keeps the VPN off. You get a notification a minute before the VPN comes back. Programs use your normal connection during a pause, also with the kill switch on.
 - **Choose a city or server.** Press the exit on **Overview** and choose **Choose a city or server…** for a list with a search field. **Ctrl+K** finds them too. A profile with **Choose exit countries** can also have cities, with or without countries.
 - **Move away from a slow exit.** Hopscura can change exit by itself when the connection stays SLOW or LOSS for a minute. It is off until you turn it on under **Automation → Programs and times**. It keeps to your profile, or to the city you chose yourself.
+- **Wi-Fi with a sign-in page.** Hopscura notices when a hotel or café network wants you to sign in, pauses the VPN if it is in the way, opens the page and connects again afterwards.
+- **Disconnect on networks you trust.** The VPN can turn off by itself when you get home. It is off until you turn it on under **Automation → Networks**.
+- **Never use a server.** Press the exit on **Overview** and choose **Never use this server**. **Profiles** has the list, and **Use again**.
+- **Find an exit that works for a site.** When the site check says that a site may refuse your exit, Hopscura can try up to five others and keep the first that loads it.
+- **Scheduled disconnects and pauses,** beside connecting and changing DNS.
+- **Favourite cities, with your own names.** Keep a city as well as a server, and call one Streaming with **Rename…**. Backups have them too.
+- **Pause and city commands.** `-Pause 15`, `-Resume` and `-City Amsterdam` in the terminal. On Linux you can give them a key in your desktop's settings. Windows has a new keyboard shortcut for a pause of 15 minutes.
+- **Account keys in the keyring on Linux.** Control D and NextDNS keys are encrypted there instead of in a plain file. Saved keys move the next time they are used.
+- **Checked downloads.** **Get version** downloads a new version from GitHub and checks it against its checksum before you install it.
 
 ### Clearer
 

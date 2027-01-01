@@ -23,7 +23,7 @@ partial class Desktop {
   Setting(app,"Connect when Hopscura starts","Uses the last profile, unless the VPN is on or a rule is in charge.",Value("ConnectOnStart")=="1",on=>Save("ConnectOnStart",on?1:0));
   Setting(app,"Close to tray","Closing the window keeps Hopscura running. Quit from the tray menu.",Value("CloseToTray")=="1",on=>Save("CloseToTray",on?1:0));
   app=Box(left);Text(app,"Notifications",17,White,true);Gap(app,5);
-  Setting(app,"Show notifications","For drops, failed checks, strict mode and DNS problems. Kill switch warnings always appear.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
+  Setting(app,"Show notifications","For drops, failed checks, strict mode and DNS problems. Kill switch warnings and the end of a pause always appear.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
   WarningCard(left);
   LookCard(right);
   app=Box(right);Text(app,"Updates and timeline",17,White,true);Gap(app,5);

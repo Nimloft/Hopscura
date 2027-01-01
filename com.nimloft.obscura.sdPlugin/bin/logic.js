@@ -96,7 +96,9 @@ function buildRequest(kind, settings = {}, extra = {}) {
       route.countries = only;
       route.exclude = exclude;
     }
-    return { action: 'connectExit', exit: extra.exit, ...route };
+    // Going back to an earlier exit. If the person blocked it since, the helper takes another one nearby.
+    const back = extra.back || ['Rollback','Pause ended','Recovery'].includes(extra.reason) ? { back: true } : {};
+    return { action: 'connectExit', exit: extra.exit, ...route, ...back };
   }
   return {
     action: 'connect', ...route,

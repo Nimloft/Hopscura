@@ -53,6 +53,10 @@ static class Fake {
  public static WebRequest Web(string url){throw new WebException("Offline");}
  public static WebClient Client(){throw new WebException("Offline");}
  public static IPAddress[] Lookup(string name){throw new WebException("Offline");}
+ // What is typed in a question with a text box. Null is Cancel. One that is refused counts as Cancel too, with the reason in the log.
+ public static string Typed,Pulls;
+ public static string Type(string title,Action<string> check){Did("type "+title);if(Typed==null)return null;try{check(Typed);}catch(Exception e){Did("refused "+e.Message);return null;}return Typed;}
+ public static string Pull(Action<int> percent){percent(50);if(Pulls==null)throw new Exception("Offline");return Pulls;}
  public static Action Asked;           // What happens while a question is open.
  public static int Choose(string message,string[] actions){if(Asked!=null)Asked();Did("ask "+message.Replace("\n"," ")+" ["+string.Join("|",actions)+"]");return Math.Min(Answer,actions.Length-1);}
 }
@@ -61,6 +65,7 @@ partial class Desktop {
  static readonly string[] Scenes={"connected","disconnected","blocked","setup","busy"};
  string scene;
  void Seed(){
+  Hopscura.Keyring.Writes=(n,k)=>false;Hopscura.Keyring.Reads=n=>"";Hopscura.Keyring.Drops=n=>{};Fake.Typed=Fake.Pulls=null;
   string hk="HKEY_CURRENT_USER\\"+HK,lm="HKEY_LOCAL_MACHINE\\"+HK;FakeKey.All.Clear();
   Action<string,string> put=(n,v)=>Fake.SetValue(hk,n,v);
   foreach(var n in new[]{"Travel","Work"})Fake.SetValue(hk+"\\Profiles",n,"{\"where\":\"Abroad\",\"countries\":\"\",\"exclude\":\"FR\",\"relay\":{\"only\":\"\",\"exclude\":\"FR\"},\"privacy\":true,\"test\":false}");
@@ -345,7 +350,7 @@ partial class Desktop {
   }
   if(Os.Win && scene=="connected")Place(want);
   Honest(want);
-  Eight(want,press,named);Clearer(want,press,named);Newest(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
+  Eight(want,press,named);Clearer(want,press,named);Newest(want,press,named);Ten(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
   // On or off, in words, in colour and on the button, on every page.
   {Fresh(0,0);string head=scene=="blocked"?"Internet blocked":scene=="disconnected"?"VPN is off":scene=="setup"?"Not set up yet":scene=="busy"?"Finding an exit…":"VPN is on",does=scene=="disconnected"?"Connect":scene=="setup"?"Set up helper":scene=="busy"?"Cancel":"Disconnect";
    want(link.Text==head,"The panel says "+link.Text+", not "+head);want(toggleText.Text==does && AutomationProperties.GetName(toggle)==does,"The large button says "+toggleText.Text+" and is called "+AutomationProperties.GetName(toggle)+", not "+does);
@@ -415,7 +420,7 @@ partial class Desktop {
   three(1);drop1("aaa");want(kept4()=="" && named("Undo")!=null,"Removing the only one");press("Undo");want(kept4()=="aaa","Putting the only one back: "+kept4());
   three(3);drop1("bbb");Open(1);Open(0);Lay();want(named("Undo")==null && kept4()=="aaa ccc","Undo stays after leaving the page");
   if(scene=="connected"){
-   three(3);drop1("bbb");press("Add this exit");want(named("Undo")==null && kept4()=="aaa ccc nl-ams-wg-006","Undo after adding another: "+kept4());
+   three(3);drop1("bbb");pressed++;Pick(addFavourite,"This server");want(named("Undo")==null && kept4()=="aaa ccc nl-ams-wg-006","Undo after adding another: "+kept4());
    // The list of profiles says which one the connection was made with, also when that changes while it is open.
    Func<string> inUse=()=>string.Join(" ",useTags.Where(t=>Shows(t.Value)).Select(t=>t.Key));
    Action<string,string> madeWith=(x,p)=>{Fake.SetValue(hkcu,"ActiveProfile","{\"exit\":\""+x+"\",\"profile\":\""+p+"\"}");UpdatePage();Lay();};
@@ -707,7 +712,7 @@ partial class Desktop {
    Save("Favourites",new[]{"aaa","bbb","ccc","ddd","nl-ams-wg-006"}.Select(x=>new Map{{"id","mullvad-"+x},{"server",x},{"city",x},{"country","NL"}}).ToArray());Open(0);Lay();
    Func<StackPanel,int> lines=p=>p.Children.OfType<Border>().Count();
    want(lines(placeList)==4 && lines(favouriteList)==4,"The lists show "+lines(placeList)+" profiles and "+lines(favouriteList)+" favourites");want(Under(placeList.Children[0]).OfType<TextBlock>().Any(t=>t.Text=="Zed"),"The profile that matters is not on top");
-   if(scene=="connected")want(Under(favouriteList.Children[0]).OfType<TextBlock>().Any(t=>t.Text=="In use") && !Shows(addFavourite),"The favourite in use is not on top, or can be added again");
+   if(scene=="connected")want(Under(favouriteList.Children[0]).OfType<TextBlock>().Any(t=>t.Text=="In use") && Choices(addFavourite)=="Add to favourites|Any server in Amsterdam","The favourite in use is not on top, or can be added again");
    press("Show all 8");want(lines(placeList)==8,"All profiles: "+lines(placeList));press("Show fewer");want(lines(placeList)==4,"Fewer profiles: "+lines(placeList));press("Show all 5");want(lines(favouriteList)==5,"All favourites: "+lines(favouriteList));
    want(Under(placeList).OfType<Button>().Count(b=>(AutomationProperties.GetName(b)??"").StartsWith("More for "))==4,"Not every profile has a menu");Pick(Under(placeList).OfType<Button>().First(b=>AutomationProperties.GetName(b)=="More for Zed"),"Edit");want(page==1 && editor!=null && editor.Name=="Zed","Edit opens "+Pages[page]);editor=null;
   }
@@ -721,12 +726,12 @@ partial class Desktop {
    foreach(double w in new[]{600.0,641,790})foreach(string far in new[]{"Amsterdam","Los Angeles"}){Fresh(0,0);state["city"]=far;UpdateOverview();hero.Width=w;for(int i=0;i<3;i++){Lay();Pump();}
     double left=cityA.TranslatePoint(new Point(0,0),hero).X,right=cityB.TranslatePoint(new Point(cityB.Bounds.Width,0),hero).X,go=toggle.TranslatePoint(new Point(0,0),hero).X;want(left>=link.TranslatePoint(new Point(link.Bounds.Width,0),hero).X && right<=go,"At "+w+" the route goes from "+left+" to "+right+", the button starts at "+go);want(w<641 || far!="Amsterdam" || exit.Bounds.Width>=70 && relay.Bounds.Width>=56,"At "+w+" the names are cut short: "+relay.Bounds.Width+" "+exit.Bounds.Width);}
    // What is behind the servers and the three dots.
-   Fresh(0,0);want(Choices(cityA)=="Entry server BRU-001|Hosted by DataPacket|Change entry|Entry server rules","The menu of the entry server: "+Choices(cityA));want(Choices(cityB).StartsWith("Exit server nl-ams-wg-006|") && Choices(cityB).EndsWith("|Change exit|Other server in Amsterdam|Choose a city or server…"),"The menu of the exit server: "+Choices(cityB));
+   Fresh(0,0);want(Choices(cityA)=="Entry server BRU-001|Hosted by DataPacket|Change entry|Entry server rules","The menu of the entry server: "+Choices(cityA));want(Choices(cityB).StartsWith("Exit server nl-ams-wg-006|") && Choices(cityB).EndsWith("|Change exit|Other server in Amsterdam|Choose a city or server…|Never use this server"),"The menu of the exit server: "+Choices(cityB));
    Fake.Answer=0;foreach(var (b0,item,does2) in new (Func<Button>,string,string)[]{(()=>cityA,ChangeEntry,"entry"),(()=>cityB,"Other server in Amsterdam","city"),(()=>cityB,ChangeExit,"connect")}){Fresh(0,0);Pick(b0(),item);var sent=File.Exists(F("request.json"))?Parse(File.ReadAllText(F("request.json"))):new Map();want(sent.Count>0,item+" asks for nothing: "+notice.Text);to.WriteLine("DID\t"+scene+"\tOverview\t"+item+"\t"+Json.Serialize(sent));}
    Fresh(0,0);Pick(cityA,"Entry server rules");want(page==5,"Entry server rules opens "+Pages[page]);
    Fresh(0,0);policy=Parse("{\"relay\":\"BRU-001\"}");Choices(cityA);want(Choices(cityA).Contains("Your rules always use this one") && !((ContextMenu)cityA.DataContext).Items.OfType<MenuItem>().First(m=>ChangeEntry.Equals(m.Header)).IsEnabled,"A chosen entry server can be changed: "+Choices(cityA));policy=new Map();
-   Fresh(0,0);var dots=Under(favouriteList).OfType<Button>().First(b=>AutomationProperties.GetName(b)=="More for ie-dub-wg-101");want(Choices(dots)=="Ireland|ie-dub-wg-101|Remove from favourites","The menu of a favourite: "+Choices(dots));Pick(dots,"Remove from favourites");want(Favourites().Count==0 && named("Undo")!=null,"Removing a favourite");press("Undo");want(Favourites().Count==1,"Undo of a favourite");
-   Fresh(0,0);want(Shows(addFavourite),"This exit cannot be added");press("Add this exit");want(Favourites().Count==2 && !Shows(addFavourite),"Adding this exit");
+   Fresh(0,0);var dots=Under(favouriteList).OfType<Button>().First(b=>AutomationProperties.GetName(b)=="More for ie-dub-wg-101");want(Choices(dots)=="Ireland|ie-dub-wg-101|Rename…|Remove from favourites|Never use this server","The menu of a favourite: "+Choices(dots));Pick(dots,"Remove from favourites");want(Favourites().Count==0 && named("Undo")!=null,"Removing a favourite");press("Undo");want(Favourites().Count==1,"Undo of a favourite");
+   Fresh(0,0);want(Shows(addFavourite),"This exit cannot be added");want(Choices(addFavourite)=="Add to favourites|This server|Any server in Amsterdam","What can be added: "+Choices(addFavourite));Pick(addFavourite,"This server");want(Favourites().Count==2,"Adding this exit");
    // A slow connection says so, with what can be done about it beside it.
    Fresh(0,0);want(!Shows(latencyNote) && !Shows(switchRoute),"A normal connection has a note");state["health"]="slow";UpdateOverview();Lay();want(Shows(routeCard) && Shows(switchRoute) && latencyNote.Text=="Slow","A slow connection does not offer another exit");
    // Beside the title there is only what is about to happen.

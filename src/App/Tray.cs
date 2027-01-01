@@ -20,22 +20,24 @@ partial class Desktop {
   menu.Add(new Forms.ToolStripMenuItem(TrayStatus().Replace("&","&&")){Enabled=false});
   menu.Add(new Forms.ToolStripSeparator());
   if(Held)menu.Add(Os.Win?KillOffTitle:"Disconnect",null,(o,e)=>FromTray(KillOff));
+  if(SignIn!="" && ready && !busy)menu.Add(SignTitle+"…",null,(o,e)=>FromTray(SignInNow));
   if(Offer!=null && !Held)menu.Add(OfferText(Offer).Replace("&","&&"),null,(o,e)=>FromTray(()=>Answer(true)));
   bool on=S(state,"state")=="connected",idle=ready && !busy && !installing;
   if(!ready)menu.Add(SetupState,null,(o,e)=>Restore());
   else if(busy)menu.Add("Cancel",null,(o,e)=>FromTray(CancelJob)).Enabled=Stoppable;
   else if(on || VpnActive){
    menu.Add("Disconnect",null,(o,e)=>FromTray(()=>Send(new Map{{"action","disconnect"}})));
-   if(on && !Held)Submenu(menu,"Pause the VPN",true,PauseTimes.Select(n=>new KeyValuePair<string,Action>("For "+PauseTime(n),()=>PauseVpn(n))),null);
+   if(on && !Held)Submenu(menu,"Pause the VPN",true,PauseTimes.Select(n=>new KeyValuePair<string,Action>("For "+PauseTime(n),()=>PauseVpn(n))).Concat(new[]{new KeyValuePair<string,Action>(OwnTitle,()=>{Restore();PauseOwn();})}),null);
    menu.Add(ChangeExit,null,(o,e)=>FromTray(NewExit)).Enabled=on;
    menu.Add(ChangeEntry,null,(o,e)=>FromTray(NewEntry)).Enabled=on && !busy && S(policy,"relay")=="";
    menu.Add(OtherServer().Replace("&","&&"),null,(o,e)=>FromTray(SwitchCity)).Enabled=on;
   }else{
    menu.Add(Paused?"Connect now":"Connect ("+Shown(LastProfile())+")",null,(o,e)=>FromTray(ConnectNow)).Enabled=idle && CanConnect;
+   if(Paused)menu.Add(AddTitle,null,(o,e)=>FromTray(PauseLonger)).Enabled=idle;
    if(Paused)menu.Add(StayOffTitle,null,(o,e)=>FromTray(StayOff)).Enabled=idle;
   }
   Submenu(menu,"Profiles",idle,new[]{Own()}.Concat(Names()).Select(n=>new KeyValuePair<string,Action>(n=="" || IsMine(n)?MineTitle:n,()=>{Remember(n);Connect(n,false,false);})),LastProfile()=="" || IsMine(LastProfile())?MineTitle:LastProfile());
-  Submenu(menu,"Favourites",idle,Favourites().Select(f=>new KeyValuePair<string,Action>(S(f,"city")+"  ·  "+S(f,"server"),()=>ConnectExit(f))),null);
+  Submenu(menu,"Favourites",idle,Favourites().Select(f=>new KeyValuePair<string,Action>(S(f,"name",S(f,"city"))+"  ·  "+(IsCity(f)?S(f,"name")==""?"any server":S(f,"city"):S(f,"server")),()=>ConnectExit(f))),null);
   string dnsNow=S(Dns,"health");
   if(on && dnsNow!="" && (S(Dns,"provider")!="obscura" || dnsNow=="paused"))menu.Add(dnsNow=="paused"?"Resume DNS filter":"Pause DNS filter for 5 minutes",null,(o,e)=>FromTray(()=>Send(new Map{{"action","dns"},{"mode",dnsNow=="paused"?"resume":"pause"},{"minutes",5}}))).Enabled=idle;
   menu.Add(new Forms.ToolStripSeparator());

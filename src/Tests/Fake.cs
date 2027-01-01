@@ -87,6 +87,9 @@ public sealed class FakePlatform:Platform {
  public override bool TunnelRoute(){return false;}
  public override Adapter Physical(){return Card;}
  public override string NetworkName(){return Network;}
+ public string Net1="";public override string Online(){return Net1;}
+ public Func<string,int> Code=e=>200;public List<string> Opened=new List<string>();       // What a site answers through an exit.
+ public override int SiteCode(string host,string from){Step("sample");Opened.Add(host+" "+Exit.S("id"));return Code(Exit.S("id"));}
  public override List<string> Programs(){return Running;}
  public override long[] Counters(){return Moved;}
  public override int[] Ping(string source,string[] targets,int timeoutMs,int parallel){if(Pinged==null)throw new Exception("No direct pings allowed.");return Pinged(targets);}

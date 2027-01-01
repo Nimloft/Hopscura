@@ -17,10 +17,11 @@ partial class Desktop {
  static bool ScheduleDns(string id){return id!="network" && Known(id);}
  static List<Map> SchedulesIn(string raw){
   return Rows(raw).Where(r=>Regex.IsMatch(S(r,"id"),@"\A[a-z0-9]{1,16}\z") && Regex.IsMatch(S(r,"time"),TimePattern) && Regex.IsMatch(S(r,"days"),@"\A[01]{7}\z")
-   && (S(r,"kind")=="connect"?S(r,"profile")=="" || Regex.IsMatch(S(r,"profile"),NamePattern):S(r,"kind")=="dns" && ScheduleDns(S(r,"provider"))))
+   && (S(r,"kind")=="connect"?S(r,"profile")=="" || Regex.IsMatch(S(r,"profile"),NamePattern):S(r,"kind")=="dns"?ScheduleDns(S(r,"provider")):S(r,"kind")=="disconnect" || (S(r,"kind")=="pause" && Num(r,"minutes")>=1 && Num(r,"minutes")<=MostPause)))
    .Take(20).Select(r=>{var x=new Map{{"id",S(r,"id")},{"time",S(r,"time")},{"days",S(r,"days")},{"kind",S(r,"kind")},{"on",!Equals(Val(r,"on"),false)}};
-    if(S(r,"kind")=="dns")x["provider"]=S(r,"provider");else x["profile"]=S(r,"profile");return x;}).ToList();
+    if(S(r,"kind")=="dns")x["provider"]=S(r,"provider");else if(S(r,"kind")=="connect")x["profile"]=S(r,"profile");else if(S(r,"kind")=="pause")x["minutes"]=(int)Num(r,"minutes");return x;}).ToList();
  }
+ static readonly string[] ScheduleKinds={"connect","dns","disconnect","pause"};
  static readonly string[] DayNames={"Mon","Tue","Wed","Thu","Fri","Sat","Sun"};
  static string DaysText(string days){
   return days=="1111111"?"Every day":days=="1111100"?"Weekdays":days=="0000011"?"Weekends":string.Join(", ",DayNames.Where((d,i)=>days[i]=='1'));
@@ -43,7 +44,8 @@ partial class Desktop {
   }
   if(first==null)return "";
   int days=(when.Date-now.Date).Days;
-  return (S(first,"kind")=="dns"?"DNS changes to "+NameOf(S(first,"provider")).Split(':')[0]:S(first,"profile")==""?"Connects":"Connects with "+S(first,"profile"))
+  string kind=S(first,"kind");
+  return (kind=="disconnect"?"Disconnects":kind=="pause"?"Pauses for "+PauseTime((int)Num(first,"minutes")):kind=="dns"?"DNS changes to "+NameOf(S(first,"provider")).Split(':')[0]:S(first,"profile")==""?"Connects":"Connects with "+S(first,"profile"))
    +(days==0?"":days==1?" tomorrow":" on "+when.ToString("dddd",System.Globalization.CultureInfo.InvariantCulture))+" at "+S(first,"time");
  }
  static string CleanTime(string text){
@@ -130,13 +132,13 @@ partial class Desktop {
   var box=Box(content);
   var head=Add(box,new DockPanel());var corner=Line(head);DockPanel.SetDock(corner,Dock.Right);
   Title(head,box,"Schedule","If the PC is asleep, a time missed by more than 10 minutes is skipped.");
-  Hint(box,(Os.Win?"Connects with a profile or changes DNS at a set time.":"Connects with a profile or changes DNS at a set time. Changing DNS asks for your password.")+" Connecting drops the current connection for a few seconds.");
+  Hint(box,"Connects, disconnects, pauses the VPN or changes DNS at a set time."+(Os.Win?"":" Changing DNS asks for your password.")+" Connecting drops the current connection for a few seconds.");
   Action close;var form=Form(box,"Add to schedule",out close,corner);
   var list=SchedulesIn(Value("Schedules"));
   Action store=()=>{Save("Schedules",list);Open(AutoPage);};
   var shown=list.OrderBy(x=>S(x,"time")).ToList();Action<Map> edit=null;
   foreach(var item in shown){
-   var s=item;UndoDrop(box,"Schedules",shown.IndexOf(s));string what=S(s,"kind")=="dns"?"DNS: "+NameOf(S(s,"provider")):"Connect: "+(S(s,"profile")==""?AnyExit:S(s,"profile"));
+   var s=item;UndoDrop(box,"Schedules",shown.IndexOf(s));string what=S(s,"kind")=="disconnect"?"Disconnect":S(s,"kind")=="pause"?"Pause for "+PauseTime((int)Num(s,"minutes")):S(s,"kind")=="dns"?"DNS: "+NameOf(S(s,"provider")):"Connect: "+(S(s,"profile")==""?AnyExit:S(s,"profile"));
    var buttons=Entry(box,S(s,"time")+"   "+what,DaysText(S(s,"days"))+(Yes(s,"on")?"":"  ·  Paused"));
    Named(WordOnly(Btn(buttons,"Edit",()=>edit(s))),"Edit "+S(s,"time"));
    Named(WordOnly(Btn(buttons,Yes(s,"on")?"Pause":"Resume",()=>{s["on"]=!Yes(s,"on");store();})),(Yes(s,"on")?"Pause ":"Resume ")+S(s,"time"));
@@ -145,11 +147,12 @@ partial class Desktop {
   UndoDrop(box,"Schedules",-1);
   var fields=Columns(form,3);
   var time=Input(Add(fields,new StackPanel()),"Time","08:30");time.MaxLength=5;
-  var a=Add(fields,new StackPanel());Label(a,"Do this");var kind=Named(Choice(a,new[]{"Connect with a profile","Change DNS"}),"Scheduled action");
-  var b=Add(fields,new StackPanel());Label(b,"Use");
+  var a=Add(fields,new StackPanel());Label(a,"Do this");var kind=Named(Choice(a,new[]{"Connect with a profile","Change DNS","Disconnect","Pause the VPN"}),"Scheduled action");
+  var b=Add(fields,new StackPanel());Label(b,"Use");var use=(TextBlock)b.Children[0];
   var profile=Named(Choice(b,new[]{AnyExit}.Concat(Names())),"Scheduled profile");var choose=Add(b,new StackPanel());DnsPick provider=null;
   Action<string> offer=id=>{choose.Children.Clear();provider=new DnsPick(choose,choose,id,"Scheduled DNS provider",false);};offer("obscura");
-  Action swap=()=>{profile.Visibility=kind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;choose.Visibility=kind.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;};
+  var length=Named(Add(b,new TextBox{Text="30",MaxLength=20,ToolTip=PauseSays}),"Length of the pause");
+  Action swap=()=>{use.Text=kind.SelectedIndex==3?"For (minutes, or such as 2h)":"Use";b.Visibility=kind.SelectedIndex==2?Visibility.Collapsed:Visibility.Visible;length.Visibility=kind.SelectedIndex==3?Visibility.Visible:Visibility.Collapsed;profile.Visibility=kind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;choose.Visibility=kind.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;};
   kind.SelectionChanged+=(o,e)=>swap();swap();
   Label(form,"Days");
   var days=Line(form);var picks=DayNames.Select(d=>{var c=Check(days,d,true);c.Style=(Style)window.FindResource("Pill");return c;}).ToArray();
@@ -158,20 +161,22 @@ partial class Desktop {
    string on=string.Concat(picks.Select(d=>d.IsChecked==true?"1":"0"));
    if(!on.Contains("1"))throw new Exception("Choose at least one day.");
    if(editing==null && list.Count>=20)throw new Exception("You can keep 20 schedules. Remove one first.");
-   var s=new Map{{"id",editing==null?Guid.NewGuid().ToString("N").Substring(0,8):S(editing,"id")},{"time",CleanTime(time.Text)},{"days",on},{"kind",kind.SelectedIndex==1?"dns":"connect"},{"on",editing==null || Yes(editing,"on")}};
+   var s=new Map{{"id",editing==null?Guid.NewGuid().ToString("N").Substring(0,8):S(editing,"id")},{"time",CleanTime(time.Text)},{"days",on},{"kind",ScheduleKinds[kind.SelectedIndex]},{"on",editing==null || Yes(editing,"on")}};
    if(kind.SelectedIndex==1){
     string id=provider.Id;
     if(Personal(id) && SavedId(id)=="")throw new Exception("Set this provider up under "+PathOf(DnsPage)+" first.");
     s["provider"]=id;
-   }else if(profile.SelectedIndex<0)throw new Exception("Choose a profile.");
+   }else if(kind.SelectedIndex==3)s["minutes"]=PauseLength(length.Text);
+   else if(kind.SelectedIndex==2){}
+   else if(profile.SelectedIndex<0)throw new Exception("Choose a profile.");
    else s["profile"]=profile.SelectedIndex==0?"":profile.SelectedItem.ToString();
    int at=editing==null?-1:list.IndexOf(editing);if(at>=0)list[at]=s;else list.Add(s);store();
   });
-  Action<string,string,int,int,string> fill=(when,which,what,who,dns)=>{time.Text=when;for(int i=0;i<7;i++)picks[i].IsChecked=which[i]=='1';kind.SelectedIndex=what;profile.SelectedIndex=who;offer(dns);swap();};
-  Btn(last,"Cancel",()=>{editing=null;fill("08:30","1111111",0,0,"obscura");add.Content="Save schedule";close();});
+  Action<string,string,int,int,string,string> fill=(when,which,what,who,dns,lasts)=>{length.Text=lasts;time.Text=when;for(int i=0;i<7;i++)picks[i].IsChecked=which[i]=='1';kind.SelectedIndex=what;profile.SelectedIndex=who;offer(dns);swap();};
+  Btn(last,"Cancel",()=>{editing=null;fill("08:30","1111111",0,0,"obscura","30");add.Content="Save schedule";close();});
   edit=s=>{
-   bool dns=S(s,"kind")=="dns";editing=s;add.Content="Save changes";
-   fill(S(s,"time"),S(s,"days"),dns?1:0,dns || S(s,"profile")==""?0:1+Array.FindIndex(Names(),n=>Same(n,S(s,"profile"))),dns?S(s,"provider"):"obscura");
+   bool dns=S(s,"kind")=="dns",pause=S(s,"kind")=="pause";editing=s;add.Content="Save changes";
+   fill(S(s,"time"),S(s,"days"),Array.IndexOf(ScheduleKinds,S(s,"kind")),S(s,"profile")==""?0:1+Array.FindIndex(Names(),n=>Same(n,S(s,"profile"))),dns?S(s,"provider"):"obscura",pause?S(s,"minutes"):"30");
    ((Action)form.Tag)();form.UpdateLayout();time.Focus();
   };
   ((FrameworkElement)add.Parent).Margin=new Thickness(0,16,0,0);
@@ -202,7 +207,7 @@ partial class Desktop {
  }
 
  // ---- Keyboard shortcuts, for the whole PC while the app runs
- static readonly string[] ShortcutIds={"connect","fresh","dns","city","entry"},ShortcutNames={"Connect or disconnect",ChangeExit,"Pause or resume the DNS filter","Other server in the same city",ChangeEntry};
+ static readonly string[] ShortcutIds={"connect","fresh","dns","city","entry","pause"},ShortcutNames={"Connect or disconnect",ChangeExit,"Pause or resume the DNS filter","Other server in the same city",ChangeEntry,"Pause the VPN for 15 minutes, or end the pause"};
  [DllImport("user32.dll",SetLastError=true)] static extern bool RegisterHotKey(IntPtr window,int id,uint modifiers,uint key);
  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window,int id);
  // "Ctrl+Alt+H" to what Windows wants. Null when it would get in the way of normal typing or copying.
@@ -252,12 +257,22 @@ partial class Desktop {
  // ---- Networks: connect by itself where the user has not said the network is trusted
  static List<string> Trusted(){try{return (Json.Deserialize<List<string>>(Value("TrustedNetworks"))??new List<string>()).Where(n=>!string.IsNullOrEmpty(n)).ToList();}catch{return new List<string>();}}
  Button trust,linkHere;
+ const string GuardTitle="When you join a network";
  void GuardCard(){
   var box=Box(content);
-  Text(box,"Protection on other networks",17,White,true);
+  Text(box,GuardTitle,17,White,true);
   Setting(box,"Connect automatically on networks I have not trusted","Once each time you join, with the profile you chose last or linked to it. Networks are recognised by name, and someone can copy a name you trust.",Value("NetworkGuard")=="1",on=>{
    if(on && Trusted().Count==0 && !Ask("Turn this on? No network is trusted yet, so Hopscura will also connect on "+S(state,"network","this one")+".","Turn on"))throw new Exception("Trust a network first, then turn this on.");
    Save("NetworkGuard",on?1:0);});
+  TrustedSwitch(box);
+ }
+ const string TrustOffTitle="Disconnect on networks I trust";
+ void TrustedSwitch(Panel box){
+  Setting(box,TrustOffTitle,"Turns the VPN off once each time you join one, unless a profile is linked to it. If you connect there yourself, it stays on.",Value("TrustedOff")=="1",on=>{
+   if(on && !Ask("Turn this on? On networks you trust, programs then use your normal connection, also with the kill switch on. Networks are recognised by name, and someone can copy a name you trust.","Turn on"))throw new Exception("Nothing was changed.");
+   // Where you are now does not count as joining.
+   using(var key=Registry.CurrentUser.OpenSubKey(HK,true))if(key!=null)key.DeleteValue("NetworkSeen",false);
+   Save("TrustedOff",on?1:0);});
  }
  void Trust(string network,bool on){
   if(network=="")throw new Exception("Wait for a network.");
@@ -274,7 +289,7 @@ partial class Desktop {
   if(all.Count==0 && dropped==null)Hint(box,"None yet. Link a profile to this network above, or trust it.");
   foreach(var name in all){
    var n=name;UndoDrop(box,"Networks",all.IndexOf(n));var link=linked.FirstOrDefault(x=>S(x,"network")==n);bool safe=trusted.Contains(n),here=n==S(state,"network");
-   var buttons=Entry(box,n+(link==null?"":"  →  "+S(link,"profile")),(here?"This network. ":"")+(safe?"Trusted. ":"")+(link==null?"Hopscura leaves the VPN as it is.":"The profile applies when this PC joins."));
+   var buttons=Entry(box,n+(link==null?"":"  →  "+S(link,"profile")),(here?"This network. ":"")+(safe?"Trusted. ":"")+(link==null?safe && Value("TrustedOff")=="1"?"The VPN turns off when this PC joins.":"Hopscura leaves the VPN as it is.":"The profile applies when this PC joins."));
    // Without a profile, no longer trusting it is the same as removing it.
    if(link!=null)Named(WordOnly(Btn(buttons,safe?"Stop trusting":"Trust",()=>Trust(n,!safe))),(safe?"Stop trusting ":"Trust ")+n);
    var remove=Btn(buttons,"Remove",()=>Drop("Networks","Removed "+n+(here && link!=null?". Undo can reconnect the VPN.":""),all.IndexOf(n),()=>{

@@ -30,7 +30,7 @@ partial class Desktop {
   (Os.Win?"Start with Windows|6|startup boot":"Start when you sign in|6|startup boot"),"Connect when Hopscura starts|6|automatic auto launch startup boot","Close to tray|6|minimise minimize background","Look|6|appearance theme dark light text size font zoom","Show the route map|6|map",
   "Check for updates|6|version","Show notifications|6|alerts","Obscura settings|12|post-quantum","Connection problems and extras|12|packet padding tcp tls tunnel small mtu hotel",(Os.Win?"Reach local networks behind your router|12":"Reach local networks outside the VPN|12")+"|lan local network access nas printer","WireGuard key|12|rotate daily change connection","Entry server|1|first hop relay pin choose","Only exit at servers Mullvad owns|1|owned rented hardware","Hosting companies to avoid for your exit|1|datapacket m247 provider datacentre exclude host",(Os.Win?"Official Obscura app|12|close quit hide tray subscription":"Your Obscura account|12|subscription"),"Slow connection warning|6|limit latency","Backup|13|export import restore","Diagnostics|13|bug report log","Remove Hopscura|13|uninstall delete",
   "Kill switch|5|block internet drop firewall protection page","Allowed entry servers|5|blocked rules firewall relay first hop country","Choose a provider|7|dns control d nextdns quad9 cloudflare adguard filter spread oblivious hide ip","DNS speed from your exit|7|benchmark","Obscura content blocking|7|ads trackers malware adult",
-  "Protection on other networks|2|wifi untrusted public trust","Your networks|2|trusted linked wifi","Profile for a program|8|app game","Schedule|8|time timer","Change exit regularly|8|rotate rotation",SlowTitle+"|8|slow latency loss automatic switch change exit","Keyboard shortcuts|6|hotkey keys",
+  GuardTitle+"|2|wifi untrusted public trust protection other networks",TrustOffTitle+"|2|home wifi trusted off automatic","Your networks|2|trusted linked wifi","Profile for a program|8|app game","Schedule|8|time timer","Change exit regularly|8|rotate rotation",SlowTitle+"|8|slow latency loss automatic switch change exit","Keyboard shortcuts|6|hotkey keys",
   "Privacy check|9|leak ipv6 dns test","Why won't a site load?|9|website blocked","Compare three routes|9|benchmark","Speed of this exit|9|download upload mbps","Last 7 days|4|summary week","Exits by time of day|4|hours","Keep a timeline|6|events log history"};
  List<Hit> Everything(){
   var all=new List<Hit>();Action<string,string,string,Action> add=(t,a,w,g)=>all.Add(new Hit{Title=t,About=a,Words=w,Go=g});
@@ -39,7 +39,8 @@ partial class Desktop {
   if(busy){if(Stoppable)add("Cancel",StageText(),"stop",CancelJob);}
   else if(!ready && !preview)add(SetupState,"Action","install connect start",Install);
   else if(on || VpnActive)add("Disconnect","Action","stop off",ToggleVpn);else add("Connect",Paused?"Ends the pause":"With "+Shown(LastProfile()),"start on resume",ToggleVpn);
-  if(Paused && !busy)add(StayOffTitle,"Ends the pause","stop off",StayOff);
+  if(Paused && !busy){add(StayOffTitle,"Ends the pause","stop off",StayOff);add(AddTitle,"Makes the pause longer","more extend",PauseLonger);}
+  if(SignIn!="" && !busy)add(SignTitle,"Action","hotel captive portal wifi page login",SignInNow);
   if(on){
    add(ChangeExit,"Action","find new switch server",NewExit);
    add(ChangeEntry,"Action","find new switch server relay first hop",NewEntry);
@@ -48,6 +49,7 @@ partial class Desktop {
    add("Test the speed of this exit","Action","download upload",()=>{Open(CheckPage);SpeedTest();});
    if(S(Dns,"provider")!="obscura" || S(Dns,"health")=="paused")add(S(Dns,"health")=="paused"?"Resume DNS filter":"Pause DNS filter for 5 minutes","Action","ads",()=>Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}}));
    foreach(int m in PauseTimes){int n=m;add("Pause the VPN for "+PauseTime(n),"Action","off disconnect stop timer resume",()=>PauseVpn(n));}
+   add("Pause the VPN for another length","Action","off disconnect stop timer minutes hours",PauseOwn);
   }
   add("Mini window","Action","small compact float",()=>ShowMini(true));
   add("Welcome guide","Action","start help setup",()=>{step=0;tasks=null;Open(WelcomePage);});
@@ -56,7 +58,13 @@ partial class Desktop {
   add("Connect with My settings","Route","",()=>{Remember(Own());Connect(Own(),false,false);});add("Edit My settings","Route","change route entry server",()=>{if(Open(1))EditProfile(Mine);});
   add("New profile for maximum privacy","Profile","preset strict trusted countries jurisdiction owned",()=>{if(Open(1))NewPrivate();});
   foreach(var name in Names()){var n=name;add("Connect with "+n,"Profile","",()=>{Remember(n);Connect(n,false,false);});add("Edit "+n,"Profile","change",()=>{if(Open(1))EditProfile(n);});}
-  foreach(var item in Favourites()){var f=item;add("Connect to "+S(f,"city")+", "+S(f,"server"),"Favourite",CountryName(S(f,"country")),()=>ConnectExit(f));}
+  // A city without a name is in the list of cities already.
+  foreach(var item in Favourites()){
+   var f=item;string name=S(f,"name");if(IsCity(f) && name=="")continue;
+   add("Connect to "+(name!=""?name:S(f,"city")+", "+S(f,"server")),"Favourite"+(name==""?"":"  ·  "+(IsCity(f)?S(f,"city"):S(f,"server"))),CountryName(S(f,"country"))+" "+S(f,"city"),()=>ConnectExit(f));
+  }
+  if(Blocked().Count>0)add(NeverTitle,PathOf(1),"block blocked avoid exit again",()=>{if(Open(1))Reveal(NeverTitle);});
+  if(on)add(NeverDo,"Action","block avoid bad exit",()=>NeverUse(ServerHere()));
   var rules=ChosenRules();string avoided=S(rules,"hosts");bool owned=Yes(rules,"owned");
   add("Connect to a server Mullvad owns","Fastest exit outside your country","owned hardware not rented",()=>Send(There("",S(rules,"exclude"),true)));
   foreach(var code in Served("exits").OrderBy(CountryName)){var c=code;add("Connect to "+CountryName(c),RouteGap("Countries",c,"",avoided,owned)==""?"Fastest exit there":owned?"No exits your settings allow":"Only at companies you avoid",c+" country",()=>Send(There(c,"",owned)));}

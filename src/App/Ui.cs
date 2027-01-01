@@ -43,14 +43,32 @@ partial class Desktop {
  // Text up to a blank line, or up to the first question mark, is the heading.
  int Choose(string message,bool danger,params string[] actions){
   int answer=-1;Button cancelIt;
-  var dialog=Plain(508);
-  bool over=window.IsVisible && window.WindowState!=WindowState.Minimized;
-  if(over)dialog.Owner=window;else{dialog.Topmost=true;dialog.ShowInTaskbar=true;}
-  dialog.WindowStartupLocation=over?WindowStartupLocation.CenterOwner:WindowStartupLocation.CenterScreen;
+  var dialog=Plain(508);Centre(dialog);
   var card=DialogCard(message,danger,actions,i=>{answer=i;dialog.Close();},out cancelIt);dialog.Content=card;Scale(card);
   if(danger)dialog.ContentRendered+=(o,e)=>cancelIt.Focus();
   dialog.MouseLeftButtonDown+=(o,e)=>dialog.DragMove();
   dialog.ShowDialog();return answer;
+ }
+ void Centre(Window dialog){
+  bool over=window.IsVisible && window.WindowState!=WindowState.Minimized;
+  if(over)dialog.Owner=window;else{dialog.Topmost=true;dialog.ShowInTaskbar=true;}
+  dialog.WindowStartupLocation=over?WindowStartupLocation.CenterOwner:WindowStartupLocation.CenterScreen;
+ }
+ // One line to type, or null for Cancel. "check" throws when it cannot be used, and then the question stays open.
+ string AskText(string title,string about,string value,string action,Action<string> check){
+  string typed=null;var dialog=Plain(440);Centre(dialog);TextBox field;
+  var card=TypeCard(title,about,value,action,check,t=>{typed=t;dialog.Close();},out field);dialog.Content=card;Scale(card);
+  dialog.ContentRendered+=(o,e)=>{field.Focus();field.SelectAll();};dialog.ShowDialog();return typed;
+ }
+ static Border TypeCard(string title,string about,string value,string action,Action<string> check,Action<string> done,out TextBox typed){
+  var body=new StackPanel();Text(body,title,18,White,true);Text(body,about,14,"#C9C5C2").Margin=new Thickness(0,10,0,12);
+  var field=typed=Named(Add(body,new TextBox{Text=value,MaxLength=60}),title);
+  var wrong=Text(body,"",13,Amber);wrong.Margin=new Thickness(0,8,0,0);wrong.Visibility=Visibility.Collapsed;
+  var row=Line(body);row.HorizontalAlignment=HorizontalAlignment.Right;row.Margin=new Thickness(0,20,0,0);
+  var cancel=Add(row,new Button{Content="Cancel",IsCancel=true,MinWidth=88});cancel.Click+=(o,e)=>done(null);
+  var go=Add(row,new Button{Content=action,MinWidth=88,Margin=new Thickness(9,0,0,0),IsDefault=true,Background=B("#FF6025"),Foreground=B("#180E0B")});
+  go.Click+=(o,e)=>{string t=field.Text.Trim();try{check(t);}catch(Exception x){wrong.Text=x.Message;wrong.Visibility=Visibility.Visible;field.Focus();return;}done(t);};
+  return new Border{Margin=new Thickness(24),Padding=new Thickness(24,22,24,20),CornerRadius=new CornerRadius(14),Background=B("#242426"),BorderBrush=B("#454447"),BorderThickness=new Thickness(1),Child=body,Effect=new DropShadowEffect{BlurRadius=24,ShadowDepth=4,Opacity=.55}};
  }
  static string[] Heading(string message){
   int blank=message.IndexOf("\n\n"),question=message.IndexOf('?');

@@ -11,6 +11,8 @@ hopscura-engine -Where Local -RankOnly
 hopscura-engine -Where International -ExitCountries DE,NL -Action 1
 hopscura-engine -Where International -ExcludeCountries US -Samples 3
 hopscura-engine -ExitId mullvad-nl-ams-wg-005
+hopscura-engine -City Amsterdam
+hopscura-engine -Pause 15
 hopscura-engine -LeakCheck
 hopscura-engine -Monitor -AutoSwitch
 ```
@@ -33,6 +35,7 @@ hopscura-engine -Monitor -AutoSwitch
 | `-RankOnly` | | Rank without Administrator rights; no connecting |
 | `-ExitCountries` | | Only exits in these countries, e.g. `DE,NL`. With `-Where International`, these may include your own |
 | `-ExcludeCountries` | | Never exits in these countries, e.g. `US,GB` |
+| `-City` | | Connect to a fast server in a city, by name or code, e.g. `Amsterdam` or `nl-ams`. More than one: `nl-ams,ie-dub`. If a name is in two countries, it lists the codes. With `-RankOnly` it only ranks them |
 | `-ExitId` | | Connect to this exit, as Obscura names it (e.g. `mullvad-nl-ams-wg-005`), and exit |
 | `-Status` | | Show the connection now |
 | `-ProfileName` | | Connect with a saved profile |
@@ -41,6 +44,8 @@ hopscura-engine -Monitor -AutoSwitch
 | `-NewEntry` | | Keep the exit and move to another entry server. Skips the ones just used until the next normal connection. Needs administrator rights |
 | `-EntryServer` | | Only this entry server, e.g. `BRU-001`. Stays until you choose another or use `-ClearRelayFilter` |
 | `-Disconnect` | | Disconnect Obscura and exit |
+| `-Pause` | | Disconnect for this many minutes (1-1440). The app or Stream Deck connects again after that, and has to be open for it. The command says so when neither is |
+| `-Resume` | | End a pause now and connect as before it |
 | `-LeakCheck` | | Check the exit, DNS and IPv6, then exit |
 | `-SpeedTest` | | Measure latency, download and upload on the current exit, then exit. Needs administrator rights |
 | `-CompareSpeed` | | With `-CompareRoutes`: also test download and upload, and keep the fastest download |
@@ -122,4 +127,4 @@ Any DNS other than Obscura's uses a scheduled task named **Hopscura DNS** runnin
 
 ## External services
 
-Ranking uses Obscura and Mullvad server lists. Standard ranking can send direct pings and look up the physical connection’s country through Cloudflare. Privacy Mode skips those pings and the physical country lookup. Tunnel probes and speed tests use Cloudflare. The speed test uploads random data. The privacy check uses test pages run by Mullvad and NextDNS, looks up a test address with your chosen DNS provider, and tries Cloudflare and Mullvad over IPv6. The site check opens the site you enter once through the VPN, and asks Cloudflare's DNS if your own has no answer. Session history, the timeline and measurements stay on the PC. A custom DNS provider receives your lookups. The DNS speed test looks up example.com with several providers. If you connect a Control D or NextDNS account, the app contacts `api.controld.com` or `api.nextdns.io` only when you ask it to list your endpoints or profiles. The update check contacts GitHub.
+Ranking uses Obscura and Mullvad server lists. Standard ranking can send direct pings and look up the physical connection’s country through Cloudflare. Privacy Mode skips those pings and the physical country lookup. Tunnel probes and speed tests use Cloudflare. The speed test uploads random data. The privacy check uses test pages run by Mullvad and NextDNS, looks up a test address with your chosen DNS provider, and tries Cloudflare and Mullvad over IPv6. The site check opens the site you enter once through the VPN, and asks Cloudflare's DNS if your own has no answer. **Find an exit that works** opens it once or twice through each exit it tries. **Sign in** on a Wi-Fi network opens a test page of Microsoft, or of GNOME on Linux, in your browser. Session history, the timeline and measurements stay on the PC. A custom DNS provider receives your lookups. The DNS speed test looks up example.com with several providers. If you connect a Control D or NextDNS account, the app contacts `api.controld.com` or `api.nextdns.io` only when you ask it to list your endpoints or profiles. The update check and the download of a new version contact GitHub.

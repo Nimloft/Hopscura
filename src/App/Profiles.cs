@@ -46,6 +46,7 @@ partial class Desktop {
    var route=Small(Text(words,RouteLine(p),13,Muted));route.Margin=new Thickness(0,1,0,0);route.ToolTip=route.Text;
    if(mine)route.ToolTip=route.Text+"\nUsed when no profile is chosen.";
   }
+  NeverCard();
   if(Names().Length==0)Hint(content,"No profiles of your own yet. A profile keeps a route and its options under a name, for a network, a program or a schedule.");
   ShowInUse();
  }

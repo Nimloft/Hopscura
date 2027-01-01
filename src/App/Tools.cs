@@ -35,7 +35,7 @@ partial class Desktop {
  }
 
  // ---- Backup
- static readonly string[] Switches={"ConnectOnStart","CloseToTray","CheckUpdates","Notifications","RouteMap","HourRanking","Timeline","SpeedCompare","NetworkGuard","SlowSwitch"};
+ static readonly string[] Switches={"ConnectOnStart","CloseToTray","CheckUpdates","Notifications","RouteMap","HourRanking","Timeline","SpeedCompare","NetworkGuard","SlowSwitch","TrustedOff"};
  static bool Codes(string s,bool required=false){return s==""?!required:Regex.IsMatch(s,@"\A[A-Za-z]{2}(,[A-Za-z]{2}){0,99}\z");}
  // Keeps only known fields with valid values. Null when the profile could not work.
  static Map CleanProfile(Map p){
@@ -68,9 +68,8 @@ partial class Desktop {
    if(clean==null)b.Skipped++;else b.Profiles[p.Key]=clean;
   }
   foreach(var f in Rows(Json.Serialize(Val(root,"favourites")))){
-   if(!Regex.IsMatch(S(f,"id"),@"\A[a-z0-9][a-z0-9-]{2,63}\z") || b.Favourites.Count>=12 || b.Favourites.Any(x=>S(x,"id")==S(f,"id"))){b.Skipped++;continue;}
-   var row=new Map{{"id",S(f,"id")}};
-   foreach(var k in new[]{"server","city","country"}){var v=S(f,k);row[k]=v.Length>60?v.Substring(0,60):v;}
+   var row=FavouritesIn(Json.Serialize(new[]{f})).FirstOrDefault();
+   if(row==null || b.Favourites.Count>=MostFavourites || b.Favourites.Any(x=>S(x,"id")==S(row,"id"))){b.Skipped++;continue;}
    b.Favourites.Add(row);
   }
   var s=Val(root,"settings") as Map??new Map();
@@ -87,12 +86,13 @@ partial class Desktop {
   Func<string,int> rows=k=>Rows(S(s,k)).Count;
   if(S(s,"AppProfiles")!=""){var list=AppRules(S(s,"AppProfiles"));b.Skipped+=rows("AppProfiles")-list.Count;b.Settings["AppProfiles"]=Json.Serialize(list);}
   if(S(s,"Schedules")!=""){var list=SchedulesIn(S(s,"Schedules"));b.Skipped+=rows("Schedules")-list.Count;b.Settings["Schedules"]=Json.Serialize(list);}
+  if(S(s,"BlockedExits")!=""){var list=BlockedIn(S(s,"BlockedExits"));b.Skipped+=rows("BlockedExits")-list.Count;b.Settings["BlockedExits"]=Json.Serialize(list);}
   if(S(s,"Hotkeys")!="")b.Settings["Hotkeys"]=Json.Serialize(Shortcuts(S(s,"Hotkeys")));
   return b;
  }
  static string BackupText(IEnumerable<KeyValuePair<string,Map>> profiles,List<Map> favourites,Func<string,string> setting){
   var p=new Map();foreach(var x in profiles)p[x.Key]=x.Value;
-  var s=new Map();foreach(var k in Switches.Concat(new[]{"SlowPercent","SlowExtraMs","AppProfiles","Schedules","Hotkeys","Theme","TextSize","RotateHours","KeyChange","DnsSpread"}))if(setting(k)!="")s[k]=setting(k);
+  var s=new Map();foreach(var k in Switches.Concat(new[]{"SlowPercent","SlowExtraMs","AppProfiles","Schedules","BlockedExits","Hotkeys","Theme","TextSize","RotateHours","KeyChange","DnsSpread"}))if(setting(k)!="")s[k]=setting(k);
   return Json.Serialize(new Map{{"app","Hopscura"},{"format",1},{"profiles",p},{"favourites",favourites},{"settings",s}});
  }
  void Export(){
@@ -113,11 +113,11 @@ partial class Desktop {
    +(replaced.Length>0?"\n\nThis replaces: "+string.Join(", ",replaced):"")+(S(b.Settings,"NetworkGuard")=="1" && Trusted().Count==0?"\n\nNo network is trusted here yet, so Hopscura will connect by itself on every network you join.":"")+(b.Skipped>0?"\n\n"+b.Skipped+" entries are not valid and will be skipped.":""),"Import"))return;
   foreach(var p in b.Profiles){Put(p.Key,Json.Serialize(p.Value));KeepRenames(p.Key,"");}
   var rows=Favourites();rows.AddRange(b.Favourites.Where(f=>!rows.Any(x=>S(x,"id")==S(f,"id"))));
-  int over=Math.Max(0,rows.Count-12);
-  Save("Favourites",rows.Take(12).ToList());
+  int over=Math.Max(0,rows.Count-MostFavourites);
+  Save("Favourites",rows.Take(MostFavourites).ToList());
   foreach(var s in b.Settings)Registry.SetValue(@"HKEY_CURRENT_USER\"+HK,s.Key,s.Value);
   ReadBunny();ApplyLook();var taken=ApplyShortcuts();
-  Open(BackupPage);Note("Backup imported."+(taken.Count>0?" "+string.Join(" and ",taken)+" could not be used, because another program has it.":"")+(over>0?" "+over+" favourites did not fit in the limit of 12.":""));
+  Open(BackupPage);Note("Backup imported."+(taken.Count>0?" "+string.Join(" and ",taken)+" could not be used, because another program has it.":"")+(over>0?" "+over+" favourites did not fit in the limit of "+MostFavourites+".":""));
  }
 
  // ---- Diagnostics

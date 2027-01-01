@@ -54,8 +54,10 @@ Run it in the folder you unpacked. It goes back to Obscura's DNS, unblocks every
 | **My network's DNS** | Not available. Obscura blocks DNS outside the VPN. |
 | Local networks | **Settings → Obscura** changes Obscura's own setting. |
 | Your country | Comes from your time zone. If that has no country, such as UTC, it is guessed from your language, and **Both hops outside my country** and **Private profile** do not work until you set a time zone. |
-| Control D and NextDNS account keys | Saved in a file that only your user can read. They are not encrypted. |
-| Keyboard shortcuts for the whole desktop | Not available. Those inside the window work. |
+| Control D and NextDNS account keys | Kept in your desktop's keyring, which is encrypted. A key saved by an earlier version moves there the next time it is used. Without a keyring, or if it refuses, the key stays in a file that only your user can read, unencrypted. **Protection → DNS** says which. |
+| Wi-Fi sign-in pages | Hopscura asks NetworkManager. Without it, or with its connectivity check turned off, it only offers **Sign in** when Obscura cannot connect on a network you just joined. |
+| A new version | Unpack the download, close Hopscura and run `sudo ./install.sh` in the new folder. |
+| Keyboard shortcuts for the whole desktop | Set them in your desktop's own keyboard settings, with a [terminal command](#terminal) such as `hopscura -Pause 15`. Those inside the window work. |
 
 The tray icon needs a desktop that shows them. Ubuntu does. Plain GNOME needs the AppIndicator extension.
 
@@ -77,6 +79,9 @@ If the provider or the relay stops, lookups fail until it is back. They never go
 ```sh
 hopscura -Status
 hopscura -Where International -ExitCountries NL,BE -Action 1
+hopscura -City Amsterdam
+hopscura -Pause 15
+hopscura -Resume
 hopscura -BothHops Abroad -CompareRoutes -SeparateCountries -StrictCountries
 hopscura -DnsAction set -DnsSpec '{"provider":"quad9"}'
 hopscura -DnsAction set -DnsSpec '{"provider":"obscura"}'

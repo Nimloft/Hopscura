@@ -50,7 +50,8 @@ partial class Desktop {
  void ExitMenu(){
   if(S(state,"state")!="connected"){PlanMenu(3);return;}
   Pop(cityB,new[]{"Exit server "+S(state,"server"),ExitNote(state)},new Act(ChangeExit,NewExit,NewExitTip(UsedProfile())),
-   new Act(OtherServer(),SwitchCity,"Moves to another server in "+S(state,"city","the city you are in")+". The connection drops for a few seconds."),new Act(PlaceTitle+"…",ChoosePlace));
+   new Act(OtherServer(),SwitchCity,"Moves to another server in "+S(state,"city","the city you are in")+". The connection drops for a few seconds."),new Act(PlaceTitle+"…",ChoosePlace),
+   new Act(NeverDo,()=>NeverUse(ServerHere()),"Moves to another exit, and skips this server from now on."));
  }
  // Before connecting, the profile decides.
  void PlanMenu(int part){
@@ -211,7 +212,7 @@ partial class Desktop {
   var askRow=Add(ask,new DockPanel());
   var askButtons=Line(askRow);DockPanel.SetDock(askButtons,Dock.Right);
   Btn(askButtons,"Switch",()=>Answer(true),true);Btn(askButtons,"Not now",()=>Answer(false)).Margin=new Thickness(0);
-  offerText=Text(askRow,"",15,White,true);
+  offerText=Text(askRow,"",15,White,true);SignCard();
   var port=Box(content,"#302320");portCard=(Border)port.Parent;
   var portRow=Add(port,new DockPanel());
   var portButtons=Line(portRow);DockPanel.SetDock(portButtons,Dock.Right);
@@ -242,13 +243,7 @@ partial class Desktop {
   Text(heading(routes),"Profiles",13,Muted,true);
   placeList=Add(routes,new StackPanel());placeLook=null;allPlaces=allFavourites=false;
   var top2=heading(saved);
-  addFavourite=Bare(Btn(top2,"Add this exit",()=>{
-   var rows=Favourites();
-   if(rows.Count>=12)throw new Exception("You can keep 12 favourites. Remove one first.");
-   if(S(state,"exit")=="" || rows.Any(f=>S(f,"id")==S(state,"exit")))return;
-   rows.Add(new Map{{"id",S(state,"exit")},{"server",S(state,"server")},{"city",S(state,"city")},{"country",S(state,"country")}});
-   Save("Favourites",rows);removed=null;UpdateFavourites();
-  }),"Add this exit to favourites");addFavourite.MinHeight=30;addFavourite.Foreground=B("#FF946C");DockPanel.SetDock(addFavourite,Dock.Right);
+  addFavourite=Bare(Btn(top2,"Add this exit",AddMenu),"Add this exit to favourites");addFavourite.MinHeight=30;addFavourite.Foreground=B("#FF946C");DockPanel.SetDock(addFavourite,Dock.Right);
   Text(top2,"Favourites",13,Muted,true);
   favouriteList=Add(saved,new StackPanel());favouriteLook=null;removed=null;
   filterRow=Add(where,new DockPanel{Margin=new Thickness(21,14,0,0)});
@@ -416,11 +411,6 @@ partial class Desktop {
   var m=Regex.Match(exit,"^([a-z]{2}-[a-z]{3})-(.*?)([0-9]+)$");var to=m.Success?PlaceOf(m.Groups[1].Value):null;
   return to==null?exit:to.Name+(exits.Any(e=>e!=exit && e.StartsWith(m.Groups[1].Value+"-"))?" "+m.Groups[3].Value:"");
  }
- // The number tells two servers in one city apart.
- static string FavouriteTitle(Map f,List<Map> all){
-  var number=Regex.Match(S(f,"server"),"[0-9]+$");
-  return S(f,"city")+(number.Success && all.Count(x=>S(x,"city")==S(f,"city") && S(x,"country")==S(f,"country"))>1?"  ·  "+number.Value:"");
- }
  // The favourite removed last can be put back where it was, until this page is left or the list changes again.
  Map removed;int removedAt,removedRow;
  void RemoveFavourite(Map f){
@@ -430,37 +420,37 @@ partial class Desktop {
  }
  void PutBack(){
   var rows=Favourites();var f=removed;removed=null;
-  if(f!=null && rows.Count<12 && !rows.Any(x=>S(x,"id")==S(f,"id"))){rows.Insert(Math.Min(removedAt,rows.Count),f);Save("Favourites",rows);}
+  if(f!=null && rows.Count<MostFavourites && !rows.Any(x=>S(x,"id")==S(f,"id"))){rows.Insert(Math.Min(removedAt,rows.Count),f);Save("Favourites",rows);}
   UpdateFavourites();
  }
  Button undoRemove;
  void UndoRow(){
   var line=Place(favouriteList,false);var right=Line(line);DockPanel.SetDock(right,Dock.Right);
-  undoRemove=Soft(Btn(right,"Undo",PutBack),"Put "+S(removed,"server")+" back");undoRemove.Margin=new Thickness(0);
-  var says=Text(line,"Removed "+S(removed,"city"),14,Muted);says.VerticalAlignment=VerticalAlignment.Center;says.ToolTip=S(removed,"server");
+  undoRemove=Soft(Btn(right,"Undo",PutBack),"Put "+S(removed,"server",S(removed,"city"))+" back");undoRemove.Margin=new Thickness(0);
+  var says=Text(line,"Removed "+S(removed,"name",S(removed,"city")),14,Muted);says.VerticalAlignment=VerticalAlignment.Center;says.ToolTip=FavouriteDetail(removed);
  }
  // The one in use first, then as they were added.
- List<Map> FavouriteOrder(List<Map> rows){string now=S(state,"state")=="connected"?S(state,"exit"):"";return rows.OrderByDescending(f=>now!="" && S(f,"id")==now).ToList();}
+ List<Map> FavouriteOrder(List<Map> rows){return rows.OrderByDescending(f=>FavouriteNow(f,rows)).ToList();}
  void UpdateFavourites(){
   bool on=S(state,"state")=="connected";
   var rows=Favourites();string now=on?S(state,"exit"):"";
   bool known=rows.Any(f=>S(f,"id")==now);
-  addFavourite.Visibility=on && now!="" && !known && !(busy && !Quiet)?Visibility.Visible:Visibility.Collapsed;
-  string look=string.Join(",",rows.Select(f=>S(f,"id")))+"|"+now+"|"+busy+ready+allFavourites+"|"+S(removed,"id");
+  addFavourite.Visibility=on && now!="" && (!known || (CityNow()!="" && !Kept(CityNow()))) && !(busy && !Quiet)?Visibility.Visible:Visibility.Collapsed;
+  string look=string.Join(",",rows.Select(f=>S(f,"id")+"="+S(f,"name")))+"|"+now+"|"+CityNow()+"|"+busy+ready+allFavourites+"|"+S(removed,"id");
   if(look==favouriteLook)return;                      // Rebuilding every second would drop the keyboard focus.
   favouriteLook=look;favouriteList.Children.Clear();undoRemove=null;
   if(rows.Count==0 && removed!=null){UndoRow();return;}
-  if(rows.Count==0){Hint(favouriteList,"Connect to an exit you like, then choose Add this exit to keep it here.");return;}
+  if(rows.Count==0){Hint(favouriteList,"Connect to an exit you like, then choose Add this exit to keep it or its city here.");return;}
   var order=FavouriteOrder(rows);int row=0;
   foreach(var item in allFavourites?order:order.Take(FewPlaces)){
    if(removed!=null && undoRemove==null && row++==removedRow)UndoRow();
-   var f=item;bool here=S(f,"id")==now;
+   var f=item;bool here=FavouriteNow(f,rows),city=IsCity(f);string called=city?S(f,"city"):S(f,"server");
    var line=Place(favouriteList,here);string land=CountryName(S(f,"country"));
    var right=Line(line);DockPanel.SetDock(right,Dock.Right);
-   if(here)Here(right,"You are connected to this exit.");else Go(right,"Connect","Connect to "+S(f,"server"),()=>ConnectExit(f));
-   Dots(right,"More for "+S(f,"server"),new[]{land,S(f,"server")},new Act("Remove from favourites",()=>RemoveFavourite(f)));
+   if(here)Here(right,city?"You are connected to this city.":"You are connected to this exit.");else Go(right,"Connect","Connect to "+called,()=>ConnectExit(f));
+   Dots(right,"More for "+called,new[]{land,FavouriteDetail(f)},new[]{new Act("Rename…",()=>RenameFavourite(f)),new Act("Remove from favourites",()=>RemoveFavourite(f))}.Concat(city?new Act[0]:new[]{new Act(NeverDo,()=>NeverUse(f))}).ToArray());
    Add(line,new FlagMark(27){Text=S(f,"country"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)});
-   var place=Small(Text(line,FavouriteTitle(f,rows),14,White,true));place.Margin=new Thickness(0,0,8,1);place.ToolTip=S(f,"city")+", "+land+"\n"+S(f,"server");
+   var place=Small(Text(line,FavouriteTitle(f,rows),14,White,true));place.Margin=new Thickness(0,0,8,1);place.ToolTip=S(f,"city")+", "+land+"\n"+FavouriteDetail(f);
   }
   if(removed!=null && undoRemove==null)UndoRow();
   if(rows.Count>FewPlaces)MoreRow(favouriteList,rows.Count,allFavourites,()=>{allFavourites=!allFavourites;UpdateFavourites();});
@@ -532,6 +522,7 @@ partial class Desktop {
   // Not while the internet is blocked: getting it back comes first.
   offerCard.Visibility=Offer!=null && !Held && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   if(Offer!=null)offerText.Text=OfferText(Offer);
+  signCard.Visibility=SignIn!="" && offerCard.Visibility!=Visibility.Visible && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;if(SignIn!="")signText.Text=SignText();
   portCard.Visibility=Port53(state,portHidden) && !busy && !installingNow?Visibility.Visible:Visibility.Collapsed;
   // One question at a time, and not where it cannot be used: with your network's own DNS.
   killTip.Visibility=TipKill(state,Value("KillTip")) && !busy && !installingNow && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible?Visibility.Visible:Visibility.Collapsed;

@@ -86,7 +86,7 @@ public sealed partial class Engine {
  string Detour(ObscuraState now){
   if(!P.OwnKillSwitch || now.State=="disconnected" || now.ExitId=="")return "";
   try{
-   var all=Catalog(Api+"/exits2","exits").Rows("exits").Where(x=>x.S("id")!=now.ExitId && x.S("country_code").Equals(now.ExitCountry,StringComparison.OrdinalIgnoreCase)).ToList();
+   var all=Catalog(Api+"/exits2","exits").Rows("exits").Where(x=>x.S("id")!=now.ExitId && !Never().Contains(x.S("id")) && x.S("country_code").Equals(now.ExitCountry,StringComparison.OrdinalIgnoreCase)).ToList();
    return (all.FirstOrDefault(x=>x.S("city_code")==now.ExitCityCode)??all.FirstOrDefault()).S("id");
   }catch(Exception e) when(!(e is OperationCanceledException)){return "";}
  }
@@ -96,14 +96,17 @@ public sealed partial class Engine {
   SetTunnel(null,false);WaitOff();
  }
  // minutes: pause for that long. The monitor connects again after it (Automation.Resume), also when this process ends halfway.
- public void Disconnect(int minutes=0){
+ // signin: for the sign-in page of a Wi-Fi network. Obscura cannot get through before that, so there is often no connection to pause yet.
+ public void Disconnect(int minutes=0,bool signin=false){
   // Nothing about a pause may get in the way of disconnecting.
   if(minutes==0)try{User.Delete(PauseName);}catch(Exception){}
   else{
    if(minutes<1 || minutes>1440)throw new Exception("A pause takes 1 to 1440 minutes.");
-   var now=State();if(!now.On)throw new Exception("Connect first. Then the VPN can be paused.");
-   string made=MadeWith(now);var job=made==""?SameAgain(now):null;if(job==null)job=Automation.Connect(made,"pause");job["why"]="pause";
-   User.Set(PauseName,Js.Make(("until",P.Unix+60000L*minutes),("minutes",minutes),("job",job)));
+   var now=State();if(!now.On && !signin)throw new Exception("Connect first. Then the VPN can be paused.");
+   // Without a connection: the profile of the last one.
+   string made=now.On?MadeWith(now):ProfileNow(User.Object("ActiveProfile").S("profile"));if(!now.On && (made=="" || !Profiles.Has(made)))made=LastProfile();
+   var job=made=="" && now.On?SameAgain(now):null;if(job==null)job=Automation.Connect(made,"pause");job["why"]="pause";
+   var pause=Js.Make(("until",P.Unix+60000L*minutes),("minutes",minutes),("job",job));if(signin){pause["signin"]=true;pause["from"]=P.Unix;}User.Set(PauseName,pause);
    // Not disconnected, so nothing is paused.
    try{Disconnected(minutes);}catch(Exception){var s=TryState();if(s!=null && s.State!="disconnected")User.Delete(PauseName);throw;}
    return;
@@ -111,6 +114,28 @@ public sealed partial class Engine {
   Disconnected(0);
  }
  public const string PauseName="VpnPause";
+ // For the terminal: connect as before the pause, now.
+ public void EndPause(){
+  var job=User.Object(PauseName).O("job");if(Automation.PausedUntil(this)==0 || (job.S("action")!="connect" && job.S("action")!="connectExit"))throw new Exception("The VPN is not paused.");
+  var s=TryState();if(s!=null && s.On){User.Delete(PauseName);throw new Exception("The VPN is on already.");}
+  Job.Connect(this,Automation.Back(this,job));
+ }
+ // Whether the app or Stream Deck runs. Only then does a pause end by itself.
+ public bool Watched(){return Math.Abs(P.Unix-Js.Object(Files.TryRead(InData("state.json"))).L("time"))<15000;}
+ // Names or codes of cities, to codes. A name can be in two countries, and some have a comma in them.
+ public List<string> CityCodes(string typed){
+  var all=Catalog(Api+"/exits2","exits").Rows("exits").Select(x=>(Key:Route.City(x.S("country_code"),x.S("city_code")),Name:x.S("city_name"),Land:x.S("country_code").ToUpperInvariant())).Distinct().ToList();
+  Func<string,List<string>> find=word=>{
+   var hit=all.Where(c=>c.Key.Equals(word,StringComparison.OrdinalIgnoreCase)).ToList();if(hit.Count==0)hit=all.Where(c=>c.Name.Equals(word,StringComparison.OrdinalIgnoreCase)).ToList();
+   if(hit.Count==0)hit=all.Where(c=>c.Name.Split(',')[0].Equals(word,StringComparison.OrdinalIgnoreCase)).ToList();
+   var keys=hit.Select(c=>c.Key).Distinct().ToList();if(keys.Count>1)throw new Exception("There is more than one "+word+": "+string.Join(", ",hit.Select(c=>c.Key+" ("+Countries.Name(c.Land)+")").Distinct())+". Use the code.");
+   return keys;
+  };
+  var whole=find(typed.Trim());if(whole.Count>0)return whole;
+  var codes=new List<string>();
+  foreach(var word in typed.Split(',').Select(x=>x.Trim()).Where(x=>x!="")){var one=find(word);if(one.Count==0)throw new Exception("Obscura has no exit in '"+word+"'. Use the name or code of a city, such as Amsterdam or nl-ams.");if(!codes.Contains(one[0]))codes.Add(one[0]);}
+  if(codes.Count==0)throw new Exception("Use the name or code of a city, such as Amsterdam or nl-ams.");return codes;
+ }
  void Disconnected(int minutes){
   Status("disconnecting");
   try{SetTunnel(null,false);WaitOff();}
@@ -238,7 +263,16 @@ public sealed partial class Engine {
   if(!Regex.IsMatch(id??"",IdPattern))throw new Exception("'"+id+"' is not an Obscura exit id, e.g. mullvad-nl-ams-wg-005.");
   var r=from;bool companies=r.Hosts.Count>0 || r.Owned;
   if(companies)ReadAhead(Api+"/exits2",MullvadApi);else ReadAhead(Api+"/exits2");
-  var x=Catalog(Api+"/exits2","exits").Rows("exits").FirstOrDefault(e=>e.S("id")==id);if(x==null)throw new Exception("Obscura has no exit "+id+".");
+  var all=Catalog(Api+"/exits2","exits").Rows("exits");var x=all.FirstOrDefault(e=>e.S("id")==id);if(x==null)throw new Exception("Obscura has no exit "+id+".");
+  var never=Never();
+  if(never.Contains(id)){
+   if(!r.Back)throw new Exception("You chose never to use "+x.S("provider_id")+". Allow it again under Profiles, or choose another server.");
+   // Going back to it after a pause or a program. Staying offline would be worse than another server nearby.
+   var ok=companies?Catalog(MullvadApi,"mullvad").O("wireguard").Rows("relays").Where(m=>(!r.Owned || m.Is("owned")) && (r.Hosts.Count==0 || (m.S("provider")!="" && !r.Hosts.Contains(m.S("provider"),StringComparer.OrdinalIgnoreCase)))).Select(m=>m.S("hostname")).ToHashSet():null;
+   var near=all.Where(o=>!never.Contains(o.S("id")) && o.S("country_code").Equals(x.S("country_code"),StringComparison.OrdinalIgnoreCase) && (ok==null || ok.Contains(o.S("provider_id")))).OrderBy(o=>o.S("city_code")==x.S("city_code")?0:1).FirstOrDefault();
+   if(near==null)throw new Exception("You chose never to use "+x.S("provider_id")+", and no other server in "+Countries.Name(x.S("country_code").ToUpperInvariant())+" fits. Choose a new route.");
+   x=near;id=x.S("id");Say("Skipping a server you chose never to use. Going to "+x.S("provider_id")+" instead.");
+  }
   string code=x.S("country_code").ToUpperInvariant();
   if(r.InheritedCountry!="" && code!=r.InheritedCountry.ToUpperInvariant())throw new Exception("Strict mode blocked exit outside "+r.InheritedCountry+". Choose a new route first.");
   Func<bool> elsewhere=()=>(r.ProfileName!="" || r.Where!="") && r.BothHops=="" && !r.Chosen && (code==r.HomeCode.ToUpperInvariant())!=(r.Where=="Local");
@@ -305,6 +339,7 @@ public sealed partial class Engine {
  // Obscura's own last exit, as its app connects.
  public void ConnectLast(){
   StartService();rulesReady=false;rulesBefore=null;R=new Route{Rules=NextRules()};var was=Keep();ObscuraState now;
+  if(Never().Contains(IdIn(was.Selector)))throw new Exception("You chose never to use your last exit. Choose another one.");
   try{SetTunnel(was.Selector?.DeepClone(),true);now=WaitOn(null);}
   catch(OperationCanceledException){
    // Obscura goes on connecting until it is told to stop.
@@ -394,6 +429,57 @@ public sealed partial class Engine {
    Warn("Test stopped before finishing. Restoring your previous Obscura connection...");Undo(was);string left=UndoProblem(was);
    if(left!="")throw new Exception(e.Message+" "+left);if(!otherExit || e is OperationCanceledException)throw;
    otherExit=false;throw new Exception(e.Message+" "+Elsewhere,e);
+  }
+ }
+
+ // ---- Servers the person never wants to use. Only Hopscura knows this: Obscura's own app can still choose one.
+ public HashSet<string> Never(){return User.Rows("BlockedExits").Take(50).Select(x=>x.S("id")).Where(x=>Regex.IsMatch(x,IdPattern)).ToHashSet();}
+
+ // ---- Another exit for a site that refuses this one
+ // 0 is no answer. A site that turns VPNs away mostly says 403, 429 or 451, and a wall in front of a site 5xx.
+ public static bool Loads(int code){return code>0 && code<500 && code!=403 && code!=429 && code!=451;}
+ bool SiteLoads(string host){
+  // Right after connecting, the first lookup can fail.
+  for(int i=0;i<2;i++){CheckCancel();int code=P.SiteCode(host,P.TunnelSource());if(code!=0)return Loads(code);P.Sleep(700);}
+  return false;
+ }
+ // Up to five, as different as possible: another company first, then another city. Sites mostly refuse a whole company.
+ public static List<Ranked> Varied(List<Ranked> rows,string current,int most=5){
+  var left=rows.Where(x=>x.Exit.Id!=current).ToList();var picked=new List<Ranked>();
+  while(left.Count>0 && picked.Count<most){
+   var next=left.OrderBy(x=>picked.Count(p=>p.Exit.Host==x.Exit.Host)).ThenBy(x=>picked.Count(p=>p.Exit.Code==x.Exit.Code && p.Exit.City==x.Exit.City)).First();picked.Add(next);left.Remove(next);
+  }
+  return picked;
+ }
+ // Tries the exit in use, and then others within the same profile. Keeps the first that loads the site, or goes back to where it was.
+ // The name of the site goes nowhere but to the site: not into the log, the timeline or the progress.
+ public void FindExit(Route from,string host){
+  var r=from.Copy();var at=State();if(!at.On)throw new Exception("Connect first. Then Hopscura can try other exits.");
+  Status("lists");Say("Trying the site through the exit in use...");
+  if(SiteLoads(host)){
+   Say("It loads through the exit you have.","good");
+   Status("connected",("site",true),("stayed",true),("tried",0),("exit",at.ExitId),("server",at.Server),("city",at.ExitCity),("country",at.ExitCountry.ToUpperInvariant()));return;
+  }
+  // No direct pings, and enough of them to choose different ones from.
+  r.Privacy=true;r.Learned=true;r.Top=60;r.MaxPerCity=2;if(r.ProfileName!="" || r.BothHops!="" || !r.Strict)r.InheritedCountry="";
+  bool local=r.Where=="Local";if(r.BothHops!=""){r=UseBothHops(r);local=false;}
+  var rows=Varied(Rank(r,local).Best,at.ExitId);if(rows.Count==0)throw new Exception("Your profile has no other exit to try. Your connection has not changed.");
+  CheckCancel();R=r;rulesReady=false;rulesBefore=null;var was=Keep();bool done=false;
+  try{
+   for(int i=0;i<rows.Count;i++){
+    CheckCancel();var x=rows[i].Exit;Say("["+(i+1)+"/"+rows.Count+"] "+x.Name+" ("+x.City+")","warn");
+    Status("test",("site",true),("visit",i+1),("of",rows.Count),("server",x.Name),("city",x.City));
+    ObscuraState s;try{s=ConnectTo(x.Id,x.Code,8);}catch(Exception e) when(!(e is OperationCanceledException)){Warn("  "+e.Message);continue;}
+    if(!SiteLoads(host)){Say("  The site does not load here.");continue;}
+    CheckCancel();done=true;string kill=Finish(x.Id),dns=UseProfileDns();Say("It loads through "+x.Name+" ("+x.City+").","good");
+    Status("connected",("site",true),("tried",i+1),("killError",kill),("exit",x.Id),("server",x.Name),("city",x.City),("country",x.Code),("dnsError",dns));return;
+   }
+   throw new Exception("The site did not load through "+(rows.Count==1?"the other exit":"any of "+rows.Count+" other exits")+".");
+  }catch(Exception e){
+   if(done)throw;
+   Warn("Going back to your earlier connection...");Undo(was);string left=UndoProblem(was);
+   if(left!="")throw new Exception(e.Message+" "+left);if(e is OperationCanceledException)throw;
+   bool other=otherExit;otherExit=false;throw new Exception(e.Message+" "+(other?Elsewhere:"Your earlier connection is back."),e);
   }
  }
 }

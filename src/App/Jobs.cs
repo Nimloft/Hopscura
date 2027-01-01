@@ -17,28 +17,24 @@ partial class Desktop {
  // Asks GitHub for the latest release when the app opens and once a day after that. It only tells the user.
  const string Releases="Nimloft/Hopscura/releases/latest";
  long nextUpdateCheck;
- static string NewerRelease(string json,Version current){
-  var m=Regex.Match(S(Parse(json),"tag_name"),@"^v?(\d+\.\d+\.\d+)$");
-  if(!m.Success)return null;
-  return new Version(m.Groups[1].Value)>new Version(current.Major,current.Minor,current.Build)?m.Groups[1].Value:null;
- }
+ static string NewerRelease(string json,Version current){var r=Hopscura.Release.Of(json,current,Os.Win);return r==null?null:r.Version;}
  void CheckForUpdate(){
   if(preview || Value("CheckUpdates")=="0" || Now<nextUpdateCheck)return;
   nextUpdateCheck=Now+3600000;                           // Without an answer, ask again in an hour.
   var current=Assembly.GetExecutingAssembly().GetName().Version;
   Task.Run(()=>{
-   string found=null;bool answered=false;
+   Hopscura.Release found=null;bool answered=false;
    try{
     ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
     using(var web=new WebClient()){
      web.Headers["User-Agent"]="Hopscura";web.Headers["Accept"]="application/vnd.github+json";
-     found=NewerRelease(web.DownloadString("https://api.github.com/repos/"+Releases),current);answered=true;
+     found=Hopscura.Release.Of(web.DownloadString("https://api.github.com/repos/"+Releases),current,Os.Win);answered=true;
     }
    }catch{}
    if(!answered)return;
    window.Dispatcher.BeginInvoke(new Action(()=>{
     nextUpdateCheck=Now+86400000;if(found==null)return;
-    var button=Find<Button>("Update");button.Content="Get version "+found;button.Visibility=Visibility.Visible;
+    Offer1(found);
    }));
   });
  }
@@ -67,7 +63,7 @@ partial class Desktop {
   try{
    StartHelper(false);
   }catch{busy=false;ready=false;waiting=expecting=false;File.Delete(path);throw;}
-  Note(lastAction=="disconnect"?"Disconnecting…":lastAction=="privacy"?"Checking your privacy…":lastAction=="speed"?"Testing the speed of this exit…":lastAction=="entry"?"Changing entry…":lastAction=="firewall"?"Checking the firewall…":lastAction=="killswitch"?"Changing the kill switch…":lastAction=="obscura"?"Changing Obscura…":lastAction=="dns"?(S(req,"mode")=="speed"?"Testing DNS providers…":"Changing DNS…"):"Connecting…");
+  Note(lastAction=="disconnect"?"Disconnecting…":lastAction=="privacy"?"Checking your privacy…":lastAction=="speed"?"Testing the speed of this exit…":lastAction=="entry"?"Changing entry…":lastAction=="firewall"?"Checking the firewall…":lastAction=="killswitch"?"Changing the kill switch…":lastAction=="obscura"?"Changing Obscura…":lastAction=="site"?"Trying other exits…":lastAction=="dns"?(S(req,"mode")=="speed"?"Testing DNS providers…":"Changing DNS…"):"Connecting…");
   if(page==0)UpdateOverview();
  }
  void CancelJob(){File.WriteAllText(F("cancel"),"");cancelling=true;Note("Cancelling. This waits for the current step.");}
@@ -85,7 +81,7 @@ partial class Desktop {
  static string Doing(string action,string mode){
   switch(action){
    case "disconnect":return "Disconnecting…";case "privacy":return "Checking your privacy…";case "speed":return "Testing the speed of this exit…";
-   case "entry":return "Changing entry…";case "firewall":return "Checking the firewall…";case "killswitch":return "Changing the kill switch…";
+   case "site":return "Trying other exits…";case "entry":return "Changing entry…";case "firewall":return "Checking the firewall…";case "killswitch":return "Changing the kill switch…";
    case "obscura":return "Changing Obscura…";case "dns":return mode=="speed"?"Testing DNS providers…":"Changing DNS…";
   }
   return "Starting";
@@ -113,7 +109,7 @@ partial class Desktop {
    case "lists":return "Reading the server lists";
    case "ping":return "Checking "+S(st,"count")+" servers, round "+round+" of "+of;
    case "ranked":return "Best match: "+city;
-   case "test":return "Testing "+city+", "+((round-1)*of+Num(st,"visit"))+" of "+Num(st,"rounds")*of;
+   case "test":return Yes(st,"site")?"Trying "+city+", "+Num(st,"visit")+" of "+of:"Testing "+city+", "+((round-1)*of+Num(st,"visit"))+" of "+Num(st,"rounds")*of;
    case "connecting":return "Connecting to "+city;
    case "disconnecting":return "Disconnecting";
    case "connected":return "Connected to "+city;
@@ -165,7 +161,7 @@ partial class Desktop {
  }
  void ConnectOnStart(){
   if(startUntil==0)return;
-  string next=Now>startUntil || page==WelcomePage?"stop":StartStep(ready,busy || installing,requested>0,state);
+  string next=Now>startUntil || page==WelcomePage?"stop":StartStep(ready,busy || installing,requested>0 || (Value("TrustedOff")=="1" && Trusted().Contains(S(state,"network"))),state);
   if(next=="wait")return;
   startUntil=0;
   if(next=="connect")Connect(LastProfile(),false,false,false,"start");
@@ -188,7 +184,5 @@ partial class Desktop {
   var made=Parse(Value("ActiveProfile"));string name=S(made,"exit")==S(state,"exit")?Called(S(made,"profile")):"";
   Connect(All().Contains(name)?name:"",false,false,false,"",true);
  }
- static List<Map> Favourites(){return Rows(Value("Favourites")).Where(f=>Regex.IsMatch(S(f,"id"),"^[a-z0-9][a-z0-9-]{2,63}$")).ToList();}
  string goingTo="";                                             // The city that was asked for, before the helper says it.
- void ConnectExit(Map f){Send(new Map{{"action","connectExit"},{"exit",S(f,"id")}},S(f,"city"));}
 }

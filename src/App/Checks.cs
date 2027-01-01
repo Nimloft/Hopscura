@@ -135,13 +135,13 @@ partial class Desktop {
   return f;
  }
  Finding Judge(string host,SiteFacts f){
-  string filter=S(Dns,"name","Your DNS provider");Action exit=NewExit;
+  string filter=S(Dns,"name","Your DNS provider");Action exit=NewExit,find=()=>FindSite(host);
   if(!f.Dns)return f.Other?Found("look","Your DNS filter is blocking "+host,filter+" gives no address for it, but unfiltered DNS does. Pause filtering, or allow the site with your provider.","DNS settings",()=>Open(DnsPage))
    :f.OtherAsked?Found("info",host+" has no address","Two DNS providers do not know it. Check the spelling. If it is right, the site itself is down."):Found("look","DNS is not answering","Neither your provider nor another one answered. Try another exit.",ChangeExit,exit);
   if(f.Fail=="cert")return Found("look",host+" does not have a valid certificate","Do not sign in there. The site may be set up wrongly, or a filter may be showing its own page.");
   if(f.Fail!="")return !f.Internet?Found("look","This connection is not working","Other sites do not answer either. Try another exit.",ChangeExit,exit)
-   :Found("look",host+" does not answer this exit","Other sites work. It may be down, or it may ignore VPN addresses. Try another exit to find out.",ChangeExit,exit);
-  if(f.Code==403 || f.Code==429 || f.Code==451)return Found("look",host+" may be refusing this exit",(f.Code==451?"It says it is not available in the exit's country":f.Code==429?"It says this address has sent too many requests":"It answered, but refused the request")+" (error "+f.Code+"). Another exit often helps.",ChangeExit,exit);
+   :Found("look",host+" does not answer this exit","Other sites work. It may be down, or it may ignore VPN addresses. Try another exit to find out.",SiteFind,find);
+  if(f.Code==403 || f.Code==429 || f.Code==451)return Found("look",host+" may be refusing this exit",(f.Code==451?"It says it is not available in the exit's country":f.Code==429?"It says this address has sent too many requests":"It answered, but refused the request")+" (error "+f.Code+"). Another exit often helps.",SiteFind,find);
   if(f.Code>=500)return Found("look",host+" is having problems","It answered with error "+f.Code+". This is usually the site's own fault. Try again later, or try another exit.",ChangeExit,exit);
   return Found("ok",host+" answers from this exit","DNS and the connection are fine. If your browser still shows a problem, try a private window or turn off its extensions for the site.");
  }

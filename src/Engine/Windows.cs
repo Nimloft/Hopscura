@@ -131,14 +131,23 @@ public sealed class WindowsPlatform:Platform {
  }
  public override long[] Counters(){var n=Net.Tunnel();if(n==null)return null;var s=n.GetIPv4Statistics();return new[]{s.BytesReceived,s.BytesSent};}
  // The name Windows shows for the network. Asked from Windows' list of networks.
- public override string NetworkName(){
-  var a=Physical();if(a==null)return "";
-  var card=NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n=>IndexOf(n)==a.Index);if(card==null)return "";
+ public override string NetworkName(){var c=Connection();return c==null?"":c.GetNetwork().GetName();}
+ // Windows checks every network it joins. NA_InternetConnectivityV4 has 1 in it when a page to sign in came back instead.
+ public override string Online(){
+  var c=Connection();if(c==null)return "none";object v=null;
+  try{var bag=c.GetNetwork() as IPropertyBag;if(bag!=null && bag.Read("NA_InternetConnectivityV4",ref v,IntPtr.Zero)==0 && v!=null && (Convert.ToInt64(v)&1)!=0)return "portal";}catch(Exception){}
+  return (c.GetConnectivity()&0x440)!=0?"full":"limited";       // The internet over IPv4 or IPv6
+ }
+ INetworkConnection Connection(){
+  var a=Physical();if(a==null)return null;
+  var card=NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n=>IndexOf(n)==a.Index);if(card==null)return null;
   var list=(INetworkListManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B")));
   var all=list.GetNetworkConnections();INetworkConnection c;uint got;
-  while(all.Next(1,out c,out got)==0 && got==1)if(c.GetAdapterId()==new Guid(card.Id))return c.GetNetwork().GetName();
-  return "";
+  while(all.Next(1,out c,out got)==0 && got==1)if(c.GetAdapterId()==new Guid(card.Id))return c;
+  return null;
  }
+ [ComImport,Guid("55272A00-42CB-11CE-8135-00AA004BB851"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IPropertyBag {
+  [PreserveSig] int Read([MarshalAs(UnmanagedType.LPWStr)] string name,[In,Out,MarshalAs(UnmanagedType.Struct)] ref object value,IntPtr log);[PreserveSig] int Write([MarshalAs(UnmanagedType.LPWStr)] string name,[In,MarshalAs(UnmanagedType.Struct)] ref object value);}
  [ComImport,Guid("DCB00000-570F-4A9B-8D69-199FDBA5723B"),InterfaceType(ComInterfaceType.InterfaceIsDual)] interface INetworkListManager {
   [return:MarshalAs(UnmanagedType.IUnknown)] object GetNetworks(int flags);[return:MarshalAs(UnmanagedType.IUnknown)] object GetNetwork(Guid id);IEnumNetworkConnections GetNetworkConnections();}
  [ComImport,Guid("DCB00006-570F-4A9B-8D69-199FDBA5723B"),InterfaceType(ComInterfaceType.InterfaceIsDual)] interface IEnumNetworkConnections {

@@ -75,7 +75,7 @@ partial class Desktop {
    btn.Content=line;
   }
   setup.Click+=(o,e)=>Safe(Install);
-  Find<Button>("Update").Click+=(o,e)=>Safe(()=>Browse("https://github.com/"+Releases));
+  Find<Button>("Update").Click+=(o,e)=>Safe(GetUpdate);
   Find<TextBlock>("VersionText").Text="   ·   v"+Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
   Find<Button>("Website").Click+=(o,e)=>Safe(()=>Browse("https://nimloft.com/"));
  }
@@ -250,6 +250,7 @@ partial class Desktop {
    else if(n==3)Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}});
    else if(n==4)SwitchCity();
    else if(n==5)NewEntry();
+   else if(n==6){if(Paused)ConnectNow();else PauseVpn(AddTime);}
   });
   return IntPtr.Zero;
  }
@@ -274,7 +275,7 @@ partial class Desktop {
  void UpdateTray(){
   if(tray==null)return;
   string text="Hopscura: "+TrayStatus(),icon=Held?"warn":S(state,"state")!="connected"?"off":S(state,"health")=="slow"?"warn":"on";
-  string look=icon+text+busy+ready+(Offer!=null)+LastProfile()+string.Join(",",Names())+Value("Favourites")+S(Dns,"health")+OfficialOpen+PausedTill;
+  string look=icon+text+busy+ready+(Offer!=null)+LastProfile()+string.Join(",",Names())+Value("Favourites")+S(Dns,"health")+OfficialOpen+PausedTill+SignIn+Value("BlockedExits");
   if(trayLook==look)return;
   trayLook=look;tray.Text=text;tray.Icon=trayIcons[icon];
   var items=new Forms.ToolStripItemCollection();FillTray(items);tray.Fill(items);

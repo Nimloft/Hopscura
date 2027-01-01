@@ -7,6 +7,114 @@ using Forms=System.Windows.Forms;
 
 // New in 1.8.0: pausing the VPN, choosing a city or server, and moving away from a slow exit.
 partial class Desktop {
+ // The rest of 1.8.0: pauses of any length, trusted networks, Wi-Fi that wants a sign-in, servers never to use, sites, favourites, keys and updates.
+ void Ten(Action<bool,string> want,Action<string> press,Func<string,Button> named){
+  string hk="HKEY_CURRENT_USER\\"+HK;bool on,off=scene=="disconnected";string signed=Os.Win?"start redirect":"start xdg-open",site=Os.Win?"start latest":"start xdg-open";Fresh(0,0);on=S(state,"state")=="connected" && ready && !busy;
+  Func<Forms.ToolStripItemCollection> trayNow=()=>{var m=new Forms.ToolStripItemCollection();FillTray(m);return m;};
+  Action<string> trayPress=n=>{var all=trayNow().OfType<Forms.ToolStripMenuItem>();var it=all.Concat(all.SelectMany(x=>x.DropDownItems.OfType<Forms.ToolStripMenuItem>())).FirstOrDefault(x=>x.Text==n);if(it==null)want(false,"Not in the tray: "+n);else it.Click(null,null);Pump();};
+  Action<string> find=n=>{var h=Everything().FirstOrDefault(x=>x.Title==n);if(h==null)want(false,"Search does not find "+n);else Safe(h.Go);Pump();};
+  Func<int,bool> shortcut=n=>{bool done=false;OnShortcut(IntPtr.Zero,0x0312,(IntPtr)n,IntPtr.Zero,ref done);Pump();return done;};
+  Action<Map> sent=q=>requests.Add(Json.Serialize(q));
+  // ---- Lengths
+  foreach(var (t,m) in new[]{("45",45),("45 min",45),("2h",120),("1:30",90),("1h 30m",90),("1.5 hours",90),("1,5h",90),("1 hour",60),("24h",1440),("1440",1440),("0:05",5),("2 hours 5 minutes",125)}){int got=0;try{got=PauseLength(t);}catch(Exception){}want(got==m,"A pause of "+t+": "+got);}
+  foreach(var t in new[]{"","0","1441","25h","-5","x","1:75","1:3","h","5 days","0h","1:30h","99999999999"}){string no="";try{PauseLength(t);}catch(Exception e){no=e.GetType()==typeof(Exception)?e.Message:e.GetType().Name;}want(no==PauseSays,"A pause of '"+t+"': "+no);}
+  foreach(var (m,t) in new[]{(1,"1 minute"),(5,"5 minutes"),(60,"1 hour"),(90,"1 hour 30 minutes"),(121,"2 hours 1 minute"),(1440,"24 hours")})want(PauseTime(m)==t,m+" is "+PauseTime(m));
+  if(on){
+   foreach(var go in new Action[]{()=>Pick(pauseGo,OwnTitle),()=>trayPress(OwnTitle),()=>find("Pause the VPN for another length")}){Fresh(0,0);Fake.Typed="1:30";go();want(S(Asked1(),"action")=="disconnect" && S(Asked1(),"minutes")=="90","A length of your own: "+Json.Serialize(Asked1()));sent(Asked1());Fresh(0,0);Fake.Typed="x";go();want(!File.Exists(F("request.json")),"Took a wrong length");Fake.Typed=null;go();want(!File.Exists(F("request.json")),"Cancel pauses");}
+   Fresh(0,0);shortcut(6);want(S(Asked1(),"minutes")=="15","The shortcut for a pause: "+Json.Serialize(Asked1()));
+  }
+  want(ShortcutIds.Length==ShortcutNames.Length,"Shortcuts without a name");
+  if(off){
+   Action<long,bool> pause=(left,sign)=>{Fresh(0,0);state["pausedUntil"]=Now+left;Fake.SetValue(hk,"VpnPause","{\"until\":"+(Now+left)+",\"minutes\":15"+(sign?",\"signin\":true":"")+",\"job\":{\"action\":\"connect\",\"profile\":\"Work\",\"why\":\"pause\"}}");UpdateOverview();Lay();};
+   foreach(var go in new Action[]{()=>Pick(pauseGo,AddTitle),()=>trayPress(AddTitle),()=>find(AddTitle)}){pause(600000,false);long was=PausedTill;go();var x=Parse(Value("VpnPause"));want(PausedTill==was+900000 && Num(x,"until")==was+900000 && S(Val(x,"job") as Map,"profile")=="Work" && !File.Exists(F("request.json")),"15 minutes more: "+Value("VpnPause"));}
+   pause(600000,false);state["pausedUntil"]=Now-5;Fake.SetValue(hk,"VpnPause","{\"until\":"+(Now-5)+"}");string no="";try{PauseLonger();}catch(Exception e){no=e.Message;}want(no=="The pause is over.","More of a pause that is over: "+no);
+   pause(86000000,false);no="";try{PauseLonger();}catch(Exception e){no=e.Message;}want(no.Contains("24 hours"),"More than a day: "+no);
+   pause(600000,false);shortcut(6);want(S(Asked1(),"profile")=="Work","The shortcut during a pause: "+Json.Serialize(Asked1()));
+   // A minute before the end, once, and not for a pause that is a minute long to begin with.
+   Func<int> told=()=>Fake.Log.Count(t=>t.StartsWith("tip The VPN comes back"));
+   {pause(61000,false);Fake.Log.Clear();pauseLong=0;PauseSoon();want(told()==0,"Told too early");state["pausedUntil"]=PausedTill-2000;pauseLong=PausedTill;PauseSoon();PauseSoon();want(told()==1,"Told "+told()+" times that the pause ends");pause(50000,false);pauseLong=0;PauseSoon();want(told()==0,"Told at the start of a short pause");}
+   // ---- Signing in
+   pause(600000,true);want(connectionDetail.Text.StartsWith("Reconnects once you have signed in, or at ") && Choices(pauseGo).Contains("Open the sign-in page"),"A pause to sign in: "+connectionDetail.Text);Fake.Log.Clear();Pick(pauseGo,"Open the sign-in page");want(Fake.Log.Contains(signed),"The page again: "+string.Join("; ",Fake.Log));
+   foreach(var word in new[]{"yes","maybe"}){
+    Fresh(0,0);state["signIn"]=word;state["network"]="Hotel";UpdateOverview();Lay();want(Shows(signCard) && signText.Text==SignText() && trayNow().OfType<Forms.ToolStripMenuItem>().Any(i=>i.Text==SignTitle+"…"),"No offer to sign in");
+    foreach(var go in new Action[]{()=>press("Sign in"),()=>trayPress(SignTitle+"…"),()=>find(SignTitle)}){Fake.Log.Clear();go();want(Fake.Log.Contains(signed) && !File.Exists(F("request.json")),"Signing in while the VPN is off: "+string.Join("; ",Fake.Log));}
+    // While Obscura still tries, it pauses first, and the page opens after that.
+    state["state"]="connecting";UpdateOverview();Lay();Fake.Log.Clear();press("Sign in");var q=Asked1();want(S(q,"action")=="disconnect" && S(q,"minutes")=="10" && Yes(q,"signin") && !Fake.Log.Contains(signed),"Signing in while Obscura tries: "+Json.Serialize(q));sent(q);
+    SignOpen(Parse("{\"stage\":\"start\"}"));want(!Fake.Log.Contains(signed),"Opened too early");SignOpen(Parse("{\"stage\":\"disconnected\"}"));SignOpen(Parse("{\"stage\":\"disconnected\"}"));want(Fake.Log.Count(l=>l==signed)==1,"The page opens "+Fake.Log.Count(l=>l==signed)+" times");
+    Fresh(0,0);state["signIn"]=word;state["network"]="Hotel";UpdateOverview();Lay();press("Not now");want(!Shows(signCard),"Not now does nothing");state["network"]="Cafe";UpdateOverview();want(Shows(signCard),"Not now counts for every network");signHidden="";
+   }
+   Fresh(0,0);UpdateOverview();want(!Shows(signCard),"Offers a sign-in without a reason");
+   // One notification for each network, and none when they are off. The same for a trusted network.
+   Save("Notifications",1);Fake.Log.Clear();signTold="";state["signIn"]="yes";state["network"]="Hotel";SignTell();SignTell();state["network"]="Cafe";SignTell();want(Fake.Log.Count(l=>l=="tip "+SignTitle)==2,"Sign-in notifications: "+string.Join("; ",Fake.Log));
+   Fake.Log.Clear();toldAt=-1;state["told"]="trusted";state["toldAt"]=Now-90000;TellDone();want(Fake.Log.Count==0,"Tells what is from before this start");state["toldAt"]=Now;TellDone();TellDone();want(Fake.Log.Count==1,"Told "+Fake.Log.Count+" times");
+   Save("Notifications",0);Fake.Log.Clear();signTold="";state["toldAt"]=Now+1;TellDone();SignTell();want(Fake.Log.Count==0,"Notifications are off: "+string.Join("; ",Fake.Log));
+  }
+  // ---- Trusted networks
+  Func<string,CheckBox> box=t=>Under(content).OfType<CheckBox>().FirstOrDefault(c=>t.Equals(c.Content) && Shows(c));
+  Fresh(2,0);want(box(TrustOffTitle)?.IsChecked==false,"Disconnecting on trusted networks is not off at first");
+  if(box(TrustOffTitle)!=null){
+   Fake.SetValue(hk,"NetworkSeen","Cafe");Fake.Answer=-1;box(TrustOffTitle).IsChecked=true;Pump();want(Value("TrustedOff")!="1","Turned on without an answer");
+   Fresh(2,0);Fake.SetValue(hk,"NetworkSeen","Cafe");Fake.Answer=0;Fake.Log.Clear();box(TrustOffTitle).IsChecked=true;Pump();want(Value("TrustedOff")=="1" && Value("NetworkSeen")=="" && Fake.Log.Any(l=>l.Contains("copy a name")),"Turning it on: "+Value("TrustedOff")+" "+Value("NetworkSeen")+" "+string.Join("; ",Fake.Log));
+   box(TrustOffTitle).IsChecked=false;Pump();want(Value("TrustedOff")=="0","Turning it off");Fake.Answer=-1;
+  }
+  want(Switches.Contains("TrustedOff") && Everything().Any(h=>h.Title==TrustOffTitle),"Not in backups or search");want(Tell(Parse("{\"k\":\"disconnected\",\"why\":\"trusted\"}"))[2]=="This PC joined a network you trust","The timeline of a trusted network");
+  // ---- Schedules
+  string plan(string more)=>"[{\"id\":\"a1\",\"time\":\"08:30\",\"days\":\"1111111\","+more+"}]";
+  foreach(var (k,more,line,next) in new[]{(2,"\"kind\":\"disconnect\"","Disconnect","Disconnects"),(3,"\"kind\":\"pause\",\"minutes\":90","Pause for 1 hour 30 minutes","Pauses for 1 hour 30 minutes")}){
+   var kept=SchedulesIn(plan(more));want(kept.Count==1 && S(kept[0],"minutes")==(k==3?"90":""),"A schedule is lost: "+Json.Serialize(kept));Fresh(AutoPage,0);Fake.SetValue(hk,"Schedules",plan(more));Open(AutoPage);Lay();
+   want(Under(content).OfType<TextBlock>().Any(x=>(x.Text??"").Contains(line)) && NextRun(SchedulesIn(Value("Schedules")),DateTime.Now).StartsWith(next),"The list of schedules: "+NextRun(SchedulesIn(Value("Schedules")),DateTime.Now));
+   press("Add to schedule");var what=Under(content).OfType<ComboBox>().First(c=>AutomationProperties.GetName(c)=="Scheduled action");what.SelectedIndex=k;Pump();Lay();var field=Under(content).OfType<TextBox>().First(t=>AutomationProperties.GetName(t)=="Length of the pause");want(Shows(field)==(k==3),"The length shows at "+k);
+   if(k==3)field.Text="2h";press("Save schedule");kept=SchedulesIn(Value("Schedules"));want(kept.Count==2 && S(kept[1],"kind")==ScheduleKinds[k] && S(kept[1],"minutes")==(k==3?"120":""),"Adding a schedule: "+Value("Schedules")+" "+notice.Text);
+  }
+  foreach(var bad in new[]{"\"kind\":\"pause\"","\"kind\":\"pause\",\"minutes\":0","\"kind\":\"pause\",\"minutes\":1441","\"kind\":\"other\""})want(SchedulesIn(plan(bad)).Count==0,"Took a schedule with "+bad);
+  editor=null;
+  // ---- Servers never to use, and an exit for a site
+  if(on){
+   Fresh(0,0);Fake.Answer=-1;Pick(cityB,NeverDo);want(Blocked().Count==0 && !File.Exists(F("request.json")),"Blocked without an answer");
+   Fake.Answer=0;foreach(var go in new Action[]{()=>Pick(cityB,NeverDo),()=>find(NeverDo)}){Fresh(0,0);go();var q=Asked1();want(Blocked().Count==1 && S(Blocked()[0],"id")=="mullvad-nl-ams-wg-006" && S(q,"action")=="connect" && Yes(q,"newExit"),"Blocking the exit in use: "+Value("BlockedExits")+" "+Json.Serialize(q));}
+   Fresh(0,0);Fake.SetValue(hk,"ActiveProfile","{\"exit\":\"mullvad-nl-ams-wg-006\",\"profile\":\"\",\"chosen\":true}");Pick(cityB,NeverDo);want(Yes(Asked1(),"sameCity"),"One chosen for its city moves elsewhere: "+Json.Serialize(Asked1()));
+   Fresh(0,0);Pick(Under(favouriteList).OfType<Button>().First(b=>AutomationProperties.GetName(b)=="More for ie-dub-wg-101"),NeverDo);want(Blocked().Count==1 && Favourites().Count==0 && !File.Exists(F("request.json")),"Blocking a favourite: "+Value("BlockedExits"));
+   // Asking for one anyway.
+   var dub=new Map{{"id","mullvad-ie-dub-wg-101"},{"server","ie-dub-wg-101"},{"city","Dublin"}};Fake.Answer=-1;Safe(()=>ConnectExit(dub));want(!File.Exists(F("request.json")) && Blocked().Count==1,"Connected to a blocked server");Fake.Answer=0;Safe(()=>ConnectExit(dub));want(S(Asked1(),"exit")=="mullvad-ie-dub-wg-101" && Blocked().Count==0,"Using it again");
+   Fresh(CheckPage,0);Fake.Log.Clear();Fake.Answer=-1;Safe(()=>FindSite("example.org"));want(!File.Exists(F("request.json")),"Tries exits without an answer");Fake.Answer=0;Safe(()=>FindSite("example.org"));want(S(Asked1(),"action")=="site" && S(Asked1(),"host")=="example.org","Trying exits for a site: "+Json.Serialize(Asked1()));sent(Asked1());
+   foreach(bool stayed in new[]{true,false}){siteAsked="example.org";SiteDone(Parse("{\"stage\":\"connected\",\"site\":true,\"stayed\":"+(stayed?"true":"false")+",\"city\":\"Oslo\",\"server\":\"no-osl-1\"}"));Lay();want(Under(siteRows).OfType<TextBlock>().Any(x=>(x.Text??"").Contains(stayed?"through the exit you have":"through Oslo")) && siteAsked=="","What it found, stayed "+stayed);}
+  }
+  Fresh(1,0);want(!Under(content).OfType<TextBlock>().Any(x=>x.Text==NeverTitle),"A list without servers");Fake.SetValue(hk,"BlockedExits","[{\"id\":\"mullvad-ie-dub-wg-101\",\"server\":\"ie-dub-wg-101\",\"city\":\"Dublin\",\"country\":\"IE\"},{\"id\":\"../x\"}]");Open(1);Lay();
+  want(Under(content).OfType<TextBlock>().Any(x=>x.Text==NeverTitle) && Everything().Any(h=>h.Title==NeverTitle),"The list of blocked servers");press("Use again");want(Blocked().Count==0 && !Under(content).OfType<TextBlock>().Any(x=>x.Text==NeverTitle),"Use again");
+  // ---- Favourite cities and names
+  const string ams="{\"id\":\"nl-ams\",\"kind\":\"city\",\"city\":\"Amsterdam\",\"country\":\"NL\"}",six="{\"id\":\"mullvad-nl-ams-wg-006\",\"server\":\"nl-ams-wg-006\",\"city\":\"Amsterdam\",\"country\":\"NL\"}";
+  Action<string> favs=j=>{Fresh(0,0);Fake.SetValue(hk,"Favourites",j);Open(0);Lay();};
+  if(on){
+   Fresh(0,0);Pick(addFavourite,"Any server in Amsterdam");want(Favourites().Any(f=>IsCity(f) && S(f,"id")=="nl-ams") && Choices(addFavourite)=="Add to favourites|This server","Adding a city: "+Value("Favourites"));Pick(addFavourite,"This server");want(!Shows(addFavourite) && Favourites().Count==3,"Both were added, and it still offers them");
+   favs("["+ams+"]");want(FavouriteNow(Favourites()[0],Favourites()),"The city in use does not say so");favs("["+ams+","+six+"]");want(Favourites().Count(f=>FavouriteNow(f,Favourites()))==1 && FavouriteTitle(Favourites()[1],Favourites())!=FavouriteTitle(Favourites()[0],Favourites()),"Two rows in one city");
+  }
+  if(ready && !busy){
+   favs("["+ams.Replace("\"country\"","\"name\":\"Streaming\",\"country\"").Replace("nl-ams","ie-dub")+"]");foreach(var go in new Action[]{()=>ConnectExit(Favourites()[0]),()=>find("Connect to Streaming"),()=>trayPress("Streaming  ·  Amsterdam")}){if(File.Exists(F("request.json")))File.Delete(F("request.json"));busy=false;Safe(go);want(S(Asked1(),"action")=="connect" && S(Asked1(),"cities")=="ie-dub","A favourite city asks for "+Json.Serialize(Asked1()));Fresh(0,0);Fake.SetValue(hk,"Favourites","["+ams.Replace("\"country\"","\"name\":\"Streaming\",\"country\"").Replace("nl-ams","ie-dub")+"]");}
+  }
+  favs("["+ams+"]");Func<Button> dots=()=>Under(favouriteList).OfType<Button>().First(b=>AutomationProperties.GetName(b)=="More for Amsterdam");
+  want(Choices(dots())==CountryName("NL")+"|Any server in Amsterdam|Rename…|Remove from favourites","The menu of a city: "+Choices(dots()));
+  foreach(var (t,w) in new[]{("Streaming","Streaming"),(null,"Streaming"),(new string('x',31),"Streaming"),("","")}){Fake.Typed=t;Pick(dots(),"Rename…");Lay();want(S(Favourites()[0],"name")==w && Under(favouriteList).OfType<TextBlock>().Any(x=>x.Text==(w==""?"Amsterdam":w)),"Renaming to '"+t+"': "+Value("Favourites"));}Fake.Typed=null;
+  // ---- All of it in a backup, and nothing odd from one.
+  Fresh(0,0);Fake.SetValue(hk,"BlockedExits","["+six+"]");Fake.SetValue(hk,"Schedules",plan("\"kind\":\"pause\",\"minutes\":90"));Save("TrustedOff",1);
+  var b1=ReadBackup(BackupText(new KeyValuePair<string,Map>[0],FavouritesIn("["+ams.Replace("}",",\"name\":\"TV\"}")+"]"),Value));want(b1.Skipped==0 && IsCity(b1.Favourites[0]) && S(b1.Favourites[0],"name")=="TV" && S(b1.Settings,"BlockedExits").Contains("nl-ams-wg-006") && S(b1.Settings,"Schedules").Contains("90") && S(b1.Settings,"TrustedOff")=="1","A backup loses something: "+Json.Serialize(b1.Settings)+Json.Serialize(b1.Favourites)+b1.Skipped);
+  foreach(var bad in new[]{"{\"id\":\"nl-ams\"}","{\"id\":\"mullvad-nl-ams-wg-006\",\"kind\":\"city\"}","{\"id\":\"../x\",\"kind\":\"city\"}"})want(FavouritesIn("["+bad+"]").All(f=>!IsCity(f)) && FavouritesIn("["+bad+"]").All(f=>S(f,"id")=="nl-ams"),"Took "+bad);
+  want(S(FavouritesIn("["+ams.Replace("}",",\"name\":\"a\\nb\"}")+"]")[0],"name")=="","A name with a line break");
+  // ---- A newer version
+  if(scene=="connected"){
+   Action<bool> fresh=whole=>{getting=null;gotten="";Offer1(new Hopscura.Release{Version="9.9.9",File="x.zip",Url=whole?"https://x/":"",Hash="a",Size=88000000});Fake.Log.Clear();};
+   Action wait=()=>{for(int i=0;i<200 && getting!=null;i++){System.Threading.Thread.Sleep(10);Pump();}};
+   Fresh(0,0);fresh(false);want(Shows(UpdateButton) && UpdateButton.Content as string=="Get version 9.9.9","The button: "+UpdateButton.Content);GetUpdate();want(Fake.Log.Contains(site),"Without a checksum: "+string.Join("; ",Fake.Log));
+   fresh(true);Fake.Answer=1;GetUpdate();want(Fake.Log.Contains(site) && getting==null,"The release page");fresh(true);Fake.Answer=-1;GetUpdate();want(getting==null && !Fake.Log.Contains(site),"Cancel downloads");
+   fresh(true);Fake.Answer=0;Fake.Pulls=null;GetUpdate();wait();want(getting==null && UpdateButton.Content as string=="Get version 9.9.9" && notice.Text.Contains("Offline"),"A failed download: "+UpdateButton.Content+", "+notice.Text);
+   string made=F("x.zip");File.WriteAllText(made,"x");fresh(true);Fake.Pulls=made;Fake.Answer=0;GetUpdate();wait();want(UpdateButton.Content as string=="Install version 9.9.9" && Fake.Log.Any(l=>l.Contains("is ready")) && Fake.Log.Any(l=>l=="start explorer.exe" || l=="start xdg-open"),"A finished download: "+UpdateButton.Content+", "+string.Join("; ",Fake.Log));
+   Fake.Log.Clear();GetUpdate();want(Fake.Log.Count(l=>l.StartsWith("ask"))==1 && Fake.Log[0].Contains("is ready"),"Pressing it again: "+string.Join("; ",Fake.Log));Fake.Pulls=null;UpdateButton.Visibility=Visibility.Collapsed;newer=null;gotten="";File.Delete(made);
+  }
+  // ---- The question with room to type: it stays open until the answer is right.
+  string typed="none";TextBox line1;var card=TypeCard("Pause for how long?",PauseSays,"","Pause",t=>PauseLength(t),t=>typed=t??"cancel",out line1);var root=Find<Grid>("Root");card.Width=440;card.VerticalAlignment=VerticalAlignment.Top;Grid.SetColumnSpan(card,9);root.Children.Add(card);Pump();Lay();
+  Action<string> hit=n=>{Under(card).OfType<Button>().First(b=>n.Equals(b.Content)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();Lay();};
+  line1.Text="abc";hit("Pause");want(typed=="none" && Under(card).OfType<TextBlock>().Count(x=>x.Text==PauseSays && Shows(x))==2,"A wrong length closes the question, or does not say why");line1.Text=" 45 ";hit("Pause");want(typed=="45","What was typed: "+typed);hit("Cancel");want(typed=="cancel","Cancel: "+typed);root.Children.Remove(card);
+  Fake.Answer=-1;Fresh(0,0);
+ }
  void SomeExits(){Catalog();File.WriteAllText(Path.Combine(dir,"catalog","exits.json"),Json.Serialize(new Map{{"exits","nl-ams-wg-006|Amsterdam nl-ams-wg-101|Amsterdam ie-dub-wg-101|Dublin gb-bir-wg-001|Birmingham us-bir-wg-001|Birmingham us-lax-wg-101|Los_Angeles".Split(' ').Select(x=>x.Split('|'))
    .Select(x=>new Map{{"id","mullvad-"+x[0]},{"provider_id",x[0]},{"country_code",x[0].Substring(0,2)},{"city_code",x[0].Substring(3,3)},{"city_name",x[1].Replace('_',' ')}}).ToArray()}}));}
  Map Asked1(){return File.Exists(F("request.json"))?Parse(File.ReadAllText(F("request.json"))):new Map();}
@@ -20,7 +128,7 @@ partial class Desktop {
   Fresh(0,0);bool on=S(state,"state")=="connected" && ready && !busy;
   want(Shows(pauseGo)==on,"The pause button: "+Shows(pauseGo));want(trayNow().Contains("Pause the VPN")==on,"Pause in the tray: "+string.Join("|",trayNow()));
   if(on){
-   want(Choices(pauseGo)=="Pause the VPN|"+PauseAbout+"|For 5 minutes|For 15 minutes|For 30 minutes|For 1 hour","The pause menu: "+Choices(pauseGo));
+   want(Choices(pauseGo)=="Pause the VPN|"+PauseAbout+"|For 5 minutes|For 15 minutes|For 30 minutes|For 1 hour|Another length…","The pause menu: "+Choices(pauseGo));
    foreach(var go in new Action[]{()=>Pick(pauseGo,"For 15 minutes"),()=>trayPress("For 15 minutes"),()=>find("Pause the VPN for 15 minutes")}){Fresh(0,0);go();var q=Asked1();want(S(q,"action")=="disconnect" && S(q,"minutes")=="15","Pausing asks for "+Json.Serialize(q));requests.Add(Json.Serialize(q));}
   }
   if(scene=="disconnected"){

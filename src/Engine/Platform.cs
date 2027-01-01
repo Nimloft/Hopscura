@@ -53,6 +53,10 @@ public abstract class Platform {
  }
  public virtual long[] Counters(){var n=Net.Tunnel();if(n==null)return null;var s=n.GetIPStatistics();return new[]{s.BytesReceived,s.BytesSent};}
  public abstract string NetworkName();
+ // What the system itself found out about the internet on this network: full, portal (it wants you to sign in), limited or none. "" is unknown.
+ public virtual string Online(){return "";}
+ // The HTTP status of a public website, or 0. Only through the adapter with this address.
+ public virtual int SiteCode(string host,string from){return Net.SiteCode(host,from);}
  public virtual List<string> Programs(){var all=new List<string>();foreach(var p in Process.GetProcesses())using(p)try{all.Add(p.ProcessName);}catch(Exception){}return all;}
  public abstract int[] Ping(string source,string[] targets,int timeoutMs,int parallel);
  public virtual Task<string> Fetch(string url,int ms){return Net.TextAsync(url,ms);}

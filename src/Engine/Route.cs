@@ -12,7 +12,8 @@ public sealed class Route {
  public string Where="",Pick="",HomeCode="",BothHops="",Avoid="",EntryServer="",ProfileName="",InheritedCountry="";
  public bool HomeSet,HomeGuessed;                       // HomeSet: given by the person
  public List<string> Include=new List<string>(),Cities=new List<string>(),Exclude=new List<string>(),Hosts=new List<string>(),OnlyHosts=new List<string>();
- public bool Owned,Separate,Strict,Privacy,NewExit,SameCity,Compare,CompareSpeed,Learned,ClearRules,RankOnly,Picked;                       // Picked: the person chose this very server
+ public bool Owned,Separate,Strict,Privacy,NewExit,SameCity,Compare,CompareSpeed,Learned,ClearRules,RankOnly,Picked,Back;                  // Picked: the person chose this very server. Back: going back to an earlier one
+ public int Blocked;                                    // How many fitted, but the person chose never to use them
  public int Samples=5,TimeoutMs=1000,Top=5,MaxPerCity=2,Rounds=3,PerVisit=4,SpeedMB=25;
  public Rules Rules=new Rules();
  public JsonObject Dns;
@@ -78,7 +79,8 @@ public sealed partial class Engine {
  // What limits the exits beyond their country, for a message about finding none.
  static string Limits(Route r){
   var all=new List<string>();if(r.Owned)all.Add("You allow only servers Mullvad owns.");
-  if(r.Hosts.Count>0)all.Add("You avoid these hosting companies: "+string.Join(", ",r.Hosts)+".");return string.Join(" ",all);
+  if(r.Hosts.Count>0)all.Add("You avoid these hosting companies: "+string.Join(", ",r.Hosts)+".");
+  if(r.Blocked>0)all.Add("You chose never to use "+(r.Blocked==1?"a server":r.Blocked+" servers")+" there.");return string.Join(" ",all);
  }
 }
 }

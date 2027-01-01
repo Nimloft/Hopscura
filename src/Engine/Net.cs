@@ -31,13 +31,14 @@ public static class Net {
  public static double Median(IEnumerable<double> values){var s=values.OrderBy(x=>x).ToArray();return (s[(s.Length-1)/2]+s[s.Length/2])/2.0;}
 
  // ---- Web requests. "from" binds them to one adapter's address, so they cannot leave another way: a request fails rather than go around the VPN.
- static HttpClient Client(string from,AddressFamily family,int connectMs,Action<double> connected){
-  var h=new SocketsHttpHandler{UseProxy=from!=null || family!=AddressFamily.Unspecified?false:true,AutomaticDecompression=from==null?DecompressionMethods.All:DecompressionMethods.None,ConnectTimeout=TimeSpan.FromMilliseconds(connectMs),PooledConnectionLifetime=TimeSpan.FromMinutes(2)};
+ static HttpClient Client(string from,AddressFamily family,int connectMs,Action<double> connected,bool site=false){
+  var h=new SocketsHttpHandler{AllowAutoRedirect=!site,UseCookies=true,UseProxy=from!=null || family!=AddressFamily.Unspecified?false:true,AutomaticDecompression=from==null?DecompressionMethods.All:DecompressionMethods.None,ConnectTimeout=TimeSpan.FromMilliseconds(connectMs),PooledConnectionLifetime=TimeSpan.FromMinutes(2)};
   if(from!=null || family!=AddressFamily.Unspecified)h.ConnectCallback=async (c,stop)=>{
    var s=new Socket(family==AddressFamily.InterNetworkV6?AddressFamily.InterNetworkV6:AddressFamily.InterNetwork,SocketType.Stream,ProtocolType.Tcp){NoDelay=true};
    try{
     if(from!=null)s.Bind(new IPEndPoint(IPAddress.Parse(from),0));
     IPAddress to;if(!IPAddress.TryParse(c.DnsEndPoint.Host.Trim('[',']'),out to))to=(await Dns.GetHostAddressesAsync(c.DnsEndPoint.Host,s.AddressFamily,stop)).First();
+    if(site && !Public(to.ToString()))throw new IOException("Not a public address.");
     var clock=Stopwatch.StartNew();await s.ConnectAsync(new IPEndPoint(to,c.DnsEndPoint.Port),stop);if(connected!=null)connected(clock.Elapsed.TotalMilliseconds);
     return new NetworkStream(s,true);
    }catch{s.Dispose();throw;}
@@ -58,6 +59,27 @@ public static class Net {
   try{using(var web=Client(from,family,connectMs,connected))using(var stop=new CancellationTokenSource(ms))using(var r=web.GetAsync(url,stop.Token).GetAwaiter().GetResult())return r.IsSuccessStatusCode?r.Content.ReadAsStringAsync(stop.Token).GetAwaiter().GetResult():null;}
   catch(Exception){return null;}
  }
+ // A public name, as people type it. No address, no name of a device at home.
+ public static bool SiteName(string host){
+  return host!=null && host.Length<=253 && Regex.IsMatch(host,@"\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]\z") && !Regex.IsMatch(host,@"\.(local|localhost|internal|lan|home|arpa|test|invalid|example|onion)\z");
+ }
+ // A browser's own headers, because many sites refuse anything else. Every step of a redirect has to be a public website too.
+ public static int SiteCode(string host,string from){
+  string url="https://"+host+"/";
+  try{
+   using(var stop=new CancellationTokenSource(15000))using(var web=Client(from,AddressFamily.InterNetwork,8000,null,true))for(int step=0;step<6;step++){
+    using(var q=new HttpRequestMessage(HttpMethod.Get,url)){
+     q.Headers.TryAddWithoutValidation("User-Agent",Browser);q.Headers.TryAddWithoutValidation("Accept","text/html,application/xhtml+xml,*/*;q=0.8");q.Headers.TryAddWithoutValidation("Accept-Language","en");
+     using(var r=web.Send(q,HttpCompletionOption.ResponseHeadersRead,stop.Token)){
+      int code=(int)r.StatusCode;var to=r.Headers.Location;if(code<300 || code>=400 || to==null)return code;
+      to=new Uri(new Uri(url),to);if(to.Scheme!="https" || !to.IsDefaultPort || !SiteName(to.Host))return code;url=to.AbsoluteUri;
+     }
+    }
+   }
+   return 310;                                              // It answers, but keeps sending you on.
+  }catch(Exception){return 0;}
+ }
+ public const string Browser="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36";
  static double? Mbps(double bytes,double seconds){if(bytes<=0 || seconds<=0)return null;double rate=bytes*8/1e6/seconds;return Math.Round(rate,rate<10?1:0,MidpointRounding.ToEven);}
  // Without the time to connect. One cut off by the time limit still says how fast it was.
  public static double? Download(string from,int mb){
