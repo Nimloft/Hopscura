@@ -35,16 +35,16 @@ partial class Desktop {
   string geo=(Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\International\Geo","Name",null) as string??"").ToUpperInvariant();
   return AllCountries.ContainsKey(geo)?geo:System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName.ToUpperInvariant();
  }
- // Country names from codes. The rest is counted when there are more than three.
+ // Names of countries and cities from their codes. The rest is counted when there are more than three.
  static string Lands(string codes,string word="and"){
-  var all=codes.Split(',').Where(c=>c!="").Select(c=>CountryName(c.ToUpperInvariant())).ToArray();
+  var all=codes.Split(',').Where(c=>c!="").Select(PlaceName).ToArray();
   return all.Length>3?string.Join(", ",all.Take(3))+" "+word+" "+(all.Length-3)+" more":all.Length<2?string.Join("",all):string.Join(", ",all.Take(all.Length-1))+" "+word+" "+all.Last();
  }
  static int RouteOf(Map p){return Math.Max(0,Array.IndexOf(Modes,S(p,"where")));}
  // The route in one line, with its countries where it is about those.
  static string RouteLine(Map p){
   string where=S(p,"where");
-  return where=="Countries" && S(p,"countries")!=""?"Exits in "+Lands(S(p,"countries")):where=="Exclude" && S(p,"exclude")!=""?"Avoids "+Lands(S(p,"exclude"))+" on both hops":RouteNames[RouteOf(p)];
+  return where=="Countries" && ExitsOf(p)!=""?"Exits in "+Lands(ExitsOf(p)):where=="Exclude" && S(p,"exclude")!=""?"Avoids "+Lands(S(p,"exclude"))+" on both hops":RouteNames[RouteOf(p)];
  }
  // What else is set, without what RouteLine says.
  static List<Trait> Traits(Map p){

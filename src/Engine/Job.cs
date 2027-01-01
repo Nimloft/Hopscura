@@ -43,7 +43,7 @@ public static class Job {
   string include=q.S("countries"),not=q.S("exclude");if(!Regex.IsMatch(include,Loose))throw new Exception("Countries must be two-letter codes, e.g. DE,NL: '"+include+"'.");
   if(!Regex.IsMatch(not,Loose))throw new Exception("Excluded countries must be two-letter codes, e.g. US: '"+not+"'.");
   if(profile==""){
-   r.Where=q.S("where")=="Local"?"Local":"International";r.Include=Countries.Set(include,"Exits");r.Exclude=Countries.Set(not,"Excluded exits");r.Pick=q.S("method")=="test"?"T":"1";
+   r.Where=q.S("where")=="Local"?"Local":"International";r.Include=Countries.Set(include,"Exits");r.Cities=Route.CitySet(q.S("cities"));r.Exclude=Countries.Set(not,"Excluded exits");r.Pick=q.S("method")=="test"?"T":"1";
    int n;if(Regex.IsMatch(q.S("samples"),"^[0-9]{1,2}$") && (n=int.Parse(q.S("samples")))>=3 && n<=15)r.Samples=n;
   }
   return r;
@@ -83,7 +83,9 @@ public static class Job {
     string name=q.S("name");if(!new[]{"padding","smallMtu","tcp","quantum","autoConnect","rotateKey","reconnect","lan"}.Contains(name))throw new Exception("Unknown Obscura setting.");e.Setting(name,q.Is("on"));break;
    case "privacy":e.LeakCheck(true);break;
    case "speed":e.SpeedTest();break;
-   case "disconnect":e.Disconnect();break;
+   case "disconnect":
+    int pause=0;if(q.S("minutes")!="" && (!Regex.IsMatch(q.S("minutes"),@"\A[0-9]{1,4}\z") || (pause=int.Parse(q.S("minutes")))<1 || pause>1440))throw new Exception("A pause takes 1 to 1440 minutes.");
+    e.Disconnect(pause);break;
    case "entry":e.Status("start");e.NewEntry();break;
    case "connectExit":
     string id=q.S("exit");if(!Regex.IsMatch(id,@"\A[a-z0-9][a-z0-9-]{2,63}\z"))throw new Exception("Not an exit id: '"+id+"'.");
@@ -134,6 +136,7 @@ public static class Job {
   var o=Js.Make(("why",why));
   // Nothing personal: a time or a number of hours, and of an error only that there was one. Its text can have a name, a country or an address in it.
   if(Regex.IsMatch(q.S("about"),@"\A([0-9]{1,2}|[0-9]{2}:[0-9]{2})\z"))o["about"]=q.S("about");
+  if(stage=="disconnected" && last.L("minutes")>0)o["minutes"]=last.L("minutes");
   string server=last.S("server"),city=last.S("city"),kind=stage;
   if(stage=="cancelled"){o["kept"]=last.Is("connected") && !last.Is("moved");if(last.Is("moved"))o["moved"]=true;}
   // The exit stayed. What changed is the entry server.

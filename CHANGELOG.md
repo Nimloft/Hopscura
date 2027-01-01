@@ -2,7 +2,13 @@
 
 ## Hopscura 1.8.0
 
-Seven faults in 1.7.0 fixed, and six things in the app made clearer. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+Pause the VPN for a while, choose a city or server, and let Hopscura move away from a slow exit. Also seven faults in 1.7.0 fixed, and six things made clearer. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+
+### New
+
+- **Pause the VPN** for 5, 15 or 30 minutes or an hour, with the round button beside **Disconnect** on **Overview**, from the tray menu or from search. Hopscura then connects again by itself, with the profile or exit you had. **Connect** ends the pause early, and **Stay disconnected** keeps the VPN off. Programs use your normal connection during a pause, also with the kill switch on.
+- **Choose a city or server.** Press the exit on **Overview** and choose **Choose a city or server…** for a list with a search field. **Ctrl+K** finds them too. A profile with **Choose exit countries** can also have cities, with or without countries.
+- **Move away from a slow exit.** Hopscura can change exit by itself when the connection stays SLOW or LOSS for a minute. It is off until you turn it on under **Automation → Programs and times**. It keeps to your profile, or to the city you chose yourself.
 
 ### Clearer
 

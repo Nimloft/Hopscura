@@ -6,7 +6,7 @@ Choose a Mullvad exit, control which countries Obscura can use for the entry ser
 
 **[Download the latest release](https://github.com/Nimloft/Hopscura/releases/latest)** · [Release notes](CHANGELOG.md)
 
-![Overview with VPN is on in a green panel, a large round Disconnect button, Brussels as the entry server on its left and Amsterdam as the exit server on its right](docs/images/desktop-overview.png)
+![Overview with VPN is on in a green panel, a large Disconnect button with a round pause button beside it, Brussels as the entry server on its left and Amsterdam as the exit server on its right](docs/images/desktop-overview.png)
 
 *Example connection with sample data. Obscura chooses the entry server from those you allow. Hopscura ranks exits and can measure the actual routes through the VPN.*
 
@@ -44,7 +44,7 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 ### Find your way around
 
-- Press **Ctrl+K** to search for a country, profile, page or setting and go straight to it. Choosing a country connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers. **Ctrl+1** to **Ctrl+7** open the places in the sidebar, **Ctrl+Tab** the next page there, and **Esc** leaves a profile's form.
+- Press **Ctrl+K** to search for a country, city, server, profile, page or setting and go straight to it. Choosing a country or city connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers. **Ctrl+1** to **Ctrl+7** open the places in the sidebar, **Ctrl+Tab** the next page there, and **Esc** leaves a profile's form.
 - The two small buttons in the bottom left corner are **Minimize to tray** and **Mini window**. The **Mini window**, also in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
 - **Settings → App → Look** has a light theme and text sizes up to 150%. Both follow Windows unless you choose.
 - Point at an **i**, or press it, for more about a setting. Groups with an arrow say what is set and open when you press them.
@@ -53,9 +53,17 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 **Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. If Obscura’s service did not start with Windows, connecting starts it. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, change exit or entry, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
 
-The panel at the top of **Overview** says **VPN is on** and is green, or **VPN is off** and is grey. It is amber while the kill switch blocks the internet. The wide button connects or disconnects. In the middle are the entry and exit servers, or what Connect will use while you are off. Press the entry for **Change entry** and its rules, or the exit for **Change exit** and **Other server in Amsterdam**, with the name of the city you are in. While it finds a new server, that one says **Choosing…**, and the steps are in the row below.
+The panel at the top of **Overview** says **VPN is on** and is green, or **VPN is off** and is grey. It is amber while the kill switch blocks the internet. The wide button connects or disconnects. In the middle are the entry and exit servers, or what Connect will use while you are off. Press the entry for **Change entry** and its rules, or the exit for **Change exit**, **Other server in Amsterdam**, with the name of the city you are in, and **Choose a city or server**. While it finds a new server, that one says **Choosing…**, and the steps are in the row below.
 
 Every other page has the same state and button in the bar at the bottom.
+
+**To pause the VPN**, press the round button beside **Disconnect** and choose 5, 15 or 30 minutes or an hour. It is also in the tray menu and in search. The VPN disconnects, and Hopscura connects again by itself with the profile or exit you had. The panel says when.
+
+- Programs use your normal connection during a pause, also with the kill switch on.
+- **Connect** ends the pause early. **Stay disconnected**, under the same round button and in the tray menu, keeps the VPN off.
+- Any other connection ends the pause too, such as a schedule or a network you join.
+- The app, including in the tray, or Stream Deck must be open when the pause ends. Otherwise Hopscura connects when you open it again, up to a day later. The app asks before it quits during a pause.
+- If connecting fails, it tries ten times in all over about 35 minutes, and then tells you that the VPN is still off.
 
 The line under the panel has the kill switch, DNS, latency and privacy check. Choose one to open its page. **Turn on** and **Check now** there do that at once.
 
@@ -160,6 +168,7 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 ### Keep a favourite exit or investigate a slow connection
 
 - In the app, choose **Add this exit** beside **Favourites** on **Overview** while connected to keep up to 12 favourites. Connect to them there or from the tray icon. **Undo** puts back one you just removed. They are separate from Stream Deck keys.
+- **To exit in one city or at one server**, press the exit on **Overview** and choose **Choose a city or server**. Type a city, a country or part of a server's name, such as `nl-ams`. A city connects to the fastest exit there and leaves out the hosting companies you avoid. A server you choose by name is used whatever company hosts it. This is for one connection and does not change your profile. To keep it, set a profile's **Route** to **Choose exit countries** and fill in **Or in one of these cities**. Countries and cities there add up.
 - **Change exit** skips the current exit and any used in the last 30 minutes, unless nothing else fits your rules. It keeps the profile this connection was made with, unless you have chosen another since. Press the exit on **Overview** to find it while you are connected. When a connection is SLOW or LOSS, Overview also has an orange button for it.
 - **Change entry**, under the entry server on Overview, keeps your exit and moves to the fastest other entry server your rules allow. The VPN has to disconnect for a few seconds. With the kill switch off, programs can use your normal connection in that time, so Hopscura asks first. The server you left is skipped until you next connect in another way. If your profile names one entry server, the button is off. It is also in the tray menu, in search, and as a keyboard shortcut.
 - **Other server**, beside **Change exit**, moves to another server in the city you are in and keeps your profile’s rules. Set **When held** on a Fastest exit key to do the same from Stream Deck.
@@ -222,6 +231,7 @@ Turn on the **kill switch** under **Protection → Kill switch** in the app. Whi
 | --- | --- |
 | Wait | Obscura keeps trying to reconnect. |
 | Choose **Disconnect** in Hopscura | The block is lifted. It returns with your next connection. |
+| Pause the VPN in Hopscura | The block is lifted during the pause. It returns when the VPN connects again. |
 | Choose **Turn off kill switch** on Overview or in the tray | The kill switch is off until you turn it on again. |
 | Restart Windows | The block is gone until your next connection. Shutting down and starting again may not clear it. |
 
@@ -238,6 +248,7 @@ These work while the app, including in the tray, or Stream Deck is open.
 - **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected.
 - **Schedule.** Connect with a profile or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped. **Edit** changes a schedule or a program, and **Pause** keeps it without using it.
 - **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
+- **Move away from a slow exit.** Off until you turn it on in **Automation → Programs and times**. After a minute of SLOW or LOSS, Hopscura moves to another exit within the same profile. If you chose a city or server yourself, it moves to another server in that city. It waits for five quiet seconds, unless data is being lost. It moves at most every 10 minutes, and less often when moving does not help. It holds off while a program with its own profile is open.
 - **Keyboard shortcuts.** In **Settings → App**, set your own for connecting, changing exit or entry, moving within the city and pausing the DNS filter. These need the app open or in the tray.
 
 ## Choose your DNS

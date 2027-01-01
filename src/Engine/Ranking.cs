@@ -61,6 +61,7 @@ public sealed partial class Engine {
  public Ranking Rank(Route from,bool local){
   var r=from.Copy();Say("Reading the entry server and exit lists...");Status("lists");
   if(r.Rules.Split)r.Rules=r.Rules.Base();
+  if(r.Cities.Count>0 && r.Include.Count==0)r.MaxPerCity=0;                // Otherwise one city would leave two servers to try.
   offline=false;ReadAhead(Api+"/relays",Api+"/exits2",MullvadApi);
   var entryList=Js.Rows(Catalog(Api+"/relays","relays"));var exitList=Catalog(Api+"/exits2","exits").Rows("exits");
   Say("Reading Mullvad server details and city coordinates...");
@@ -78,12 +79,13 @@ public sealed partial class Engine {
    var here=exitList.FirstOrDefault(x=>x.S("id")==r.CityNow.ExitId);
    hereId=r.CityNow.ExitId;hereCity=here==null?r.CityNow.ExitCityCode:here.S("city_code");hereCode=here==null?r.CityNow.ExitCountry:here.S("country_code");hereName=here==null?r.CityNow.ExitCity:here.S("city_name");
   }
+  var names=new Dictionary<string,string>();                    // Of the chosen cities
   int skipped=0,filtered=0;var exits=new List<Server>();
   foreach(var x in exitList){
    string code=x.S("country_code").ToUpperInvariant();
    if(r.InheritedCountry!="" && code!=r.InheritedCountry.ToUpperInvariant())continue;
    if(r.SameCity && (x.S("id")==hereId || !code.Equals(hereCode,StringComparison.OrdinalIgnoreCase) || x.S("city_code")!=hereCity))continue;
-   if(r.Include.Count>0){if(!r.Include.Contains(code))continue;}
+   if(r.Chosen){if(!r.Takes(code,x.S("city_code")))continue;if(r.Cities.Contains(Route.City(code,x.S("city_code"))))names[Route.City(code,x.S("city_code"))]=x.S("city_name");}
    else if(r.BothHops!=""){if(!Regex.IsMatch(code,"^[A-Z]{2}$"))continue;}
    else if(!r.SameCity && (code==r.HomeCode.ToUpperInvariant())!=local)continue;
    if(r.Exclude.Contains(code))continue;
@@ -100,14 +102,14 @@ public sealed partial class Engine {
   if(entries.Count==0)throw new Exception("Obscura returned no usable entry servers.");
   string side=local?"in":"outside",place=Land(r.HomeCode);
   if(r.BothHops!=""){side="in";place="any country";}
-  if(r.Include.Count>0){side="in";place=string.Join(", ",r.Include.OrderBy(c=>c,StringComparer.Ordinal).Select(Land));}
+  if(r.Chosen){side="in";place=string.Join(", ",r.Include.OrderBy(c=>c,StringComparer.Ordinal).Select(Land).Concat(r.Cities.Select(c=>names.ContainsKey(c)?names[c]:c)));}
   if(r.Exclude.Count>0)place+=" (not "+string.Join(", ",r.Exclude.OrderBy(c=>c,StringComparer.Ordinal))+")";
   if(exits.Count==0){
    Func<string,string> tidy=t=>t.Replace("  "," ").Trim();string limits=filtered>0?Limits(r):"";
    if(r.SameCity)throw new Exception(tidy("No other server in "+hereName+" fits your choices. "+Limits(r)+" Use Change exit to leave the city."));
    // Every other country was left out above, so the reasons below would be wrong.
    if(r.InheritedCountry!="")throw new Exception(tidy("Strict mode keeps your exit in "+Land(r.InheritedCountry)+", and no exit there fits this choice. "+limits+" To change country, connect with a profile or My settings."));
-   if(r.Include.Count>0)throw new Exception(tidy("Obscura has no Mullvad exits in "+place+" that match. "+limits));
+   if(r.Chosen)throw new Exception(tidy("Obscura has no Mullvad exits in "+place+" that match. "+limits));
    if(local && filtered==0)throw new Exception("Obscura has no Mullvad exits in "+Land(r.HomeCode)+". Choose 'Fastest exits outside "+Land(r.HomeCode)+"' instead.");
    throw new Exception(tidy("No exits "+side+" "+place+" match. "+filtered+" removed by filters. "+Limits(r)));
   }
@@ -208,7 +210,7 @@ public sealed partial class Engine {
    // Without a profile, the companies this connection had to avoid still count, and so does allowing only Mullvad's own servers.
    if(r.ProfileName==""){
     var made=User.Object("ActiveProfile");
-    if(made!=null && made.S("exit")==before.ExitId){if(r.Hosts.Count==0)r.Hosts=Net.Hosts(made.S("hosts"));if(made.Is("owned"))r.Owned=true;}
+    if(made!=null && made.S("exit")==before.ExitId){if(r.Hosts.Count==0)r.Hosts=Net.Hosts(made.S("hosts"));if(made.Is("owned"))r.Owned=true;r.Picked=made.Is("chosen");}
    }
    // Servers in one city are equally far away, so pings would only cost time.
    pick="1";r.Privacy=true;r.MaxPerCity=0;

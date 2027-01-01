@@ -87,6 +87,7 @@ partial class Desktop {
   var guidance=Text(shared,"",13,Muted);guidance.Margin=new Thickness(0,6,0,5);
   var individual=Add(box,new StackPanel());
   var countries=Countries(individual,"Exit in one of these countries",S(p,"countries"),"exits");
+  var cityPick=CityField(individual,S(p,"cities"));
   var countryGap=Warning(individual);
   var excluded=Countries(individual,"Never exit in",S(p,"exclude"),"exits");
   var split=Check(box,SplitTitle,Yes(p,"separate"));split.Margin=new Thickness(0,14,0,2);
@@ -135,16 +136,16 @@ partial class Desktop {
    bool both=mode.SelectedIndex<2;
    shared.Visibility=both?Visibility.Visible:Visibility.Collapsed;
    individual.Visibility=cols.Visibility=both?Visibility.Collapsed:Visibility.Visible;
-   countries.Root.Visibility=mode.SelectedIndex==4?Visibility.Visible:Visibility.Collapsed;
+   countries.Root.Visibility=cityPick.Root.Visibility=mode.SelectedIndex==4?Visibility.Visible:Visibility.Collapsed;
    guidance.Text=mode.SelectedIndex==0?(Os.Win?"The country set in Windows":"Your own country")+" is avoided automatically. Adding more is optional.":"Choose at least one country to avoid.";
    entries.Update();
   };
   // Shown beside what was changed last, because the two are far apart in a small window. In a closed group nobody would see it.
   Action<bool> gap=byHost=>{
-   string words=RouteGap(Modes[mode.SelectedIndex],string.Join(",",countries.Chosen),string.Join(",",excluded.Chosen),string.Join(",",hosts.Chosen),owned.IsChecked==true);
+   string words=RouteGap(Modes[mode.SelectedIndex],string.Join(",",countries.Chosen.Concat(cityPick.Chosen)),string.Join(",",excluded.Chosen),string.Join(",",hosts.Chosen),owned.IsChecked==true);
    byHost=byHost && exits.Shown;Warn(countryGap,byHost?"":words);Warn(hostGap,byHost?words:"");
   };
-  countries.Changed=excluded.Changed=()=>gap(false);hosts.Changed=()=>gap(true);
+  countries.Changed=cityPick.Changed=excluded.Changed=()=>gap(false);hosts.Changed=()=>gap(true);
   exits.Changed=()=>{if(!exits.Shown)gap(false);};
   RoutedEventHandler ticked=(o,e)=>gap(true);owned.Checked+=ticked;owned.Unchecked+=ticked;
   mode.SelectionChanged+=(o,e)=>{adjust();gap(false);};adjust();gap(false);
@@ -159,9 +160,9 @@ partial class Desktop {
    if(Hopscura.Values.Reserved(n))throw new Exception("Windows keeps the name "+n+" for itself. Choose another.");
    if(!mine && IsMine(n))throw new Exception("That name is taken by My settings. Choose another.");
    int i=mode.SelectedIndex;
-   var include=i==4?countries.Codes():"";
+   var include=i==4?countries.Codes():"";var towns=i==4?cityPick.Codes():"";
    var skip=i<2?avoid.Codes():excluded.Codes();
-   if((i==4 && include=="") || (i==1 && skip==""))throw new Exception("Choose at least one country.");
+   if((i==4 && include+towns=="") || (i==1 && skip==""))throw new Exception(i==4?"Choose at least one country or city.":"Choose at least one country.");
    string allow="",block=skip,companies="";Map profileDns=null;
    within(entries,()=>{
     if(i>1){allow=only.Codes();block=deny.Codes();}
@@ -175,6 +176,7 @@ partial class Desktop {
    var data=new Map{{"where",Modes[i]},{"countries",include},{"exclude",skip},{"relay",new Map{{"only",allow},{"exclude",block}}},
     {"privacy",privacy.IsChecked==true},{"test",test.IsChecked==true},{"strict",strict.IsChecked==true},{"separate",split.IsChecked==true}};
    if(first()!="")((Map)data["relay"])["id"]=first();
+   if(towns!="")data["cities"]=towns;
    if(companies!="")data["hosts"]=companies;
    if(owned.IsChecked==true)data["owned"]=true;
    if(profileDns!=null)data["dns"]=profileDns;
@@ -184,7 +186,7 @@ partial class Desktop {
    Edited(n);
    editor=null;ProfileList();Note(rename?"Renamed "+name+" to "+n:"Saved "+n);return n;
   };
-  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,excluded.Raw,only.Raw,deny.Raw,first(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts.Raw,owned.IsChecked,dnsField.Raw});
+  fields=()=>string.Join("\n",new object[]{title.Text.Trim(),mode.SelectedIndex,avoid.Raw,countries.Raw,cityPick.Raw,excluded.Raw,only.Raw,deny.Raw,first(),split.IsChecked,strict.IsChecked,privacy.IsChecked,test.IsChecked,hosts.Raw,owned.IsChecked,dnsField.Raw});
   stored=fields();
   editor=new Editor{Auto=mine,Look=fields,Name=name,Changed=()=>fields()!=stored,Save=save};
   if(mine){

@@ -95,7 +95,7 @@ public sealed partial class Engine {
  public void Monitor(){
   bool helper=HeartbeatFile!="";const int interval=20;       // seconds between latency samples
   IWatch watch=null;DateTime polledAt=DateTime.MinValue,recorded=DateTime.MinValue,accountTry=DateTime.MinValue,dnsRead=DateTime.MinValue,lastSample=DateTime.MinValue,portSince=DateTime.MinValue;
-  string network="",handled="",binding="",blocked="",networkError="",exitId="",lastEntry="",killError="",kill="off",dnsStamp="",hopsFor="",lastLine="";
+  string network="",handled="",binding="",blocked="",networkError="",exitId="",lastEntry="",killError="",kill="off",dnsStamp="",opened="",hopsFor="",lastLine="";
   JsonObject dnsInfo=null,options=null;JsonNode dnsBlock=null;var samples=new List<double?>();double? lastMs=null;bool? pingOk=null,wasUp=null;
   var auto=new Automation(this){Send=SendJob};var ledger=new Ledger(User);var seen=new Seen();Hops hops=null;int hopTries=0,port=0,portTries=0;bool inJob=false,lanSeen=true;
   List<JsonObject> routes=new List<JsonObject>(),benchmarks=new List<JsonObject>(),renamed=new List<JsonObject>();long movedAt=0,movedTotal=-1;var switched=DateTime.MinValue;
@@ -107,10 +107,11 @@ public sealed partial class Engine {
     try{routes=RouteSamples(12);benchmarks=User.Rows("Benchmarks").Take(10).ToList();renamed=RenamedNow();}catch(Exception){}
     polledAt=now;
     try{
-     string there=P.NetworkName()??"";binding=LinkedProfile(there);networkError="";
+     string there=P.NetworkName()??"";if(opened=="")opened=there;      // The network at the start. Opening Hopscura again does not end a pause.
+     binding=LinkedProfile(there);networkError="";
      if(there=="" || binding=="")handled="";
      // Already connected with it, for example because the app was opened again: nothing to do.
-     else if(there==network && !Handled(handled,there,binding)){if(InUse(binding,TryState()) || SendJob(Js.Make(("action","connect"),("profile",binding),("why","network"))))handled=there+"|"+binding;}
+     else if(there==network && !Handled(handled,there,binding)){if(InUse(binding,TryState()) || (opened==there && Automation.PausedUntil(this)>0) || SendJob(Js.Make(("action","connect"),("profile",binding),("why","network"))))handled=there+"|"+binding;}
      // Remember the name of now. Another profile may take the old one later.
      else if(Handled(handled,there,binding))handled=there+"|"+binding;
      network=there;
@@ -201,9 +202,10 @@ public sealed partial class Engine {
     double? bits=null;
     if(moved!=null){long total=moved[0]+moved[1],at=P.Ticks;if(movedTotal>=0 && at>movedAt && total>=movedTotal)bits=8000.0*(total-movedTotal)/(at-movedAt);movedAt=at;movedTotal=total;}else movedTotal=-1;
     if(!job)try{
+     auto.Resume(s,service);
      if(s!=null){
       if(polled){auto.Schedule(s,dnsInfo.S("provider"),now);auto.Guard(network,s,"",now,binding);}
-      auto.Programs(s,bits,now);auto.Rotate(s,bits,now);
+      auto.Programs(s,bits,now);auto.Slow(s,q,bits,now);auto.Rotate(s,bits,now);
      }else if(polled){
       // Connecting starts the service.
       if(service=="stopped")auto.Schedule(null,dnsInfo.S("provider"),now);
@@ -213,6 +215,7 @@ public sealed partial class Engine {
     if(s!=null)foreach(var x in Changes(seen,s.State,server,city,kill,q,blocked,job))Event(x.Item1,x.Item2);
     // For the app's notification. Not while a job runs, and not after someone disconnected.
     data["dropped"]=seen.Dropped || (service=="stopped" && seen.State=="connected" && !job);
+    long paused=on?0:Automation.PausedUntil(this);if(paused>0)data["pausedUntil"]=paused;if(auto.PauseFailed)data["pauseFailed"]=true;
     data["rotateAt"]=Js.Of(auto.RotateAt);data["offer"]=Js.Of(auto.Offer);data["autoNote"]=auto.Note;data["autoNoteAt"]=auto.NoteAt;
    }
    Status("monitor",data);

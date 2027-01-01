@@ -12,7 +12,7 @@ partial class Desktop {
   if(!ready)return SetupState;
   if(busy)return StageText();
   if(Held)return "Internet blocked";
-  if(S(state,"state")!="connected")return S(state,"state")=="disconnected"?"VPN is off":Yes(state,"missing")?"Obscura not found":ServiceOff(state)?"Obscura is not running":"Waiting for status";
+  if(S(state,"state")!="connected")return Paused?"VPN is paused · "+PauseEnds():S(state,"state")=="disconnected"?"VPN is off":Yes(state,"missing")?"Obscura not found":ServiceOff(state)?"Obscura is not running":"Waiting for status";
   return (S(state,"health")=="slow"?(S(state,"reason")=="loss"?"LOSS · ":"SLOW · "):"VPN is on · ")+S(state,"city")+(Latency(state)==""?"":" · "+Latency(state));
  }
  void FillTray(Forms.ToolStripItemCollection menu){
@@ -26,10 +26,14 @@ partial class Desktop {
   else if(busy)menu.Add("Cancel",null,(o,e)=>FromTray(CancelJob)).Enabled=Stoppable;
   else if(on || VpnActive){
    menu.Add("Disconnect",null,(o,e)=>FromTray(()=>Send(new Map{{"action","disconnect"}})));
+   if(on && !Held)Submenu(menu,"Pause the VPN",true,PauseTimes.Select(n=>new KeyValuePair<string,Action>("For "+PauseTime(n),()=>PauseVpn(n))),null);
    menu.Add(ChangeExit,null,(o,e)=>FromTray(NewExit)).Enabled=on;
    menu.Add(ChangeEntry,null,(o,e)=>FromTray(NewEntry)).Enabled=on && !busy && S(policy,"relay")=="";
    menu.Add(OtherServer().Replace("&","&&"),null,(o,e)=>FromTray(SwitchCity)).Enabled=on;
-  }else menu.Add("Connect ("+Shown(LastProfile())+")",null,(o,e)=>FromTray(()=>Connect(LastProfile(),false,false))).Enabled=idle && CanConnect;
+  }else{
+   menu.Add(Paused?"Connect now":"Connect ("+Shown(LastProfile())+")",null,(o,e)=>FromTray(ConnectNow)).Enabled=idle && CanConnect;
+   if(Paused)menu.Add(StayOffTitle,null,(o,e)=>FromTray(StayOff)).Enabled=idle;
+  }
   Submenu(menu,"Profiles",idle,new[]{Own()}.Concat(Names()).Select(n=>new KeyValuePair<string,Action>(n=="" || IsMine(n)?MineTitle:n,()=>{Remember(n);Connect(n,false,false);})),LastProfile()=="" || IsMine(LastProfile())?MineTitle:LastProfile());
   Submenu(menu,"Favourites",idle,Favourites().Select(f=>new KeyValuePair<string,Action>(S(f,"city")+"  ·  "+S(f,"server"),()=>ConnectExit(f))),null);
   string dnsNow=S(Dns,"health");
@@ -55,7 +59,7 @@ partial class Desktop {
   catch(Exception e){Note(e.Message,true);if(!window.IsVisible)tray.ShowBalloonTip(5000,"Hopscura",e.Message,Forms.ToolTipIcon.Warning);}
  }
  void Quit(){
-  if(editor!=null){Restore();bool leave=false;Safe(()=>leave=MayLeave());if(!leave)return;}
+  if(editor!=null || Paused){Restore();bool leave=false;Safe(()=>leave=(editor==null || MayLeave()) && MayQuit());if(!leave)return;}
   exiting=true;Leave1();
  }
 }

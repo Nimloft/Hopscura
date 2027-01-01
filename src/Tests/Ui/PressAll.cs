@@ -345,13 +345,13 @@ partial class Desktop {
   }
   if(Os.Win && scene=="connected")Place(want);
   Honest(want);
-  Eight(want,press,named);Clearer(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
+  Eight(want,press,named);Clearer(want,press,named);Newest(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
   // On or off, in words, in colour and on the button, on every page.
   {Fresh(0,0);string head=scene=="blocked"?"Internet blocked":scene=="disconnected"?"VPN is off":scene=="setup"?"Not set up yet":scene=="busy"?"Finding an exit…":"VPN is on",does=scene=="disconnected"?"Connect":scene=="setup"?"Set up helper":scene=="busy"?"Cancel":"Disconnect";
    want(link.Text==head,"The panel says "+link.Text+", not "+head);want(toggleText.Text==does && AutomationProperties.GetName(toggle)==does,"The large button says "+toggleText.Text+" and is called "+AutomationProperties.GetName(toggle)+", not "+does);
    want(ReferenceEquals(hero.Background,B(head=="VPN is on"?"#1A3A28":scene=="blocked"?"#3A2A17":"#201F21")),"The colour of the panel does not fit "+head);want(ReferenceEquals(toggle.Background,B(does=="Connect" || does=="Set up helper"?"#FF6025":White)),"The colour of the large button does not fit "+does);
    want(toggle.Bounds.Width>=146 && toggle.Bounds.Height==46,"The large button is "+toggle.Bounds);want(connectionDetail.Text==(scene=="connected"?"Travel":scene=="disconnected"?"Connects with My settings":connectionDetail.Text),"Under the state it says "+connectionDetail.Text);want(NextText(Parse("{\"test\":true}")).Contains("a few minutes"),"Testing first is not mentioned");if(scene=="connected" || scene=="disconnected")want(hero.Bounds.Height<=80,"The panel takes too much room: "+hero.Bounds.Height);want(!Shows(barGo),"The bar has a second button on Overview");
-   if(scene=="disconnected")want(relay.Text=="Fastest entry" && exit.Text=="Fastest exit" && Choices(cityA).StartsWith("Entry server|In any country|Edit ") && Choices(cityB).StartsWith("Exit server|Outside my country|Edit "),"What Connect will use: "+relay.Text+" "+Choices(cityA)+", "+exit.Text+" "+Choices(cityB));
+   if(scene=="disconnected")want(relay.Text=="Fastest entry" && exit.Text=="Fastest exit" && Choices(cityA).StartsWith("Entry server|In any country|Edit ") && Choices(cityB).StartsWith("Exit server|Outside my country|Choose a city or server…|Edit "),"What Connect will use: "+relay.Text+" "+Choices(cityA)+", "+exit.Text+" "+Choices(cityB));
    foreach(int p in NavOrder.Where(p=>p!=0)){Fresh(p,0);want(Shows(barGo)==ready,"The bar on "+Pages[p]+(ready?" has no button":" has a button before setup"));
     if(ready){want(barTitle.Text==(head=="VPN is on"?"VPN is on  ·  Amsterdam":head),"The bar on "+Pages[p]+" says "+barTitle.Text);want(barText.Text==does,"The button in the bar on "+Pages[p]+" says "+barText.Text);}}
    Fresh(WelcomePage,0);want(!Shows(barGo),"The welcome guide has the bar");}
@@ -623,7 +623,7 @@ partial class Desktop {
     state["relayCity"]=from;state["city"]=to1;UpdateOverview();for(int i=0;i<4;i++){foreach(var c in Under(root))c.InvalidateMeasure();root.InvalidateMeasure();root.Measure(new Size(w,760));root.Arrange(new Rect(0,0,w,760));root.UpdateLayout();}
     foreach(var t in new[]{relay,exit}){var full=new TextBlock{Text=t.Text,FontFamily=t.FontFamily,FontSize=t.FontSize,FontWeight=t.FontWeight};full.Measure(Size.Infinity);want(t.Bounds.Width>=full.DesiredSize.Width-.5,"At "+Math.Round(w)+" "+t.Text+" is cut short: "+t.Bounds.Width+" of "+full.DesiredSize.Width);}
     Func<Control,Rect> at=c=>new Rect(c.TranslatePoint(new Point(0,0),hero),c.Bounds.Size);
-    want(hero.Bounds.Height==PanelHeight && at(cityA).Top>=0 && at(cityB).Bottom<=PanelHeight && !at(cityA).Intersects(at(cityB)) && at(cityA).Left>=at(says).Right-1 && at(cityB).Right<=at(toggle).Left+1,"At "+Math.Round(w)+" the cities "+at(cityA)+" and "+at(cityB)+" do not fit in the panel");
+    want(hero.Bounds.Height==PanelHeight && at(cityA).Top>=0 && at(cityB).Bottom<=PanelHeight && !at(cityA).Intersects(at(cityB)) && at(cityA).Left>=at(says).Right-1 && at(cityB).Right<=at(Shows(pauseGo)?pauseGo:toggle).Left+1,"At "+Math.Round(w)+" the cities "+at(cityA)+" and "+at(cityB)+" do not fit in the panel");
    }
   }
   // SLOW is a word on a Stream Deck key.
@@ -721,7 +721,7 @@ partial class Desktop {
    foreach(double w in new[]{600.0,641,790})foreach(string far in new[]{"Amsterdam","Los Angeles"}){Fresh(0,0);state["city"]=far;UpdateOverview();hero.Width=w;for(int i=0;i<3;i++){Lay();Pump();}
     double left=cityA.TranslatePoint(new Point(0,0),hero).X,right=cityB.TranslatePoint(new Point(cityB.Bounds.Width,0),hero).X,go=toggle.TranslatePoint(new Point(0,0),hero).X;want(left>=link.TranslatePoint(new Point(link.Bounds.Width,0),hero).X && right<=go,"At "+w+" the route goes from "+left+" to "+right+", the button starts at "+go);want(w<641 || far!="Amsterdam" || exit.Bounds.Width>=70 && relay.Bounds.Width>=56,"At "+w+" the names are cut short: "+relay.Bounds.Width+" "+exit.Bounds.Width);}
    // What is behind the servers and the three dots.
-   Fresh(0,0);want(Choices(cityA)=="Entry server BRU-001|Hosted by DataPacket|Change entry|Entry server rules","The menu of the entry server: "+Choices(cityA));want(Choices(cityB).StartsWith("Exit server nl-ams-wg-006|") && Choices(cityB).EndsWith("|Change exit|Other server in Amsterdam"),"The menu of the exit server: "+Choices(cityB));
+   Fresh(0,0);want(Choices(cityA)=="Entry server BRU-001|Hosted by DataPacket|Change entry|Entry server rules","The menu of the entry server: "+Choices(cityA));want(Choices(cityB).StartsWith("Exit server nl-ams-wg-006|") && Choices(cityB).EndsWith("|Change exit|Other server in Amsterdam|Choose a city or server…"),"The menu of the exit server: "+Choices(cityB));
    Fake.Answer=0;foreach(var (b0,item,does2) in new (Func<Button>,string,string)[]{(()=>cityA,ChangeEntry,"entry"),(()=>cityB,"Other server in Amsterdam","city"),(()=>cityB,ChangeExit,"connect")}){Fresh(0,0);Pick(b0(),item);var sent=File.Exists(F("request.json"))?Parse(File.ReadAllText(F("request.json"))):new Map();want(sent.Count>0,item+" asks for nothing: "+notice.Text);to.WriteLine("DID\t"+scene+"\tOverview\t"+item+"\t"+Json.Serialize(sent));}
    Fresh(0,0);Pick(cityA,"Entry server rules");want(page==5,"Entry server rules opens "+Pages[page]);
    Fresh(0,0);policy=Parse("{\"relay\":\"BRU-001\"}");Choices(cityA);want(Choices(cityA).Contains("Your rules always use this one") && !((ContextMenu)cityA.DataContext).Items.OfType<MenuItem>().First(m=>ChangeEntry.Equals(m.Header)).IsEnabled,"A chosen entry server can be changed: "+Choices(cityA));policy=new Map();

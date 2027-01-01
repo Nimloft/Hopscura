@@ -9,7 +9,7 @@ namespace Hopscura {
 // Faults found in 1.6.0, each with the test that showed it.
 static partial class Tests {
  const BindingFlags Any=BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public;
- static FakePlatform Known(FakePlatform p){Lists(p,FakePlatform.Entries,FakePlatform.Exits.Select(x=>{var o=(JsonObject)x.DeepClone();o["provider_id"]=x.S("id");return o;}).ToArray(),Mull(new[]{M("old-exit","9.9.9.1"),M("old-spare","9.9.9.2"),M("new-exit","9.9.9.3"),M("other-exit","9.9.9.4")},("de-x",52.5,13.4),("fr-x",48.8,2.3),("nl-x",52.3,4.9)));return p;}
+ static FakePlatform Known(FakePlatform p){Lists(p,FakePlatform.Entries,FakePlatform.Exits.Select(x=>{var o=(JsonObject)x.DeepClone();o["provider_id"]=x.S("id");return o;}).ToArray(),Mull(new[]{M("old-exit","9.9.9.1","Mullvad"),M("old-spare","9.9.9.2"),M("new-exit","9.9.9.3"),M("other-exit","9.9.9.4")},("de-x",52.5,13.4),("fr-x",48.8,2.3),("nl-x",52.3,4.9)));return p;}
  static string Typed(Engine e,Route r,string keys){
   var said=new StringWriter();var o=Console.Out;var i=Console.In;Console.SetOut(said);Console.SetIn(new StringReader(string.Join("\n",keys.Split(' '))+"\n"));
   try{typeof(Program).GetMethod("Menu",Any).Invoke(null,new object[]{e,r});}finally{Console.SetOut(o);Console.SetIn(i);}return said.ToString();

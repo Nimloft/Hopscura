@@ -66,7 +66,7 @@ partial class Desktop {
   if(Num(st,"time")>lastStatus && Num(st,"time")>=requested && Now-Num(st,"time")<30000){
    status=st;lastStatus=Num(st,"time");
    string stage=S(st,"stage");
-   string msg=S(st,"text",stage=="connected"?(Yes(st,"entry")?"Entry server is now "+S(st,"relayCity",S(st,"relay"))+". Your exit is the same":"Connected to "+S(st,"city")):stage=="disconnected"?"VPN is off":stage=="cancelled"?CancelledText(st):StageText());
+   string msg=S(st,"text",stage=="connected"?(Yes(st,"entry")?"Entry server is now "+S(st,"relayCity",S(st,"relay"))+". Your exit is the same":"Connected to "+S(st,"city")):stage=="disconnected"?Num(st,"minutes")>0?"The VPN is paused for "+PauseTime((int)Num(st,"minutes")):"VPN is off":stage=="cancelled"?CancelledText(st):StageText());
    if(stage=="leak"){KeepPrivacy(st);msg=Verdict(Privacy(st))+".";}
    if(stage=="killswitch" && page==0)UpdateOverview();
    bool killFailed=stage=="connected" && S(st,"killError")!="";

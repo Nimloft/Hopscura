@@ -139,7 +139,7 @@ static class Tools {
    (@"Microsoft\.Win32\.Registry\.(?=[GSCL])","Fake."),(@"(?<![\w.])Registry\.(?=[GSCL])","Fake."),(@"(?<![\w.])Process\.Start\(","Fake.Start("),(@"Process\.GetProcessesByName\(","Fake.None("),(@"Clipboard\.SetText\(","Fake.Clip("),
    (@"\b(dialog|d)\.ShowDialog\(window\)","Fake.File($1)"),(@"WebRequest\.Create\(","Fake.Web("),(@"new WebClient\(\)","Fake.Client()"),(@"System\.Net\.Dns\.GetHostAddresses\(","Fake.Lookup("),
    (@"int Choose\(string message,bool danger,params string\[\] actions\)\{",own+"if(Fake.Folder!=\"\")return Fake.Choose(message,actions);"),(@"static void Drop\(ContextMenu menu,Button under\)\{",own+"Fake.Did(\"menu\");"+none),
-   (@"void Search\(\)\{",own+"Fake.Did(\"search\");"+none),(@"void ShowMini\(bool \w+\)\{",own+"Fake.Did(\"mini window\");"+none),(@"void Restore\(\)\{",own+"Fake.Did(\"show the window\");"+none),
+   (@"void ShowSearch\(List<Hit> places\)\{",own+"Fake.Did(\"search\");"+none),(@"void ShowMini\(bool \w+\)\{",own+"Fake.Did(\"mini window\");"+none),(@"void Restore\(\)\{",own+"Fake.Did(\"show the window\");"+none),
    (@"if\(!Os\.Win \|\| preview\)return taken;","if(Fake.Folder!=\"\")return taken;"),(@"void Safe\(Action a\)\{try\{a\(\);\}catch\(Exception e\)\{",own+"Fake.Caught(e);"),
    (@"try\{a\(\);if\(page==0\)UpdateOverview\(\);\}\s*catch\(Exception e\)\{",own+"Fake.Caught(e);"),(@"WindowsRegistry\.StartAtSignIn\(","Fake.AtSignIn("),
    (@"new Desktop\(\)\.Run\(Desktop\.Arguments\.Contains\(""--tray""\)\);","Environment.Exit(new Desktop().Pressed(Desktop.Arguments[0]));"),(@"Hopscura\.Import\.Once\(\);",""),(@"public static class Registry \{","public static class RealRegistry {")};

@@ -55,6 +55,16 @@ test('recovery requires a confirmed disconnect, retries at most three times and 
   s.observe(off,521000);s.due(off,522000,true);
   assert.equal(s.due(off,600000,true),undefined);
 });
+test('recovery leaves a pause from the app alone, and works again after it',()=>{
+  const s=new Sessions(); sample(s,1); s.due(base,20000,true);
+  const paused={...off,pausedUntil:600000};
+  s.observe(paused,21000);
+  for(const time of [21000,38000,300000,599000,630000])assert.equal(s.due(paused,time,true),undefined);
+  assert.equal(s.due(off,700000,true),undefined);
+  sample(s,40); s.due(base,800000,true); s.observe(off,801000);
+  assert.equal(s.due(off,801000,true),undefined);
+  assert.equal(s.due(off,817000,true).reason,'Recovery');
+});
 test('timer stops once, pause resumes once, expiry and cancellation',()=>{
   const s=new Sessions();sample(s,1);
   assert.equal(s.schedule('disconnect',-1,20000),false);

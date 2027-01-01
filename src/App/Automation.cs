@@ -55,7 +55,7 @@ partial class Desktop {
 
  void AutomationView(){
   Hint(content,"These run while this app is open, also in the tray.");((TextBlock)content.Children[0]).Margin=new Thickness(0,0,0,14);
-  ProgramCard();ScheduleCard();RotationCard();
+  ProgramCard();ScheduleCard();RotationCard();SlowCard();
  }
  // The entry removed last from one of the lists can be put back, until its page is left or that list changes again.
  sealed class Dropped {public string Key,Says;public string[] Keys,Before,After;public int At;}
@@ -178,6 +178,7 @@ partial class Desktop {
  }
 
  // ---- Another exit every few hours
+ const string SlowTitle="Move away from a slow exit";
  static readonly int[] Hours={0,1,2,4,8,12,24};
  TextBlock rotateNext;
  void RotationCard(){
@@ -188,6 +189,10 @@ partial class Desktop {
   var every=Named(Choice(box,Hours.Select(h=>h==0?"Never":h==1?"Every hour":"Every "+h+" hours"),Math.Max(0,Array.IndexOf(Hours,now))),"Change exit");
   every.SelectionChanged+=(o,e)=>Safe(()=>{int h=Hours[every.SelectedIndex];Save("RotateHours",h);state.Remove("rotateAt");UpdateRotation();Note(h==0?"Hopscura keeps your exit.":"Saved. Hopscura changes exit "+every.SelectedItem.ToString().ToLowerInvariant()+".");});
   rotateNext=Text(box,"",13,Muted);UpdateRotation();
+ }
+ void SlowCard(){
+  var box=Box(content);
+  Setting(box,SlowTitle,"After a minute of SLOW or LOSS, Hopscura moves to another exit within the same profile. A city or server you chose yourself stays in its city. It waits for a quiet moment unless data is being lost, and moves at most every 10 minutes. Each move drops the connection for a few seconds.",Value("SlowSwitch")=="1",on=>Save("SlowSwitch",on?1:0));
  }
  void UpdateRotation(){
   if(rotateNext==null)return;

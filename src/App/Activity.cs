@@ -47,6 +47,8 @@ partial class Desktop {
    case "schedule":return "Scheduled for "+about;
    case "rotate":return "Changes exit every "+(about=="1"?"hour":about+" hours");
    case "start":return "Hopscura started";
+   case "pause":return "A pause ended";
+   case "slow":return "The connection stayed slow";
    case "auto":return "Automatic";
   }
   return "";
@@ -58,7 +60,7 @@ partial class Desktop {
   switch(S(e,"k")){
    case "connected":return new[]{note==""?"ok":"look","Connected to "+city,and(and(Why(e),server),note)};
    case "entry":return new[]{note==""?"ok":"look","Changed entry to "+city,and(and(Why(e),server),note)};
-   case "disconnected":return new[]{"info","Disconnected",Why(e)};
+   case "disconnected":return new[]{"info",Num(e,"minutes")>0?"Paused for "+PauseTime((int)Num(e,"minutes")):"Disconnected",Why(e)};
    case "cancelled":return new[]{"info","Cancelled",and(Why(e),Yes(e,"kept")?"Your previous connection was kept":Yes(e,"moved")?"Obscura chose another exit":"")};
    case "error":return new[]{"look","Could not finish",and(Why(e),text)};
    case "dns":return new[]{"info",text==""?"DNS changed":text,Why(e)};

@@ -35,18 +35,19 @@ partial class Desktop {
  }
 
  // ---- Backup
- static readonly string[] Switches={"ConnectOnStart","CloseToTray","CheckUpdates","Notifications","RouteMap","HourRanking","Timeline","SpeedCompare","NetworkGuard"};
+ static readonly string[] Switches={"ConnectOnStart","CloseToTray","CheckUpdates","Notifications","RouteMap","HourRanking","Timeline","SpeedCompare","NetworkGuard","SlowSwitch"};
  static bool Codes(string s,bool required=false){return s==""?!required:Regex.IsMatch(s,@"\A[A-Za-z]{2}(,[A-Za-z]{2}){0,99}\z");}
  // Keeps only known fields with valid values. Null when the profile could not work.
  static Map CleanProfile(Map p){
   var r=Val(p,"relay") as Map;string where=S(p,"where"),countries=S(p,"countries"),exclude=S(p,"exclude"),only=S(r,"only"),deny=S(r,"exclude"),entry=S(r,"id");
-  if(!Modes.Contains(where) || r==null || !Codes(countries,where=="Countries") || !Codes(exclude,where=="Exclude") || !Codes(only) || !Codes(deny) || (entry!="" && !Regex.IsMatch(entry,EntryPattern)))return null;
+  if(!Modes.Contains(where) || r==null || !Codes(countries,where=="Countries" && S(p,"cities")=="") || !ValidCities(S(p,"cities")) || !Codes(exclude,where=="Exclude") || !Codes(only) || !Codes(deny) || (entry!="" && !Regex.IsMatch(entry,EntryPattern)))return null;
   if(!ValidHosts(S(p,"hosts")))return null;
   if(!(Val(p,"privacy") is bool) || !(Val(p,"test") is bool))return null;
   var clean=new Map{{"where",where},{"countries",countries},{"exclude",exclude},{"relay",new Map{{"only",only},{"exclude",deny}}},
    {"privacy",Yes(p,"privacy")},{"test",Yes(p,"test")},{"strict",Yes(p,"strict")},{"separate",Yes(p,"separate")}};
   if(entry!="")((Map)clean["relay"])["id"]=entry;
   if(S(p,"hosts")!="")clean["hosts"]=string.Join(",",HostList(S(p,"hosts")));
+  if(S(p,"cities")!="")clean["cities"]=S(p,"cities");
   if(Yes(p,"owned"))clean["owned"]=true;
   var dns=Val(p,"dns") as Map;
   if(dns!=null){
@@ -168,7 +169,7 @@ partial class Desktop {
  const int DropWait=3000;
  static string ProblemOf(Map state,bool dropped,string dns){
   bool broken=S(state,"killError")!="";
-  return S(state,"killSwitch")=="blocking"?"killswitch":dropped?(broken?"killdrop":"drop"):broken?"killerror":S(state,"blocked")!=""?"blocked":S(state,"state")=="connected" && S(state,"reason")=="loss"?"loss":dns!=""?"dns":"";
+  return S(state,"killSwitch")=="blocking"?"killswitch":dropped?(broken?"killdrop":"drop"):Yes(state,"pauseFailed")?"pause":broken?"killerror":S(state,"blocked")!=""?"blocked":S(state,"state")=="connected" && S(state,"reason")=="loss"?"loss":dns!=""?"dns":"";
  }
  void Alert(){
   if(!Yes(state,"dropped"))droppedAt=0;else if(droppedAt==0)droppedAt=Now;
@@ -176,8 +177,9 @@ partial class Desktop {
   if(problem==alerted || state.Count==0)return;         // No report is not the same as no problem.
   alerted=problem;
   // Losing the internet, or the protection you turned on, is always worth a message.
-  if(problem=="" || (Value("Notifications")!="1" && !problem.StartsWith("kill")))return;
+  if(problem=="" || (Value("Notifications")!="1" && !problem.StartsWith("kill") && problem!="pause"))return;
   balloonAnswers=false;
+  if(problem=="pause"){tray.ShowBalloonTip(8000,"The VPN is still off","The pause is over, but connecting failed ten times. Programs use your normal connection. Click for options.",Forms.ToolTipIcon.Warning);return;}
   if(problem=="drop" || problem=="killdrop"){
    tray.ShowBalloonTip(8000,"The VPN dropped",(problem=="drop"?"":"The kill switch did not start. ")+"Programs use your normal connection until the VPN is back. Click for options.",Forms.ToolTipIcon.Warning);
    return;

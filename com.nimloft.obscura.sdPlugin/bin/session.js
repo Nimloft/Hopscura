@@ -150,6 +150,8 @@ class Sessions {
         return {exit:timer.exit,reason:'Pause ended'};
       } else return;
     }
+    // Paused from the app, which connects again by itself.
+    if(m.state==='disconnected' && m.pausedUntil>0){ this.recovery=null; return; }
     if(m.state==='connected'){
       if(this.rollback){
         const exit=this.rollback; this.rollback=null;

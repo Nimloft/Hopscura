@@ -50,12 +50,13 @@ partial class Desktop {
  void ExitMenu(){
   if(S(state,"state")!="connected"){PlanMenu(3);return;}
   Pop(cityB,new[]{"Exit server "+S(state,"server"),ExitNote(state)},new Act(ChangeExit,NewExit,NewExitTip(UsedProfile())),
-   new Act(OtherServer(),SwitchCity,"Moves to another server in "+S(state,"city","the city you are in")+". The connection drops for a few seconds."));
+   new Act(OtherServer(),SwitchCity,"Moves to another server in "+S(state,"city","the city you are in")+". The connection drops for a few seconds."),new Act(PlaceTitle+"…",ChoosePlace));
  }
  // Before connecting, the profile decides.
  void PlanMenu(int part){
   string name=LastProfile();
-  Pop(part==1?cityA:cityB,new[]{part==1?"Entry server":"Exit server",Planned(ChosenRules())[part]},new Act("Edit "+Shown(name),()=>{if(Open(1))EditProfile(name==""?Mine:name);}));
+  var edit=new Act("Edit "+Shown(name),()=>{if(Open(1))EditProfile(name==""?Mine:name);});
+  Pop(part==1?cityA:cityB,new[]{part==1?"Entry server":"Exit server",part==3 && NextExit()!=""?NextExit():Planned(NextRules())[part]},part==1?new[]{edit}:new[]{new Act(PlaceTitle+"…",ChoosePlace,"Connects once, without changing your profile."),edit});
  }
  // Both names in full, beside each other where there is room. Otherwise the line between them goes first.
  void FitRoute(){
@@ -184,6 +185,7 @@ partial class Desktop {
   var act=Add(path,new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,0,0)});Grid.SetColumn(act,2);
   // Only while the kill switch blocks the internet.
   killOff=Soft(Btn(act,KillOffTitle,KillOff),KillOffTitle);killOff.Margin=new Thickness(0,0,12,0);
+  PauseButton(act);
   toggle=Btn(act,"",ToggleVpn,true);Rounded(toggle,46);toggle.MinWidth=146;toggle.Padding=new Thickness(20,0,20,1);toggle.Margin=new Thickness(0);
   var face=new StackPanel{Orientation=Orientation.Horizontal};toggleSign=Add(face,new PowerSign{Width=19,Height=19,VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false,Margin=new Thickness(0,1,9,0)});
   toggleText=Text(face,"",15,White,true);toggle.Content=face;
@@ -305,13 +307,13 @@ partial class Desktop {
  static string[] Planned(Map p){
   var r=Val(p,"relay") as Map??new Map();string where=S(p,"where"),only=S(r,"only"),not=S(r,"exclude"),id=S(r,"id"),avoid=S(p,"exclude");
   return new[]{id!=""?id:"Fastest",id!=""?"Your choice":where=="Abroad"?"Outside my country":only!=""?"In "+Lands(only,"or"):not!=""?"Not in "+Lands(not,"or"):"In any country",
-   "Fastest",where=="Countries" && S(p,"countries")!=""?"In "+Lands(S(p,"countries"),"or"):where=="Local"?"In my country":where=="Exclude" && avoid!=""?"Not in "+Lands(avoid,"or"):"Outside my country"};
+   "Fastest",where=="Countries" && ExitsOf(p)!=""?"In "+Lands(ExitsOf(p),"or"):where=="Local"?"In my country":where=="Exclude" && avoid!=""?"Not in "+Lands(avoid,"or"):"Outside my country"};
  }
  // On or off, or what is happening. The same words on every page.
  string Headline(bool working){
   string phase=S(state,"state");
   return working?cancelling?"Cancelling…":disconnecting?"Disconnecting…":Yes(Stage(),"back")?"Going back…":Yes(Stage(),"entry") || (lastAction=="entry" && Stage().Count<3)?"Changing entry…":S(Stage(),"stage")=="test"?"Testing exits…":S(Stage(),"stage")=="connecting" || S(Stage(),"stage")=="connected"?"Connecting…":Ended?"Stopping…":"Finding an exit…"
-   :Held?"Internet blocked":phase=="connected"?"VPN is on":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":ServiceOff(state)?"Obscura is not running":phase=="disconnected"?"VPN is off":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
+   :Held?"Internet blocked":phase=="connected"?"VPN is on":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":Paused?"VPN is paused":ServiceOff(state)?"Obscura is not running":phase=="disconnected"?"VPN is off":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
  }
  // ---- The same button on every other page, in the bar at the bottom
  Border footer;TextBlock barTitle,barText;Button barGo;
@@ -346,7 +348,7 @@ partial class Desktop {
   barTitle.Visibility=barGo.Visibility=show?Visibility.Visible:Visibility.Collapsed;
   footer.Background=B(show && Held && !working?"#3A2A17":show && on && !working?"#1A3A28":"#171719");
   if(!show)return;
-  barTitle.Text=Headline(working)+(on && !working && !Held?"  ·  "+S(state,"city"):"");
+  barTitle.Text=Headline(working)+(on && !working && !Held?"  ·  "+S(state,"city"):Paused && !working?"  ·  "+PauseEnds():"");
   string does=busy?"Cancel":VpnActive?"Disconnect":"Connect";bool go=does=="Connect";
   // New words are a new text. One that changes while the button is hidden can keep the width of the old words.
   if(barText.Text!=does)barGo.Content=barText=new TextBlock{Text=does,FontSize=14,FontWeight=FontWeights.SemiBold};
@@ -541,21 +543,21 @@ partial class Desktop {
   killAct.Visibility=open1 && Os.Win && ready && !busy && killTip.Visibility!=Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
   TileSays(killTile,KillOffered?"Turn on the kill switch":"Kill switch: "+killStatus.Text,KillOffered?"If the VPN drops, programs use your normal connection. The kill switch blocks the internet until the VPN is back.":"Open the kill switch settings");
   link.Text=installingNow?Outdated?"Helper update needed":"Not set up yet":Headline(working);
-  connectionDetail.Text=installingNow?(Outdated?"Windows asks you to approve it. Your settings stay.":"Hopscura needs a helper to see and control the VPN."):working?"":Held?"The kill switch is on and the VPN is down. "+(Os.Win?"Obscura keeps trying to reconnect.":"Disconnect to use your normal connection."):on?InUse()==""?"":Shown(InUse()):phase=="disconnected"?"Connects with "+Shown(LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):phase=="connecting"?"Obscura is trying to connect…":phase=="disconnecting"?"":"Waiting for the background monitor…";
+  connectionDetail.Text=installingNow?(Outdated?"Windows asks you to approve it. Your settings stay.":"Hopscura needs a helper to see and control the VPN."):working?"":Held?"The kill switch is on and the VPN is down. "+(Os.Win?"Obscura keeps trying to reconnect.":"Disconnect to use your normal connection."):on?InUse()==""?"":Shown(InUse()):Paused?PauseEnds():phase=="disconnected"?"Connects with "+Shown(LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):phase=="connecting"?"Obscura is trying to connect…":phase=="disconnecting"?"":"Waiting for the background monitor…";
   if(working){
    jobText.Text=StageText();
    Glide(progressFill,progress.Width*StageDone(),S(Stage(),"stage")=="connecting");
   }else ResetBar(progressFill);
-  connectionDetail.Visibility=connectionDetail.Text==""?Visibility.Collapsed:Visibility.Visible;connectionDetail.ToolTip=connectionDetail.Text+(phase=="disconnected" && NextText(ChosenRules())!=""?"\n"+NextText(ChosenRules()):"");
+  connectionDetail.Visibility=connectionDetail.Text==""?Visibility.Collapsed:Visibility.Visible;connectionDetail.ToolTip=connectionDetail.Text+(phase=="disconnected" && !Paused && NextText(ChosenRules())!=""?"\n"+NextText(ChosenRules()):"");
   jobRow.Visibility=working?Visibility.Visible:Visibility.Collapsed;ShowSteps(working);hareRun.Visibility=bunny?Visibility.Visible:Visibility.Collapsed;
   bool lit=on && !working;bool stopped=Held && !installingNow;hero.Background=B(stopped?"#3A2A17":lit?"#1A3A28":"#201F21");hero.BorderBrush=B(lit && !stopped?"#2F6B4A":"#333335");
   // The servers in use. Before connecting, what your settings ask for. While choosing, that, and not the old ones as if they were new.
-  bool planned=!on && !Held && !working && (phase=="disconnected" || ServiceOff(state));var plan=planned?Planned(ChosenRules()):new[]{"—","","—",""};
+  bool planned=!on && !Held && !working && (phase=="disconnected" || ServiceOff(state));var plan=planned?Planned(NextRules()):new[]{"—","","—",""};
   bool choosing=working && !disconnecting && !cancelling && !Yes(Stage(),"back") && !Ended,entryOnly=choosing && (Yes(Stage(),"entry") || lastAction=="entry"),found=S(Stage(),"stage")=="connecting";
-  string going=found?S(Stage(),"city"):lastAction=="connectExit" && !foreign?goingTo:"";
+  string going=found?S(Stage(),"city"):!foreign?goingTo:"";
   bool oldA=on && !choosing,oldB=on && (!choosing || entryOnly);const string choose="Choosing…";
   relay.Text=choosing?choose:on?S(state,"relayCity",S(state,"relay")):plan[0];exit.Text=oldB?S(state,"city"):choosing?(going!=""?going:choose):plan[2];
-  if(planned){if(relay.Text=="Fastest")relay.Text="Fastest entry";exit.Text="Fastest exit";}
+  if(planned){if(relay.Text=="Fastest")relay.Text="Fastest entry";exit.Text=NextExit()==""?"Fastest exit":NextExit();}
   relay.Foreground=B(choosing?Muted:White);exit.Foreground=B(exit.Text==choose?Muted:White);
   wire.Show(lit?wireOn:B("#5E5D61"));
   bool shown=!stopped && !installingNow && (on || planned || phase=="connecting" || working);route.Visibility=shown?Visibility.Visible:Visibility.Collapsed;killOff.Visibility=stopped && Os.Win?Visibility.Visible:Visibility.Collapsed;
@@ -580,7 +582,7 @@ partial class Desktop {
   tiles.Visibility=working || installingNow?Visibility.Collapsed:Visibility.Visible;
   string does=installingNow?(!installing?SetupState:Outdated?"Updating…":"Setting up…"):working?"Cancel":VpnActive?"Disconnect":"Connect";
   ShowToggle(does,working?Stoppable:!busy && !installing && (installingNow || phase=="disconnected" || ServiceOff(state) || VpnActive));
-  UpdateHops(on,installingNow);
+  UpdatePause(on);UpdateHops(on,installingNow);
   bool filtered=S(policy,"only")!="" || S(policy,"exclude")!="",pinned=S(policy,"relay")!="";
   filterNote.Text=LastProfile()!="" || InUse()!=""?"":pinned?"Entry server "+S(policy,"relay")+" is still chosen. Restore the defaults to let Obscura pick.":filtered?"Your entry server countries still apply.":"";
   filterRow.Visibility=filterNote.Text==""?Visibility.Collapsed:Visibility.Visible;

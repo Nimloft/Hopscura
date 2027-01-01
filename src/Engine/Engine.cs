@@ -41,7 +41,7 @@ public sealed partial class Engine {
  }
  // The log of a run. It must be safe to share, so it lists what may go in, not what may not: the name of the step, the seconds
  // since the start, and these numbers and yes/no values. Never text, a server, a place, an address or a name.
- static readonly string[] Logged={"round","rounds","of","visit","count","ms","down","up","ok","on","connected","entry","back","measured","enabled"};
+ static readonly string[] Logged={"round","rounds","of","visit","count","ms","down","up","ok","on","connected","entry","back","measured","enabled","minutes"};
  long logStart=-1;string logLast="";
  void WriteLog(string stage,JsonObject data){
   if(!Regex.IsMatch(stage,@"\A[a-z]{1,14}\z"))return;

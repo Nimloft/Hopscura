@@ -101,7 +101,7 @@ partial class Desktop {
    Safe(KeepPlace);
    if(exiting)return;
    if(Value("CloseToTray")=="1"){e.Cancel=true;window.Hide();return;}
-   bool leave=false;Safe(()=>leave=MayLeave());e.Cancel=!leave;exiting=leave;
+   bool leave=false;Safe(()=>leave=MayLeave() && MayQuit());e.Cancel=!leave;exiting=leave;
   };
   window.Closed+=(o,e)=>Life.Shutdown();
   Life.Exit+=(o,e)=>{timer.Stop();if(watcher!=null)watcher.Dispose();DropShortcuts();tray.Visible=false;tray.Dispose();};
@@ -245,7 +245,7 @@ partial class Desktop {
   handled=true;int n=(int)id;
   FromTray(()=>{
    if(busy){if(n==1){CancelJob();return;}throw new Exception("A VPN task is already running.");}
-   if(n==1){if(CanConnect)Connect(LastProfile(),false,false);else if(VpnActive)Send(new Map{{"action","disconnect"}});else throw new Exception("Waiting for the VPN status.");}
+   if(n==1){if(CanConnect)ConnectNow();else if(VpnActive)Send(new Map{{"action","disconnect"}});else throw new Exception("Waiting for the VPN status.");}
    else if(n==2){if(S(state,"state")!="connected")throw new Exception("Connect first.");NewExit();}
    else if(n==3)Send(new Map{{"action","dns"},{"mode",S(Dns,"health")=="paused"?"resume":"pause"},{"minutes",5}});
    else if(n==4)SwitchCity();
@@ -274,7 +274,7 @@ partial class Desktop {
  void UpdateTray(){
   if(tray==null)return;
   string text="Hopscura: "+TrayStatus(),icon=Held?"warn":S(state,"state")!="connected"?"off":S(state,"health")=="slow"?"warn":"on";
-  string look=icon+text+busy+ready+(Offer!=null)+LastProfile()+string.Join(",",Names())+Value("Favourites")+S(Dns,"health")+OfficialOpen;
+  string look=icon+text+busy+ready+(Offer!=null)+LastProfile()+string.Join(",",Names())+Value("Favourites")+S(Dns,"health")+OfficialOpen+PausedTill;
   if(trayLook==look)return;
   trayLook=look;tray.Text=text;tray.Icon=trayIcons[icon];
   var items=new Forms.ToolStripItemCollection();FillTray(items);tray.Fill(items);

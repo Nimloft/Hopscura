@@ -95,7 +95,23 @@ public sealed partial class Engine {
   if(P.OwnKillSwitch)Warn("The VPN has to disconnect for a moment, so programs can use your normal connection until it is back.");
   SetTunnel(null,false);WaitOff();
  }
- public void Disconnect(){
+ // minutes: pause for that long. The monitor connects again after it (Automation.Resume), also when this process ends halfway.
+ public void Disconnect(int minutes=0){
+  // Nothing about a pause may get in the way of disconnecting.
+  if(minutes==0)try{User.Delete(PauseName);}catch(Exception){}
+  else{
+   if(minutes<1 || minutes>1440)throw new Exception("A pause takes 1 to 1440 minutes.");
+   var now=State();if(!now.On)throw new Exception("Connect first. Then the VPN can be paused.");
+   string made=MadeWith(now);var job=made==""?SameAgain(now):null;if(job==null)job=Automation.Connect(made,"pause");job["why"]="pause";
+   User.Set(PauseName,Js.Make(("until",P.Unix+60000L*minutes),("minutes",minutes),("job",job)));
+   // Not disconnected, so nothing is paused.
+   try{Disconnected(minutes);}catch(Exception){var s=TryState();if(s!=null && s.State!="disconnected")User.Delete(PauseName);throw;}
+   return;
+  }
+  Disconnected(0);
+ }
+ public const string PauseName="VpnPause";
+ void Disconnected(int minutes){
   Status("disconnecting");
   try{SetTunnel(null,false);WaitOff();}
   catch(Exception e){
@@ -105,7 +121,8 @@ public sealed partial class Engine {
   try{P.SyncLan(false,Machine);}catch(Exception e){Warn(e.Message);}
   // You asked to disconnect, so normal traffic may flow again. The kill switch returns with the next connection.
   if(!P.OwnKillSwitch && KillWanted().On)try{P.KillClear();}catch(Exception e){throw new Exception("Disconnected, but the kill switch still blocks the internet. Turn it off, or restart Windows. "+e.Message);}
-  Say("Disconnected.","good");Status("disconnected");
+  Say(minutes==0?"Disconnected.":"Paused for "+minutes+(minutes==1?" minute.":" minutes."),"good");
+  if(minutes==0)Status("disconnected");else Status("disconnected",("minutes",minutes));
  }
  // The same command the official app sends, but with one specific exit server.
  ObscuraState ConnectTo(string id,string country,int patience=0){
@@ -178,7 +195,8 @@ public sealed partial class Engine {
   keyFresh=false;
   try{P.SyncLan(true,Machine);}catch(Exception e){Warn("Local network access: "+e.Message);}
   P.CloseOutside(Say1);
-  try{User.Set("ActiveProfile",Js.Make(("exit",id),("profile",ProfileNow(R.ProfileName)),("hosts",string.Join(",",R.Hosts)),("owned",R.Owned)));}catch(Exception){}
+  try{User.Delete(PauseName);}catch(Exception){}           // Any connection ends a pause.
+  try{User.Set("ActiveProfile",Js.Make(("exit",id),("profile",ProfileNow(R.ProfileName)),("hosts",string.Join(",",R.Hosts)),("owned",R.Owned),("chosen",R.ProfileName=="" && (R.Picked || R.Chosen || R.Where=="Local" || R.BothHops!=""))));}catch(Exception){}
   return UseKill();
  }
  // others: what came after it in a ranking. An exit can stop answering for a minute, and Obscura only keeps trying the same one, so the
@@ -223,17 +241,17 @@ public sealed partial class Engine {
   var x=Catalog(Api+"/exits2","exits").Rows("exits").FirstOrDefault(e=>e.S("id")==id);if(x==null)throw new Exception("Obscura has no exit "+id+".");
   string code=x.S("country_code").ToUpperInvariant();
   if(r.InheritedCountry!="" && code!=r.InheritedCountry.ToUpperInvariant())throw new Exception("Strict mode blocked exit outside "+r.InheritedCountry+". Choose a new route first.");
-  Func<bool> elsewhere=()=>(r.ProfileName!="" || r.Where!="") && r.BothHops=="" && r.Include.Count==0 && (code==r.HomeCode.ToUpperInvariant())!=(r.Where=="Local");
+  Func<bool> elsewhere=()=>(r.ProfileName!="" || r.Where!="") && r.BothHops=="" && !r.Chosen && (code==r.HomeCode.ToUpperInvariant())!=(r.Where=="Local");
   // The list it was chosen from can go by where the connection really is.
   if(elsewhere())UseIpHome(r);
-  if(!Regex.IsMatch(code,"^[A-Z]{2}$") || (r.Include.Count>0 && !r.Include.Contains(code)) || r.Exclude.Contains(code) || elsewhere())throw new Exception("Selected exit does not match the route. Refresh the picker.");
+  if(!Regex.IsMatch(code,"^[A-Z]{2}$") || (r.Chosen && !r.Takes(code,x.S("city_code"))) || r.Exclude.Contains(code) || elsewhere())throw new Exception("Selected exit does not match the route. Refresh the picker.");
   if(companies){
    var servers=Catalog(MullvadApi,"mullvad").O("wireguard").Rows("relays");Net.KnownHosts(r.Hosts,servers);
    var m=servers.FirstOrDefault(s=>s.S("hostname")==x.S("provider_id"));string host=m.S("provider");
    if(r.Owned && !m.Is("owned"))throw new Exception("Mullvad does not own the server of that exit, and your settings allow only servers it owns.");
    if(r.Hosts.Count>0 && (host=="" || r.Hosts.Contains(host,StringComparer.OrdinalIgnoreCase)))throw new Exception("That exit is at "+(host==""?"an unknown hosting company":host)+", and your settings avoid "+string.Join(", ",r.Hosts)+".");
   }
-  ConnectExit(r,new Ranked{Exit=new Server{Id=x.S("id"),Name=x.S("provider_id"),City=x.S("city_name"),Code=code}});
+  r.Picked=true;ConnectExit(r,new Ranked{Exit=new Server{Id=x.S("id"),Name=x.S("provider_id"),City=x.S("city_name"),Code=code}});
  }
  // Keeps the exit. Obscura only looks for another entry server after a disconnect. If it finds none, the old one is put back.
  public void NewEntry(){
@@ -243,7 +261,7 @@ public sealed partial class Engine {
   var list=Js.Rows(ReadJson(Api+"/relays"));var next=rules.WithNewEntry(before.EntryId,list);
   if(rules.Strict)CheckStrict(id,rules.ExitCountry);
   var made=User.Object("ActiveProfile");R=new Route();
-  if(made!=null && made.S("exit")==id){R.ProfileName=made.S("profile");R.Hosts=Net.Hosts(made.S("hosts"));R.Owned=made.Is("owned");}      // Kept for the next move.
+  if(made!=null && made.S("exit")==id){R.ProfileName=made.S("profile");R.Hosts=Net.Hosts(made.S("hosts"));R.Owned=made.Is("owned");R.Picked=made.Is("chosen");}      // Kept for the next move.
   CheckCancel();
   Status("connecting",("entry",true),("server",before.Server),("city",before.ExitCity));
   string detour=Detour(before);
@@ -301,6 +319,8 @@ public sealed partial class Engine {
  public string LastProfile(){string n=ProfileNow(User.Text("LastProfile"));return Regex.IsMatch(n,ProfilePattern) && Profiles.Has(n)?n:"";}
  // The profile this connection was made with. The one chosen last if it was made without, or somewhere else.
  public string UsedProfile(ObscuraState s){string n=MadeWith(s);return n!=""?n:LastProfile();}
+ // Whether the person chose the place itself, and not through a profile. Of a connection made somewhere else nobody knows, so that counts too.
+ public bool ChosenPlace(ObscuraState s){var a=User.Object("ActiveProfile");return a==null || a.S("exit")!=s.ExitId || (MadeWith(s)=="" && a.Is("chosen"));}
  // "" when it was made without a profile, or somewhere else.
  public string MadeWith(ObscuraState s){
   var a=User.Object("ActiveProfile");string n=a==null?"":ProfileNow(a.S("profile"));

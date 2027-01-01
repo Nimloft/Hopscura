@@ -27,6 +27,15 @@ partial class Desktop {
    Fresh(1,3);snap(tag+"-form",w,h);Fresh(1,4);snap(tag+"-private",w,h);for(int i=0;i<Steps.Length;i++){Fresh(WelcomePage,i);snap(tag+"-welcome-"+(i+1),w,h);}};
   PlainWindow.KeyLast=true;Fresh(DnsPage,0);snap("keys-dns",1070,760);IntoPage();snap("keys-dns",1070,760);Fresh(0,0);IntoPage();snap("keys-overview",1070,760);places[2].Focus(NavigationMethod.Tab);snap("keys-sidebar",1070,760);PlainWindow.KeyLast=false;all("dark");Recolour(true);TitleBar();all("light");Recolour(false);TitleBar();all("small");all("wide");zoom=1.5;Scale(r);all("large");zoom=1;Scale(r);
   foreach(var s in new[]{"disconnected","blocked","setup","busy"}){scene=s;Fresh(0,0);snap(s+"-overview",1070,760);Fresh(DnsPage,0);snap(s+"-dns",1070,760);}
+  // A pause, a profile with cities, and the list of cities over the page.
+  foreach(bool bright in new[]{false,true}){
+   Recolour(bright);string tag=bright?"light-":"dark-";
+   scene="disconnected";Fresh(0,0);state["pausedUntil"]=Now+900000;UpdateOverview();snap(tag+"paused",1070,760);Open(1);UpdatePage();snap(tag+"paused-bar",1070,760);
+   scene="connected";Fresh(1,0);SomeExits();Fake.SetValue("HKEY_CURRENT_USER\\"+HK+"\\Profiles","Trip","{\"where\":\"Countries\",\"countries\":\"DE\",\"cities\":\"nl-ams,us-bir\",\"exclude\":\"\",\"relay\":{\"only\":\"\",\"exclude\":\"\"},\"privacy\":true,\"test\":false}");
+   Open(1);EditProfile("Trip");snap(tag+"cities-form",1070,760);editor=null;Fresh(0,0);TextBox typed;var card=SearchCard(h=>{},out typed,PlaceHits(false));card.Width=608;card.HorizontalAlignment=HorizontalAlignment.Center;card.VerticalAlignment=VerticalAlignment.Top;Grid.SetColumnSpan(card,9);Grid.SetRowSpan(card,9);r.Children.Add(card);
+   snap(tag+"cities",1070,760);typed.Text="ams";snap(tag+"cities-typed",1070,760);r.Children.Remove(card);Directory.Delete(Path.Combine(dir,"catalog"),true);
+  }
+  Recolour(false);
   scene="connected";window.Width=1070;window.Height=760;Pump();
   using(var times=new StreamWriter(Path.Combine(to1,"times.txt"))){
    foreach(int p in NavOrder){var t=new double[9];for(int i=0;i<9;i++){Open(p==0?1:0);window.UpdateLayout();var c=Stopwatch.StartNew();Open(p);window.UpdateLayout();t[i]=c.Elapsed.TotalMilliseconds;Pump();}Array.Sort(t);times.WriteLine(Pages[p].PadRight(18)+t[4].ToString("0.0")+" ms");}

@@ -24,10 +24,10 @@ partial class Desktop {
    "Your entry server can still be at one of them. Nearly all of Obscura's are at DataPacket, so avoiding it for your exit usually keeps one company from hosting both ends.");
  }
 
- // Country and company of every exit in use, and whether Mullvad owns it, from the lists the helper saved last. Empty until it has run once.
+ // Country and company of every exit in use, whether Mullvad owns it, and its city, from the lists the helper saved last. Empty until it has run once.
  List<string[]> hostExits=new List<string[]>();
 #if PREVIEW
- List<string[]> HostExits(){return hostExits="TR DataPacket,TR DataPacket,MX DataPacket,NL DataPacket,NL M247,SK M247,SK DataPacket,BE ,GB M247".Split(',').Select(x=>x.Split(' ')).Select(x=>new[]{x[0],x[1],x[0]=="NL" && x[1]=="M247"?"owned":""}).ToList();}
+ List<string[]> HostExits(){return hostExits="TR DataPacket,TR DataPacket,MX DataPacket,NL DataPacket,NL M247,SK M247,SK DataPacket,BE ,GB M247".Split(',').Select(x=>x.Split(' ')).Select(x=>new[]{x[0],x[1],x[0]=="NL" && x[1]=="M247"?"owned":"",""}).ToList();}
 #else
  string hostExitsFrom="";
  List<string[]> HostExits(){
@@ -43,17 +43,17 @@ partial class Desktop {
   Func<object,IEnumerable<Map>> rows=list=>(list as System.Collections.IEnumerable??new object[0]).OfType<Map>();
   var hosts=new Dictionary<string,Map>();
   foreach(var m in rows(Val(Val(Parse(servers),"wireguard") as Map??new Map(),"relays")))if(Yes(m,"active"))hosts[S(m,"hostname")]=m;
-  return rows(Val(Parse(exits),"exits")).Where(x=>hosts.ContainsKey(S(x,"provider_id"))).Select(x=>{var m=hosts[S(x,"provider_id")];return new[]{S(x,"country_code").ToUpperInvariant(),S(m,"provider"),Yes(m,"owned")?"owned":""};}).ToList();
+  return rows(Val(Parse(exits),"exits")).Where(x=>hosts.ContainsKey(S(x,"provider_id"))).Select(x=>{var m=hosts[S(x,"provider_id")];return new[]{S(x,"country_code").ToUpperInvariant(),S(m,"provider"),Yes(m,"owned")?"owned":"",(S(x,"country_code")+"-"+S(x,"city_code")).ToLowerInvariant()};}).ToList();
  }
  static string Listed(IEnumerable<string> words){var all=words.ToArray();return all.Length<2?string.Join("",all):string.Join(", ",all.Take(all.Length-1))+" and "+all.Last();}
- static string Outcome(bool open){return ", so Hopscura "+(open?"will not connect there. It uses your other countries.":"cannot connect with these settings.");}
+ static string Outcome(bool open){return ", so Hopscura "+(open?"will not connect there. It uses your other choices.":"cannot connect with these settings.");}
  // The same when only servers Mullvad owns are allowed, with or without companies to avoid.
  static string OwnedGap(List<string[]> exits,IEnumerable<string> countries,string avoided){
   var avoid=HostList(avoided);var shut=new List<string>();bool open=false,elsewhere=false;
   foreach(var code in countries.Where(c=>c!="").Distinct()){
-   var here=exits.Where(x=>x[0]==code).ToArray();var own=here.Where(x=>x[2]!="").ToArray();
+   var here=exits.Where(x=>x[0]==code || x[3]==code).ToArray();var own=here.Where(x=>x[2]!="").ToArray();
    if(own.Any(x=>avoid.Length==0 || (x[1]!="" && !avoid.Contains(x[1],StringComparer.OrdinalIgnoreCase))))open=true;
-   else if(here.Length>0){shut.Add(CountryName(code));if(own.Length>0)elsewhere=true;}
+   else if(here.Length>0){shut.Add(PlaceName(code));if(own.Length>0)elsewhere=true;}
   }
   if(shut.Count==0)return "";
   return Listed(shut.OrderBy(n=>n))+(shut.Count==1?" has":" have")+" no exits that Mullvad owns"+(elsewhere?" outside the companies you avoid":"")+Outcome(open);
@@ -62,9 +62,9 @@ partial class Desktop {
  static string HostGap(List<string[]> exits,IEnumerable<string> countries,string avoided){
   var avoid=HostList(avoided);var shut=new List<string>();var at=new List<string>();bool open=false;
   if(avoid.Length>0)foreach(var code in countries.Where(c=>c!="").Distinct()){
-   var hosts=exits.Where(x=>x[0]==code).Select(x=>x[1]).Distinct().ToArray();
+   var hosts=exits.Where(x=>x[0]==code || x[3]==code).Select(x=>x[1]).Distinct().ToArray();
    var hit=hosts.Where(h=>avoid.Contains(h,StringComparer.OrdinalIgnoreCase)).ToArray();
-   if(hosts.Any(h=>h!="" && !hit.Contains(h)))open=true;else if(hit.Length>0){shut.Add(CountryName(code));at.AddRange(hit);}
+   if(hosts.Any(h=>h!="" && !hit.Contains(h)))open=true;else if(hit.Length>0){shut.Add(PlaceName(code));at.AddRange(hit);}
   }
   if(shut.Count==0)return "";
   return Listed(shut.OrderBy(n=>n))+(shut.Count==1?" only has":" only have")+" exits at "+Listed(at.Distinct().OrderBy(n=>n))+", which you avoid"+Outcome(open);
@@ -75,7 +75,7 @@ partial class Desktop {
   var codes=(where=="Local"?Home():countries).Split(',').Except(exclude.Split(','));
   return owned?OwnedGap(HostExits(),codes,avoided):HostGap(HostExits(),codes,avoided);
  }
- string RouteGap(Map p){return RouteGap(S(p,"where"),S(p,"countries"),S(p,"exclude"),S(p,"hosts"),Yes(p,"owned"));}
+ string RouteGap(Map p){return RouteGap(S(p,"where"),ExitsOf(p),S(p,"exclude"),S(p,"hosts"),Yes(p,"owned"));}
  static TextBlock Warning(Panel p){var t=Text(p,"",13,Amber);t.Margin=new Thickness(0,8,0,4);t.Visibility=Visibility.Collapsed;return t;}
  static void Warn(TextBlock t,string words){t.Text=words;t.Visibility=words==""?Visibility.Collapsed:Visibility.Visible;}
 

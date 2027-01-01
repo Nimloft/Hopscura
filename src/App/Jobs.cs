@@ -49,9 +49,9 @@ partial class Desktop {
   if(!ready)throw new Exception(HelperFirst);
   if(busy || installing || Running() || Now-requested<2000)throw new Exception("A VPN task is already running.");
  }
- void Send(Map req){
+ void Send(Map req,string to=""){
   if(preview)return;
-  MustBeFree();
+  MustBeFree();goingTo=to;
   req["origin"]="desktop";
   var path=F("request.json");
   // A request nobody picked up would block every later one.
@@ -117,7 +117,7 @@ partial class Desktop {
    case "connecting":return "Connecting to "+city;
    case "disconnecting":return "Disconnecting";
    case "connected":return "Connected to "+city;
-   case "disconnected":return "VPN is off";
+   case "disconnected":return Num(st,"minutes")>0?"VPN is paused":"VPN is off";
    case "cancelled":case "error":return "";
    case "speedtest":return "Measuring "+S(st,"step");
    case "dnstesting":return "Testing "+S(st,"name")+" DNS, "+S(st,"visit")+" of "+of;
@@ -160,7 +160,7 @@ partial class Desktop {
  // "wait", "connect" or "stop". A linked network or a person who acted first is left in charge.
  static string StartStep(bool ready,bool busy,bool acted,Map now){
   string vpn=S(now,"state");
-  if(acted || S(now,"networkProfile")!="" || S(now,"blocked")!="" || S(now,"killSwitch")=="blocking" || vpn=="connected" || vpn=="connecting")return "stop";
+  if(acted || Num(now,"pausedUntil")>0 || S(now,"networkProfile")!="" || S(now,"blocked")!="" || S(now,"killSwitch")=="blocking" || vpn=="connected" || vpn=="connecting")return "stop";
   return ready && !busy && (vpn=="disconnected" || ServiceOff(now)) && S(now,"network")!=""?"connect":"wait";
  }
  void ConnectOnStart(){
@@ -189,6 +189,6 @@ partial class Desktop {
   Connect(All().Contains(name)?name:"",false,false,false,"",true);
  }
  static List<Map> Favourites(){return Rows(Value("Favourites")).Where(f=>Regex.IsMatch(S(f,"id"),"^[a-z0-9][a-z0-9-]{2,63}$")).ToList();}
- string goingTo="";                                             // The city of a favourite, before the helper says it.
- void ConnectExit(Map f){goingTo=S(f,"city");Send(new Map{{"action","connectExit"},{"exit",S(f,"id")}});}
+ string goingTo="";                                             // The city that was asked for, before the helper says it.
+ void ConnectExit(Map f){Send(new Map{{"action","connectExit"},{"exit",S(f,"id")}},S(f,"city"));}
 }

@@ -20,9 +20,11 @@ public sealed class Automation {
  List<string> running=new List<string>();DateTime runningAt=DateTime.MinValue;
  public string Note="",App="",Guarded="";public long NoteAt;public JsonObject Offer;
  // What to go back to when a program closes: a profile, or with "" the exit and rules in backTo.
- string back;JsonObject backTo;string backCity="";Pending pending;int quiet;Try guard;
+ string back;JsonObject backTo;string backCity="";Pending pending;int quiet;Try guard;bool first=true;
  string exit="";DateTime since=DateTime.MinValue,hold=DateTime.MinValue;double flow=1e6;int lull;public long? RotateAt;
  public bool Waiting {get{return pending!=null;}}
+ // When a pause ends, or 0. Nothing that only looks at the connection may end it early.
+ public static long PausedUntil(Engine e){var x=e.User.Object(Engine.PauseName);long until=x.L("until");return until>e.P.Unix-86400000 && until<=e.P.Unix+86400000?until:0;}
  void Say(string text){Note=text;NoteAt=p.Unix;}
  public static JsonObject Connect(string profile,string why){
   return string.IsNullOrEmpty(profile)?Js.Make(("action","connect"),("where","International"),("privacyMode",true),("why",why)):Js.Make(("action","connect"),("profile",profile),("why",why));
@@ -33,10 +35,13 @@ public sealed class Automation {
  // service: "stopped" when Obscura's service is and connecting starts it. binding: the profile linked to this network. The link asks
  // for the first connection itself, and only the tries after it come from here.
  public void Guard(string network,ObscuraState s,string service,DateTime now,string binding=""){
+  bool opened=first && !string.IsNullOrEmpty(network);if(opened)first=false;
   if(user.Text("NetworkGuard")!="1" || string.IsNullOrEmpty(network) || Trusted().Contains(network)){Guarded="";guard=null;return;}
   if(Guarded==network)return;
   if(guard==null || guard.Network!=network)guard=new Try{Network=network};
   if(s!=null && s.On){Guarded=network;return;}
+  // Hopscura was opened again during a pause. Another network is another matter.
+  if(opened && PausedUntil(e)>0){Guarded=network;return;}
   if(guard.Count==0 && !string.IsNullOrEmpty(binding)){guard.Count=1;guard.Sent=p.Unix;guard.Next=now.AddMinutes(1);return;}
   if(guard.Count>0){
    // Obscura keeps trying by itself now, until somebody stops it.
@@ -59,6 +64,24 @@ public sealed class Automation {
   }
  }
  List<string> Trusted(){var a=Js.Parse(user.Get("TrustedNetworks")) as JsonArray;return a==null?new List<string>():a.Select(Js.Plain).ToList();}
+
+ // A pause that is over: connect as before it. One that failed is tried again after 30 seconds, and then after longer, up to ten times.
+ // Any connection ends a pause, and so does cancelling this one. A day later, for example after a night with the computer off, it is dropped.
+ public bool PauseFailed;                                       // Until there is a connection. The app tells the person.
+ public void Resume(ObscuraState s,string service){
+  if(s!=null && s.On)PauseFailed=false;
+  var x=user.Object(Engine.PauseName);if(x==null)return;
+  long now=p.Unix,until=x.L("until");var job=x.O("job");
+  var last=Js.Object(Files.TryRead(Path.Combine(e.Data,"status.json")));bool cancelled=x.L("sent")>0 && last.L("time")>=x.L("sent") && last.S("stage")=="cancelled";
+  if((s!=null && s.On) || cancelled || until<now-86400000 || until>now+86400000 || (job.S("action")!="connect" && job.S("action")!="connectExit")){user.Delete(Engine.PauseName);return;}
+  if(now<until || now<x.L("next") || (s==null?service!="stopped":s.State!="disconnected"))return;
+  long tries=x.L("tries");if(tries>=10){user.Delete(Engine.PauseName);PauseFailed=true;Say("The pause ended, but connecting failed ten times. You are not protected.");return;}
+  // Its profile can have another name by now, or be gone.
+  var ask=(JsonObject)job.DeepClone();if(ask.S("profile")!=""){string name=e.ProfileNow(ask.S("profile"));ask=Connect(e.Profiles.Has(name)?name:e.LastProfile(),"pause");}
+  if(!Send(ask))return;
+  x["sent"]=now;x["tries"]=tries+1;x["next"]=now+Math.Min(300000,30000L<<(int)tries);user.Set(Engine.PauseName,x);
+  Say(tries==0?"The pause is over. Connecting again.":"The pause is over. Trying again to connect.");
+ }
 
  // The first rule whose program is running. The order in the list is the priority.
  public static JsonObject Rule(List<JsonObject> rules,List<string> running){
@@ -122,6 +145,22 @@ public sealed class Automation {
   if(flow>64000 && (now<due.AddMinutes(30) || lull<8))return;
   var job=Connect(e.UsedProfile(s),"rotate");job["newExit"]=true;job["about"]=hours.ToString();
   if(Send(job)){hold=now.AddMinutes(30);Say("Changing exit, as set under Automation.");}
+ }
+ // Turned on by the person: a connection that stays slow for a minute moves to another exit within the same profile. One that loses
+ // data moves at once, because it hardly works. Otherwise it waits for a few quiet looks, because a large download slows everything down itself.
+ // At most every 10 minutes, and less often when moving did not help: then the exits are not the cause.
+ string slowExit="";DateTime slowFrom=DateTime.MinValue,slowNext=DateTime.MinValue,slowMoved=DateTime.MinValue;int slowQuiet,slowWait;
+ public void Slow(ObscuraState s,Health q,double? bits,DateTime now){
+  string here=s!=null && s.On?s.ExitId:"";
+  if(user.Text("SlowSwitch")!="1" || here=="" || here!=slowExit || q.State!="slow"){slowExit=here;slowFrom=now;slowQuiet=0;return;}
+  slowQuiet=bits!=null && bits<1e6?slowQuiet+1:0;
+  // Not while a program with its own profile is open, as with changing exit regularly.
+  if((now-slowFrom).TotalSeconds<60 || now<slowNext || App!="" || pending!=null || (q.Reason!="loss" && slowQuiet<5))return;
+  // A place chosen without a profile, such as a favourite or a city, is kept: then it is another server in the same city.
+  var job=Connect(e.ChosenPlace(s)?"":e.UsedProfile(s),"slow");job[e.ChosenPlace(s)?"sameCity":"newExit"]=true;
+  if(!Send(job))return;
+  slowWait=slowMoved!=DateTime.MinValue && (now-slowMoved).TotalMinutes<2*Math.Max(30,slowWait)?Math.Min(60,2*slowWait):10;slowMoved=now;slowNext=now.AddMinutes(slowWait);
+  Say((q.Reason=="loss"?"The connection keeps losing data":"The connection stays slow")+". Moving to another "+(e.ChosenPlace(s)?"server in the same city.":"exit."));
  }
  // The schedule to run now. One missed by more than 10 minutes, because the computer slept, waits for its next day.
  public static JsonObject Due(List<JsonObject> items,DateTime now,JsonNode done,out string stamp){
