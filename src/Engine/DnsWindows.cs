@@ -106,6 +106,12 @@ public sealed class WindowsDns:DnsBackend {
   if(w.Rule()==Places.Mullvad)throw new Exception("The DNS filter did not come back. Lookups still use Mullvad DNS inside the VPN. Choose your DNS provider again.");
   e.Say("DNS filter is back on.","good");
  }
+ // A pause has no choice of its own, but it needs the service too: that ends it. Setting a choice forgets a pause, so that is put back.
+ public override void Again(){
+  bool temp;var c=Current(out temp);string until=State.Text("DnsPausedUntil");
+  if(c==null){if(temp)w.StartService();return;}
+  Set(c,false);long at;if(long.TryParse(until,out at) && at>e.P.Unix)State.Set("DnsPausedUntil",until);
+ }
  // True when Windows uses DNS over HTTPS for every one of these servers and never falls back to plain DNS.
  bool Encrypted(string servers,string template){return servers!="" && template!="" && servers.Split(';').All(ip=>{var d=w.Known(ip);return d!=null && d.Template==template && d.Auto && !d.Fallback;});}
  long Number(string name){long n;return long.TryParse(State.Text(name),out n)?n:0;}

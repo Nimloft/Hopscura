@@ -24,7 +24,7 @@ partial class Desktop {
    var pic=new RenderTargetBitmap(new PixelSize(w,h));pic.Render(r);pic.Save(Path.Combine(to1,name+".png"));};
   Action<string> all=tag=>{int w=tag=="small"?920:tag=="large"?1280:tag=="wide"?1700:1070,h=tag=="small"?720:tag=="large"?840:tag=="wide"?950:760;
    foreach(int p in NavOrder){Fresh(p,0);snap(tag+"-"+Pages[p].ToLowerInvariant().Replace(' ','-'),w,h);}
-   Fresh(1,3);snap(tag+"-form",w,h);Fresh(1,4);snap(tag+"-private",w,h);foreach(int i in new[]{0,1,2})  {Fresh(WelcomePage,i);snap(tag+"-welcome-"+(i+1),w,h);}};
+   Fresh(1,3);snap(tag+"-form",w,h);Fresh(1,4);snap(tag+"-private",w,h);for(int i=0;i<Steps.Length;i++){Fresh(WelcomePage,i);snap(tag+"-welcome-"+(i+1),w,h);}};
   PlainWindow.KeyLast=true;Fresh(DnsPage,0);snap("keys-dns",1070,760);IntoPage();snap("keys-dns",1070,760);Fresh(0,0);IntoPage();snap("keys-overview",1070,760);places[2].Focus(NavigationMethod.Tab);snap("keys-sidebar",1070,760);PlainWindow.KeyLast=false;all("dark");Recolour(true);TitleBar();all("light");Recolour(false);TitleBar();all("small");all("wide");zoom=1.5;Scale(r);all("large");zoom=1;Scale(r);
   foreach(var s in new[]{"disconnected","blocked","setup","busy"}){scene=s;Fresh(0,0);snap(s+"-overview",1070,760);Fresh(DnsPage,0);snap(s+"-dns",1070,760);}
   scene="connected";window.Width=1070;window.Height=760;Pump();

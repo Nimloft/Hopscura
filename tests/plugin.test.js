@@ -212,7 +212,9 @@ test('Stream Deck event loop with simulated scheduled tasks',async()=>{
   await tick({renamed});await tick({renamed});
   assert.deepEqual(saved(),[{context:'connect',profile:'Trip',showExit:false}]);
   await tick({state:'disconnected',...none,renamed});
-  assert.equal((await request('connect')).profile,'Trip');await finish({stage:'connected',exit:home});await tick({renamed:'x'});
+  assert.equal((await request('connect')).profile,'Trip');
+  // Connected, but without the DNS of the profile. The key must not look as if all went well.
+  await finish({stage:'connected',exit:home,city:'Amsterdam',dnsError:'It did not answer.'});assert.match(key(),/DNS/,'the key says only that it is connected');await tick({renamed:'x'});
   // One on a page that is opened later.
   send('willAppear','picker',{settings:{profile:'Travel'}});await tick({renamed:[{from:'Travel',to:'Trip'}]});
   assert.deepEqual(saved()[1],{context:'picker',profile:'Trip'});assert.equal(saved().length,2);

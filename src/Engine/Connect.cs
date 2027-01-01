@@ -25,7 +25,7 @@ public sealed partial class Engine {
  // "ranked": this exit was checked just now. Reconnecting and going back can carry an old or automatic choice.
  void SetTunnel(JsonNode selector,bool on,bool ranked=false){
   if(on && !ranked){
-   var rules=SavedRules();
+   var rules=SavedRules();rules.Skip=R.Rules.Skip;        // A new connection no longer skips servers. Going back does.
    if(rules.Strict){
     string id=IdIn(selector);CheckStrict(id,rules.ExitCountry);selector=Exit(id);R.Rules=rules;SetRules(rules);rulesReady=true;
    }
@@ -124,14 +124,13 @@ public sealed partial class Engine {
    }
   }
   SetTunnel(Js.Make(("id",id)).AsSelector(),true,true);
-  // With country rules, the entry server and exit are checked as soon as it is connected, so nothing may delay that.
-  if(!(R.Rules.Split || R.Rules.Strict || R.Rules.Limits))try{P.PrepareNext(!P.OwnKillSwitch && KillWanted().On);}catch(Exception){}
   return WaitOn(id,patience:patience);
  }
 
  // ---- Going back
  public sealed class Kept {public bool Active;public JsonNode Selector;public string ExitId="";}
- Kept Keep(){var s=State();return new Kept{Active=s.State!="disconnected",Selector=(s.TunnelExit??s.LastExit)?.DeepClone(),ExitId=s.On?s.ExitId:""};}
+ // Every connection that is asked for starts with this, so the new key of one that failed is not used again.
+ Kept Keep(){keyFresh=false;var s=State();return new Kept{Active=s.State!="disconnected",Selector=(s.TunnelExit??s.LastExit)?.DeepClone(),ExitId=s.On?s.ExitId:""};}
  bool putBack;
  void PutBack(Kept was){
   putBack=true;
@@ -224,8 +223,10 @@ public sealed partial class Engine {
   var x=Catalog(Api+"/exits2","exits").Rows("exits").FirstOrDefault(e=>e.S("id")==id);if(x==null)throw new Exception("Obscura has no exit "+id+".");
   string code=x.S("country_code").ToUpperInvariant();
   if(r.InheritedCountry!="" && code!=r.InheritedCountry.ToUpperInvariant())throw new Exception("Strict mode blocked exit outside "+r.InheritedCountry+". Choose a new route first.");
-  if(!Regex.IsMatch(code,"^[A-Z]{2}$") || (r.Include.Count>0 && !r.Include.Contains(code)) || r.Exclude.Contains(code)
-   || ((r.ProfileName!="" || r.Where!="") && r.BothHops=="" && r.Include.Count==0 && (code==r.HomeCode.ToUpperInvariant())!=(r.Where=="Local")))throw new Exception("Selected exit does not match the route. Refresh the picker.");
+  Func<bool> elsewhere=()=>(r.ProfileName!="" || r.Where!="") && r.BothHops=="" && r.Include.Count==0 && (code==r.HomeCode.ToUpperInvariant())!=(r.Where=="Local");
+  // The list it was chosen from can go by where the connection really is.
+  if(elsewhere())UseIpHome(r);
+  if(!Regex.IsMatch(code,"^[A-Z]{2}$") || (r.Include.Count>0 && !r.Include.Contains(code)) || r.Exclude.Contains(code) || elsewhere())throw new Exception("Selected exit does not match the route. Refresh the picker.");
   if(companies){
    var servers=Catalog(MullvadApi,"mullvad").O("wireguard").Rows("relays");Net.KnownHosts(r.Hosts,servers);
    var m=servers.FirstOrDefault(s=>s.S("hostname")==x.S("provider_id"));string host=m.S("provider");
@@ -237,7 +238,7 @@ public sealed partial class Engine {
  // Keeps the exit. Obscura only looks for another entry server after a disconnect. If it finds none, the old one is put back.
  public void NewEntry(){
   var before=State();if(!before.On)throw new Exception("Connect first. Then Hopscura can move to another entry server.");
-  string id=before.ExitId;var rules=SavedRules();Status("lists",("entry",true));
+  string id=before.ExitId,killBack="";var rules=SavedRules();keyFresh=false;Status("lists",("entry",true));
   // Everything that needs the internet comes first.
   var list=Js.Rows(ReadJson(Api+"/relays"));var next=rules.WithNewEntry(before.EntryId,list);
   if(rules.Strict)CheckStrict(id,rules.ExitCountry);
@@ -255,11 +256,12 @@ public sealed partial class Engine {
   catch(Exception e){
    if(!dropped)throw;
    string cancel=CancelFile;CancelFile="";
-   try{Status("connecting",("back",true));move(rules);Finish(id);}
+   try{Status("connecting",("back",true));move(rules);killBack=Finish(id);}
    catch(Exception){throw new Exception("Could not move to another entry server, or go back to the old one. Connect again. "+e.Message);}
    finally{CancelFile=cancel;}
-   if(e is OperationCanceledException)throw;
-   throw new Exception("Could not move to another entry server, so the old rules are back. "+e.Message);
+   if(killBack!="")killBack=" The kill switch did not start. "+killBack;
+   if(e is OperationCanceledException){if(killBack=="")throw;throw new Exception("Cancelled."+killBack);}
+   throw new Exception("Could not move to another entry server, so the old rules are back. "+e.Message+killBack);
   }
   Say("Connected and verified  |  "+s,"good");string kill=Finish(id);
   Status("connected",("entry",true),("killError",kill),("exit",id),("server",s.Server),("city",s.ExitCity),("country",s.ExitCountry.ToUpperInvariant()),("ms",null),("relay",s.EntryId),("relayCity",s.EntryCity));

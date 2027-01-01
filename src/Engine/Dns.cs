@@ -132,6 +132,8 @@ public abstract class DnsBackend {
  public abstract void Remove();
  public abstract void Pause(int minutes);
  public abstract void Resume();
+ // After an update, with the service stopped: what was set goes on with the new version. On Linux, install.sh does it.
+ public virtual void Again(){}
  public abstract JsonObject Info();
  public abstract bool Works();
  public abstract void Lookup(string name);

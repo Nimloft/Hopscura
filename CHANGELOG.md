@@ -1,5 +1,28 @@
 # Release notes
 
+## Hopscura 1.8.0
+
+Seven faults in 1.7.0 fixed, and six things in the app made clearer. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+
+### Clearer
+
+- **Notifications in the welcome guide.** It now offers to tell you when the VPN drops. If you skipped this before, turn on **Show notifications** under **Settings → App**.
+- **Allowed entry servers** is the new name of **Blocked entry servers** under **Protection → Kill switch**. It said **Any country** beside that, as if all of them were blocked.
+- **Programs and times** is the new name of the **Rules** tab under **Automation**. Rules are now only those for entry servers.
+- **A trusted network** says **Trusted** beside its name under **Automation → Networks**.
+- **City names on Overview** are no longer cut short with large text. The entry and exit are under each other when there is no room beside each other.
+- **Slow connection warning** says from which latency you get a warning, without the word that Stream Deck keys use for it.
+
+### Fixed
+
+- **A new WireGuard key for every connection:** after a connection that failed in the terminal menu, the next one used the same key again.
+- **Change entry** says so when it goes back to your old entry server and the kill switch does not start again.
+- **Updating the helper during a DNS pause** could leave Obscura's own DNS filter off after the pause should have ended. It now comes back on time. A pause of another provider's filter also goes on for the time you chose.
+- **Stream Deck keys** say **CHECK DNS** when the VPN connected but the DNS provider of the profile could not be set. They said that everything had worked.
+- **The Exit picker and automatic switching on Stream Deck** could refuse exits they had chosen themselves, when you were in another country than the one set in Windows.
+- **`-Monitor -AutoSwitch`** stays in the region of the profile in use, also when it was started without that profile.
+- **Connect in the terminal menu** no longer skips the entry servers that **Change entry** skipped, also in strict mode.
+
 ## Hopscura 1.7.0
 
 A new Overview that shows at a glance whether the VPN is on. It also tells you when the VPN drops, puts things where you look for them, and fixes more than twenty faults in 1.6.0. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.

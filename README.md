@@ -18,7 +18,7 @@ Install and sign in to the official Obscura VPN app on 64-bit Windows first. Hop
 
 | Interface | How to start |
 | --- | --- |
-| Desktop | Extract the entire ZIP, keep the files together and open `Hopscura.exe`. The welcome guide sets up the helper, a route, DNS and the kill switch, then connects and tests them. Use **Change exit** to move to another server. Minimize to the tray to keep monitoring. |
+| Desktop | Extract the entire ZIP, keep the files together and open `Hopscura.exe`. The welcome guide sets up the helper, a route, DNS, the kill switch and notifications, then connects and tests them. Use **Change exit** to move to another server. Minimize to the tray to keep monitoring. |
 | Stream Deck | With Stream Deck 6.4 or later open, double-click the `.streamDeckPlugin` file. Drag **Hopscura → Fastest exit** onto a key. The plugin runs silently with the desktop app closed. |
 | Terminal | Open `hopscura-engine.exe` from the extracted ZIP for a menu. `hopscura-engine -Help` lists the commands. |
 
@@ -33,7 +33,7 @@ The app has no installer and runs from whichever folder you extract it to. It ad
 Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
 
 ```bat
-certutil -hashfile Hopscura-1.7.0-Windows-x64.zip SHA256
+certutil -hashfile Hopscura-1.8.0-Windows-x64.zip SHA256
 ```
 
 If they match, choose **More info → Run anyway**.
@@ -67,7 +67,7 @@ Below that are your profiles and favourites, each with **Connect**. **⋯** show
 
 While the kill switch is off, it is amber on Overview. On Windows, **Turn on** beside it turns it on. The line beside the title says what happens next, such as a schedule or a change of exit. On other pages it is in the bar at the bottom.
 
-The sidebar has seven places. **Automation** holds **Rules**, for programs, schedules and changing exit regularly, and **Networks**. **Protection** holds **Kill switch** and **DNS**. **Activity** holds **Route history** and **Timeline**. Each is a tab beside the title. **Tests** is one page, with the privacy check, the site check and the speed tests.
+The sidebar has seven places. **Automation** holds **Programs and times**, for programs, schedules and changing exit regularly, and **Networks**. **Protection** holds **Kill switch** and **DNS**. **Activity** holds **Route history** and **Timeline**. Each is a tab beside the title. **Tests** is one page, with the privacy check, the site check and the speed tests.
 
 **My settings** is the route used when no profile is chosen. Choose **⋯** beside it on **Overview**, then **Edit**, to change it. Changes are saved at once, for the next time you connect. If you are connected with it, **Reconnect** appears beside it to use them now. **Save as profile** keeps a copy under a name, for a network, a program or a Stream Deck key. **Use as My settings**, at the end of a profile’s form, copies its options the other way. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
 
@@ -291,11 +291,11 @@ Strict mode and **Don't ping servers to choose an exit** are separate settings. 
 
 **Strict mode** checks the exit against Obscura’s catalog before the tool connects. Direct switches and retries inherit the selected country. A new strict ranking, profile, shared two-hop route or reset can change the policy. External switches can connect briefly before the monitor detects a violation and disconnects. **Strict mode is not a kill switch.** Traffic may resume outside the VPN unless you also turn the [kill switch](#block-traffic-if-the-vpn-drops) on.
 
-**Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **More → Restore defaults** under **Protection → Kill switch → Blocked entry servers** to let Obscura pick again.
+**Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **More → Restore defaults** under **Protection → Kill switch → Allowed entry servers** to let Obscura pick again.
 
 Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. **Activity → Route history** shows the transport, such as **QUIC**, and the port in use.
 
-**Protection → Kill switch → Blocked entry servers** has your entry server rules. **Change rules** opens them in the profile they come from. Connect with it again to use what you changed. **Check blocked servers** shows which ones Obscura cannot use. **More** has **Update server list** and **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
+**Protection → Kill switch → Allowed entry servers** has your entry server rules. **Change rules** opens them in the profile they come from. Connect with it again to use what you changed. **Check blocked servers** shows which ones Obscura cannot use. **More** has **Update server list** and **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
 
 Keep Stream Deck or the desktop app running for background strict checks, history and network switching. Closing both stops the helper after its heartbeat expires. The firewall rule persists. The desktop app defaults to private ranking for unprofiled connections. Saving a profile does not connect until you apply it or bind it to a network.
 

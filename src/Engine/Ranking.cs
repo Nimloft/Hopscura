@@ -191,6 +191,11 @@ public sealed partial class Engine {
 
  // Ranks, then connects to what "pick" says: a number, or T to test them all first. Without one the terminal asks.
  public Func<List<Ranked>,string> AskPick;
+ // Without a profile or Privacy Mode, home is where your own connection is. That can be another country than the one set in Windows.
+ bool UseIpHome(Route r){
+  string code=r.Privacy || r.HomeSet || r.ProfileName!="" || KillWanted().On?"":IpCountry();
+  if(code!="")r.HomeCode=code;return code!="";
+ }
  public void RankAndAct(Route from,bool local,string pick){
   var r=from.Copy();bool control=!r.RankOnly && P.MayControl();
   if(r.ProfileName!="" || r.BothHops!="" || !r.Strict)r.InheritedCountry="";
@@ -210,7 +215,7 @@ public sealed partial class Engine {
   }
   if(!r.Privacy && KillWanted().On){r.Privacy=true;Say("The kill switch blocks direct pings, so exits are ranked without them.");}
   if(r.BothHops!=""){r=UseBothHops(r);local=false;}
-  else if(!r.Privacy && !r.HomeSet && r.ProfileName==""){string code=IpCountry();if(code!=""){r.HomeCode=code;Say("Ranking using physical IP region "+code+".");}}
+  else if(UseIpHome(r))Say("Ranking using physical IP region "+r.HomeCode+".");
   var best=Rank(r,local).Best;
   if(!control){Say(P.ObscuraInstalled()?"Hopscura cannot control Obscura, so it only ranks.":"Install Obscura VPN to connect to these exits.","warn");return;}
   bool asked=pick=="";if(asked && AskPick!=null){pick=AskPick(best);if(pick!="")StartService();}

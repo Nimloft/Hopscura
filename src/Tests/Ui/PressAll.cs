@@ -165,8 +165,8 @@ partial class Desktop {
   Fresh(ObscuraPage,100);want(new[]{"Packet padding","TCP/TLS tunnel","Small MTU compatibility",ObscuraRows.Last()[1]}.All(box) && box("Connect when Obscura starts")!=Os.Win,"The settings of Obscura are not all there");
   // Kill switch first. The entry servers stay open when their answer arrives, and search opens what is folded.
   want(Groups[3][0]==5 && NavOrder.Count(p=>p==3)==0,"The order of the pages: "+string.Join(" ",NavOrder));
-  Fresh(5,0);want(!blockedServers.Shown && named("Check blocked servers")==null && blockedServers.Words.Text=="Any country","The entry servers are not one line: "+blockedServers.Words.Text);
-  foreach(string title in new[]{"Blocked entry servers",ExtrasTitle,ObscuraRows.Last()[1],DnsSpeedTitle}.Concat(Os.Win?new[]{"Keyboard shortcuts"}:new string[0])){Fresh(0,0);Everything().First(h=>h.Title==title).Go();Pump();Lay();var there=Titled(title);want(there!=null && Shows(there) && Under(content).OfType<Button>().Where(b=>b.Tag is Action && AutomationProperties.GetName(b)==title).All(b=>AutomationProperties.GetItemStatus(b)=="Open"),"Search does not show "+title);}
+  Fresh(5,0);want(!entryServers.Shown && named("Check blocked servers")==null && entryServers.Words.Text=="Any country","The entry servers are not one line: "+entryServers.Words.Text);
+  foreach(string title in new[]{"Allowed entry servers",ExtrasTitle,ObscuraRows.Last()[1],DnsSpeedTitle}.Concat(Os.Win?new[]{"Keyboard shortcuts"}:new string[0])){Fresh(0,0);Everything().First(h=>h.Title==title).Go();Pump();Lay();var there=Titled(title);want(there!=null && Shows(there) && Under(content).OfType<Button>().Where(b=>b.Tag is Action && AutomationProperties.GetName(b)==title).All(b=>AutomationProperties.GetItemStatus(b)=="Open"),"Search does not show "+title);}
   // Tests is one page. A test that ends brings its results without clearing the rest.
   Fresh(CheckPage,0);want(Find<StackPanel>("Tabs").Children.Count==0 && reads("Privacy check") && reads("Why won't a site load?") && reads("Compare three routes") && reads("Speed of this exit"),"Tests is not one page");
   siteName.Text="example.com";var site=siteName;Save("Benchmarks",new[]{new Map{{"time",Now},{"relay","BRU-001"},{"exit","nl-ams-wg-006"},{"ms",30},{"failed",0},{"attempts",5},{"down",321},{"up",45}}});FillMeasured();Lay();
@@ -345,7 +345,7 @@ partial class Desktop {
   }
   if(Os.Win && scene=="connected")Place(want);
   Honest(want);
-  Eight(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
+  Eight(want,press,named);Clearer(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
   // On or off, in words, in colour and on the button, on every page.
   {Fresh(0,0);string head=scene=="blocked"?"Internet blocked":scene=="disconnected"?"VPN is off":scene=="setup"?"Not set up yet":scene=="busy"?"Finding an exit…":"VPN is on",does=scene=="disconnected"?"Connect":scene=="setup"?"Set up helper":scene=="busy"?"Cancel":"Disconnect";
    want(link.Text==head,"The panel says "+link.Text+", not "+head);want(toggleText.Text==does && AutomationProperties.GetName(toggle)==does,"The large button says "+toggleText.Text+" and is called "+AutomationProperties.GetName(toggle)+", not "+does);
@@ -595,6 +595,40 @@ partial class Desktop {
   to.WriteLine("PRESSED\t"+pressed);to.Dispose();
  }
  internal int Pressed(string which){try{if(which.StartsWith("pictures="))return Pictures(which.Substring(9));if(which.StartsWith("docs="))return ForDocs(which.Substring(5));PressAll(which);return 0;}catch(Exception e){Console.WriteLine(e);return 1;}}
+ // Six things that 1.8.0 made clearer.
+ void Clearer(Action<bool,string> want,Action<string> press,Func<string,Button> named){
+  Func<string,TextBlock> text=s=>Under(Find<Grid>("Root")).OfType<TextBlock>().FirstOrDefault(t=>Shows(t) && (t.Text??"")==s);
+  // The guide offers notifications. They are on there unless turned off before, and saved when it sets things up.
+  const string tell="Tell me when the VPN drops";Func<CheckBox> tells=()=>Under(content).OfType<CheckBox>().FirstOrDefault(c=>tell.Equals(c.Content) && Shows(c));int asks=Os.Win?3:4;
+  foreach(string had in new[]{"","0","1"}){
+   Fresh(WelcomePage,0);Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"Notifications",had);Open(WelcomePage);step=asks;Open(WelcomePage);Lay();
+   want(tells()!=null && tells().IsChecked==(had!="0") && Value("Notifications")==had,"The guide with notifications '"+had+"': "+(tells()==null?"does not ask":tells().IsChecked+", saved "+Value("Notifications")));if(tells()==null)break;
+   if(had==""){tells().IsChecked=false;Pump();want(Value("Notifications")=="0","Turning notifications off in the guide is not saved");tells().IsChecked=true;Pump();want(Value("Notifications")=="1","Turning notifications on in the guide is not saved");}
+  }
+  if(scene=="connected" || scene=="disconnected")foreach(bool on in new[]{true,false}){Fresh(WelcomePage,0);Fake.SetValue("HKEY_CURRENT_USER\\"+HK,"Notifications",on?"":"0");Open(WelcomePage);Fake.Answer=0;Begin();Fake.Answer=-1;want(Value("Notifications")==(on?"1":"0"),"After the guide, notifications are '"+Value("Notifications")+"'");tasks=null;}
+  // What is folded does not sound as if every server is blocked.
+  Fresh(5,0);want(text("Allowed entry servers")!=null && text("Blocked entry servers")==null,"The name of the entry server rules");
+  // A trusted network says so beside its name, and linking a profile is not the main thing to do there. It follows the network.
+  Fresh(2,0);foreach(var (network,safe) in new[]{("Home",true),("Cafe",false),("",false),("Home",true)}){
+   state["network"]=network;UpdatePage();Lay();var link1=named("Link profile")??Under(content).OfType<Button>().First(b=>b.Content as string=="Link profile");var mark=text("Trusted");
+   want((mark!=null)==safe && ReferenceEquals(link1.Background,B("#FF6025"))==!safe && (named("Trust this network")!=null)==(network=="Cafe"),"On network '"+network+"': "+(mark==null?"not called trusted":"called trusted")+", the link button is "+link1.Background);
+   if(safe && mark!=null)want(Math.Abs(mark.TranslatePoint(new Point(0,mark.Bounds.Height/2),content).Y-networkLabel.TranslatePoint(new Point(0,networkLabel.Bounds.Height/2),content).Y)<6,"Trusted is not beside the name");
+  }
+  // "Rules" are those for entry servers.
+  Fresh(AutoPage,0);want(Under(Find<StackPanel>("Tabs")).OfType<TextBlock>().Any(t=>t.Text=="Programs and times") && Everything().Any(h=>h.Title=="Programs and times") && !Everything().Any(h=>h.Title=="Rules"),"The tab for programs and schedules");
+  // The names of both cities in full, also with the largest text in a window of 1280 by 840.
+  if(scene=="connected"){
+   var root=Find<Grid>("Root");Fresh(0,0);
+   foreach(var (from,to1) in new[]{("Brussels","Amsterdam"),("Salt Lake City","San Francisco")})foreach(double w in new[]{1280/1.5,920,1070,1700}){
+    state["relayCity"]=from;state["city"]=to1;UpdateOverview();for(int i=0;i<4;i++){foreach(var c in Under(root))c.InvalidateMeasure();root.InvalidateMeasure();root.Measure(new Size(w,760));root.Arrange(new Rect(0,0,w,760));root.UpdateLayout();}
+    foreach(var t in new[]{relay,exit}){var full=new TextBlock{Text=t.Text,FontFamily=t.FontFamily,FontSize=t.FontSize,FontWeight=t.FontWeight};full.Measure(Size.Infinity);want(t.Bounds.Width>=full.DesiredSize.Width-.5,"At "+Math.Round(w)+" "+t.Text+" is cut short: "+t.Bounds.Width+" of "+full.DesiredSize.Width);}
+    Func<Control,Rect> at=c=>new Rect(c.TranslatePoint(new Point(0,0),hero),c.Bounds.Size);
+    want(hero.Bounds.Height==PanelHeight && at(cityA).Top>=0 && at(cityB).Bottom<=PanelHeight && !at(cityA).Intersects(at(cityB)) && at(cityA).Left>=at(says).Right-1 && at(cityB).Right<=at(toggle).Left+1,"At "+Math.Round(w)+" the cities "+at(cityA)+" and "+at(cityB)+" do not fit in the panel");
+   }
+  }
+  // SLOW is a word on a Stream Deck key.
+  Fresh(6,0);want(limitExample.Text.Contains("you get a warning above ") && !limitExample.Text.Contains("SLOW"),"The slow limit says: "+limitExample.Text);
+ }
  // The Overview of 1.7.0: one row of figures, nothing that jumps, no old servers while choosing, short lists and one name for each thing.
  // Where things are, and that no room is wasted: the fifteen changes to the layout in 1.7.0.
  void Layout15(Action<bool,string> want,Action<string> press){

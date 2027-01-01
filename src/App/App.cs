@@ -18,7 +18,7 @@ partial class Desktop {
  const string Accent="#FF7745", Peach="#FFC7B2", Good="#91DDB1", Muted="#B5B2B4", White="#F8F7F6", Amber="#FFC281";
  static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
  // The numbers stay as they are. 3 was the speed page, which is part of Tests now.
- static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Route history","Kill switch","App","DNS","Rules","Tests","Timeline","Welcome","Obscura","Backup and help"};
+ static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Route history","Kill switch","App","DNS","Programs and times","Tests","Timeline","Welcome","Obscura","Backup and help"};
  // The sidebar's places. One with several pages shows them as tabs.
  static readonly string[] PlaceNames={"Overview","Profiles","Automation","Protection","Tests","Activity","Settings"},PlaceHints={"Your connection","Routes saved under a name","Programs, schedules, networks and changing exit","Kill switch, entry servers and DNS","Privacy, sites and speed","Route history and timeline","The app, Obscura, backup and help"};
  static readonly int[][] Groups={new[]{0},new[]{1},new[]{AutoPage,2},new[]{5,DnsPage},new[]{CheckPage},new[]{4,ActivityPage},new[]{6,ObscuraPage,BackupPage}};
@@ -76,7 +76,7 @@ partial class Desktop {
    Note(msg,stage=="error" || dnsFailed || killFailed || (stage=="dns" && !Yes(st,"ok")));
    ObscuraDone(st);
    if(stage=="dns" && page==DnsPage && S(st,"mode")=="speed"){FillSpeed();ShowSpeedRows();}
-   if((stage=="firewall" || stage=="killswitch") && page==5){bool shown=stage=="firewall" || blockedServers.Shown;Open(5);blockedServers.Show(shown);}   // What was asked for is in there.
+   if((stage=="firewall" || stage=="killswitch") && page==5){bool shown=stage=="firewall" || entryServers.Shown;Open(5);entryServers.Show(shown);}   // What was asked for is in there.
    if((stage=="connected" || stage=="speed") && page==CheckPage)FillMeasured();
    if((stage=="leak" || lastAction=="privacy") && page==CheckPage)FillPrivacy();
   }
@@ -127,7 +127,7 @@ partial class Desktop {
   if(page==ActivityPage)UpdateActivity();
   if(page==AutoPage)UpdateRotation();
   if(page==2)UpdateGuard();
-  if(page==2 && networkLabel!=null)networkLabel.Text=S(state,"network")==""?"Waiting for a network…":S(state,"network");
+  if(page==2 && networkLabel!=null){networkLabel.Text=S(state,"network")==""?"Waiting for a network…":S(state,"network");UpdateGuard();}
   if(page==4 && Num(state,"sampleAt")!=historyTime)UpdateHistory();
  }
  string NextLine(){return NextUp(SchedulesIn(Value("Schedules")),Num(state,"rotateAt"),DateTime.Now);}
@@ -163,7 +163,7 @@ partial class Desktop {
   }
   foreach(Button b in strip.Children){bool here=(int)b.DataContext==index;b.Tag=here?"on":null;b.Foreground=B(here?White:Muted);AutomationProperties.SetItemStatus(b,here?"Selected":"");}
  }
- TextBlock link,relay,exit,latency,verdict,networkLabel,connectionDetail;FlagMark relayCode,exitCode;
+ TextBlock link,relay,exit,latency,verdict,networkLabel,trustedLabel,connectionDetail;FlagMark relayCode,exitCode;
  TextBlock networkStatus,latencyNote,healthReason,limitExample;
  ComboBox slowLevel;
  Button toggle,switchRoute,addFavourite,runBenchmark,runSpeed;

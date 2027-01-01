@@ -54,7 +54,7 @@ partial class Desktop {
  }
 
  void AutomationView(){
-  Hint(content,"Rules run "+("while this app is open, also in the tray")+".");((TextBlock)content.Children[0]).Margin=new Thickness(0,0,0,14);
+  Hint(content,"These run while this app is open, also in the tray.");((TextBlock)content.Children[0]).Margin=new Thickness(0,0,0,14);
   ProgramCard();ScheduleCard();RotationCard();
  }
  // The entry removed last from one of the lists can be put back, until its page is left or that list changes again.
@@ -246,7 +246,7 @@ partial class Desktop {
 
  // ---- Networks: connect by itself where the user has not said the network is trusted
  static List<string> Trusted(){try{return (Json.Deserialize<List<string>>(Value("TrustedNetworks"))??new List<string>()).Where(n=>!string.IsNullOrEmpty(n)).ToList();}catch{return new List<string>();}}
- Button trust;
+ Button trust,linkHere;
  void GuardCard(){
   var box=Box(content);
   Text(box,"Protection on other networks",17,White,true);
@@ -279,7 +279,13 @@ partial class Desktop {
   }
   UndoDrop(box,"Networks",-1);
  }
- void UpdateGuard(){if(trust!=null){trust.IsEnabled=S(state,"network")!="";trust.Visibility=Trusted().Contains(S(state,"network"))?Visibility.Collapsed:Visibility.Visible;}}
+ // A trusted network says so beside its name. There is no need for the VPN there, so linking a profile is not the main thing to do.
+ void UpdateGuard(){
+  if(trust==null)return;
+  string network=S(state,"network");bool safe=network!="" && Trusted().Contains(network);
+  trust.IsEnabled=network!="";trust.Visibility=safe?Visibility.Collapsed:Visibility.Visible;trustedLabel.Visibility=safe?Visibility.Visible:Visibility.Collapsed;
+  if(safe){linkHere.ClearValue(Button.BackgroundProperty);linkHere.ClearValue(Button.ForegroundProperty);}else{linkHere.Background=B("#FF6025");linkHere.Foreground=B("#180E0B");}
+ }
 
  // ---- Kill switch
  // Obscura's own "connecting" counts: it is trying to get back.

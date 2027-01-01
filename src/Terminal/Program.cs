@@ -110,11 +110,12 @@ static class Program {
    +"  "+n+" -LeakCheck                   check the exit, DNS and IPv6\n  "+n+" -SpeedTest                   latency, download and upload of this exit\n  "+n+" -DnsAction pause             or resume, or speed to compare providers\n  "+n+" -Disconnect\n\nAll options: "+string.Join(" ",Known.Keys.OrderBy(k=>k).Select(k=>"-"+k)));
  }
 
- static Route FromOptions(Engine e){
+ // move: away from the exit in use, as with -NewExit.
+ static Route FromOptions(Engine e,bool move=false){
   var r=new Route{Rules=e.NextRules(),Samples=Number("Samples",3,15,5),TimeoutMs=Number("TimeoutMs",200,5000,1000),Top=Number("Top",1,10,5),MaxPerCity=Number("MaxPerCity",0,20,2),Rounds=Number("Rounds",1,6,3),PerVisit=Number("PerVisit",2,10,4),SpeedMB=Number("SpeedMB",0,200,25)};
   OneOf("Where","","Local","International");OneOf("BothHops","","Abroad","Exclude");
   r.Where=A("Where");r.Pick=A("Action");r.Owned=On("OwnedOnly");r.OnlyHosts=Net.Hosts(A("Provider"));r.Hosts=Net.Hosts(A("ExcludeProvider"));r.BothHops=A("BothHops");r.Avoid=A("AvoidCountries");r.Separate=On("SeparateCountries");r.Strict=On("StrictCountries");
-  r.Compare=On("CompareRoutes");r.CompareSpeed=On("CompareSpeed");r.Privacy=On("PrivacyMode");r.EntryServer=A("EntryServer");r.ClearRules=On("ClearRelayFilter");r.Learned=On("Learned");r.NewExit=On("NewExit");r.SameCity=On("SameCity");r.RankOnly=On("RankOnly");
+  r.Compare=On("CompareRoutes");r.CompareSpeed=On("CompareSpeed");r.Privacy=On("PrivacyMode");r.EntryServer=A("EntryServer");r.ClearRules=On("ClearRelayFilter");r.Learned=On("Learned");r.NewExit=move || On("NewExit");r.SameCity=On("SameCity");r.RankOnly=On("RankOnly");
   r.Include=Countries.Set(A("ExitCountries"),"-ExitCountries");r.Exclude=Countries.Set(A("ExcludeCountries"),"-ExcludeCountries");
   if(On("CountryCode")){var c=Countries.Of(A("CountryCode"));if(c==null)throw new Exception("Unknown country. Use -CountryCode with a two-letter country code, e.g. -CountryCode US.");r.HomeCode=c.TwoLetterISORegionName;r.HomeSet=true;}
   else{Job.Home(r);if(r.HomeCode=="")throw new Exception("Could not work out your country. Run again with -CountryCode, e.g. -CountryCode US.");}
@@ -145,7 +146,7 @@ static class Program {
   if(On("Status")){ShowStatus(e);return 0;}
   if(On("Monitor")){
    // A profile brings its own region. The exit in use is the slow one, so it is left out.
-   e.State();if(On("AutoSwitch")){OneOf("Where","","Local","International");FromOptions(e);e.WhenSlow=()=>{var to=FromOptions(e);to.NewExit=true;e.RankAndAct(to,to.Where.Equals("Local",StringComparison.OrdinalIgnoreCase),"1");};}
+   e.State();if(On("AutoSwitch")){OneOf("Where","","Local","International");FromOptions(e);e.WhenSlow=()=>{var to=FromOptions(e,true);e.RankAndAct(to,to.Where.Equals("Local",StringComparison.OrdinalIgnoreCase),"1");};}
    Follow(e);return 0;
   }
   if(On("SpeedTest")){e.SpeedTest();return 0;}

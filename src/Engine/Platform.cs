@@ -73,7 +73,6 @@ public abstract class Platform {
  public virtual int KillCount(){return 0;}
  // ---- Traffic outside the VPN
  public virtual void CloseOutside(Action<string> say){}
- public virtual void PrepareNext(bool kill){}
  public virtual bool LanAccess(Values machine){return machine.Text("LanAccess")=="1";}
  public virtual void SetLanAccess(Values machine,bool on){machine.Set("LanAccess",on?"1":"0");}
  public virtual void SyncLan(bool connected,Values machine){}

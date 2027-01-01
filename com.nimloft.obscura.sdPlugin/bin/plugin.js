@@ -289,6 +289,7 @@ function finish(status) {
     obscura = { ...obscura, state: 'connected', exit:status.exit, server: status.server, city: status.city, country: status.country };
     const ms = lastConnect.ms != null ? `${lastConnect.ms} ms` : 'Connected';
     flash = { until: Date.now() + 5000, view: { mode: 'ok', line1: ms, line2: status.city || status.server || '' } };
+    if (status.dnsError) flash = { until: Date.now() + 8000, view: { mode: 'error', label: 'CHECK DNS', color: '#ffb020', lines: wrap('Connected, but the DNS was not applied') } };
     if (status.killError) flash = { until: Date.now() + 8000, view: { mode: 'error', label: 'NO KILL SW.', color: '#ffb020', lines: wrap('Connected, but the kill switch did not start') } };
   } else if (status.stage === 'disconnected') {
     sessions.end(Date.now(),was.extra.reason||'Manual disconnect');

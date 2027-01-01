@@ -48,13 +48,13 @@ partial class Desktop {
  // One limit for the app and every key. The monitor reads it on its next pass.
  void WarningCard(Panel to){
   var box=Box(to);
-  Title(box,box,"Slow connection warning","Hopscura checks your connection every 20 seconds. SLOW appears when the last five checks are typically above the limit, and LOSS when three of them fail. Stream Deck keys use the same limit.");Gap(box,10);
+  Title(box,box,"Slow connection warning","Hopscura checks your connection every 20 seconds. It warns you when the last five checks are typically slower than the limit, or when three of them fail. Stream Deck keys use the same limit, and show SLOW or LOSS.");Gap(box,10);
   slowLevel=Named(Choice(box,SlowLimit.Names,SlowLimit.Level(Value("SlowPercent"),Value("SlowExtraMs"))),"Slow connection warning");
   limitExample=Text(box,"",13,Muted);limitExample.Margin=new Thickness(0,10,0,0);
   slowLevel.SelectionChanged+=(o,e)=>Safe(()=>{var l=SlowLimit.Levels[slowLevel.SelectedIndex];Save("SlowPercent",l[0]);Save("SlowExtraMs",l[1]);ShowLimit();});ShowLimit();
  }
  void ShowLimit(){
   var l=SlowLimit.Levels[slowLevel.SelectedIndex];bool live=Val(state,"baseline")!=null;long from=live?Num(state,"baseline"):30;
-  limitExample.Text=(live?"Your normal latency is ":"For example, if your normal latency is ")+from+" ms, SLOW appears above "+Math.Round(from*(1+l[0]/100.0)+l[1])+" ms.";
+  limitExample.Text=(live?"Your normal latency is ":"For example, if your normal latency is ")+from+(live?" ms, so":" ms,")+" you get a warning above "+Math.Round(from*(1+l[0]/100.0)+l[1])+" ms.";
  }
 }

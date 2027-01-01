@@ -250,20 +250,21 @@ partial class Desktop {
  void Networks(){
   var box=Box(content);
   Text(box,(Os.Win?"Current Windows network":"Current network"),14,Muted,true);
-  networkLabel=Text(box,S(state,"network")==""?"Waiting for a network…":S(state,"network"),23,White,true);
+  var here=Add(box,new WrapPanel());networkLabel=Text(here,S(state,"network")==""?"Waiting for a network…":S(state,"network"),23,White,true);networkLabel.Margin=new Thickness(0,0,14,0);
+  trustedLabel=Text(here,"Trusted",15,Good,true);trustedLabel.VerticalAlignment=VerticalAlignment.Center;
   Hint(box,"Link a profile to this network and it applies each time this PC joins. Trust a network where you do not need the VPN.");
   Gap(box);
   var row=Add(box,new DockPanel());
   var right=Line(row);DockPanel.SetDock(right,Dock.Right);
   var select=Named(Choice(row,Names()),"Profile for this network");
-  var bind=Btn(right,"Link profile",()=>{
+  linkHere=Btn(right,"Link profile",()=>{
    var network=S(state,"network");if(network=="" || select.SelectedIndex<0)throw new Exception("Wait for a network and choose a saved profile.");
    var n=select.SelectedItem.ToString();
    if(!Ask("Link "+n+" to "+network+"? It applies now, and each time this PC joins that network. This can reconnect the VPN.","Link profile"))return;
    var list=Rows(Value("Networks"));list.RemoveAll(x=>S(x,"network")==network);
    list.Add(new Map{{"network",network},{"profile",n}});Save("Networks",list);Open(2);
-  },true);bind.Margin=new Thickness(0);
-  if(select.Items.Count==0){bind.IsEnabled=false;select.Items.Add("No profiles saved");select.SelectedIndex=0;select.IsEnabled=false;Btn(Line(box),"Create profile",()=>{if(Open(1))EditProfile("");}).Margin=new Thickness(0,12,0,0);}
+  });linkHere.Margin=new Thickness(0);
+  if(select.Items.Count==0){linkHere.IsEnabled=false;select.Items.Add("No profiles saved");select.SelectedIndex=0;select.IsEnabled=false;Btn(Line(box),"Create profile",()=>{if(Open(1))EditProfile("");}).Margin=new Thickness(0,12,0,0);}
   trust=Btn(Line(box),"Trust this network",()=>Trust(S(state,"network"),true));trust.Margin=new Thickness(0,12,0,0);
   NetworkCard();GuardCard();UpdateGuard();
  }

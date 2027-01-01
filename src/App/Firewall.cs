@@ -12,7 +12,7 @@ using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 using Forms=System.Windows.Forms;
 
-// Protection → Kill switch, with the entry servers that are blocked.
+// Protection → Kill switch, with the entry servers that Obscura may use.
 partial class Desktop {
  // The rules are those of the profile the connection was made with, or else of the one Connect uses.
  string RulesFrom(){string now=InUse();return now!="" && All().Contains(now)?now:LastProfile()==""?Mine:LastProfile();}
@@ -20,10 +20,10 @@ partial class Desktop {
   string name=RulesFrom();if(!Open(1))return;
   EditProfile(name);var p=IsMine(name)?MineNow():Profile(name);Reveal(RouteOf(p)>1 || S(Val(p,"relay") as Map,"id")!=""?"Entry server":"Never use on either hop");
  }
- Fold blockedServers;
+ Fold entryServers;const string EntryTitle="Allowed entry servers";
  void Firewall(){
   KillCard();
-  blockedServers=Group(content,"Blocked entry servers",()=>RulesText(policy));var b=blockedServers.Body;
+  entryServers=Group(content,EntryTitle,()=>RulesText(policy));var b=entryServers.Body;
   Hint(b,(Os.Win?"Windows Firewall stops Obscura from using entry servers you have ruled out. This also affects the official Obscura app, and stays":"A firewall rule stops Obscura from using entry servers you have ruled out. It also counts for Obscura's own command, and stays")+" on after you disconnect.");
   Gap(b);
   var limits=Columns(b,3);
@@ -40,7 +40,7 @@ partial class Desktop {
   };
   Btn(actions,"Change rules",ChangeRules,true);
   Btn(actions,"Check blocked servers",()=>run("inspect"));
-  MenuButton(actions,"More","More for blocked entry servers",new[]{"Update server list","Restore defaults"},i=>run(i==0?"refresh":"reset"));
+  MenuButton(actions,"More","More for allowed entry servers",new[]{"Update server list","Restore defaults"},i=>run(i==0?"refresh":"reset"));
   var report=Parse(Value("FirewallReport"));
   if(report.Count==0){var none=Text(b,"Not checked yet. Check blocked servers to see which ones Obscura cannot use.",13,Muted);none.Margin=new Thickness(0,12,0,0);return;}
   Gap(b,18);var table=b;

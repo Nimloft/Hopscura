@@ -8,7 +8,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // The welcome guide: helper, route, DNS and kill switch, then one button that sets them up and tests them.
 partial class Desktop {
  const int WelcomePage=11;
- int step;string wantRoute="simple",wantDns="";bool wantKill;
+ int step;string wantRoute="simple",wantDns="";bool wantKill,wantNotes=true;
  sealed class Task1 {public string Name,State="",Text="";public Action Go;}
  List<Task1> tasks;
  static readonly string[] Steps={"Get ready","Choose a route","Choose your DNS","If the VPN drops","Set up and test"};
@@ -22,7 +22,12 @@ partial class Desktop {
   var b=Btn(p,"",pick);b.Content=line;b.Background=B(chosen?"#3F2922":"#19191B");b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Padding=new Thickness(14,12,16,13);b.Margin=new Thickness(0,8,0,0);
   Named(b,title+(chosen?", chosen":""));
  }
+ // On in the guide, unless it was turned off before. Nothing is saved until the guide sets things up, or the switch is pressed.
+ void NotesChoice(Panel p){
+  Gap(p,8);Setting(p,"Tell me when the VPN drops","A notification on your desktop, also for failed checks and DNS problems. You can change it under "+PathOf(6)+".",wantNotes,on=>{wantNotes=on;Save("Notifications",on?1:0);});
+ }
  void WelcomeView(){
+  if(step==0)wantNotes=Value("Notifications")!="0";
   var box=Box(content);
   Text(box,"Step "+(Os.Win || step<3?step+1:step)+" of "+(Os.Win?Steps.Length:Steps.Length-1),13,Accent,true);
   Text(box,Steps[step],23,White,true).Margin=new Thickness(0,3,0,0);
@@ -47,13 +52,16 @@ partial class Desktop {
    Hint(box,"VPN connections can drop for a moment, for example when you change Wi-Fi.");
    Option(box,"Keep using the internet","Programs use your normal connection until the VPN is back.",!wantKill,()=>{wantKill=false;again();});
    Option(box,"Block the internet until the VPN is back","The kill switch. Choose Disconnect in Hopscura, or turn it off, to use the internet without the VPN.",wantKill,()=>{wantKill=true;again();});
+   NotesChoice(box);
   }else{
    Hint(box,"This connects the VPN, which interrupts your internet for a few seconds.");
    if(tasks==null)ShowAll(box,new[]{
      Found("info",wantRoute=="simple"?AnyExit:wantRoute=="both"?"Both hops outside my country":"Two different countries, both abroad","Saved in My settings. Change it any time under Profiles."),
      Found("info",wantDns==""?"Obscura DNS":NameOf(wantDns),"Inside the VPN."),
      Os.Win?Found("info",wantKill?"Kill switch on":"Kill switch off","Change it any time under "+PathOf(5)+"."):Found("info","Kill switch on","Obscura has its own, and it is always on while connected.")});
-   else{
+   // Without the step before this one, it is asked here.
+   if(tasks==null && !Os.Win)NotesChoice(box);
+   if(tasks!=null){
     foreach(var t in tasks)Show(box,Found(t.State=="ok"?"ok":t.State=="bad"?"look":"info",t.Name,t.State=="ok"?"Done":t.State=="bad"?t.Text:t.State=="run"?"Working…":"Waiting"),(row,title,act)=>Btn(row,title,act));
     if(tasks.All(t=>t.State=="ok")){Gap(box,16);var all=Privacy(PrivacyReport());Text(box,Verdict(all),20,all.Any(f=>f.Level=="look")?Amber:Good,true);ShowAll(box,all);}
    }
@@ -75,7 +83,7 @@ partial class Desktop {
   if(!ready)throw new Exception(HelperFirst);
   var chosen=WelcomeProfile(wantRoute);
   if(Own()!="" && Json.Serialize(MineNow())!=Json.Serialize(chosen) && !Ask("Replace the route in My settings?","Replace"))return;
-  SaveMine(chosen);Remember(Mine);string profile=Mine;
+  SaveMine(chosen);Remember(Mine);Save("Notifications",wantNotes?1:0);string profile=Mine;
   tasks=new List<Task1>{new Task1{Name="Connect",Go=()=>Connect(profile,false,false)}};
   if(S(Dns,"provider","obscura")!=(wantDns==""?"obscura":wantDns))tasks.Add(new Task1{Name="Set DNS",Go=()=>Send(new Map{{"action","dns"},{"mode","set"},{"provider",wantDns==""?"obscura":wantDns}})});
   if(Os.Win && wantKill!=Yes(SavedKill(),"on"))tasks.Add(new Task1{Name=wantKill?"Turn on the kill switch":"Turn off the kill switch",Go=()=>Send(new Map{{"action","killswitch"},{"mode",wantKill?"on":"off"},{"lan",KeepLan}})});

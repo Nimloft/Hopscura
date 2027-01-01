@@ -100,7 +100,7 @@ public static class WindowsSetup {
   Register(Places.Task,TaskXml("Started by Hopscura: connects, disconnects and changes what the app asks for.",user,false,conhost,run+"--job","PT20M",4),user,false);
   Register(Places.MonitorTask,TaskXml("Started by Hopscura: reports Obscura's state and latency. Stops when the app closes.",user,false,conhost,run+"--monitor","PT0S",6),user,false);
   // The DNS service runs the new version now.
-  bool temp;var dns=e.D.Current(out temp);if(dns!=null)e.D.Set(dns,false);
+  e.D.Again();
   // The kill switch as this version makes it, where one is active.
   if(e.KillWanted().On && e.P.KillCount()>0)e.P.KillSet(e.KillWanted().Lan,false);
   WindowsUpgrade.Forget();

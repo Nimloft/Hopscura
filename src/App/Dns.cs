@@ -189,7 +189,7 @@ partial class Desktop {
   customFields=Add(pick,new StackPanel());
   var both=Columns(customFields,2);
   dnsIps=Input(Add(both,new StackPanel()),"Server IP addresses, separated by commas");
-  dnsTemplate=Input(Add(both,new StackPanel()),(Os.Win?Os.Win?"DNS over HTTPS address (blank for unencrypted)":"DNS over TLS name (blank for unencrypted)":"DNS over TLS name (blank for unencrypted)"));
+  dnsTemplate=Input(Add(both,new StackPanel()),Os.Win?"DNS over HTTPS address (blank for unencrypted)":"DNS over TLS name (blank for unencrypted)");
   accountCard=Box(content);
   Account();
   DnsSpeedCard(content);

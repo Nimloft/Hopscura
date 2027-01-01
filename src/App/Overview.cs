@@ -45,7 +45,7 @@ partial class Desktop {
   string pinned=S(policy,"relay");
   Pop(cityA,new[]{"Entry server "+S(state,"relay"),HostedBy(S(state,"relayHost")),pinned!=""?"Your rules always use this one":""},
    new Act(ChangeEntry,NewEntry,"Keeps your exit and moves to the fastest other entry server. The VPN disconnects for a few seconds."){On=pinned==""},
-   new Act("Entry server rules",()=>{if(Open(5))Reveal("Blocked entry servers");},RulesTip(policy)));
+   new Act("Entry server rules",()=>{if(Open(5))Reveal(EntryTitle);},RulesTip(policy)));
  }
  void ExitMenu(){
   if(S(state,"state")!="connected"){PlanMenu(3);return;}
@@ -57,13 +57,15 @@ partial class Desktop {
   string name=LastProfile();
   Pop(part==1?cityA:cityB,new[]{part==1?"Entry server":"Exit server",Planned(ChosenRules())[part]},new Act("Edit "+Shown(name),()=>{if(Open(1))EditProfile(name==""?Mine:name);}));
  }
- // Both names in full where there is room. Otherwise the line goes first, and then the longer name is cut short.
+ // Both names in full, beside each other where there is room. Otherwise the line between them goes first.
  void FitRoute(){
   Func<TextBlock,double> wide=x=>{var w=new TextBlock{Text=x.Text,FontFamily=x.FontFamily,FontSize=x.FontSize,FontWeight=x.FontWeight};w.Measure(Size.Infinity);return Math.Ceiling(w.DesiredSize.Width)+1;};
   double room=middle.Bounds.Width,a=wide(relay),b=wide(exit),around=2*14+(relayCode.Visibility==Visibility.Visible?39:0)+(exitCode.Visibility==Visibility.Visible?39:0)+(markA.Visibility==Visibility.Visible?2*17:0);
   if(room<1)return;
   wire.Visibility=room>=a+b+around+58?Visibility.Visible:Visibility.Collapsed;double left=Math.Max(80,room-around-(wire.Visibility==Visibility.Visible?58:4));
-  bool fits=a+b<=left;relay.MaxWidth=fits?a:Math.Max(left/2,left-b);exit.MaxWidth=fits?b:Math.Max(left/2,left-a);
+  // Still too long, such as with large text: under each other, where each has the whole width.
+  bool fits=a+b<=left;route.Orientation=fits?Orientation.Horizontal:Orientation.Vertical;cityA.HorizontalAlignment=cityB.HorizontalAlignment=fits?HorizontalAlignment.Stretch:HorizontalAlignment.Left;cityA.MinHeight=cityB.MinHeight=fits?38:32;cityA.Padding=cityB.Padding=fits?new Thickness(7,6,7,7):new Thickness(7,3,7,4);
+  double one=Math.Max(80,room-14-39-17);relay.MaxWidth=fits?a:one;exit.MaxWidth=fits?b:one;
  }
  // The names of the three moves. The tray, search, shortcuts and messages use the same.
  string SetupState {get{return Outdated?"Update helper":"Set up helper";}}
@@ -248,7 +250,7 @@ partial class Desktop {
   Text(top2,"Favourites",13,Muted,true);
   favouriteList=Add(saved,new StackPanel());favouriteLook=null;removed=null;
   filterRow=Add(where,new DockPanel{Margin=new Thickness(21,14,0,0)});
-  var see=Soft(Btn(Line(filterRow),"See rules",()=>{if(Open(5))Reveal("Blocked entry servers");}),"See the entry server rules");see.Margin=new Thickness(12,0,0,0);DockPanel.SetDock((UIElement)see.Parent,Dock.Right);
+  var see=Soft(Btn(Line(filterRow),"See rules",()=>{if(Open(5))Reveal(EntryTitle);}),"See the entry server rules");see.Margin=new Thickness(12,0,0,0);DockPanel.SetDock((UIElement)see.Parent,Dock.Right);
   filterNote=Text(filterRow,"",13,Muted);filterNote.VerticalAlignment=VerticalAlignment.Center;
   networkStatus=Text(where,"",13,Muted);networkStatus.Margin=new Thickness(21,12,0,0);
   if(Value("RouteMap")!="0"){
