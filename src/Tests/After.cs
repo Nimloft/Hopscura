@@ -10,6 +10,11 @@ static partial class Tests {
  // The dial lists exits by where the connection really is, which can be another country than the one set in Windows. It must take what it lists.
  static void Near(FakePlatform p){var m=JsonNode.Parse(p.Pages[Engine.MullvadApi]);foreach(var c in new[]{"nl-amsterdam","gb-london"})m["locations"][c]=Js.Make(("latitude",52.3),("longitude",4.9));p.Pages[Engine.MullvadApi]=Js.Text(m);}
  static void TestDialAbroad(){
+  // A computer on UTC, such as GitHub's, is in no country. Then there is nothing to be abroad from, so this gives it one.
+  string home=Countries.Home(out bool guessed),zone=Environment.GetEnvironmentVariable("TZ");
+  if(!Os.Win && (guessed || home=="")){Environment.SetEnvironmentVariable("TZ","Europe/Berlin");Countries.Forget();try{DialAbroad();}finally{Environment.SetEnvironmentVariable("TZ",zone);Countries.Forget();}}else DialAbroad();
+ }
+ static void DialAbroad(){
   string there=Countries.Home(out _)=="FR"?"DE":"FR";
   Func<FakePlatform> at=()=>Known(new FakePlatform{Card=new Adapter{Ip="192.0.2.1"},Site=u=>"loc="+there+"\n",Pinged=t=>t.Select(x=>10).ToArray()});
   foreach(var where in new[]{"Local","International"}){
