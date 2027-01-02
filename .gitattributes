@@ -11,3 +11,4 @@ src/App/brand.png binary
 src/App/Hopscura.ico binary
 tests/*.cs text eol=lf
 *.yml text eol=lf
+*.ttf binary
