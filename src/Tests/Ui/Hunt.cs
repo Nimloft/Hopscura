@@ -51,7 +51,7 @@ partial class Desktop {
    Fresh(0,0);File.WriteAllLines(F("routes.ndjson"),new[]{"30","null"}.Select((ms,i)=>"{\"ms\":"+ms+",\"time\":"+(Now-40000+i*20000)+",\"entry\":\"BE\",\"country\":\"NL\",\"relay\":\"BRU-001\",\"exit\":\"x\"}"));
    state["transport"]="quic";state["port"]=443;Open(ActivityPage);Lay();
    want(ReferenceEquals(latencyBars[58].Background,B("#FFF4D9")) && ReferenceEquals(latencyBars[59].Background,B(Amber)),"The colours of the latency chart: "+latencyBars[58].Background+" "+latencyBars[59].Background);
-   if(scene=="connected")want(historyOver.Text=="Connected over QUIC, port 443.","How it is connected: "+historyOver.Text);
+   if(scene=="connected"){want(historyOver.Text=="Connected over QUIC, port 443.","How it is connected: "+historyOver.Text);state["transport"]="tcpTls";UpdateHistory();want(historyOver.Text=="Connected over TCP/TLS, port 443.","How it is connected: "+historyOver.Text);}
   }
   // The same exit through two entry servers: only one of them is in use.
   if(scene=="connected"){

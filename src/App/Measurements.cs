@@ -156,7 +156,7 @@ partial class Desktop {
   var data=RouteData();
   if((data.Count==0)!=historyEmpty){Open(ActivityPage);return;}
   if(historyEmpty){historyTitle.Text="Latency";historyOver.Text="Nothing measured yet. Keep the app open while connected.";foreach(var f in latencyFacts)f.Text="—";return;}
-  string over=S(state,"state")=="connected"?S(state,"transport"):"";historyOver.Text=over==""?"":"Connected over "+(Same(over,"quic")?"QUIC":over)+(Num(state,"port")>0?", port "+Num(state,"port"):"")+".";historyOver.Visibility=over==""?Visibility.Collapsed:Visibility.Visible;
+  string over=S(state,"state")=="connected"?S(state,"transport"):"";historyOver.Text=over==""?"":"Connected over "+(Same(over,"quic")?"QUIC":Same(over,"tcpTls")?"TCP/TLS":over)+(Num(state,"port")>0?", port "+Num(state,"port"):"")+".";historyOver.Visibility=over==""?Visibility.Collapsed:Visibility.Visible;
   var last=data.Take(60).ToList();
   var points=last.Where(x=>Val(x,"ms")!=null).Select(x=>Num(x,"ms")).ToArray();
   latencyFacts[0].Text=points.Length==0?"—":Math.Round(points.Average())+" ms";

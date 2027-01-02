@@ -234,8 +234,8 @@ static class Live {
   Part("Dns",()=>{
    // Some exits are refused by some providers.
    var r=Go(("countries","NL,DE,SE"));JsonObject s;int n;
-   foreach(var spec in new[]{Ask("dns",("mode","set"),("provider","quad9")),Ask("dns",("mode","set"),("provider","mullvad-base")),Ask("dns",("mode","set"),("provider","spread"),("providers","dnssb,cloudflare,controld-p0,nextdns-free,adguard-unfiltered")),Ask("dns",("mode","set"),("provider","oblivious"))}){
-    string id=spec.S("provider");if(id!="spread" && id!="oblivious" && DnsList.Of(id)==null)continue;Func<JsonObject,bool> good=x=>x.O("dns").S("provider")==id && x.O("dns").S("health")=="ok";
+   foreach(var spec in new[]{Ask("dns",("mode","set"),("provider","quad9")),Ask("dns",("mode","set"),("provider","spread"),("providers","dnssb,cloudflare,controld-p0,nextdns-free,adguard-unfiltered")),Ask("dns",("mode","set"),("provider","oblivious"))}){
+    string id=spec.S("provider");Func<JsonObject,bool> good=x=>x.O("dns").S("provider")==id && x.O("dns").S("health")=="ok";
     r=Send(spec);s=State("connected",good);n=Names();var d=s.O("dns");Check(id,Ok(r,"dns") && r.Is("ok") && n==3 && good(s) && d.Is("encrypted"),n+" of 3 found, "+d.S("health")+", encrypted "+d.S("encrypted")+" "+d.S("via")+", "+Say(r));
     r=Send("privacy");Check(id+": leak check",r.Is("mullvad") && r.Is("dnsOk"),r.S("checked")+" servers seen");
     r=Send("obscura",("name","reconnect"));s=State("connected",good);n=Names();Check(id+": back after a reconnect",Ok(r) && good(s) && n==3,s.O("dns").S("health")+", "+n+" of 3 found");

@@ -185,6 +185,8 @@ test('route dashboard shows actual transport and flags policy mismatches',()=>{
   const m={...base,relayCountry:'GB',country:'NL',transport:'QUIC',route:'Match'};
   const panel=dashboard({selected:6},s,m,40000);
   assert.match(panel.detail,/QUIC.*Match/);
+  // As people know them, and not as Obscura writes them.
+  for(const [raw,name] of [['quic','QUIC /'],['tcpTls','TCP/TLS /'],[undefined,'Unknown /']])assert.ok(dashboard({selected:6},s,{...m,transport:raw},40000).detail.startsWith(name),raw);
   assert.match(panel.value,/GB.*NL/);
   assert.equal(dashboard({},s,{...m,route:'Entry mismatch'},40000).title,'CHECK ROUTE');
 });

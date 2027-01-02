@@ -44,7 +44,7 @@ function dashboard(a,s,m,now){
     return page('KILL SWITCH','Internet blocked','Waiting for the VPN','Turn off in the Hopscura app',{color:'#ffc94a'});
   if(!live) return page('HOPSCURA',m.source==='monitor'?m.state:'No live data','', 'Press to refresh monitor',{color:'#ffc94a'});
   if(n===6) return page('LIVE ROUTE', (m.relayCountry||'?')+' → '+(m.country||'?'),
-    (m.transport||'Unknown')+' / '+(m.route||'Unchecked'),(m.relay||'?')+' / '+compact(m.exit),
+    transport(m)+' / '+(m.route||'Unchecked'),(m.relay||'?')+' / '+compact(m.exit),
     {color:m.route==='Match'?'#fff4d9':'#ffc94a'});
   if(n===1) return page(m.health!=='slow'?'LATENCY':m.reason==='loss'?'LOSS '+m.failedProbes+'/'+m.probeWindow:'SLOW / LIMIT '+m.limit+' ms', (latency(m)??'--')+' ms',null,'Jitter '+(stats.jitter??'--')+' ms / Loss '+(stats.loss??'--')+'%',{graph:s.points.map(p=>p.ms),...(m.health==='slow'?{color:'#ffc94a'}:{})});
   if(n===2) return page('TRAFFIC / Mbps','↓ '+rate(s.speed.rx)+'  ↑ '+rate(s.speed.tx),'Down '+bytes(live.rx),'Up '+bytes(live.tx));
@@ -55,10 +55,12 @@ function dashboard(a,s,m,now){
   }
   const timer=s.db.timer;
   if(m.route && /mismatch|Incomplete|Same country/.test(m.route)) return page('CHECK ROUTE',m.route,
-    (m.relayCountry||'?')+' → '+(m.country||'?'),m.transport||'Unknown',{color:'#ff5a4f'});
+    (m.relayCountry||'?')+' → '+(m.country||'?'),transport(m),{color:'#ff5a4f'});
   return page(m.city||'HOPSCURA',compact(m.exit),m.relay+' / '+(m.ms??'--')+' ms',
     timer?'Stop in '+duration(timer.due-now):'Connected '+duration(now-live.start));
 }
+// Obscura writes "quic" and "tcpTls".
+function transport(m){return /^quic$/i.test(m.transport)?'QUIC':/^tcp/i.test(m.transport)?'TCP/TLS':m.transport||'Unknown';}
 // While the connection is slow, the typical time that the warning is about, as in the app.
 function latency(m){return m.health==='slow' && m.reason!=='loss' && m.recent!=null ? m.recent : m.ms;}
 function utilityKey(type,a,s,m,now){

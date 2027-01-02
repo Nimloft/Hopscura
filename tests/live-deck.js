@@ -33,7 +33,8 @@ const say=r=>[r.stage,r.server,r.text].filter(Boolean).join(' ');
     // Mullvad's DNS test sees no lookups from some exits. Then the key has to say so.
     await d.add('v','privacy');r=await job(()=>d.press('v'));x=await shows('v',r.dnsOk?/CHECKED/:/REVIEW/,5000);check('the privacy key',r.stage==='leak'&&r.mullvad&&x[0]&&(r.dnsOk||(r.checked===0&&/DNS unknown/.test(x[1]))),x[1]);
     await d.add('w','firewall');r=await job(()=>d.press('w'));x=await shows('w',/IPs/,9000);check('the firewall key',r.stage==='firewall'&&x[0],x[1]);
-    await d.add('n','dns',{dnsAction:'set',dnsProvider:'quad9'});r=await job(()=>d.press('n'));s=await live();check('the DNS key sets a provider',r.stage==='dns'&&s.dns?.provider==='quad9',say(r));
+    // Pressing it for the provider in use goes back to Obscura DNS, so this takes another one than yours.
+    const other=read('state.json').dns?.provider==='quad9'?'dnssb':'quad9';await d.add('n','dns',{dnsAction:'set',dnsProvider:other});r=await job(()=>d.press('n'));s=await live();check('the DNS key sets a provider',r.stage==='dns'&&s.dns?.provider===other,say(r));
     d.settings('n',{dnsAction:'set',dnsProvider:'obscura'});r=await job(()=>d.press('n'));s=await live();check('and goes back',r.stage==='dns'&&s.dns?.provider==='obscura',say(r));
     // The dial makes its own list, without the helper.
     await d.add('p','picker',{...settings,countries:'SE'});await d.dial('p','touchTap');x=await shows('p',/\bSE (Stockholm|Gothenburg|Malm)/,60000);check('the dial lists exits',...x);
