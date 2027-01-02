@@ -15,10 +15,10 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 partial class Desktop {
  // ---- One entry server or the other
  // Orange is only for the one thing a page is for. Everything else that can be pressed is grey.
- static void OnCard(Button b,bool primary){b.Background=B(primary?"#FF6025":"#303033");b.Foreground=B(primary?"#180E0B":"#F7F6F5");}
- static Button HopButton(Button b,string says){b.MinHeight=34;b.Padding=new Thickness(13,6,13,7);b.FontSize=13;ToolTipService.SetShowOnDisabled(b,true);return Named(b,says);}
+ static void OnCard(Button b,bool primary){b.Background=B(primary?"#FF6A33":"#211F1E");b.Foreground=B(primary?"#171310":White);}
+ static Button HopButton(Button b,string says){b.MinHeight=36;b.Padding=new Thickness(14,5,14,7);b.FontSize=14;ToolTipService.SetShowOnDisabled(b,true);return Named(b,says);}
  // Smaller, for what is there when wanted.
- static Button Soft(Button b,string says){HopButton(b,says);b.MinHeight=30;b.Padding=new Thickness(11,4,11,5);b.Margin=new Thickness(0,0,8,0);OnCard(b,false);return b;}
+ static Button Soft(Button b,string says){HopButton(b,says);b.MinHeight=34;b.Padding=new Thickness(13,4,13,6);b.Margin=new Thickness(0,0,8,0);OnCard(b,false);return b;}
  // Only a sign or a word, until pointed at.
  static Button Bare(Button b,string says){HopButton(b,says);b.Padding=new Thickness(9,5,9,6);b.Margin=new Thickness(0);b.Background=Brushes.Transparent;return b;}
  // Obscura has to disconnect to change its first hop. With the kill switch on, nothing gets out in between.
@@ -32,7 +32,7 @@ partial class Desktop {
  }
  static string NewExitTip(string used){return "Connects to an exit you have not used in the last 30 minutes, with "+(used=="" || IsMine(used)?MineTitle:"your profile "+used)+".";}
  // Pressing a server opens what can be done with it. While something is going on there is nothing to choose.
- Button cityA,cityB;TextBlock markA,markB;Grid middle;Wire wire;StackPanel route;
+ Button cityA,cityB;TextBlock markA,markB;FlagMark flagA,flagB;Grid route;
  void UpdateHops(bool on,bool setup){
   bool free=!busy && !setup;
   foreach(var b in new[]{cityA,cityB})b.IsHitTestVisible=b.Focusable=free;
@@ -59,15 +59,13 @@ partial class Desktop {
   var edit=new Act("Edit "+Shown(name),()=>{if(Open(1))EditProfile(name==""?Mine:name);});
   Pop(part==1?cityA:cityB,new[]{part==1?"Entry server":"Exit server",part==3 && NextExit()!=""?NextExit():Planned(NextRules())[part]},part==1?new[]{edit}:new[]{new Act(PlaceTitle+"…",ChoosePlace,"Connects once, without changing your profile."),edit});
  }
- // Both names in full, beside each other where there is room. Otherwise the line between them goes first.
+ // Both names in full. A long one gets smaller letters.
  void FitRoute(){
-  Func<TextBlock,double> wide=x=>{var w=new TextBlock{Text=x.Text,FontFamily=x.FontFamily,FontSize=x.FontSize,FontWeight=x.FontWeight};w.Measure(Size.Infinity);return Math.Ceiling(w.DesiredSize.Width)+1;};
-  double room=middle.Bounds.Width,a=wide(relay),b=wide(exit),around=2*14+(relayCode.Visibility==Visibility.Visible?39:0)+(exitCode.Visibility==Visibility.Visible?39:0)+(markA.Visibility==Visibility.Visible?2*17:0);
-  if(room<1)return;
-  wire.Visibility=room>=a+b+around+58?Visibility.Visible:Visibility.Collapsed;double left=Math.Max(80,room-around-(wire.Visibility==Visibility.Visible?58:4));
-  // Still too long, such as with large text: under each other, where each has the whole width.
-  bool fits=a+b<=left;route.Orientation=fits?Orientation.Horizontal:Orientation.Vertical;cityA.HorizontalAlignment=cityB.HorizontalAlignment=fits?HorizontalAlignment.Stretch:HorizontalAlignment.Left;cityA.MinHeight=cityB.MinHeight=fits?38:32;cityA.Padding=cityB.Padding=fits?new Thickness(7,6,7,7):new Thickness(7,3,7,4);
-  double one=Math.Max(80,room-14-39-17);relay.MaxWidth=fits?a:one;exit.MaxWidth=fits?b:one;
+  foreach(var (name,b,flag) in new[]{(relay,cityA,flagA),(exit,cityB,flagB)}){
+   double room=b.Bounds.Width-b.Padding.Left-b.Padding.Right-30-(flag.IsVisible?33:0);if(room<20)continue;
+   var w=new TextBlock{Text=name.Text,FontFamily=Letters,FontSize=20,FontWeight=FontWeights.SemiBold};w.Measure(Size.Infinity);
+   name.FontSize=Math.Max(14,Math.Min(20,Math.Floor(20*room/Math.Max(1,w.DesiredSize.Width+1))));
+  }
  }
  // The names of the three moves. The tray, search, shortcuts and messages use the same.
  string SetupState {get{return Outdated?"Update helper":"Set up helper";}}
@@ -101,9 +99,9 @@ partial class Desktop {
   stepLook=look;stepLine.Children.Clear();
   if(steps==null)return;
   for(int i=0;i<steps.Length;i++){
-   if(i>0)Icon(stepLine,"\U000F0154","#8E8A8C",9).Margin=new Thickness(9,1,9,0);
-   if(i<at)Icon(stepLine,"\U000F0144",Good,11).Margin=new Thickness(0,1,5,0);
-   Text(stepLine,steps[i],13,i==at?White:i<at?Good:"#A8A4A1",i==at);
+   if(i>0)Icon(stepLine,"\U000F0154","#8A847C",9).Margin=new Thickness(9,1,9,0);
+   if(i<at)Icon(stepLine,"\U000F0144",Accent,11).Margin=new Thickness(0,1,5,0);
+   Text(stepLine,steps[i],13,i==at?White:i<at?"#CFC9C0":Muted,i==at);
   }
  }
  // Glides to each new value. Connecting has no steps of its own, so the bar creeps instead of standing still.
@@ -115,9 +113,9 @@ partial class Desktop {
  }
  static void ResetBar(Border fill){if(fill.Tag==null)return;fill.Tag=null;fill.BeginAnimation(FrameworkElement.WidthProperty,null);fill.Width=0;}
 #if PREVIEW
- static readonly bool preview1=true;                               // Pictures are taken at once, so nothing may still be moving.
+ internal static readonly bool preview1=true;                               // Pictures are taken at once, so nothing may still be moving.
 #else
- static readonly bool preview1=false;
+ internal static readonly bool preview1=false;
 #endif
 
  // ---- Waking up when the helper writes something, instead of at the next second
@@ -138,88 +136,70 @@ partial class Desktop {
  }
 
  // ---- The page itself
- // The figures under the panel, all on one line. Each opens the page behind it.
+ // Words with exactly this size, as the large parts of this page need.
+ static TextBlock Word(Panel p,string s,double size,string color,bool bold=false){var t=Text(p,s,size,color,bold);t.FontSize=size;return t;}
+ // The figures at the bottom, all on one line. Each opens the page behind it.
  TextBlock Tile(string name,Action go,out Grid tile,out StackPanel line){
   tile=Add(tiles,new Grid{Height=StripHeight});
-  line=new StackPanel{Orientation=Orientation.Horizontal};Text(line,name,13,Muted).Margin=new Thickness(0,0,7,0);var value=Text(line,"",13,White,true);
-  var b=Named(Btn(tile,"",go),name);b.Content=line;b.Background=Brushes.Transparent;b.Padding=new Thickness(7,5,7,6);b.MinHeight=30;b.Margin=new Thickness(0);
+  line=new StackPanel{Orientation=Orientation.Horizontal};Word(line,name,16,Muted).Margin=new Thickness(0,0,7,0);var value=Small(Word(line,"",16,White,true));value.MaxWidth=190;
+  var b=Named(Btn(tile,"",go),name);b.Content=line;b.Background=Brushes.Transparent;b.Padding=new Thickness(7,5,7,7);b.MinHeight=36;b.Margin=new Thickness(0);
   return value;
  }
- const double StripHeight=54,PanelHeight=78;
+ const double StripHeight=44,PanelHeight=72,KeyHeight=56,Side=36;
  static TextBlock Small(TextBlock t){t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;return t;}
  // One that does something says so beside its value, and to a screen reader.
  static void TileSays(Grid tile,string name,string tip){var b=(Button)tile.Children[0];Named(b,name);tile.ToolTip=tip;}
  // The one thing everybody comes for. The words say what pressing it does.
  TextBlock toggleText;PowerSign toggleSign;
- static void Rounded(Button b,double high){
-  b.Height=high;b.TemplateApplied+=(o,e)=>{var wash=e.NameScope.Find("wash") as Border;if(wash!=null)foreach(var part in ((Panel)wash.Parent).Children.OfType<Border>())part.CornerRadius=new CornerRadius(high/2);};
-  b.FocusAdorner=new Avalonia.Controls.Templates.FuncTemplate<Control>(()=>{var over=new Panel();over.Children.Add(new Border{Margin=new Thickness(-4),CornerRadius=new CornerRadius(high/2+4),BorderBrush=B("#FFB49A"),BorderThickness=new Thickness(2)});return over;});
- }
  void ShowToggle(string says,bool enabled){
-  bool go=says!="Disconnect" && says!="Cancel";var ink=B(go?"#180E0B":"#111112");
+  bool go=says!="Disconnect" && says!="Cancel";var ink=B(go?"#171310":"#010101");
   toggleText.Text=says;toggleText.Foreground=ink;toggleSign.Show(ink);toggleSign.Visibility=says=="Connect" || says=="Disconnect"?Visibility.Visible:Visibility.Collapsed;Named(toggle,says);
-  toggle.Background=B(go?"#FF6025":White);toggle.IsEnabled=enabled;
+  toggle.Background=B(go?"#FF6A33":White);toggle.IsEnabled=enabled;
+ }
+ // A large key. Its content says more than words, so it is filled in by the caller.
+ Button Deck(Panel p,Action go,CornerRadius corners,double high){
+  var b=Btn(p,"",go);b.Classes.Add("deck");b.Height=high;b.Margin=new Thickness(0);b.CornerRadius=corners;b.HorizontalAlignment=HorizontalAlignment.Stretch;return b;
  }
  // One end of the route.
- TextBlock City(Panel p,Action open,out FlagMark code,out Button b,out TextBlock mark){
-  var line=new StackPanel{Orientation=Orientation.Horizontal};
-  code=Add(line,new FlagMark(30){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,1,9,0)});
-  var name=Small(Text(line,"",16,White,true));mark=Icon(line,"\U000F014C",Muted,10);mark.Margin=new Thickness(7,2,0,0);
-  b=Bare(Btn(p,"",()=>Safe(open)),"");b.Content=line;b.Padding=new Thickness(7,6,7,7);b.MinHeight=38;return name;
+ TextBlock City(Grid p,string end,int column,Action open,CornerRadius corners,out Button b,out TextBlock mark,out FlagMark flag){
+  var line=new DockPanel();mark=Icon(line,"\U000F014C",Muted,16);DockPanel.SetDock(mark,Dock.Right);mark.Margin=new Thickness(8,2,0,0);
+  var words=Add(line,new StackPanel());Word(words,end,14,Muted);var place=Add(words,new DockPanel());flag=Add(place,new FlagMark(24){Margin=new Thickness(0,1,9,0)});var name=Small(Word(place,"",20,White,true));name.LineHeight=24;
+  b=Deck(p,open,corners,PanelHeight);Grid.SetColumn(b,column);b.Content=line;b.Padding=new Thickness(20,0,18,3);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;return name;
  }
- Border hero,jobRow;WrapPanel tiles;StackPanel says;Button killOff;Grid killTile,dnsTile,latencyTile,lastTile,checkTile;TextBlock killAct,jobText;
- // The kill switch can be turned on where it says it is off, unless a tip already asks or it cannot be used.
- bool KillOffered {get{return killAct.Visibility==Visibility.Visible;}}
+ Border jobRow;Grid hero;StackPanel tiles,says;Button killOff;CheckBox killFlip;Grid killTile,dnsTile,latencyTile,lastTile,checkTile,act;TextBlock jobText;
+ // The same two columns for the large keys and for the rows under them: 714 and 402 of the usual window.
+ static Grid Halves(Panel p){var g=Add(p,new Grid());foreach(var w in new[]{714.0,0,402})g.ColumnDefinitions.Add(new ColumnDefinition{Width=w==0?new GridLength(12):new GridLength(w,GridUnitType.Star)});return g;}
  void Overview(){
-  // On or off, in words, colour and a button that cannot be missed. The route is between them.
-  hero=Add(content,new Border{Height=PanelHeight,CornerRadius=new CornerRadius(12),BorderThickness=new Thickness(1),Padding=new Thickness(20,0,15,0)});
-  var path=new Grid();hero.Child=path;
-  foreach(var w in new[]{GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto})path.ColumnDefinitions.Add(new ColumnDefinition{Width=w});
-  says=Add(path,new StackPanel{VerticalAlignment=VerticalAlignment.Center,MinWidth=120,Margin=new Thickness(0,0,8,2)});
-  link=Small(Text(says,"",20,White,true));connectionDetail=Text(says,"",13,"#D6CDCA");connectionDetail.TextTrimming=TextTrimming.CharacterEllipsis;
-  middle=Add(path,new Grid());Grid.SetColumn(middle,1);
-  route=Add(middle,new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
-  relay=City(route,EntryMenu,out relayCode,out cityA,out markA);
-  wire=Add(route,new Wire{IsHitTestVisible=false,Width=44,Height=2,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,2,5,0)});
-  exit=City(route,ExitMenu,out exitCode,out cityB,out markB);
-  middle.SizeChanged+=(o,e)=>FitRoute();
-  var act=Add(path,new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,0,0)});Grid.SetColumn(act,2);
-  // Only while the kill switch blocks the internet.
-  killOff=Soft(Btn(act,KillOffTitle,KillOff),KillOffTitle);killOff.Margin=new Thickness(0,0,12,0);
-  PauseButton(act);
-  toggle=Btn(act,"",ToggleVpn,true);Rounded(toggle,46);toggle.MinWidth=146;toggle.Padding=new Thickness(20,0,20,1);toggle.Margin=new Thickness(0);
-  var face=new StackPanel{Orientation=Orientation.Horizontal};toggleSign=Add(face,new PowerSign{Width=19,Height=19,VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false,Margin=new Thickness(0,1,9,0)});
-  toggleText=Text(face,"",15,White,true);toggle.Content=face;
-  // The figures are a line of their own, under the panel. While it works, its steps take their place, so nothing moves.
-  tiles=Add(content,new WrapPanel{Margin=new Thickness(14,0,0,0)});StackPanel line;
-  tiles.SizeChanged+=(o,e)=>{double gap=tiles.Bounds.Width>720?18:0;foreach(Grid g in tiles.Children)if(g.Margin.Right!=gap)g.Margin=new Thickness(0,0,gap,0);};
-  killStatus=Tile("Kill switch",()=>{if(KillOffered)KillOn(KeepLan);else Open(5);},out killTile,out line);killAct=Text(line,"Turn on",13,"#FF946C",true);killAct.Margin=new Thickness(9,0,0,0);
-  dnsStatus=Tile("DNS",()=>Open(DnsPage),out dnsTile,out line);
-  latency=Tile("Latency",()=>Open(4),out latencyTile,out line);latencyNote=Text(line,"",13,Muted);latencyNote.Margin=new Thickness(7,0,0,0);
-  checkText=Tile("Privacy check",()=>{if(checkText.Text==CheckNow && !busy)RunPrivacy();else Open(CheckPage);},out checkTile,out line);
-  lastRoute=Tile("Last route",()=>Open(4),out lastTile,out line);lastShown=false;
-  jobRow=Add(content,new Border{Height=StripHeight});
-  var job=new DockPanel();jobRow.Child=job;
-  hareRun=Add(job,new HareRun{IsHitTestVisible=false,Width=240});DockPanel.SetDock(hareRun,Dock.Right);RenderOptions.SetEdgeMode(hareRun,EdgeMode.Aliased);
-  var jobWords=Add(job,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(21,0,10,0)});var says1=Add(jobWords,new DockPanel());
-  stepLine=Line(says1);DockPanel.SetDock(stepLine,Dock.Left);stepLine.Margin=new Thickness(0,0,14,0);stepLook=null;jobText=Small(Text(says1,"",13,"#D6CDCA"));
-  progress=Bar(jobWords,285,out progressFill);progress.Margin=new Thickness(0,8,0,0);progress.Visibility=Visibility.Visible;
+  // On or off in large letters, over a map of the route.
+  mapCard=Add(content,new Border{Height=MapOff,ClipToBounds=true});var over=new Grid();mapCard.Child=over;
+  if(Value("RouteMap")!="0"){
+   mapCard.MinHeight=LeastMap;mapCard.Height=LeastMap;map=Add(over,new RouteMap{IsHitTestVisible=false});RenderOptions.SetEdgeMode(map,EdgeMode.Aliased);Named(map,"Map of your route");mapCard.LayoutUpdated+=(o,e)=>FillMap();
+  }else{hareRun=Add(over,new HareRun{IsHitTestVisible=false,Width=300,Height=90,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,Side,20)});RenderOptions.SetEdgeMode(hareRun,EdgeMode.Aliased);}
+  mapSays=Word(over,"Last route",15,Muted);mapSays.HorizontalAlignment=HorizontalAlignment.Right;mapSays.VerticalAlignment=VerticalAlignment.Bottom;mapSays.Margin=new Thickness(0,0,Side,20);mapSays.Visibility=Visibility.Collapsed;
+  says=Add(over,new StackPanel{HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Bottom,MaxWidth=760,Margin=new Thickness(Side,0,Side,4)});
+  link=Word(says,"",58,"#FFF4D9");Pixel(link);link.LineHeight=68;link.TextWrapping=TextWrapping.NoWrap;
+  // While it works, its steps take the place of the line under it, so nothing moves.
+  var below=Add(says,new Grid{MinHeight=44});connectionDetail=Word(below,"",20,"#CFC9C0");connectionDetail.VerticalAlignment=VerticalAlignment.Top;
+  Action clear=()=>{if(map!=null)map.Keep(new Rect(0,Math.Max(0,mapCard.Bounds.Height-says.Bounds.Height-10),says.Bounds.Width+Side+12,says.Bounds.Height+10));};says.SizeChanged+=(o,e)=>clear();mapCard.SizeChanged+=(o,e)=>clear();
+  jobRow=Add(below,new Border{VerticalAlignment=VerticalAlignment.Top});var jobWords=new StackPanel();jobRow.Child=jobWords;var says1=Add(jobWords,new StackPanel{Orientation=Orientation.Horizontal});
+  stepLine=Line(says1);stepLine.Margin=new Thickness(0,0,16,0);stepLook=null;jobText=Word(says1,"",15,"#CFC9C0");jobText.TextWrapping=TextWrapping.NoWrap;
+  progress=Bar(jobWords,360,out progressFill);progress.Margin=new Thickness(0,10,0,0);progress.Visibility=Visibility.Visible;
   // Only when something is wrong with the connection.
-  var top=Box(content,"#302320");routeCard=(Border)top.Parent;routeCard.Padding=new Thickness(21,8,12,9);
+  var top=Box(content,"#241A0E");routeCard=(Border)top.Parent;routeCard.Padding=new Thickness(21,8,12,9);
   var topRow1=Add(top,new DockPanel());switchRoute=Soft(Btn(topRow1,ChangeExit,NewExit),ChangeExit);switchRoute.Margin=new Thickness(14,0,0,0);DockPanel.SetDock(switchRoute,Dock.Right);
   var why=Add(topRow1,new StackPanel{VerticalAlignment=VerticalAlignment.Center});verdict=Text(why,"",13,Amber,true);healthReason=Text(why,"",13,Amber);
-  var ask=Box(content,"#302320");offerCard=(Border)ask.Parent;
+  var ask=Box(content,"#241A0E");offerCard=(Border)ask.Parent;
   var askRow=Add(ask,new DockPanel());
   var askButtons=Line(askRow);DockPanel.SetDock(askButtons,Dock.Right);
   Btn(askButtons,"Switch",()=>Answer(true),true);Btn(askButtons,"Not now",()=>Answer(false)).Margin=new Thickness(0);
   offerText=Text(askRow,"",15,White,true);SignCard();
-  var port=Box(content,"#302320");portCard=(Border)port.Parent;
+  var port=Box(content,"#241A0E");portCard=(Border)port.Parent;
   var portRow=Add(port,new DockPanel());
   var portButtons=Line(portRow);DockPanel.SetDock(portButtons,Dock.Right);
   Soft(Btn(portButtons,"Reconnect",()=>{portHidden="";Reconnect();}),"Reconnect to get another port");
   var hidePort=Bare(Btn(portButtons,"",()=>{portHidden=PortPlace;UpdateOverview();}),"Hide the port 53 notice");hidePort.Content=Glyph("\U000F01C0");hidePort.ToolTip="Hide";
   portCard.Padding=new Thickness(21,7,12,8);
-  var portText=Text(portRow,"Obscura is using port 53, which some networks slow down or inspect.",13,"#E8D9C4");portText.VerticalAlignment=VerticalAlignment.Center;
+  var portText=Text(portRow,"Obscura is using port 53, which some networks slow down or inspect.",13,"#CFC9C0");portText.VerticalAlignment=VerticalAlignment.Center;
   portText.ToolTip="That port is meant for DNS. Obscura chooses the port when it connects. Reconnecting may pick another one.";
   var tip=Box(content);killTip=(Border)tip.Parent;
   var tipRow=Add(tip,new DockPanel());
@@ -230,48 +210,81 @@ partial class Desktop {
   Text(tipRow,"The kill switch is off, so programs use your normal connection if the VPN drops.",13,Muted).VerticalAlignment=VerticalAlignment.Center;
   HostCard();
   var first=Box(content);
-  setupCard=(Border)first.Parent;setupCard.Margin=new Thickness(0,12,0,14);
+  setupCard=(Border)first.Parent;
   SetupStep(first,"01",(Os.Win?"Approve the helper":"Install the helper"),(Os.Win?"Windows will ask for administrator approval to install the background tasks.":"Run sudo ./install.sh in the Hopscura folder."));
   SetupStep(first,"02","Choose a route","Edit My settings or make a profile, under Profiles. You can do this before the helper is ready.");
   SetupStep(first,"03","Connect","From here, the tray or a terminal.");
+  foreach(var c in new[]{routeCard,offerCard,signCard,portCard,killTip,hostTip,setupCard})c.Margin=new Thickness(Side,0,Side,12);
+  // The route, and the one thing everybody comes for. The words say what pressing it does.
+  hero=Halves(content);hero.Margin=new Thickness(Side,4,Side,0);hero.Height=PanelHeight;
+  route=Add(hero,new Grid());foreach(var w in new[]{1.0,0,1})route.ColumnDefinitions.Add(new ColumnDefinition{Width=w==0?new GridLength(2):new GridLength(w,GridUnitType.Star)});
+  relay=City(route,"Entry",0,EntryMenu,new CornerRadius(14,0,0,14),out cityA,out markA,out flagA);exit=City(route,"Exit",2,ExitMenu,new CornerRadius(0,14,14,0),out cityB,out markB,out flagB);
+  route.SizeChanged+=(o,e)=>FitRoute();
+  // Only while the kill switch blocks the internet.
+  killOff=Named(Deck(hero,KillOff,new CornerRadius(14),PanelHeight),KillOffTitle);killOff.Content=KillOffTitle;killOff.FontSize=18;killOff.Padding=new Thickness(20,0,20,3);
+  act=Add(hero,new Grid());foreach(var w in new[]{140.0,0,250})act.ColumnDefinitions.Add(new ColumnDefinition{Width=w==0?new GridLength(12):new GridLength(w,GridUnitType.Star)});
+  PauseButton(act);
+  toggle=Deck(act,ToggleVpn,new CornerRadius(14),PanelHeight);toggle.Padding=new Thickness(8,0,8,4);
+  var face=new StackPanel{Orientation=Orientation.Horizontal};toggleSign=Add(face,new PowerSign{Width=24,Height=24,VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false,Margin=new Thickness(0,0,11,0)});
+  toggleText=Word(face,"",20,White,true);toggle.Content=face;
+  // In a narrow window, or with large text, both keep their words whole.
+  act.SizeChanged+=(o,e)=>{
+   bool tight=act.Bounds.Width<350;toggleText.FontSize=tight?18:20;toggleSign.Width=toggleSign.Height=tight?21:24;toggleSign.Margin=new Thickness(0,0,tight?9:11,0);
+   pauseText.FontSize=tight?16:18;pauseBars.Margin=new Thickness(0,1,tight?8:11,0);
+  };
   // Where to go: a profile or a favourite, each one press away.
-  var where=Add(content,new StackPanel{Margin=new Thickness(0,0,0,14)});
-  var pair=Add(where,new Grid());
-  foreach(var w in new[]{1.0,0,1.0})pair.ColumnDefinitions.Add(new ColumnDefinition{Width=w==0?new GridLength(28):new GridLength(w,GridUnitType.Star)});
-  var routes=Add(pair,new StackPanel());var saved=Add(pair,new StackPanel());Grid.SetColumn(saved,2);
-  Func<Panel,DockPanel> heading=p=>Add(p,new DockPanel{Height=32,Margin=new Thickness(21,0,8,2)});
-  Text(heading(routes),"Profiles",13,Muted,true);
-  placeList=Add(routes,new StackPanel());placeLook=null;allPlaces=allFavourites=false;
+  var where=Add(content,new StackPanel{Margin=new Thickness(Side,20,Side,8)});
+  var pair=Halves(where);var routes=Add(pair,new StackPanel());var saved=Add(pair,new StackPanel());Grid.SetColumn(saved,2);
+  Func<Panel,DockPanel> heading=p=>Add(p,new DockPanel{Height=34});
+  Word(heading(routes),"Profiles",15,Muted);
+  placeList=Add(routes,new Cells{Gap=10,Down=10});placeLook=null;allPlaces=allFavourites=false;
   var top2=heading(saved);
-  addFavourite=Bare(Btn(top2,"Add this exit",AddMenu),"Add this exit to favourites");addFavourite.MinHeight=30;addFavourite.Foreground=B("#FF946C");DockPanel.SetDock(addFavourite,Dock.Right);
-  Text(top2,"Favourites",13,Muted,true);
-  favouriteList=Add(saved,new StackPanel());favouriteLook=null;removed=null;
-  filterRow=Add(where,new DockPanel{Margin=new Thickness(21,14,0,0)});
+  addFavourite=Bare(Btn(top2,"Add this exit",AddMenu),"Add this exit to favourites");addFavourite.MinHeight=30;addFavourite.Foreground=B(Accent);addFavourite.Margin=new Thickness(0,0,-9,0);DockPanel.SetDock(addFavourite,Dock.Right);
+  Word(top2,"Favourites",15,Muted);
+  favouriteList=Add(saved,new Cells{Gap=10,Down=10});favouriteLook=null;removed=null;
+  filterRow=Add(where,new DockPanel{Margin=new Thickness(0,14,0,0)});
   var see=Soft(Btn(Line(filterRow),"See rules",()=>{if(Open(5))Reveal(EntryTitle);}),"See the entry server rules");see.Margin=new Thickness(12,0,0,0);DockPanel.SetDock((UIElement)see.Parent,Dock.Right);
   filterNote=Text(filterRow,"",13,Muted);filterNote.VerticalAlignment=VerticalAlignment.Center;
-  networkStatus=Text(where,"",13,Muted);networkStatus.Margin=new Thickness(21,12,0,0);
-  if(Value("RouteMap")!="0"){
-   mapCard=Add(content,new Border{MinHeight=LeastMap,Margin=new Thickness(0,4,0,UnderMap),Background=B("#171719"),CornerRadius=new CornerRadius(8),BorderBrush=B("#262629"),BorderThickness=new Thickness(1),Padding=new Thickness(1)});
-   var over=new Grid();mapCard.Child=over;
-   map=Add(over,new RouteMap{IsHitTestVisible=false});RenderOptions.SetEdgeMode(map,EdgeMode.Unspecified);Named(map,"Map of your route");
-   mapSays=Text(over,"Last route",12,Muted,true);mapSays.HorizontalAlignment=HorizontalAlignment.Left;mapSays.VerticalAlignment=VerticalAlignment.Top;mapSays.Margin=new Thickness(20,13,0,0);mapCard.LayoutUpdated+=(o,e)=>FillMap();
-  }
-  recent=Add(content,new StackPanel{Visibility=Visibility.Collapsed,Margin=new Thickness(0,0,0,UnderMap)});var top3=heading(recent);
-  var line3=Bare(Btn(top3,"Timeline",()=>Open(ActivityPage)),"Open the timeline");line3.MinHeight=30;line3.Foreground=B("#FF946C");DockPanel.SetDock(line3,Dock.Right);
-  Text(top3,"Recently",13,Muted,true);recentRows=Add(recent,new StackPanel());
-  UpdateOverview();
+  networkStatus=Text(where,"",13,Muted);networkStatus.Margin=new Thickness(0,12,0,0);
+  recent=Add(content,new StackPanel{Visibility=Visibility.Collapsed,Margin=new Thickness(Side,4,Side,8)});var top3=heading(recent);
+  var line3=Bare(Btn(top3,"Timeline",()=>Open(ActivityPage)),"Open the timeline");line3.MinHeight=30;line3.Foreground=B(Accent);line3.Margin=new Thickness(0,0,-9,0);DockPanel.SetDock(line3,Dock.Right);
+  Word(top3,"Recently",15,Muted);recentRows=Add(recent,new StackPanel());
+  Facts();UpdateOverview();
  }
- // What the window has left under the lists goes to the map, or to the last events where there is no map.
- TextBlock mapSays;static readonly Brush wireOn=B("#4F9A70");const double LeastMap=160,UnderMap=9;
+ // The line at the bottom. The kill switch can be turned on and off there, where the system lets the app do that.
+ void Facts(){
+  tiles=Find<StackPanel>("Facts");tiles.Children.Clear();StackPanel line;
+  killStatus=Tile("Kill switch",()=>Open(5),out killTile,out line);killFlip=null;
+  if(Os.Win){
+   killTile.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});killTile.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});((TextBlock)line.Children[0]).Margin=new Thickness(0);
+   killTile.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+   // The switch is between its name and what it says, as one thing.
+   line.Children.Remove(killStatus);killStatus.Margin=new Thickness(9,0,7,2);killStatus.VerticalAlignment=VerticalAlignment.Center;Add(killTile,killStatus);Grid.SetColumn(killStatus,2);
+   killFlip=Add(killTile,new CheckBox{Margin=new Thickness(0),VerticalAlignment=VerticalAlignment.Center});Grid.SetColumn(killFlip,1);ToolTipService.SetShowOnDisabled(killFlip,true);
+   RoutedEventHandler flip=(o,e)=>{if(killSetting)return;FlipKill(killFlip.IsChecked==true,KeepLan);UpdateOverview();};killFlip.Checked+=flip;killFlip.Unchecked+=flip;
+  }
+  dnsStatus=Tile("DNS",()=>Open(DnsPage),out dnsTile,out line);
+  latency=Tile("Latency",()=>Open(ActivityPage),out latencyTile,out line);latencyNote=Word(line,"",16,Muted);latencyNote.Margin=new Thickness(7,0,0,0);
+  checkText=Tile("Privacy check",()=>{if(checkText.Text==CheckNow && !busy)RunPrivacy();else Open(CheckPage);},out checkTile,out line);
+  lastRoute=Tile("Last route",()=>Open(ActivityPage),out lastTile,out line);lastShown=false;FitFacts();
+ }
+ void FitFacts(){
+  if(tiles==null)return;double room=((Control)tiles.Parent).Bounds.Width;if(room<1)return;
+  double gap=room>900?16:room>800?6:0;tiles.Margin=new Thickness(-7,0,0,0);
+  foreach(Grid g in tiles.Children)g.Margin=new Thickness(0,0,gap,0);
+  foreach(var t in new[]{killStatus,dnsStatus,latency,checkText,lastRoute})foreach(var x in new[]{t}.Concat(Under(tiles).OfType<TextBlock>().Where(x=>x.Parent is StackPanel)))x.FontSize=room>800?16:15;
+ }
+ // What the window has left above the keys goes to the map.
+ TextBlock mapSays;const double LeastMap=140,MapOff=190;
  void FillMap(){
   if(map==null || page!=0 || !mapCard.IsVisible)return;
-  double room=Math.Floor(Find<ScrollViewer>("Scroll").Viewport.Height-mapCard.Bounds.Y-UnderMap-((FrameworkElement)content.Parent).Margin.Bottom),high=Math.Max(LeastMap,room);
-  if(Math.Abs(mapCard.Height-high)>=1 || double.IsNaN(mapCard.Height))mapCard.Height=high;
+  double rest=content.DesiredSize.Height-mapCard.DesiredSize.Height,high=Math.Max(LeastMap,Math.Floor(Find<ScrollViewer>("Scroll").Viewport.Height-rest));
+  if(rest>0 && Math.Abs(mapCard.Height-high)>=1)mapCard.Height=high;
  }
  // The last events, from the timeline.
  StackPanel recent,recentRows;DateTime recentFrom;const int FewEvents=5;
  void UpdateRecent(){
-  bool show=(ready || preview) && !installing && (map==null || mapCard.Visibility!=Visibility.Visible) && Value("Timeline")!="0";
+  bool show=(ready || preview) && !installing && map==null && Value("Timeline")!="0";
   if(show){
    DateTime now=DateTime.MinValue;try{now=File.GetLastWriteTimeUtc(EventFile);}catch(IOException){}
    if(now!=recentFrom || recentRows.Tag==null){
@@ -279,9 +292,9 @@ partial class Desktop {
     foreach(var e in Events().Where(x=>Tell(x)!=null).Take(FewEvents)){
      var words=Tell(e);var at=DateTimeOffset.FromUnixTimeMilliseconds(Num(e,"t")).LocalDateTime;
      var row=new DockPanel{Height=40,Background=Brushes.Transparent,ToolTip=words[1]+(words[2]==""?"":"\n"+words[2])};
-     Add(recentRows,new Border{Child=row,BorderBrush=B("#262629"),BorderThickness=new Thickness(0,0,0,1),Padding=new Thickness(21,0,15,0)});
+     Add(recentRows,new Border{Child=row,BorderBrush=B("#2A2826"),BorderThickness=new Thickness(0,0,0,1)});
      var time=Text(row,at.Date==DateTime.Today?at.ToString("HH:mm"):Stamp(e,"t"),13,Muted);time.Width=98;time.VerticalAlignment=VerticalAlignment.Center;
-     Add(row,new Ellipse{Width=8,Height=8,Fill=B(words[0]=="ok"?Good:words[0]=="look"?Amber:"#7C787A"),Margin=new Thickness(0,1,13,0),VerticalAlignment=VerticalAlignment.Center});
+     Add(row,new Border{Width=20,Height=5,CornerRadius=new CornerRadius(3),Background=B(words[0]=="ok"?"#CFC9C0":words[0]=="look"?Amber:"#45413D"),Margin=new Thickness(0,1,14,0),VerticalAlignment=VerticalAlignment.Center});
      var what=Small(Text(row,words[1],14,White,true));DockPanel.SetDock(what,Dock.Left);
      Small(Text(row,words[2],13,Muted)).Margin=new Thickness(14,1,0,0);
     }
@@ -311,99 +324,96 @@ partial class Desktop {
    :Held?"Internet blocked":phase=="connected"?"VPN is on":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":Paused?"VPN is paused":ServiceOff(state)?"Obscura is not running":phase=="disconnected"?"VPN is off":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
  }
  // ---- The same button on every other page, in the bar at the bottom
- Border footer;TextBlock barTitle,barText;Button barGo;
- // The tabs and, on Overview, what is going on are beside the title. Every other page has one line for it at the bottom.
- DockPanel topRow,topWords,barWords;Ellipse dot;TextBlock clock;
+ DockPanel footer,bar;TextBlock barTitle,barText;Button barGo;Border dot,word;
  void BuildBar(){
-  var row=(DockPanel)notice.Parent;footer=(Border)row.Parent;dot=Find<Ellipse>("FooterDot");foreach(var x in new Control[]{notice,Find<Button>("Cancel"),dot})row.Children.Remove(x);
-  footer.Padding=new Thickness(32,6,32,6);
-  barTitle=new TextBlock{FontSize=15,FontWeight=FontWeights.SemiBold,Foreground=B(White),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,16,0)};
-  barGo=new Button{MinWidth=118,MinHeight=38,Padding=new Thickness(16,6,16,7),Margin=new Thickness(18,0,0,0),VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(barGo,Dock.Right);
-  clock=Glyph(Icons[AutoPage]);clock.FontSize=15;clock.VerticalAlignment=VerticalAlignment.Center;clock.Margin=new Thickness(0,1,8,0);clock.Visibility=Visibility.Collapsed;
+  footer=Find<DockPanel>("Footer");bar=Find<DockPanel>("Bar");word=Find<Border>("Word");
+  notice=new TextBlock{VerticalAlignment=VerticalAlignment.Center};
+  dot=new Border{Width=20,Height=5,CornerRadius=new CornerRadius(3),Margin=new Thickness(0,2,14,0),VerticalAlignment=VerticalAlignment.Center};
+  barTitle=new TextBlock{FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=B(White),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,18,0)};
+  barGo=new Button{MinWidth=128,MinHeight=42,Padding=new Thickness(18,6,18,8),Margin=new Thickness(18,0,0,0),VerticalAlignment=VerticalAlignment.Center};
   barText=new TextBlock();barGo.Click+=(o,e)=>Safe(()=>{ToggleVpn();UpdateBar();});
-  row.MinHeight=38;row.Children.Insert(0,barGo);barWords=Add(row,new DockPanel());
-  // The tabs were on a line of their own.
-  var title=Find<TextBlock>("TitleText");topRow=(DockPanel)title.Parent;title.FontSize=25;DockPanel.SetDock(title,Dock.Left);((FrameworkElement)topRow.Parent).Margin=new Thickness(32,14,32,12);
-  var strip=Find<StackPanel>("Tabs");var old=(Border)((Panel)strip.Parent).Parent;((Panel)strip.Parent).Children.Remove(strip);((Panel)old.Parent).Children.Remove(old);
-  Add(topRow,strip);DockPanel.SetDock(strip,Dock.Left);strip.Margin=new Thickness(28,2,0,0);strip.VerticalAlignment=VerticalAlignment.Center;
-  topWords=Add(topRow,new DockPanel{HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(28,3,0,0)});
-  // Wide windows are used, up to where lines become hard to read.
-  topRow.MaxWidth=content.MaxWidth=PageWidth;PlaceNotice();
+  foreach(var x in new Control[]{barGo,dot,barTitle}){Add(bar,x);DockPanel.SetDock(x,x==barGo?Dock.Right:Dock.Left);}
+  ((Control)bar.Parent).SizeChanged+=(o,e)=>FitFacts();PlaceNotice();
  }
+ // Wide windows are used, up to where lines become hard to read. Overview has its map, and uses all of it.
  const double PageWidth=1560;
+ // On Overview, what just happened lies over the map for a moment. Every other page has one line for it at the bottom.
  void PlaceNotice(){
-  var to=page==0?topWords:barWords;footer.Visibility=page==0?Visibility.Collapsed:Visibility.Visible;
-  if(notice.Parent==to)return;
-  foreach(var x in new Control[]{dot,clock,barTitle,notice}){if(x.Parent!=null)((Panel)x.Parent).Children.Remove(x);if(x==barTitle && page==0)continue;Add(to,x);if(x!=notice)DockPanel.SetDock(x,Dock.Left);}
-  notice.Margin=new Thickness(0);
+  Find<StackPanel>("Facts").Visibility=page==0?Visibility.Visible:Visibility.Collapsed;bar.Visibility=page==0?Visibility.Collapsed:Visibility.Visible;
+  if(page==0){if(word.Child!=notice){bar.Children.Remove(notice);word.Child=notice;}}
+  else if(notice.Parent!=bar){word.Child=null;Add(bar,notice);}
+  ShowWord();
  }
+ void ShowWord(){word.Visibility=page==0 && !string.IsNullOrEmpty(notice.Text)?Visibility.Visible:Visibility.Collapsed;}
  // One line, unless it is about something that went wrong.
- void Say(string words,bool all){notice.Text=words;notice.TextWrapping=all?TextWrapping.Wrap:TextWrapping.NoWrap;notice.TextTrimming=TextTrimming.CharacterEllipsis;notice.ToolTip=words==""?null:words;
-  // A dot is about the connection now. What is planned gets a clock.
-  bool next=page==0 && words!="" && words==NextLine();clock.Visibility=next?Visibility.Visible:Visibility.Collapsed;dot.Visibility=words=="" || next?Visibility.Collapsed:Visibility.Visible;
- }
+ void Say(string words,bool all){notice.Text=words;notice.TextWrapping=all?TextWrapping.Wrap:TextWrapping.NoWrap;notice.TextTrimming=TextTrimming.CharacterEllipsis;notice.ToolTip=words==""?null:words;dot.Visibility=words==""?Visibility.Collapsed:Visibility.Visible;ShowWord();}
  void UpdateBar(){
   bool show=page!=0 && page!=WelcomePage && (ready || preview),on=S(state,"state")=="connected",working=busy && !Quiet;
   barTitle.Visibility=barGo.Visibility=show?Visibility.Visible:Visibility.Collapsed;
-  footer.Background=B(show && Held && !working?"#3A2A17":show && on && !working?"#1A3A28":"#171719");
   if(!show)return;
-  barTitle.Text=Headline(working)+(on && !working && !Held?"  ·  "+S(state,"city"):Paused && !working?"  ·  "+PauseEnds():"");
+  barTitle.Foreground=B(Held && !working?Amber:White);barTitle.Text=Headline(working)+(on && !working && !Held?"  ·  "+S(state,"city"):Paused && !working?"  ·  "+PauseEnds():"");
   string does=busy?"Cancel":VpnActive?"Disconnect":"Connect";bool go=does=="Connect";
   // New words are a new text. One that changes while the button is hidden can keep the width of the old words.
-  if(barText.Text!=does)barGo.Content=barText=new TextBlock{Text=does,FontSize=14,FontWeight=FontWeights.SemiBold};
-  barText.Foreground=B(go?"#180E0B":"#111112");barGo.Background=B(go?"#FF6025":White);barGo.IsEnabled=busy?Stoppable:!installing && (CanConnect || VpnActive);
+  if(barText.Text!=does)barGo.Content=barText=new TextBlock{Text=does,FontSize=16,FontWeight=FontWeights.SemiBold};
+  barText.Foreground=B(go?"#171310":"#010101");barGo.Background=B(go?"#FF6A33":White);barGo.IsEnabled=busy?Stoppable:!installing && (CanConnect || VpnActive);
   Named(barGo,busy?"Cancel the VPN task":does+" the VPN");
  }
  // ---- The profiles, as places to go
- StackPanel placeList;string placeLook;bool allPlaces,allFavourites;const int FewPlaces=4;
+ Cells placeList;string placeLook;bool allPlaces,allFavourites;const int FewPlaces=4,FewFavourites=2;
  // A profile that was changed after connecting with it. It offers to reconnect.
  string edited="";
  void Edited(string name){string now=InUse();if(now!="" && Same(now,name))edited=now;}
- // One line for each. The one in use has a green ground.
- const double RowHeight=50;
- static DockPanel Place(Panel p,bool here){
-  var line=new DockPanel();Add(p,new Border{Height=RowHeight,Padding=new Thickness(21,0,8,0),CornerRadius=new CornerRadius(here?8:0),Background=here?B("#1A2A20"):Brushes.Transparent,BorderBrush=B("#262629"),BorderThickness=new Thickness(0,0,0,here?0:1),Child=line});return line;
+ // A key for each, equally wide. The one in use is pressed in, and its light is on.
+ // What else can be done is behind the dots that come over the end of the key, and behind the right mouse button.
+ Button Place(Panel p,string name,string under,string named,bool here,bool warns,string tip,Action go,string more,IEnumerable<string> about,string land,params Act[] does){
+  var cell=Add(p,new Grid{Height=KeyHeight,Background=Brushes.Transparent});Button dots=null;
+  var b=Deck(cell,go??(()=>Pop(dots,about,does)),new CornerRadius(12),KeyHeight);Named(b,named);b.Padding=new Thickness(14,0,12,here?0:3);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+  b.Background=B(here?"#2C1A12":"#211F1E");b.ToolTip=tip;b.IsEnabled=go==null || (!busy && (ready || preview));ToolTipService.SetShowOnDisabled(b,true);
+  var line=new DockPanel();var light=Add(line,new Border{Width=4,Height=24,CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,11,0),VerticalAlignment=VerticalAlignment.Center,Background=B(!here?"#45413D":warns?Amber:"#FF6A33")});DockPanel.SetDock(light,Dock.Left);
+  // A flag takes the place of the light. The colour of the key still says which one is in use.
+  if(land.Length==2){light.IsVisible=false;var flag=Add(line,new FlagMark(22){Code=land,Margin=new Thickness(0,0,10,0)});DockPanel.SetDock(flag,Dock.Left);}
+  if(here && !warns)light.BoxShadow=BoxShadows.Parse("0 0 12 0 #FF6A33");
+  var words=Add(line,new StackPanel{VerticalAlignment=VerticalAlignment.Center});Small(Word(words,name,KeyFont,here?"#FFF4D9":"#DDD7CD",true));if(under!="")Small(Word(words,under,13,warns?Amber:Muted));b.Content=line;
+  if(does.Length==0)return b;
+  dots=Bare(Btn(cell,"",()=>Pop(dots,about,does)),more);dots.Content=new TextBlock{Text="\u22EF",FontSize=20,Foreground=B(White)};dots.Width=44;dots.MinHeight=44;dots.Padding=new Thickness(0);dots.Margin=new Thickness(0,0,6,here?0:3);dots.HorizontalAlignment=HorizontalAlignment.Right;dots.ToolTip="More";dots.Opacity=0;dots.Background=b.Background;
+  Action<bool> show=on=>dots.Opacity=on?1:0;Action look=()=>show(cell.IsPointerOver || (PlainWindow.KeyLast && cell.IsKeyboardFocusWithin));
+  cell.PointerEntered+=(o,e)=>show(true);cell.PointerExited+=(o,e)=>look();cell.GotFocus+=(o,e)=>look();cell.LostFocus+=(o,e)=>window.Dispatcher.BeginInvoke(look);
+  cell.ContextRequested+=(o,e)=>{e.Handled=true;Safe(()=>Pop(dots,about,does));};
+  return b;
  }
- // Its name in words, and the rest behind it.
- Button Go(Panel p,string says,string named,Action go){var b=Bare(Btn(p,says,go),named);b.Foreground=B("#FF946C");b.IsEnabled=!busy && (ready || preview);return b;}
- static void Here(Panel p,string tip){Add(p,new Border{Child=new TextBlock{Text="In use",FontSize=13,Foreground=B(Good)},Background=Brushes.Transparent,Margin=new Thickness(9,0,9,0),VerticalAlignment=VerticalAlignment.Center,ToolTip=tip});}
- Button Dots(Panel p,string named,IEnumerable<string> about,params Act[] does){
-  Button b=null;b=Bare(Btn(p,"",()=>Pop(b,about,does)),named);b.Content=new TextBlock{Text="\u22EF",FontSize=17,Foreground=B(Muted)};b.Padding=new Thickness(9,3,9,5);b.ToolTip="More";return b;
- }
- // What is true, not what can be pressed: green words, the same on every page.
- static Border GreenTag(Panel p,string says,string tip){var tag=Pill(p,says,tip);tag.Margin=tag.Padding=new Thickness(0);tag.Background=Brushes.Transparent;((TextBlock)tag.Child).FontSize=13;((TextBlock)tag.Child).Foreground=B(Good);return tag;}
- static Border InUseTag(Panel p,string tip){return GreenTag(p,"In use",tip);}
+ // What is true, not what can be pressed: orange words, the same on every page.
+ static Border StateTag(Panel p,string says,string tip){var tag=Pill(p,says,tip);tag.Margin=tag.Padding=new Thickness(0);tag.Background=Brushes.Transparent;((TextBlock)tag.Child).FontSize=14;((TextBlock)tag.Child).Foreground=B(Accent);return tag;}
+ static Border InUseTag(Panel p,string tip){return StateTag(p,"In use",tip);}
  // The rest of a long list, one press away. The keyboard stays on the button.
- void MoreRow(StackPanel list,int count,bool all,Action turn){
-  Button more=null;more=Soft(Btn(list,all?"Show fewer":"Show all "+count,()=>{turn();((Button)list.Children[list.Children.Count-1]).Focus();}),"");Named(more,(all?"Show fewer ":"Show all "+count+" ")+(list==placeList?"profiles":"favourites"));
-  more.Background=Brushes.Transparent;more.Foreground=B(Muted);more.HorizontalAlignment=HorizontalAlignment.Left;more.Margin=new Thickness(10,6,0,0);
+ void MoreKey(Cells list,int count,bool all,Action turn){
+  string says=all?"Show fewer":"Show all "+count;
+  var b=Deck(list,()=>{turn();((Button)list.Children[list.Children.Count-1]).Focus();},new CornerRadius(12),KeyHeight);Named(b,says+(list==placeList?" profiles":" favourites"));
+  b.Padding=new Thickness(12,0,12,3);b.Content=says;b.FontSize=16;b.Foreground=B("#CFC9C0");
+ }
+ const double KeyFont=16;
+ // As many keys in a row as there is room for with every name in full. A few keys share the whole row.
+ static void Fit(Cells list,int most,IEnumerable<string> names,double more=0){
+  var all=names.ToList();list.Across=Math.Max(2,Math.Min(most,all.Count));
+  list.Least=all.Max(n=>{var t=new TextBlock{Text=n,FontFamily=Letters,FontSize=KeyFont,FontWeight=FontWeights.SemiBold};t.Measure(Size.Infinity);return t.DesiredSize.Width;})+44+more;
  }
  void UpdatePlaces(){
   string now=InUse(),last=LastProfile();if(now=="" || !Same(now,edited))edited="";
-  var names=new[]{Mine}.Concat(Names()).ToArray();Func<string,Map> made=n=>IsMine(n)?MineNow():Profile(n);
+  var names=new[]{Mine}.Concat(Names()).ToArray();Func<string,Map> made=n=>IsMine(n)?MineNow():Profile(n);const int few=FewPlaces;
   string look=string.Join(",",names.Select(n=>n+Json.Serialize(made(n))))+"|"+now+"|"+last+"|"+edited+"|"+allPlaces+busy+ready+VpnActive;
   if(look==placeLook)return;                          // Rebuilding every second would drop the keyboard focus.
   placeLook=look;placeList.Children.Clear();
   Func<string,bool> here=n=>now!="" && Same(n,now),next=n=>!VpnActive && (IsMine(n)?last=="" || IsMine(last):Same(n,last));
   // The one that matters is always in sight.
-  var order=names.OrderByDescending(n=>here(n) || next(n)).ToArray();
-  foreach(var item in allPlaces?order:order.Take(FewPlaces)){
-   string name=item;var p=made(name);bool changed=here(name) && edited!="";
-   var line=Place(placeList,here(name));
-   var right=Line(line);DockPanel.SetDock(right,Dock.Right);
-   if(here(name) && !changed)Here(right,"You are connected with this profile.");
-   else{
-    var go=Go(right,changed?"Reconnect":"Connect",(changed?"Reconnect":"Connect")+" with "+Shown(name),()=>{string n=IsMine(name)?Own():name;Remember(n);Connect(n,false,false);});
-    if(changed)go.ToolTip="Reconnects with what you changed. The connection drops for a few seconds.";
-   }
-   Dots(right,"More for "+Shown(name),new[]{RouteLine(p)}.Concat(Traits(p).Select(x=>x.Full)),new Act("Edit",()=>{if(Open(1))EditProfile(name);}));
-   string gap=RouteGap(p),warns=gap!=""?gap:changed?"Changed since you connected":"";
-   var words=Add(line,new DockPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,1),Background=Brushes.Transparent});
-   var called=Small(Text(words,Shown(name),14,White,true));DockPanel.SetDock(called,Dock.Left);called.MaxWidth=warns==""?double.PositiveInfinity:150;
-   if(warns!="")Small(Text(words,warns,12,Amber)).Margin=new Thickness(12,1,0,0);
-   words.ToolTip=(warns!=""?warns+"\n":"")+RouteLine(p)+string.Concat(Traits(p).Select(x=>"\n"+x.Full))+(next(name)?"\nThe large Connect button uses this.":"");
+  var order=names.OrderByDescending(n=>here(n) || next(n)).ToArray();bool long1=names.Length>few;var shown=(allPlaces || !long1?order:order.Take(few-1)).ToList();
+  Fit(placeList,few,shown.Select(Shown).Concat(long1?new[]{"Show all 99"}:new string[0]));
+  foreach(var item in shown){
+   string name=item;var p=made(name);bool used=here(name),changed=used && edited!="";string gap=RouteGap(p);
+   Action go=()=>{string n=IsMine(name)?Own():name;Remember(n);Connect(n,false,false);};
+   string tip=(gap!=""?gap+"\n":changed?"Changed since you connected. Press to reconnect with it. The connection drops for a few seconds.\n":"")+RouteLine(p)+string.Concat(Traits(p).Select(x=>"\n"+x.Full))+(next(name)?"\nThe large Connect button uses this.":"");
+   Place(placeList,Shown(name),changed?"Reconnect":gap!=""?"No exit to use":"",changed?"Reconnect with "+Shown(name):used?Shown(name)+", in use":"Connect with "+Shown(name),used,changed || gap!="",tip,used && !changed?null:go,
+    "More for "+Shown(name),new[]{used?"You are connected with this profile.":"",RouteLine(p)}.Concat(Traits(p).Select(x=>x.Full)),"",new Act("Edit",()=>{if(Open(1))EditProfile(name);}));
   }
-  if(names.Length>FewPlaces)MoreRow(placeList,names.Length,allPlaces,()=>{allPlaces=!allPlaces;UpdatePlaces();});
+  if(long1)MoreKey(placeList,names.Length,allPlaces,()=>{allPlaces=!allPlaces;UpdatePlaces();});
  }
  // The cities of a route. The number is there when the list has another exit in the same city.
  string RouteName(Map x,IEnumerable<string> exits,IEnumerable<string> entries=null){return EntryName(S(x,"relay"),entries??new string[0])+" → "+ExitName(S(x,"exit"),exits);}
@@ -429,9 +439,7 @@ partial class Desktop {
  }
  Button undoRemove;
  void UndoRow(){
-  var line=Place(favouriteList,false);var right=Line(line);DockPanel.SetDock(right,Dock.Right);
-  undoRemove=Soft(Btn(right,"Undo",PutBack),"Put "+S(removed,"server",S(removed,"city"))+" back");undoRemove.Margin=new Thickness(0);
-  var says=Text(line,"Removed "+S(removed,"name",S(removed,"city")),14,Muted);says.VerticalAlignment=VerticalAlignment.Center;says.ToolTip=FavouriteDetail(removed);
+  undoRemove=Place(favouriteList,"Undo","Removed "+S(removed,"name",S(removed,"city")),"Put "+S(removed,"server",S(removed,"city"))+" back",false,false,FavouriteDetail(removed),PutBack,"",new string[0],"");undoRemove.IsEnabled=true;
  }
  // The one in use first, then as they were added.
  List<Map> FavouriteOrder(List<Map> rows){return rows.OrderByDescending(f=>FavouriteNow(f,rows)).ToList();}
@@ -442,22 +450,23 @@ partial class Desktop {
   addFavourite.Visibility=on && now!="" && (!known || (CityNow()!="" && !Kept(CityNow()))) && !(busy && !Quiet)?Visibility.Visible:Visibility.Collapsed;
   string look=string.Join(",",rows.Select(f=>S(f,"id")+"="+S(f,"name")))+"|"+now+"|"+CityNow()+"|"+busy+ready+allFavourites+"|"+S(removed,"id");
   if(look==favouriteLook)return;                      // Rebuilding every second would drop the keyboard focus.
-  favouriteLook=look;favouriteList.Children.Clear();undoRemove=null;
+  favouriteLook=look;favouriteList.Children.Clear();undoRemove=null;favouriteList.Least=0;favouriteList.Across=rows.Count==0 && removed==null?1:FewFavourites;
   if(rows.Count==0 && removed!=null){UndoRow();return;}
-  if(rows.Count==0){Hint(favouriteList,"Connect to an exit you like, then choose Add this exit to keep it or its city here.");return;}
-  var order=FavouriteOrder(rows);int row=0;
-  foreach(var item in allFavourites?order:order.Take(FewPlaces)){
+  if(rows.Count==0){Hint(favouriteList,on?"Choose Add this exit to keep it or its city here.":"Connect to an exit you like, then add it here.");return;}
+  // An undo takes the place of the key that has gone.
+  var order=FavouriteOrder(rows);int row=0,keys=rows.Count+(removed!=null?1:0);bool long1=rows.Count>FewFavourites;
+  var shown=(allFavourites || !long1?order:order.Take(removed!=null?0:FewFavourites-1)).ToList();
+  // Two exits in one city have their server under the name, to tell them apart.
+  Func<Map,string> title=f=>S(f,"name")!=""?S(f,"name"):S(f,"city"),which=f=>S(f,"name")=="" && !IsCity(f) && rows.Count(x=>S(x,"name")=="" && S(x,"city")==S(f,"city") && S(x,"country")==S(f,"country"))>1?S(f,"server"):"";
+  Fit(favouriteList,FewFavourites,shown.Select(title).Concat(new[]{"Show all 99"}),17);
+  foreach(var item in shown){
    if(removed!=null && undoRemove==null && row++==removedRow)UndoRow();
-   var f=item;bool here=FavouriteNow(f,rows),city=IsCity(f);string called=city?S(f,"city"):S(f,"server");
-   var line=Place(favouriteList,here);string land=CountryName(S(f,"country"));
-   var right=Line(line);DockPanel.SetDock(right,Dock.Right);
-   if(here)Here(right,city?"You are connected to this city.":"You are connected to this exit.");else Go(right,"Connect","Connect to "+called,()=>ConnectExit(f));
-   Dots(right,"More for "+called,new[]{land,FavouriteDetail(f)},new[]{new Act("Rename…",()=>RenameFavourite(f)),new Act("Remove from favourites",()=>RemoveFavourite(f))}.Concat(city?new Act[0]:new[]{new Act(NeverDo,()=>NeverUse(f))}).ToArray());
-   Add(line,new FlagMark(27){Text=S(f,"country"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)});
-   var place=Small(Text(line,FavouriteTitle(f,rows),14,White,true));place.Margin=new Thickness(0,0,8,1);place.ToolTip=S(f,"city")+", "+land+"\n"+FavouriteDetail(f);
+   var f=item;bool here=FavouriteNow(f,rows),city=IsCity(f);string called=city?S(f,"city"):S(f,"server"),land=CountryName(S(f,"country"));
+   Place(favouriteList,title(f),which(f),here?called+", in use":"Connect to "+called,here,false,S(f,"city")+", "+land+"\n"+FavouriteDetail(f),here?null:()=>ConnectExit(f),"More for "+called,new[]{here?city?"You are connected to this city.":"You are connected to this exit.":"",land,FavouriteDetail(f)},S(f,"country"),
+    new[]{new Act("Rename…",()=>RenameFavourite(f)),new Act("Remove from favourites",()=>RemoveFavourite(f))}.Concat(city?new Act[0]:new[]{new Act(NeverDo,()=>NeverUse(f))}).ToArray());
   }
   if(removed!=null && undoRemove==null)UndoRow();
-  if(rows.Count>FewPlaces)MoreRow(favouriteList,rows.Count,allFavourites,()=>{allFavourites=!allFavourites;UpdateFavourites();});
+  if(long1)MoreKey(favouriteList,rows.Count,allFavourites,()=>{allFavourites=!allFavourites;UpdateFavourites();});
  }
  // ---- How protected this connection is, and which entry servers it may use
  TextBlock checkText;
@@ -485,7 +494,7 @@ partial class Desktop {
  void UpdateGlance(bool on){
   checkTile.Visibility=on?Visibility.Visible:Visibility.Collapsed;if(!on)return;
   var report=PrivacyReport();var all=Privacy(report);var says=Checking?new[]{"Checking…","info"}:Glanced(all,CheckedHere(report,state,Now));
-  checkText.Text=says[0];checkText.Foreground=B(says[1]=="ok"?Good:says[1]=="look"?Amber:White);
+  checkText.Text=says[0];checkText.Foreground=B(says[1]=="look"?Amber:White);
   TileSays(checkTile,"Privacy check: "+says[0],says[0]==CheckNow || Checking?"Not checked on this exit. The check shows what sites can see, in about ten seconds. It counts for one exit and DNS provider, for a day.":"Checked "+Stamp(report,"time")+"\n"+string.Join("\n",all.Select(f=>f.Title)));
  }
  // The last check, or while the connection is slow the typical time that the warning is about. The keys do the same.
@@ -533,36 +542,37 @@ partial class Desktop {
   hostTip.Visibility=killTip.Visibility!=Visibility.Visible && portCard.Visibility!=Visibility.Visible && offerCard.Visibility!=Visibility.Visible && !busy && !installingNow && TipHost(state,Value("HostTip"),S(RulesOf(UsedProfile()),"hosts"))?Visibility.Visible:Visibility.Collapsed;
   hostText.Text=SameHost(state)+" hosts both your entry server and your exit, so one company could see both ends.";
   bool working=busy && !installingNow && !Quiet;
-  killStatus.Text=KillText();bool open1=killStatus.Text=="Off" && S(Dns,"provider")!="network";      // It cannot be used with your network's own DNS.
-  killStatus.Foreground=B(Held || S(state,"killError")!="" || open1?Amber:killStatus.Text=="On"?Good:White);
-  killAct.Visibility=open1 && Os.Win && ready && !busy && killTip.Visibility!=Visibility.Visible?Visibility.Visible:Visibility.Collapsed;
-  TileSays(killTile,KillOffered?"Turn on the kill switch":"Kill switch: "+killStatus.Text,KillOffered?"If the VPN drops, programs use your normal connection. The kill switch blocks the internet until the VPN is back.":"Open the kill switch settings");
+  ForgetKill();killStatus.Text=KillText();bool off=killStatus.Text=="Off",cannot=off && S(Dns,"provider")=="network";      // It cannot be used with your network's own DNS.
+  killStatus.Foreground=B(Held || S(state,"killError")!="" || (off && !cannot)?Amber:White);
+  TileSays(killTile,"Kill switch: "+killStatus.Text,null);((Button)killTile.Children[0]).ToolTip="Open the kill switch settings";
+  if(killFlip!=null){
+   killSetting=true;killFlip.IsChecked=killWanted??!off;killSetting=false;killFlip.IsEnabled=!off || (ready && !busy && !cannot);Named(killFlip,off?"Turn on the kill switch":"Turn off the kill switch");
+   killFlip.ToolTip=cannot?"The kill switch cannot be used with your network's own DNS.":off?"If the VPN drops, programs use your normal connection. The kill switch blocks the internet until the VPN is back.":"Blocks the internet if the VPN drops.";
+  }
   link.Text=installingNow?Outdated?"Helper update needed":"Not set up yet":Headline(working);
-  connectionDetail.Text=installingNow?(Outdated?"Windows asks you to approve it. Your settings stay.":"Hopscura needs a helper to see and control the VPN."):working?"":Held?"The kill switch is on and the VPN is down. "+(Os.Win?"Obscura keeps trying to reconnect.":"Disconnect to use your normal connection."):on?InUse()==""?"":Shown(InUse()):Paused?PauseEnds():phase=="disconnected"?"Connects with "+Shown(LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):phase=="connecting"?"Obscura is trying to connect…":phase=="disconnecting"?"":"Waiting for the background monitor…";
+  connectionDetail.Text=installingNow?(Outdated?"Windows asks you to approve it. Your settings stay.":"Hopscura needs a helper to see and control the VPN."):working?"":Held?"The kill switch is on and the VPN is down. "+(Os.Win?"Obscura keeps trying to reconnect.":"Disconnect to use your normal connection."):on?InUse()==""?"":IsMine(InUse())?MineTitle:InUse()+" profile":Paused?PauseLeft():phase=="disconnected"?"Connect uses "+Shown(LastProfile()):Yes(state,"missing")?"Install Obscura VPN and sign in first.":S(state,"text")!=""?S(state,"text"):phase=="connecting"?"Obscura is trying to connect…":phase=="disconnecting"?"":"Waiting for the background monitor…";
   if(working){
    jobText.Text=StageText();
    Glide(progressFill,progress.Width*StageDone(),S(Stage(),"stage")=="connecting");
   }else ResetBar(progressFill);
   connectionDetail.Visibility=connectionDetail.Text==""?Visibility.Collapsed:Visibility.Visible;connectionDetail.ToolTip=connectionDetail.Text+(phase=="disconnected" && !Paused && NextText(ChosenRules())!=""?"\n"+NextText(ChosenRules()):"");
-  jobRow.Visibility=working?Visibility.Visible:Visibility.Collapsed;ShowSteps(working);hareRun.Visibility=bunny?Visibility.Visible:Visibility.Collapsed;
-  bool lit=on && !working;bool stopped=Held && !installingNow;hero.Background=B(stopped?"#3A2A17":lit?"#1A3A28":"#201F21");hero.BorderBrush=B(lit && !stopped?"#2F6B4A":"#333335");
+  jobRow.Visibility=working?Visibility.Visible:Visibility.Collapsed;ShowSteps(working);if(hareRun!=null)hareRun.Visibility=bunny?Visibility.Visible:Visibility.Collapsed;
+  bool stopped=Held && !installingNow;link.Foreground=B(stopped && !working?Amber:"#FFF4D9");
   // The servers in use. Before connecting, what your settings ask for. While choosing, that, and not the old ones as if they were new.
   bool planned=!on && !Held && !working && (phase=="disconnected" || ServiceOff(state));var plan=planned?Planned(NextRules()):new[]{"—","","—",""};
   bool choosing=working && !disconnecting && !cancelling && !Yes(Stage(),"back") && !Ended,entryOnly=choosing && (Yes(Stage(),"entry") || lastAction=="entry"),found=S(Stage(),"stage")=="connecting";
   string going=found?S(Stage(),"city"):!foreign?goingTo:"";
   bool oldA=on && !choosing,oldB=on && (!choosing || entryOnly);const string choose="Choosing…";
   relay.Text=choosing?choose:on?S(state,"relayCity",S(state,"relay")):plan[0];exit.Text=oldB?S(state,"city"):choosing?(going!=""?going:choose):plan[2];
-  if(planned){if(relay.Text=="Fastest")relay.Text="Fastest entry";exit.Text=NextExit()==""?"Fastest exit":NextExit();}
+  if(planned){exit.Text=NextExit()==""?"Fastest":NextExit();}
   relay.Foreground=B(choosing?Muted:White);exit.Foreground=B(exit.Text==choose?Muted:White);
-  wire.Show(lit?wireOn:B("#5E5D61"));
   bool shown=!stopped && !installingNow && (on || planned || phase=="connecting" || working);route.Visibility=shown?Visibility.Visible:Visibility.Collapsed;killOff.Visibility=stopped && Os.Win?Visibility.Visible:Visibility.Collapsed;
-  // Without a route, what is going on has the room.
-  Grid.SetColumnSpan(says,shown?1:2);says.MaxWidth=shown?210:double.PositiveInfinity;connectionDetail.TextWrapping=shown?TextWrapping.NoWrap:TextWrapping.Wrap;
+  // Without a route, the button has the room.
+  bool beside=shown || killOff.Visibility==Visibility.Visible;Grid.SetColumn(act,beside?2:0);Grid.SetColumnSpan(act,beside?1:3);
   // On the way out, the servers fade with the connection.
   route.Opacity=working && !choosing?.55:1;
-  relayCode.Visibility=oldA?Visibility.Visible:Visibility.Collapsed;exitCode.Visibility=oldB?Visibility.Visible:Visibility.Collapsed;
-  relay.ToolTip=oldA?relay.Text+"\n"+S(state,"relay")+"\n"+HostedBy(S(state,"relayHost")):null;exit.ToolTip=oldB?exit.Text+"\n"+S(state,"server")+"\n"+HostedBy(S(state,"exitHost")):null;
-  relayCode.Text=on?S(state,"relayCountry","—"):"—";exitCode.Text=on?S(state,"country","—"):"—";   // Seen only while they are in use.
+  flagA.Code=oldA?S(state,"relayCountry"):"";flagB.Code=oldB?S(state,"country"):"";
+  cityA.ToolTip=oldA?relay.Text+", "+CountryName(S(state,"relayCountry"))+"\n"+S(state,"relay")+"\n"+HostedBy(S(state,"relayHost")):null;cityB.ToolTip=oldB?exit.Text+", "+CountryName(S(state,"country"))+"\n"+S(state,"server")+"\n"+HostedBy(S(state,"exitHost")):null;
   latency.Text=Latency(state)==""?"—":Latency(state);
   UpdateHealth(on);UpdateGlance(on);
   // The route is checked all the time, but only a problem needs a place here.
@@ -574,7 +584,7 @@ partial class Desktop {
   string dnsLook=S(Dns,"health")=="paused"?"Filter paused":DnsProblem!=""?"Not answering":S(Dns,"name").Split(',')[0];
   dnsStatus.Text=dnsLook;TileSays(dnsTile,"DNS: "+dnsLook,S(Dns,"name")+"\nOpen the DNS settings");dnsStatus.Foreground=B(DnsProblem!="" || dnsLook=="Filter paused"?Amber:White);
   dnsTile.Visibility=dnsLook!=""?Visibility.Visible:Visibility.Collapsed;latencyTile.Visibility=on?Visibility.Visible:Visibility.Collapsed;
-  tiles.Visibility=working || installingNow?Visibility.Collapsed:Visibility.Visible;
+  tiles.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;
   string does=installingNow?(!installing?SetupState:Outdated?"Updating…":"Setting up…"):working?"Cancel":VpnActive?"Disconnect":"Connect";
   ShowToggle(does,working?Stoppable:!busy && !installing && (installingNow || phase=="disconnected" || ServiceOff(state) || VpnActive));
   UpdatePause(on);UpdateHops(on,installingNow);
@@ -584,6 +594,6 @@ partial class Desktop {
   UpdatePlaces();UpdateFavourites();
   UpdateMap();UpdateRecent();UpdateHare();
   // The map shows it already.
-  lastTile.Visibility=lastShown && lastTile.Tag!=null && (map==null || mapCard.Visibility!=Visibility.Visible)?Visibility.Visible:Visibility.Collapsed;
+  lastTile.Visibility=lastShown && lastTile.Tag!=null && map==null?Visibility.Visible:Visibility.Collapsed;
  }
 }

@@ -1,50 +1,38 @@
 <h:PlainWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:h="using:Hopscura" x:Class="Hopscura.MainWindow"
- Title="Hopscura" Width="1070" Height="760" MinWidth="920" MinHeight="720" WindowStartupLocation="CenterScreen"
- FontSize="14" Background="{DynamicResource c_111112}" Foreground="{DynamicResource c_FAF8F6}">
+ Title="Hopscura" Width="1200" Height="800" MinWidth="920" MinHeight="720" WindowStartupLocation="CenterScreen"
+ FontSize="15" Background="{DynamicResource c_000000}" Foreground="{DynamicResource c_F5F1EA}">
  <LayoutTransformControl>
- <Grid Name="Root" Background="{DynamicResource c_111112}" ColumnDefinitions="215,*">
-  <Border Background="{DynamicResource c_19191B}" BorderBrush="{DynamicResource c_313133}" BorderThickness="0,0,1,0">
-   <DockPanel Margin="15,26,15,18">
-    <DockPanel DockPanel.Dock="Top" Margin="6,0,0,14">
-     <Image Name="Brand" Width="38" Height="38" RenderOptions.BitmapInterpolationMode="None"/>
-     <TextBlock FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"><Run Text="Hop"/><Run Foreground="{DynamicResource c_FF7847}" Text="scura"/></TextBlock>
-    </DockPanel>
-    <Button Name="Search" DockPanel.Dock="Top" Margin="0,0,0,14" Padding="12,6,10,7" MinHeight="34" Background="{DynamicResource c_252528}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip.Tip="Find a country, profile, page or setting" AutomationProperties.Name="Search">
-     <DockPanel><TextBlock DockPanel.Dock="Right" Text="Ctrl+K" FontSize="12" FontWeight="Normal" VerticalAlignment="Center" Foreground="{DynamicResource c_A7A4A1}"/>
-      <TextBlock Classes="sign" FontSize="13" Text="&#xF03F4;" VerticalAlignment="Center" Margin="0,1,10,0" Foreground="{DynamicResource c_B6B3B1}"/>
-      <TextBlock Text="Search" FontWeight="Normal" VerticalAlignment="Center" Foreground="{DynamicResource c_B6B3B1}"/></DockPanel></Button>
-    <StackPanel DockPanel.Dock="Bottom" Margin="10,0">
-     <Button Name="Update" IsVisible="False" Padding="10,7" Margin="0,0,0,8" Background="{DynamicResource c_FF6025}" Foreground="{DynamicResource c_180E0B}" HorizontalAlignment="Stretch"/>
-     <DockPanel Margin="-3,0,-6,0">
-      <Button Name="Mini" DockPanel.Dock="Right" Width="34" MinHeight="34" Padding="0" Margin="5,0,0,0" Background="{DynamicResource c_252528}" ToolTip.Tip="Mini window" AutomationProperties.Name="Mini window"><TextBlock Classes="sign" FontSize="14" Text="&#xF14D0;" Foreground="{DynamicResource c_B6B3B1}"/></Button>
-      <Button Name="Tray" DockPanel.Dock="Right" Width="34" MinHeight="34" Padding="0" Margin="0" Background="{DynamicResource c_252528}" ToolTip.Tip="Minimize to tray" AutomationProperties.Name="Minimize to tray"><TextBlock Classes="sign" FontSize="14" Text="&#xF18F8;" Foreground="{DynamicResource c_B6B3B1}"/></Button>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-      <Button Name="Website" Content="Nimloft" Background="Transparent" MinHeight="0" Padding="0" FontSize="11" Foreground="{DynamicResource c_A7A4A1}" ToolTip.Tip="Open nimloft.com"/>
-      <TextBlock Name="VersionText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource c_A7A4A1}" VerticalAlignment="Center"/>
-      </StackPanel>
-     </DockPanel>
-    </StackPanel>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-11,8" Padding="0,0,11,0"><StackPanel Name="Nav" MaxWidth="184"/></ScrollViewer>
+ <Grid Name="Root" Background="{DynamicResource c_000000}" RowDefinitions="64,*,Auto">
+  <DockPanel Name="Head" Margin="36,0,18,0">
+   <StackPanel Name="Logo" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,34,0">
+    <Border Width="34" Height="34" CornerRadius="8" ClipToBounds="True"><Image Name="Brand" RenderOptions.BitmapInterpolationMode="HighQuality"/></Border>
+    <TextBlock Name="Called" Text="Hopscura" FontSize="21" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,1"/>
+   </StackPanel>
+   <StackPanel Name="Captions" DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="False" Margin="8,0,-18,0"/>
+   <Button Name="Search" DockPanel.Dock="Right" Width="44" Height="44" Padding="0" Background="Transparent" VerticalAlignment="Center" ToolTip.Tip="Search (Ctrl+K)" AutomationProperties.Name="Search"><TextBlock Classes="sign" FontSize="20" Text="&#xF03F4;" Foreground="{DynamicResource c_A8A29A}"/></Button>
+   <Button Name="Update" DockPanel.Dock="Right" IsVisible="False" MinHeight="36" Padding="14,5,14,7" Margin="0,0,8,0" VerticalAlignment="Center" Background="{DynamicResource c_FF6A33}" Foreground="{DynamicResource c_171310}"/>
+   <StackPanel Name="Nav" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+  </DockPanel>
+  <DockPanel Grid.Row="1">
+   <DockPanel Name="Heading" DockPanel.Dock="Top" MinHeight="44" Margin="36,12,36,16">
+    <StackPanel Name="PageActions" DockPanel.Dock="Right" Orientation="Horizontal"/>
+    <Button Name="Setup" DockPanel.Dock="Right" Content="Set up helper" Background="{DynamicResource c_FF6A33}" Foreground="{DynamicResource c_171310}" IsVisible="False" VerticalAlignment="Center" Margin="0,0,9,0"/>
+    <TextBlock Name="TitleText" DockPanel.Dock="Left" FontSize="38" LineHeight="40" VerticalAlignment="Center" Foreground="{DynamicResource c_FFF4D9}"/>
+    <StackPanel Name="Tabs" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="32,6,0,0"/>
+    <Panel/>
    </DockPanel>
-  </Border>
-  <DockPanel Grid.Column="1">
-   <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource c_303032}" Padding="32,13" Background="{DynamicResource c_171719}">
-    <DockPanel>
-     <Button Name="Cancel" DockPanel.Dock="Right" Content="Cancel job" IsVisible="False"/>
-     <Ellipse Name="FooterDot" DockPanel.Dock="Left" Width="8" Height="8" Margin="0,1,11,0" VerticalAlignment="Center" Fill="{DynamicResource c_7C787A}"/>
-     <TextBlock Name="Notice" VerticalAlignment="Center" Foreground="{DynamicResource c_B6B3B1}" Margin="0,0,14,0"/>
-    </DockPanel>
-   </Border>
-   <Grid DockPanel.Dock="Top" Margin="32,24,32,16">
-    <DockPanel MinHeight="40" MaxWidth="1180">
-     <StackPanel Name="PageActions" DockPanel.Dock="Right" Orientation="Horizontal"/>
-     <Button Name="Setup" DockPanel.Dock="Right" Content="Set up helper" Background="{DynamicResource c_FF6025}" Foreground="{DynamicResource c_190D09}" IsVisible="False" VerticalAlignment="Center" Margin="0,0,9,0"/>
-     <TextBlock Name="TitleText" FontWeight="SemiBold" FontSize="28" VerticalAlignment="Center"/>
-    </DockPanel></Grid>
-   <Border DockPanel.Dock="Top" Margin="32,-6,32,16"><Grid MaxWidth="1180"><StackPanel Name="Tabs" Orientation="Horizontal" HorizontalAlignment="Left"/></Grid></Border>
    <ScrollViewer Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True" IsTabStop="False" FocusAdorner="{x:Null}">
-    <Grid Margin="32,0,32,15"><StackPanel Name="ContentArea" MaxWidth="1180"/></Grid>
+    <Grid Name="Around" Margin="36,0,36,15"><StackPanel Name="ContentArea"/></Grid>
    </ScrollViewer>
+  </DockPanel>
+  <!-- What just happened, over the map on Overview. Every other page has it in the line at the bottom. -->
+  <Border Name="Word" Grid.Row="1" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="36,8,36,0" MaxWidth="620" Padding="16,10,18,11" CornerRadius="12" Background="{DynamicResource c_1B1918}" BorderBrush="{DynamicResource c_3A3735}" BorderThickness="1"/>
+  <DockPanel Name="Footer" Grid.Row="2" Height="62" Margin="36,0,26,0">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+    <Button Name="Tray" Width="44" Height="44" Padding="0" Background="Transparent" ToolTip.Tip="Minimize to tray" AutomationProperties.Name="Minimize to tray"><TextBlock Classes="sign" FontSize="20" Text="&#xF18F8;" Foreground="{DynamicResource c_A8A29A}"/></Button>
+    <Button Name="Mini" Width="44" Height="44" Padding="0" Background="Transparent" ToolTip.Tip="Mini window" AutomationProperties.Name="Mini window"><TextBlock Classes="sign" FontSize="20" Text="&#xF14D0;" Foreground="{DynamicResource c_A8A29A}"/></Button>
+   </StackPanel>
+   <Panel><StackPanel Name="Facts" Orientation="Horizontal" VerticalAlignment="Center"/><DockPanel Name="Bar" VerticalAlignment="Center"/></Panel>
   </DockPanel>
  </Grid>
  </LayoutTransformControl>

@@ -92,7 +92,7 @@ partial class Desktop {
    favs("["+ams.Replace("\"country\"","\"name\":\"Streaming\",\"country\"").Replace("nl-ams","ie-dub")+"]");foreach(var go in new Action[]{()=>ConnectExit(Favourites()[0]),()=>find("Connect to Streaming"),()=>trayPress("Streaming  ·  Amsterdam")}){if(File.Exists(F("request.json")))File.Delete(F("request.json"));busy=false;Safe(go);want(S(Asked1(),"action")=="connect" && S(Asked1(),"cities")=="ie-dub","A favourite city asks for "+Json.Serialize(Asked1()));Fresh(0,0);Fake.SetValue(hk,"Favourites","["+ams.Replace("\"country\"","\"name\":\"Streaming\",\"country\"").Replace("nl-ams","ie-dub")+"]");}
   }
   favs("["+ams+"]");Func<Button> dots=()=>Under(favouriteList).OfType<Button>().First(b=>AutomationProperties.GetName(b)=="More for Amsterdam");
-  want(Choices(dots())==CountryName("NL")+"|Any server in Amsterdam|Rename…|Remove from favourites","The menu of a city: "+Choices(dots()));
+  want(Choices(dots())==(S(state,"state")=="connected"?"You are connected to this city.|":"")+CountryName("NL")+"|Any server in Amsterdam|Rename…|Remove from favourites","The menu of a city: "+Choices(dots()));
   foreach(var (t,w) in new[]{("Streaming","Streaming"),(null,"Streaming"),(new string('x',31),"Streaming"),("","")}){Fake.Typed=t;Pick(dots(),"Rename…");Lay();want(S(Favourites()[0],"name")==w && Under(favouriteList).OfType<TextBlock>().Any(x=>x.Text==(w==""?"Amsterdam":w)),"Renaming to '"+t+"': "+Value("Favourites"));}Fake.Typed=null;
   // ---- All of it in a backup, and nothing odd from one.
   Fresh(0,0);Fake.SetValue(hk,"BlockedExits","["+six+"]");Fake.SetValue(hk,"Schedules",plan("\"kind\":\"pause\",\"minutes\":90"));Save("TrustedOff",1);
@@ -132,15 +132,23 @@ partial class Desktop {
     want(newer.Version=="9.9.2" && UpdateButton.Content as string=="Get version 9.9.2" && later==null && gotten=="" && Fake.Log.Any(l=>l.Contains("Version 9.9.1 is ready"))==(file!=null) && !Fake.Log.Any(l=>l.Contains("9.9.2 is ready")),"After it: "+UpdateButton.Content+", "+string.Join("; ",Fake.Log));
    }
    newer=new Release{Version="9.9.1"};gotten="a.zip";UpdateButton.Content="Install version 9.9.1";Offer1(new Release{Version="9.9.1"});want(gotten=="a.zip" && UpdateButton.Content as string=="Install version 9.9.1","The daily check forgets the download");newer=null;gotten="";getting=null;UpdateButton.Visibility=Visibility.Collapsed;
+   // Check now says what it found, also when the daily check is off, and never stays at "Checking".
+   Fresh(6,0);Save("CheckUpdates",0);updateSays="";Open(6);Lay();want(Shows(updateNow) && updateNow.IsEnabled && updateText.Text=="The version you have.","Before a check it says "+updateText.Text);
+   checkingUpdate=true;UpdateSaid("Checking…");want(!updateNow.IsEnabled && updateText.Text=="Checking…","During a check it says "+updateText.Text);
+   Checked1(null,true,true);want(updateNow.IsEnabled && updateText.Text.StartsWith("Up to date. Checked at "),"Up to date says "+updateText.Text);
+   Checked1(null,false,true);want(updateNow.IsEnabled && updateText.Text.StartsWith("GitHub did not answer"),"Without an answer it says "+updateText.Text);string before=updateText.Text;Checked1(null,false,false);want(updateText.Text==before,"The daily check reports that it failed: "+updateText.Text);
+   Checked1(new Release{Version="9.9.9"},true,true);want(updateText.Text.StartsWith("Version 9.9.9 is out") && Shows(UpdateButton) && UpdateButton.Content as string=="Get version 9.9.9","A newer version says "+updateText.Text);
+   updateNow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));want(updateText.Text=="Checking…","Check now does nothing: "+updateText.Text);for(var w=System.Diagnostics.Stopwatch.StartNew();checkingUpdate && w.ElapsedMilliseconds<5000;Pump())System.Threading.Thread.Sleep(20);want(!checkingUpdate,"A check does not end");
+   updateSays="";newer=null;UpdateButton.Visibility=Visibility.Collapsed;
    Fresh(DnsPage,0);want(dnsPause.Content as string=="Pause filter for 5 minutes","The DNS page says "+dnsPause.Content);
   }
   // Two bars mean: pause. During a pause the button says that it has options.
   Func<bool> options=()=>Under(pauseGo).OfType<TextBlock>().Any(t=>t.Text=="Options" && Shows(t));
   if(scene=="disconnected"){
-   Fresh(0,0);state["pausedUntil"]=Now+600000;UpdateOverview();Lay();want(Shows(pauseGo) && options() && pauseGo.Bounds.Width>70,"The button during a pause is "+pauseGo.Bounds.Width+" wide");
+   Fresh(0,0);state["pausedUntil"]=Now+600000;UpdateOverview();Lay();want(Shows(pauseGo) && options() && pauseGo.Bounds.Width>90,"The button during a pause is "+pauseGo.Bounds.Width+" wide");
    var box=new Func<Control,Rect>(c=>new Rect(c.TranslatePoint(new Point(0,0),hero),c.Bounds.Size));
    want(box(pauseGo).Right<=box(toggle).Left+1 && box(cityB).Right<=box(pauseGo).Left+1,"The button during a pause covers something: "+box(cityB)+" "+box(pauseGo)+" "+box(toggle));
-  }else if(scene=="connected"){Fresh(0,0);want(Shows(pauseGo) && !options() && Math.Abs(pauseGo.Bounds.Width-46)<1,"The pause button is "+pauseGo.Bounds.Width+" wide");}
+  }else if(scene=="connected"){Fresh(0,0);want(Shows(pauseGo) && !options() && pauseGo.Bounds.Width>90 && Under(pauseGo).OfType<TextBlock>().Any(t=>t.Text=="Pause" && Shows(t)),"The pause button is "+pauseGo.Bounds.Width+" wide");}
   // The length of a planned pause says what it is in.
   Fresh(AutoPage,0);Fake.SetValue(hk,"Schedules","[{\"id\":\"a1\",\"time\":\"08:30\",\"days\":\"1111111\",\"kind\":\"pause\",\"minutes\":1439}]");Open(AutoPage);Lay();
   Func<TextBox> length=()=>Under(content).OfType<TextBox>().First(t=>AutomationProperties.GetName(t)=="Length of the pause");want(length().Text=="30 minutes","A new pause takes "+length().Text);
@@ -149,12 +157,56 @@ partial class Desktop {
   // The choice about the local network: with the kill switch on, and at once.
   if(Os.Win && scene=="connected"){
    foreach(bool lan in new[]{true,false})foreach(bool up in new[]{true,false}){
-    Fresh(5,0);Fake.SetValue("HKEY_LOCAL_MACHINE\\"+HK,"KillSwitch","{\"on\":"+(up?"true":"false")+",\"lan\":"+(lan?"true":"false")+"}");Open(5);UpdateKill();Lay();want(killLan.IsEnabled==up && killLan.IsChecked==lan,"The local network, "+lan+", with the kill switch "+up+": "+killLan.IsEnabled+" "+killLan.IsChecked);if(!up)continue;
+    Fresh(5,0);Fake.SetValue("HKEY_LOCAL_MACHINE\\"+HK,"KillSwitch","{\"on\":"+(up?"true":"false")+",\"lan\":"+(lan?"true":"false")+"}");Open(5);UpdateKill();Lay();want(killLan.IsEnabled && killLan.IsChecked==lan,"The local network, "+lan+", with the kill switch "+up+": "+killLan.IsEnabled+" "+killLan.IsChecked);
+    if(!up){
+     // With the kill switch off, the choice waits on this PC, and goes along when it is turned on.
+     File.Delete(F("request.json"));killLan.IsChecked=!lan;Pump();want(Asked1().Count==0 && KeepLan==!lan && !busy,"A choice with the kill switch off asks the helper for "+Json.Serialize(Asked1()));Open(0);Open(5);Lay();want(killLan.IsChecked==!lan && killLan.IsEnabled,"The choice is gone after leaving the page");
+     Fake.Answer=0;FlipKill(true,KeepLan);Fake.Answer=-1;var on1=Asked1();want(S(on1,"action")=="killswitch" && Yes(on1,"lan")==!lan,"Turning it on asks for "+Json.Serialize(on1));busy=false;
+     Fake.SetValue("HKEY_LOCAL_MACHINE\\"+HK,"KillSwitch","{\"on\":true,\"lan\":"+(lan?"true":"false")+"}");ForgetKill();want(Value(LanChoice)=="" && KeepLan==lan,"With the kill switch on, an old choice still counts");continue;
+    }
     killLan.IsChecked=!lan;Pump();var q=Asked1();want(S(q,"action")=="killswitch" && S(q,"mode")=="on" && Yes(q,"lan")==!lan && killLan.IsChecked==!lan,"Changing it asks for "+Json.Serialize(q));requests.Add(Json.Serialize(q));
     busy=false;UpdateKill();want(killLan.IsChecked==lan,"A change that failed still shows");
    }
+   // Both settings are in one card, and the second one works as it did under Settings.
+   Fresh(5,0);obscuraHeld=0;state["obscura"]=new Map{{"lan",true}};UpdateKill();Lay();var far=obscuraBoxes["lan"];want(Shows(far) && far.IsEnabled && far.IsChecked==true,"Reaching other networks does not show as on");
+   File.Delete(F("request.json"));far.IsChecked=false;Pump();var ask=Asked1();want(S(ask,"action")=="obscura" && S(ask,"name")=="lan" && !Yes(ask,"on"),"Turning it off asks for "+Json.Serialize(ask));busy=false;
+   Fresh(ObscuraPage,100);want(!obscuraBoxes.ContainsKey("lan") && obscuraBoxes.ContainsKey("padding"),"The local network is still under Obscura");
+  }
+  // The flags of the places in use and of favourites. None where no country is certain, and a badge for one without a drawing.
+  Fresh(0,0);Lay();
+  if(scene=="connected"){
+   want(flagA.Code==S(state,"relayCountry").ToUpperInvariant() && flagB.Code=="NL" && Shows(flagA) && Shows(flagB),"The flags of the route: "+flagA.Code+" "+flagB.Code);
+   want(string.Join(" ",Under(favouriteList).OfType<FlagMark>().Where(Shows).Select(f=>f.Code))=="IE" && !Under(placeList).OfType<FlagMark>().Any(),"The flags of the favourites: "+string.Join(" ",Under(favouriteList).OfType<FlagMark>().Select(f=>f.Code)));
+   foreach(string code in FlagMark.Codes.Concat(new[]{"ZZ"}))using(var pic=new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(24,16))){var f=new FlagMark(24){Code=code};f.Measure(new Size(24,16));f.Arrange(new Rect(0,0,24,16));pic.Render(f);}
+   state["state"]="disconnected";UpdatePage();Lay();want(!Shows(flagA) && !Shows(flagB),"Flags while disconnected: "+flagA.Code+" "+flagB.Code);
+  }else if(scene=="disconnected")want(!Shows(flagA) && !Shows(flagB),"Flags while disconnected: "+flagA.Code+" "+flagB.Code);
+  // The cities on the map of a profile are those the engine may choose.
+  if(scene=="connected"){
+   Fresh(1,0);ManyExits();Func<string,string> reach=x=>string.Join(" ",ReachOf(Parse(x)).OrderBy(k=>k));
+   want(reach("{\"where\":\"Countries\",\"countries\":\"CH,PL,FR\",\"cities\":\"nl-ams\",\"exclude\":\"\"}")=="ch-zrh fr-par nl-ams pl-waw","Chosen countries and a city: "+reach("{\"where\":\"Countries\",\"countries\":\"CH,PL,FR\",\"cities\":\"nl-ams\",\"exclude\":\"\"}"));
+   want(reach("{\"where\":\"Countries\",\"countries\":\"CH,PL,FR\",\"owned\":true,\"hosts\":\"M247\"}")=="ch-zrh","Owned, without a company: "+reach("{\"where\":\"Countries\",\"countries\":\"CH,PL,FR\",\"owned\":true,\"hosts\":\"M247\"}"));
+   want(reach("{\"where\":\"Local\"}")=="gb-lon gb-mnc" && !reach("{\"where\":\"International\"}").Contains("gb-") && !reach("{\"where\":\"Abroad\",\"exclude\":\"FR\"}").Contains("gb-") && !reach("{\"where\":\"Abroad\",\"exclude\":\"FR\"}").Contains("fr-") && reach("{\"where\":\"Exclude\",\"exclude\":\"FR\"}").Contains("gb-lon"),"Home and other countries: "+reach("{\"where\":\"Local\"}"));
+   Save("BlockedExits",ExitServers().Where(x=>x.Key=="nl-ams").Select(x=>new Map{{"id",x.Id},{"server",x.Server},{"city",x.City},{"country","NL"}}).ToArray());want(Blocked().Count()>0 && !reach("{\"where\":\"International\"}").Contains("nl-ams"),"A city whose servers are never used is on the map");Save("BlockedExits",new Map[0]);
+   Directory.Delete(Path.Combine(dir,"catalog"),true);cities=null;
+  }
+  // A profile says everything it does, and when it is used.
+  if(scene=="connected"){
+   var p=Parse("{\"where\":\"Countries\",\"countries\":\"CH,EE,FI,IS,SE\",\"exclude\":\"FR\",\"relay\":{\"only\":\"BE,NL\",\"exclude\":\"\"},\"separate\":true,\"owned\":true,\"strict\":true,\"dns\":{\"provider\":\"quad9\"}}");
+   Fresh(1,0);Save("Networks",Json.Deserialize<object>("[{\"network\":\"Cafe\",\"profile\":\"work\"}]"));Save("AppProfiles",Json.Deserialize<object>("[{\"app\":\"a.exe\",\"profile\":\"Work\"},{\"app\":\"b.exe\",\"profile\":\"Work\",\"on\":false}]"));
+   var s=Sheet("Work",p).ToDictionary(x=>x.About,x=>x.Says);
+   want(s["Route"]=="Exits in Switzerland, Estonia, Finland, Iceland and Sweden. Avoids France" && s["Entry"]=="In Belgium and Netherlands" && s["DNS"]=="Quad9" && s["Options"]=="Different countries, Mullvad-owned, strict mode" && s["Used"]=="On Cafe; with a.exe; at 08:30, weekdays","The card of a profile: "+string.Join(" | ",s.Select(x=>x.Key+"="+x.Value)));
+   s=Sheet(Mine,new Map{{"where","International"}}).ToDictionary(x=>x.About,x=>x.Says);want(s["Entry"]=="Fastest" && s["DNS"]=="Not changed" && s["Options"]=="Standard" && s["Used"]=="When no profile is chosen","An empty profile: "+string.Join(" | ",s.Select(x=>x.Key+"="+x.Value)));
   }
   Fake.Answer=-1;Fresh(0,0);
+ }
+ // Two profiles and the cities that have exits, with their companies and who owns them.
+ void ManyExits(){
+  Catalog();var all=("gb-lon London 51.5 -0.1,gb-mnc Manchester 53.5 -2.2,nl-ams Amsterdam 52.4 4.9,de-fra Frankfurt 50.1 8.7,fr-par Paris 48.9 2.4,ch-zrh Zurich 47.4 8.5,ee-tll Tallinn 59.4 24.8,fi-hel Helsinki 60.2 24.9,pl-waw Warsaw 52.2 21,se-sto Stockholm 59.3 18.1,no-osl Oslo 59.9 10.8,dk-cph Copenhagen 55.7 12.6,es-mad Madrid 40.4 -3.7,pt-lis Lisbon 38.7 -9.1,"+
+   "it-mil Milan 45.5 9.2,at-vie Vienna 48.2 16.4,cz-prg Prague 50.1 14.4,ro-buh Bucharest 44.4 26.1,gr-ath Athens 38 23.7,us-nyc New_York 40.7 -74,us-lax Los_Angeles 34.1 -118.2,us-chi Chicago 41.9 -87.6,us-mia Miami 25.8 -80.2,ca-tor Toronto 43.7 -79.4,br-sao Sao_Paulo -23.6 -46.6,za-jnb Johannesburg -26.2 28,jp-tyo Tokyo 35.7 139.7,sg-sin Singapore 1.3 103.8,au-syd Sydney -33.9 151.2,nz-akl Auckland -36.9 174.8").Split(',').Select(x=>x.Split(' ')).ToList();
+  Func<string,double> n=x=>double.Parse(x,System.Globalization.CultureInfo.InvariantCulture);string to=Path.Combine(dir,"catalog");
+  File.WriteAllText(Path.Combine(to,"mullvad.json"),Json.Serialize(new Map{{"locations",all.ToDictionary(x=>x[0],x=>(object)new Map{{"country",x[0].Substring(0,2)},{"city",x[1].Replace('_',' ')},{"latitude",n(x[2])},{"longitude",n(x[3])}})},
+   {"wireguard",new Map{{"relays",all.Select((x,i)=>new Map{{"hostname",x[0]+"-wg-001"},{"active",true},{"owned",x[0]!="fr-par"},{"provider",x[0]=="pl-waw"?"M247":"31173"}}).ToArray()}}}}));
+  File.WriteAllText(Path.Combine(to,"exits.json"),Json.Serialize(new Map{{"exits",all.Select(x=>new Map{{"id","mullvad-"+x[0]+"-wg-001"},{"provider_id",x[0]+"-wg-001"},{"country_code",x[0].Substring(0,2)},{"city_code",x[0].Substring(3)},{"city_name",x[1].Replace('_',' ')}}).ToArray()}}));cities=null;
  }
  void SomeExits(){Catalog();File.WriteAllText(Path.Combine(dir,"catalog","exits.json"),Json.Serialize(new Map{{"exits","nl-ams-wg-006|Amsterdam nl-ams-wg-101|Amsterdam ie-dub-wg-101|Dublin gb-bir-wg-001|Birmingham us-bir-wg-001|Birmingham us-lax-wg-101|Los_Angeles".Split(' ').Select(x=>x.Split('|'))
    .Select(x=>new Map{{"id","mullvad-"+x[0]},{"provider_id",x[0]},{"country_code",x[0].Substring(0,2)},{"city_code",x[0].Substring(3,3)},{"city_name",x[1].Replace('_',' ')}}).ToArray()}}));}
@@ -176,7 +228,7 @@ partial class Desktop {
    Action<string,long> pause=(job,left)=>{Fresh(0,0);state["pausedUntil"]=Now+left;if(job!="")Fake.SetValue(hk,"VpnPause","{\"until\":"+(Now+left)+",\"minutes\":15,\"job\":"+job+"}");picked=false;UpdateOverview();Lay();};
    const string work="{\"action\":\"connect\",\"profile\":\"Work\",\"where\":\"International\",\"privacyMode\":true,\"why\":\"pause\"}",exit1="{\"action\":\"connectExit\",\"exit\":\"mullvad-ie-dub-wg-101\",\"ownRules\":true,\"why\":\"pause\"}";
    pause(work,600000);string at=DateTimeOffset.FromUnixTimeMilliseconds(Num(state,"pausedUntil")).LocalDateTime.ToString("HH:mm");
-   want(link.Text=="VPN is paused" && connectionDetail.Text=="Reconnects at "+at && Shows(connectionDetail) && toggleText.Text=="Connect" && toggle.IsEnabled && Shows(pauseGo),"Overview during a pause: "+link.Text+", "+connectionDetail.Text+", "+toggleText.Text);
+   want(link.Text=="VPN is paused" && connectionDetail.Text=="Comes back in 10 minutes, at "+at && Shows(connectionDetail) && toggleText.Text=="Connect" && toggle.IsEnabled && Shows(pauseGo),"Overview during a pause: "+link.Text+", "+connectionDetail.Text+", "+toggleText.Text);
    want(TrayStatus()=="VPN is paused · Reconnects at "+at && trayNow().Contains("Connect now") && trayNow().Contains(StayOffTitle),"The tray during a pause: "+string.Join("|",trayNow()));
    MiniCard(()=>{},()=>{});UpdateMini();want(miniName.Text=="VPN is paused" && miniInfo.Text=="Reconnects at "+at && miniGo.Content as string=="Connect","The mini window during a pause: "+miniName.Text+", "+miniInfo.Text);miniName=null;
    state["pausedUntil"]=Now-5;UpdateOverview();want(connectionDetail.Text=="Reconnects in a moment","A pause that is over: "+connectionDetail.Text);
@@ -211,7 +263,7 @@ partial class Desktop {
   want(titles(here,"")=="Dublin|Amsterdam|Birmingham|Birmingham|Los Angeles","All cities, by country: "+titles(here,""));
   want(titles(here,"ams")=="Amsterdam|nl-ams-wg-006|nl-ams-wg-101" && titles(here,"nl-ams-wg-1")=="nl-ams-wg-101" && titles(here,"united king")=="Birmingham|gb-bir-wg-001" && titles(here,"los an").StartsWith("Los Angeles"),"Searching: "+titles(here,"ams")+" / "+titles(here,"nl-ams-wg-1")+" / "+titles(here,"united king"));
   want(CityName("us-bir")=="Birmingham ("+CountryName("US")+")" && CityName("nl-ams")=="Amsterdam" && CityName("xx-yyy")=="xx-yyy" && Lands("NL,ie-dub","or")==CountryName("NL")+" or Dublin","The names of cities: "+CityName("us-bir")+", "+Lands("NL,ie-dub","or"));
-  TextBox field;var card=SearchCard(h=>{},out field,here);var root=Find<Grid>("Root");card.Width=608;card.VerticalAlignment=VerticalAlignment.Top;Grid.SetColumnSpan(card,9);root.Children.Add(card);field.Text="dublin";Pump();Lay();
+  TextBox field;var card=SearchCard(h=>{},out field,here);var root=Find<Grid>("Root");card.Width=608;card.VerticalAlignment=VerticalAlignment.Top;Grid.SetColumnSpan(card,9);Grid.SetRowSpan(card,9);root.Children.Add(card);field.Text="dublin";Pump();Lay();
   var said=Under(card).OfType<TextBlock>().ToList();Func<string,Point> spot=t=>said.First(x=>x.Text==t).TranslatePoint(new Point(0,0),card);
   want(spot(PlaceTitle).Y<field.TranslatePoint(new Point(0,0),card).Y && spot("Dublin").Y>field.TranslatePoint(new Point(0,0),card).Y+20 && spot("Dublin").X<80,"The list of places is laid out wrong: "+spot(PlaceTitle)+", "+field.TranslatePoint(new Point(0,0),card)+", "+spot("Dublin"));root.Children.Remove(card);
   Fresh(0,0);lists();var whole=Everything();want(whole.Any(h=>h.Title=="Connect to nl-ams-wg-006") && !whole.Any(h=>h.Title=="Connect to ie-dub-wg-101") && Match(whole,"").All(h=>!h.Last) && Match(whole,"nl")[0].Title=="Connect to "+CountryName("NL"),"The search of the app: "+string.Join("|",Match(whole,"nl").Select(h=>h.Title)));

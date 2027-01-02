@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Chrome;
 using Avalonia.Platform;
 using Avalonia.Styling;
 using Microsoft.Win32;
@@ -25,9 +26,8 @@ namespace Hopscura {public sealed partial class MainWindow:PlainWindow {public M
 partial class Desktop {
  readonly string dir=Places.Data;
  internal static string[] Arguments=new string[0];
- // Fluent System Icons and Inter, both open fonts that come with the app.
+ // Fluent System Icons, an open font that comes with the app.
  static FontFamily Signs {get{return new FontFamily("avares://FluentIcons.Resources.Avalonia/Assets#Seagull Fluent Icons");}}
- static FontFamily Inter {get{return new FontFamily("fonts:Inter#Inter");}}
  static Uri Brand {get{return new Uri("avares://Hopscura/brand.png");}}
 
  // ---- Starting
@@ -45,8 +45,8 @@ partial class Desktop {
   try{only=new FileStream(Path.Combine(Places.Data,"app.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
   catch(IOException){if(!args.Contains("--tray")){if(Os.Win)AllowSetForegroundWindow(-1);File.WriteAllText(ask,"");}return 0;}
   File.Delete(ask);Hopscura.Import.Once();
-  var app=AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont();
-  if(Os.Win)app=app.With(new FontManagerOptions{DefaultFamilyName="Segoe UI"});
+  var app=AppBuilder.Configure<App>().UsePlatformDetect().With(new FontManagerOptions{DefaultFamilyName="fonts:Hopscura#Barlow"})
+   .ConfigureFonts(m=>m.AddFontCollection(new Avalonia.Media.Fonts.EmbeddedFontCollection(new Uri("fonts:Hopscura"),new Uri("avares://Hopscura/fonts"))));
   return app.StartWithClassicDesktopLifetime(args,ShutdownMode.OnExplicitShutdown);
  }
  [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int process);
@@ -56,28 +56,52 @@ partial class Desktop {
  void Build(){
   foreach(var c in Shades)B("#"+c);TitleBar();                 // The window needs its colours before it is made.
   window=shared=PlainWindow.Main=new MainWindow();
-  if(Os.Win)window.FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");
+  window.FontFamily=Letters;Pixel(Find<TextBlock>("TitleText"));
   window.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.K && e.KeyModifiers==(Os.Mac?KeyModifiers.Meta:KeyModifiers.Control)){e.Handled=true;Safe(Search);}else if(OnKey(e.Key,e.KeyModifiers,true))e.Handled=true;};
   window.KeyDown+=(o,e)=>{if(OnKey(e.Key,Os.Mac?e.KeyModifiers^(e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control)?KeyModifiers.Meta|KeyModifiers.Control:0):e.KeyModifiers,false))e.Handled=true;};
   Find<Button>("Search").Click+=(o,e)=>Safe(Search);
-  content=Find<StackPanel>("ContentArea");notice=Find<TextBlock>("Notice");setup=Find<Button>("Setup");BuildBar();
+  content=Find<StackPanel>("ContentArea");setup=Find<Button>("Setup");BuildBar();
   using(var stream=AssetLoader.Open(Brand))Find<Image>("Brand").Source=new Bitmap(stream);
   using(var stream=AssetLoader.Open(Brand))window.Icon=new WindowIcon(stream);
   var nav=Find<StackPanel>("Nav");
   for(int i=0;i<Groups.Length;i++){
    int target=Groups[i][0];
    var btn=Btn(nav,"",()=>Open(target));places[i]=btn;btn.ToolTip=PlaceHints[i]+(Os.Mac?" (⌘":" (Ctrl+")+(i+1)+")";btn.Style=(Style)window.FindResource("NavItem");
-   btn.HorizontalAlignment=HorizontalAlignment.Stretch;btn.HorizontalContentAlignment=HorizontalAlignment.Left;btn.Padding=new Thickness(13,8,10,8);Named(btn,PlaceNames[i]);btn.Margin=new Thickness(0,0,0,4);
-   var line=new StackPanel{Orientation=Orientation.Horizontal};
-   var icon=Text(line,Icons[target==DnsPage?5:target],16,Muted);icon.FontFamily=Glyphs;icon.Margin=new Thickness(0,0,12,0);
-   icon.SetBinding(TextBlock.ForegroundProperty,new Avalonia.Data.Binding("Foreground"){Source=btn});
-   var caption=Text(line,PlaceNames[i],14,White,true);caption.SetBinding(TextBlock.ForegroundProperty,new Avalonia.Data.Binding("Foreground"){Source=btn});
-   btn.Content=line;
+   btn.Content=PlaceNames[i];btn.FontSize=16;Named(btn,PlaceNames[i]);btn.Margin=new Thickness(0);
   }
+  if(Os.Win)Frame();
+  FitHead();Find<DockPanel>("Head").SizeChanged+=(o,e)=>FitHead();Find<Button>("Update").PropertyChanged+=(o,e)=>{if(e.Property==Visual.IsVisibleProperty || e.Property==ContentControl.ContentProperty)FitHead();};
   setup.Click+=(o,e)=>Safe(Install);
   Find<Button>("Update").Click+=(o,e)=>Safe(GetUpdate);
-  Find<TextBlock>("VersionText").Text="   ·   v"+Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
-  Find<Button>("Website").Click+=(o,e)=>Safe(()=>Browse("https://nimloft.com/"));
+ }
+ // On Windows the line with the places is also the title bar: it moves the window, and has the buttons that close it.
+ void Frame(){
+  window.ExtendClientAreaToDecorationsHint=true;window.ExtendClientAreaTitleBarHeightHint=64;WindowDrawnDecorations.SetTitleBarDecorations(window,TitleBarDecorations.None);
+  var head=Find<DockPanel>("Head");head.Background=Brushes.Transparent;WindowDecorationProperties.SetElementRole(head,WindowDecorationsElementRole.TitleBar);
+  foreach(var c in places.Cast<Control>().Concat(new Control[]{Find<Button>("Search"),Find<Button>("Update")}))WindowDecorationProperties.SetElementRole(c,WindowDecorationsElementRole.User);
+  var strip=Find<StackPanel>("Captions");strip.IsVisible=true;TextBlock grow=null;
+  foreach(var (sign,name,role) in new[]{("\uE921","Minimize",WindowDecorationsElementRole.MinimizeButton),("\uE922","Maximize",WindowDecorationsElementRole.MaximizeButton),("\uE8BB","Close",WindowDecorationsElementRole.CloseButton)}){
+   var b=Named(new Button{Style=(Style)window.FindResource("Caption"),Height=64},name);b.Content=new TextBlock{Text=sign,FontSize=10,FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")};
+   if(name=="Maximize")grow=(TextBlock)b.Content;WindowDecorationProperties.SetElementRole(b,role);Add(strip,b);
+   // For a screen reader. Windows handles the mouse, so that it can offer its layouts for the window.
+   b.Click+=(o,e)=>{if(name=="Close")window.Close();else if(name=="Minimize")window.WindowState=WindowState.Minimized;else window.WindowState=window.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;};
+  }
+  // A maximised window is a little larger than the screen.
+  window.PropertyChanged+=(o,e)=>{
+   if(e.Property==Avalonia.Controls.Window.OffScreenMarginProperty)((Control)Find<Grid>("Root").Parent).Margin=window.OffScreenMargin;
+   if(e.Property==Avalonia.Controls.Window.WindowStateProperty)grow.Text=window.WindowState==WindowState.Maximized?"\uE923":"\uE922";
+  };
+ }
+ static string OwnVersion {get{return Assembly.GetExecutingAssembly().GetName().Version.ToString(3);}}
+ // All places stay in sight. In a small window the name goes first, and then the space between them.
+ void FitHead(){
+  var head=Find<DockPanel>("Head");double room=head.Bounds.Width;if(room<1)return;
+  Func<Control,double> wide=c=>{c.Measure(Size.Infinity);return c.DesiredSize.Width;};
+  var called=Find<TextBlock>("Called");var logo=Find<StackPanel>("Logo");var others=new Control[]{Find<StackPanel>("Captions"),Find<Button>("Search"),Find<Button>("Update")};
+  foreach(var (name,gap,after) in new[]{(true,13,34),(false,13,18),(false,8,10),(false,5,6)}){
+   called.IsVisible=name;logo.Margin=new Thickness(0,0,after,0);foreach(var b in places)b.Padding=new Thickness(gap,0,gap,0);
+   if(wide(logo)+wide(Find<StackPanel>("Nav"))+others.Where(c=>c.IsVisible).Sum(wide)<=room)break;
+  }
  }
  static void Browse(string address){
   if(Os.Win){using(Process.Start(new ProcessStartInfo(address){UseShellExecute=true})){}return;}
@@ -119,7 +143,7 @@ partial class Desktop {
   foreach(var b in Inks.Where(x=>x.Key[0]=='#'))Application.Current.Resources["c_"+b.Key.Substring(1)]=b.Value.Brush;
   if(!Os.Win || window==null)return;
   // Windows 11 can match the title bar to the window. Earlier versions refuse, which is fine.
-  Action paint=()=>{var h=window.TryGetPlatformHandle();if(h==null)return;int back=Native("#111112"),text=Native("#C9C5C2");DwmSetWindowAttribute(h.Handle,35,ref back,4);DwmSetWindowAttribute(h.Handle,36,ref text,4);};
+  Action paint=()=>{var h=window.TryGetPlatformHandle();if(h==null)return;int back=Native("#000000"),text=Native("#CFC9C0");DwmSetWindowAttribute(h.Handle,35,ref back,4);DwmSetWindowAttribute(h.Handle,36,ref text,4);};
   if(window.IsVisible)paint();else window.Opened+=(o,e)=>paint();
  }
 
@@ -200,7 +224,7 @@ partial class Desktop {
   var box=Box(content);
   Text(box,"Kill switch",17,White,true);
   Hint(box,Os.Mac?"Obscura's own app has the kill switch on a Mac.":"Obscura has its own on Linux. It is always on while the VPN is connected or trying to reconnect, so programs cannot use your normal connection. Disconnect to use the internet without the VPN.");
-  killAbout=Text(box,"",14,Muted);killAbout.Margin=new Thickness(0,8,0,0);killOwn=true;UpdateKill();
+  killAbout=Text(box,"",14,Muted);killAbout.Margin=new Thickness(0,8,0,0);killOwn=true;if(!Os.Mac)ObscuraRow(LocalCard(),ObscuraRows.Last());UpdateKill();
  }
  bool killOwn;
  void UpdateOwnKill(){
@@ -262,12 +286,12 @@ partial class Desktop {
   var made=new RenderTargetBitmap(new PixelSize(64,64));
   using(var stream=AssetLoader.Open(Brand))using(var brand=new Bitmap(stream))using(var dc=made.CreateDrawingContext()){
    dc.DrawImage(brand,new Rect(0,0,64,64));
-   if(color!=null){dc.DrawEllipse(new SolidColorBrush(Color.Parse("#111112")),null,new Point(47,47),17,17);dc.DrawEllipse(new SolidColorBrush(Color.Parse(color)),null,new Point(47,47),12,12);}
+   if(color!=null){dc.DrawEllipse(new SolidColorBrush(Color.Parse("#000000")),null,new Point(47,47),17,17);dc.DrawEllipse(new SolidColorBrush(Color.Parse(color)),null,new Point(47,47),12,12);}
   }
   return new WindowIcon(made);
  }
  void BuildTray(){
-  trayIcons["off"]=Dot(null);trayIcons["on"]=Dot("#69D697");trayIcons["warn"]=Dot("#FFBA5C");
+  trayIcons["off"]=Dot(null);trayIcons["on"]=Dot("#FFF4D9");trayIcons["warn"]=Dot("#FFC94A");
   tray=new Forms.NotifyIcon{Text="Hopscura",Icon=trayIcons["off"],Click=Restore,Visible=true,
    BalloonTipClicked=()=>Safe(()=>{if(balloonAnswers && Offer!=null)Answer(true);else Restore();balloonAnswers=false;})};
  }

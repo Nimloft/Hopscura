@@ -30,21 +30,22 @@ partial class Desktop {
   content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();var actions=Find<StackPanel>("PageActions");actions.Children.Clear();useTags.Clear();useButtons.Clear();
   var add=MenuButton(actions,"New profile","New profile",new[]{"Empty profile","Private profile"},i=>{if(i==0)EditProfile("");else NewPrivate();});add.Margin=new Thickness(0);OnCard(add,true);
   foreach(var t in ((StackPanel)add.Content).Children.OfType<TextBlock>())t.Foreground=add.Foreground;((MenuItem)((ContextMenu)add.DataContext).Items[1]).ToolTip="Filled in for the most privacy. You can change it before you save.";
-  useCards.Clear();
-  var cards=Pair(content,12,12);
+  useCards.Clear();reachMaps.Clear();
+  var cards=Pair(content,12,12);cards.LayoutUpdated+=(o,e)=>FillReach();
   foreach(var item in new[]{Mine}.Concat(Names())){
    string name=item;bool mine=IsMine(name);var p=mine?MineNow():Profile(name);
-   var card=new DockPanel();useCards[name]=Add(cards,new Border{Background=B("#202022"),CornerRadius=new CornerRadius(12),BorderThickness=new Thickness(1),Padding=new Thickness(21,13,12,10),Child=card});
-   var foot=Add(card,new DockPanel{Margin=new Thickness(0,10,0,0)});DockPanel.SetDock(foot,Dock.Bottom);
-   var right=Line(foot);DockPanel.SetDock(right,Dock.Right);right.VerticalAlignment=VerticalAlignment.Bottom;
-   var go=HopButton(Btn(right,"Connect",()=>{string n=mine?Own():name;Remember(n);Connect(n,false,false);}),"");WordOnly(go,true);useButtons[name]=go;
-   Named(WordOnly(Btn(right,"Edit",()=>EditProfile(name))),"Edit "+Shown(name));
-   var tags=Add(foot,new StackPanel{VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,8,0)});Tags(tags,Traits(p));
+   var card=new DockPanel();useCards[name]=Add(cards,new Border{Background=B("#141211"),CornerRadius=new CornerRadius(12),BorderThickness=new Thickness(1),Padding=new Thickness(21,15,21,17),ClipToBounds=true,Child=card});
+   ReachCard(card,p);
+   var foot=Line(card);foot.Margin=new Thickness(0,14,0,0);DockPanel.SetDock(foot,Dock.Bottom);
+   useButtons[name]=HopButton(Btn(foot,"Connect",()=>{string n=mine?Own():name;Remember(n);Connect(n,false,false);}),"");
+   HopButton(Btn(foot,"Edit",()=>EditProfile(name)),"Edit "+Shown(name));
    var words=Add(card,new StackPanel{VerticalAlignment=VerticalAlignment.Top});
-   var top=Add(words,new DockPanel{MinHeight=25});useTags[name]=InUseTag(top,"You are connected with this profile.");DockPanel.SetDock(useTags[name],Dock.Right);useTags[name].Margin=new Thickness(0,0,9,0);
-   Small(Text(top,Shown(name),16,White,true));
-   var route=Small(Text(words,RouteLine(p),13,Muted));route.Margin=new Thickness(0,1,0,0);route.ToolTip=route.Text;
-   if(mine)route.ToolTip=route.Text+"\nUsed when no profile is chosen.";
+   var top=Add(words,new DockPanel{MinHeight=25,Margin=new Thickness(0,0,0,6)});useTags[name]=InUseTag(top,"You are connected with this profile.");DockPanel.SetDock(useTags[name],Dock.Right);
+   Small(Text(top,Shown(name),18,White,true));
+   foreach(var fact in Sheet(name,p)){
+    var line=Add(words,new DockPanel{Margin=new Thickness(0,6,0,0)});var about=Text(line,fact.About,13,Muted);about.Width=74;about.Margin=new Thickness(0,1,0,0);about.VerticalAlignment=VerticalAlignment.Top;DockPanel.SetDock(about,Dock.Left);
+    Text(line,fact.Says,14,fact.Set?"#DDD7CD":Muted);
+   }
   }
   NeverCard();
   if(Names().Length==0)Hint(content,"No profiles of your own yet. A profile keeps a route and its options under a name, for a network, a program or a schedule.");
@@ -56,8 +57,8 @@ partial class Desktop {
   var made=Parse(Value("ActiveProfile"));string exit=S(state,"exit");
   return S(state,"state")=="connected" && exit!="" && S(made,"exit")==exit?Called(S(made,"profile")):"";
  }
- void ShowInUse(){string now=InUse();foreach(var t in useTags){bool here=now!="" && Same(t.Key,now);t.Value.Visibility=here?Visibility.Visible:Visibility.Collapsed;useCards[t.Key].BorderBrush=B(here?Good:"#262629");var go=useButtons[t.Key];string does=here?"Reconnect":"Connect";go.Content=does;Named(go,does+" with "+Shown(t.Key));}}
- const string NameRule="Letters, digits, hyphens and underscores, up to 32. No spaces.",NameForm=@"^[a-zA-Z0-9_-]{1,32}$";
+ void ShowInUse(){string now=InUse();foreach(var t in useTags){bool here=now!="" && Same(t.Key,now);t.Value.Visibility=here?Visibility.Visible:Visibility.Collapsed;useCards[t.Key].Background=B(here?"#2C1A12":"#141211");useCards[t.Key].BorderBrush=B(here?"#8A4023":"#2A2826");var go=useButtons[t.Key];string does=here?"Reconnect":"Connect";go.Content=does;Named(go,does+" with "+Shown(t.Key));}}
+ const string NameRule="Letters, digits, hyphens, underscores and single spaces, up to 32.";
  // "route" opens it on a route that still needs a country. "seed" fills in a new profile. "max" is for the one in Private.cs.
  void EditProfile(string name,int route=-1,Map seed=null,bool max=false){
   extraRows=null;bool inside=content.IsKeyboardFocusWithin;
@@ -75,7 +76,7 @@ partial class Desktop {
   var title=Input(a,"Profile name",max?PrivateName:name);
   var renames=Text(a,"",13,Muted);renames.Margin=new Thickness(0,6,0,0);renames.Visibility=Visibility.Collapsed;
   Action naming=()=>{
-   string to=title.Text.Trim();bool bad=to!="" && !Regex.IsMatch(to,NameForm);
+   string to=title.Text.Trim();bool bad=to!="" && !Regex.IsMatch(to,NamePattern);
    renames.Text=bad?NameRule:name!="" && to!="" && to!=name?"Renames "+name+" everywhere it is used.":name==""?NameRule:"";
    renames.Foreground=B(bad?Amber:Muted);renames.Visibility=renames.Text==""?Visibility.Collapsed:Visibility.Visible;
   };title.TextChanged+=(o,e)=>naming();naming();
@@ -157,9 +158,9 @@ partial class Desktop {
   Action<Fold,Action> within=(f,check)=>{try{check();}catch{f.Show(true);throw;}};
   Func<string> save=()=>{
    string n=mine?Mine:title.Text.Trim();
-   if(!Regex.IsMatch(n,NameForm))throw new Exception("Use 1–32 letters, digits, hyphens or underscores for the profile name.");
+   if(!Regex.IsMatch(n,NamePattern))throw new Exception("Use 1–32 letters, digits, hyphens, underscores or single spaces for the profile name.");
    if(Hopscura.Values.Reserved(n))throw new Exception("Windows keeps the name "+n+" for itself. Choose another.");
-   if(!mine && IsMine(n))throw new Exception("That name is taken by My settings. Choose another.");
+   if(!mine && (IsMine(n) || Same(n,MineTitle)))throw new Exception("That name is taken by My settings. Choose another.");
    int i=mode.SelectedIndex;
    var include=i==4?countries.Codes():"";var towns=i==4?cityPick.Codes():"";
    var skip=i<2?avoid.Codes():excluded.Codes();

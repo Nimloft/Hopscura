@@ -55,13 +55,34 @@ partial class Desktop {
   if(route!=1)lands("Avoids",S(p,"exclude"));
   if(route>1){lands("Enters in",S(r,"only"));lands("Never enters in",S(r,"exclude"));}
   if(S(r,"id")!="")add("Enters at "+S(r,"id"),"Enters at "+S(r,"id"));
+  all.AddRange(Options(p));
+  var dns=Val(p,"dns") as Map;if(dns!=null)add("DNS: "+DnsOf(p),"DNS: "+NameOf(S(dns,"provider")));
+  return all;
+ }
+ static string DnsOf(Map p){var dns=Val(p,"dns") as Map;return dns==null?"":NameOf(S(dns,"provider")).Split(':','(')[0].Trim();}
+ static List<Trait> Options(Map p){
+  var all=new List<Trait>();Action<string,string> add=(s,full)=>all.Add(new Trait{Short=s,Full=full});
   if(Yes(p,"separate"))add("Different countries",SplitTitle);
   if(Yes(p,"owned"))add("Mullvad-owned",OwnedTitle);
   var hosts=HostList(S(p,"hosts"));if(hosts.Length>0)add(hosts.Length==1?"Not "+hosts[0]:"Avoids "+hosts.Length+" companies","No exits at "+Listed(hosts));
   if(Yes(p,"strict"))add("Strict mode","Strict mode: disconnects if a hop ends up in the wrong country");
   if(Yes(p,"test"))add("Tests exits first","Tests the best five exits before connecting");
-  var dns=Val(p,"dns") as Map;if(dns!=null)add("DNS: "+NameOf(S(dns,"provider")).Split(':','(')[0].Trim(),"DNS: "+NameOf(S(dns,"provider")));
   return all;
+ }
+ // A profile in full, for its card: what each line is about, what it says, and whether someone chose that.
+ static List<(string About,string Says,bool Set)> Sheet(string name,Map p){
+  Func<string,string> lands=codes=>Listed(codes.Split(',').Where(c=>c!="").Select(PlaceName));Func<string,string> low=s=>char.ToLowerInvariant(s[0])+s.Substring(1);
+  var r=Val(p,"relay") as Map;int at=RouteOf(p);string to=ExitsOf(p),never=S(p,"exclude"),only=S(r,"only"),not=S(r,"exclude");
+  string route=at==4 && to!=""?"Exits in "+lands(to):at==1 && never!=""?"Avoids "+lands(never)+" on both hops":RouteNames[at];
+  if(at!=4 && to!="")route+=". Exits in "+lands(to);if(at!=1 && never!="")route+=". Avoids "+lands(never);
+  var entry=new List<string>();if(S(r,"id")!="")entry.Add(S(r,"id"));if(at>1 && only!="")entry.Add((entry.Count>0?"only in ":"In ")+lands(only));if(at>1 && not!="")entry.Add((entry.Count>0?"never in ":"Never in ")+lands(not));
+  var extras=Options(p).Select((x,i)=>i==0 || x.Short.StartsWith("Mullvad")?x.Short:low(x.Short)).ToList();
+  var when=new List<string>();Func<Map,bool> mine=x=>S(x,"profile")!="" && Same(S(x,"profile"),name);
+  when.AddRange(Rows(Value("Networks")).Where(mine).Select(x=>"on "+S(x,"network")));when.AddRange(AppRules(Value("AppProfiles")).Where(x=>mine(x) && Yes(x,"on")).Select(x=>"with "+S(x,"app")));
+  when.AddRange(SchedulesIn(Value("Schedules")).Where(x=>mine(x) && Yes(x,"on") && S(x,"kind")=="connect").Select(x=>"at "+S(x,"time")+", "+low(DaysText(S(x,"days")))));
+  string used=string.Join("; ",when);if(used!="")used=char.ToUpperInvariant(used[0])+used.Substring(1);
+  return new List<(string,string,bool)>{("Route",route,true),("Entry",entry.Count==0?"Fastest":string.Join(", ",entry),entry.Count>0),("DNS",DnsOf(p)==""?"Not changed":DnsOf(p),DnsOf(p)!=""),
+   ("Options",extras.Count==0?"Standard":string.Join(", ",extras),extras.Count>0),("Used",used!=""?used:IsMine(name)?"When no profile is chosen":"When you choose it",used!="")};
  }
  // Where to is beside the button already. This is what else to expect of Connect.
  static string NextText(Map p){return Yes(p,"test")?"Tests the best five exits first, which takes a few minutes.":"";}

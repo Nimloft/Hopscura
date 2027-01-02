@@ -11,9 +11,9 @@
   <PackageReference Include="Avalonia" Version="12.2.2"/>
   <PackageReference Include="Avalonia.Desktop" Version="12.2.2"/>
   <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2"/>
-  <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2"/>
   <PackageReference Include="FluentIcons.Resources.Avalonia" Version="2.1.348"/>
   <ProjectReference Include="../Engine/Engine.csproj"/>
   <AvaloniaResource Include="brand.png"/>
+  <AvaloniaResource Include="fonts/*.ttf"/>
  </ItemGroup>
 </Project>

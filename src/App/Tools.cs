@@ -15,7 +15,7 @@ partial class Desktop {
   // One card. Each thing has its words on the left and its buttons on the right.
   var all=Box(content);bool begun=false;
   Func<string,string,StackPanel> part=(title,about)=>{
-   if(begun)Add(all,new Border{Height=1,Background=B("#333335"),Margin=new Thickness(0,15,0,15)});begun=true;
+   if(begun)Add(all,new Border{Height=1,Background=B("#2A2826"),Margin=new Thickness(0,15,0,15)});begun=true;
    var row=Add(all,new DockPanel());var buttons=Line(row);DockPanel.SetDock(buttons,Dock.Right);buttons.VerticalAlignment=VerticalAlignment.Center;buttons.Margin=new Thickness(24,0,0,0);
    var words=Add(row,new StackPanel{VerticalAlignment=VerticalAlignment.Center});Text(words,title,17,White,true);Hint(words,about);return buttons;};
   var line=part("Backup","Your profiles, favourites, rules, schedules and settings in a file, with any NextDNS or Control D ID in a profile. Account keys, network names and history are left out.");
@@ -25,7 +25,7 @@ partial class Desktop {
   line=part("Diagnostics","For a bug report. It has no names, addresses, servers, countries or messages, and you see all of it before you copy it.");
   TextBox report=null;Button show=null,copy=null,hide=null;
   // What is copied is the text on screen, not a report made again.
-  Action<bool> see=on=>{report.Text=on?Diagnostics():"";report.ScrollToHome();report.Visibility=copy.Visibility=hide.Visibility=on?Visibility.Visible:Visibility.Collapsed;show.Visibility=on?Visibility.Collapsed:Visibility.Visible;(on?copy:show).Focus();};
+  Action<bool> see=on=>{report.Text=on?Diagnostics():"";report.ScrollToHome();report.Visibility=copy.Visibility=hide.Visibility=on?Visibility.Visible:Visibility.Collapsed;show.Visibility=on?Visibility.Collapsed:Visibility.Visible;(on?copy:show).Focus();if(on)Reveal(report);};
   show=Btn(line,"Show diagnostics",()=>see(true));show.Margin=new Thickness(0);
   copy=Btn(line,"Copy",()=>{Clipboard.SetText(report.Text);Note("Copied.");},true);hide=Btn(line,"Hide",()=>see(false));hide.Margin=new Thickness(0);
   report=Named(Add(all,new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=300,FontFamily=Fixed,FontSize=13,Margin=new Thickness(0,12,0,0),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Visibility=Visibility.Collapsed}),"Diagnostics report");
@@ -64,7 +64,7 @@ partial class Desktop {
   if(S(root,"app")!="Hopscura" || Num(root,"format")!=1)throw new Exception("This is not a Hopscura backup, or it was made by a newer version.");
   var b=new Backup();
   foreach(var p in Val(root,"profiles") as Map??new Map()){
-   var clean=Regex.IsMatch(p.Key,@"\A[a-zA-Z0-9_-]{1,32}\z") && !Hopscura.Values.Reserved(p.Key)?CleanProfile(p.Value as Map):null;
+   var clean=Regex.IsMatch(p.Key,NamePattern) && !Hopscura.Values.Reserved(p.Key) && !Same(p.Key,MineTitle)?CleanProfile(p.Value as Map):null;
    if(clean==null)b.Skipped++;else b.Profiles[p.Key]=clean;
   }
   foreach(var f in Rows(Json.Serialize(Val(root,"favourites")))){

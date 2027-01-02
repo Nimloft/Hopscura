@@ -6,7 +6,7 @@ Choose a Mullvad exit, control which countries Obscura can use for the entry ser
 
 **[Download the latest release](https://github.com/Nimloft/Hopscura/releases/latest)** · [Release notes](CHANGELOG.md)
 
-![Overview with VPN is on in a green panel, a large Disconnect button with a round pause button beside it, Brussels as the entry server on its left and Amsterdam as the exit server on its right](docs/images/desktop-overview.png)
+![Overview with VPN is on in large letters over a pixel map of the route, then Brussels as the entry server, Amsterdam as the exit server, and the Pause and Disconnect buttons, with profiles and favourites below](docs/images/desktop-overview.png)
 
 *Example connection with sample data. Obscura chooses the entry server from those you allow. Hopscura ranks exits and can measure the actual routes through the VPN.*
 
@@ -40,24 +40,24 @@ If they match, choose **More info → Run anyway**.
 
 The app and plugin work independently and share two Windows scheduled tasks. Approve the administrator prompt to install or update the helper. They keep whichever helper is newer, but use matching versions if you install both.
 
-The app checks GitHub for a newer version when it opens and once a day. The plugin does the same when you open a Fastest exit or Exit picker key's settings. Nothing is downloaded until you choose to. **Get version**, at the bottom left, then downloads it into your Downloads folder and checks it against the SHA-256 checksum that GitHub lists. A file that does not match is deleted. This catches a damaged or changed download, not a release that was wrong to begin with. You install it yourself, and the app says how. Turn off **Check for updates** under **Settings → App** to stop both.
+The app checks GitHub for a newer version when it opens and once a day. The plugin does the same when you open a Fastest exit or Exit picker key's settings. Nothing is downloaded until you choose to. **Get version**, at the top right, then downloads it into your Downloads folder and checks it against the SHA-256 checksum that GitHub lists. A file that does not match is deleted. This catches a damaged or changed download, not a release that was wrong to begin with. You install it yourself, and the app says how. Turn off **Check for updates** under **Settings → App** to stop both. **Check now** there asks GitHub at once, also while the daily check is off.
 
 ### Find your way around
 
-- Press **Ctrl+K** to search for a country, city, server, profile, page or setting and go straight to it. Choosing a country or city connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers. **Ctrl+1** to **Ctrl+7** open the places in the sidebar, **Ctrl+Tab** the next page there, and **Esc** leaves a profile's form.
-- The two small buttons in the bottom left corner are **Minimize to tray** and **Mini window**. The **Mini window**, also in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
+- Press **Ctrl+K** to search for a country, city, server, profile, page or setting and go straight to it. Choosing a country or city connects to a fast exit there. **Connect to a server Mullvad owns** does the same with only its own servers. **Ctrl+1** to **Ctrl+5** open the places at the top, **Ctrl+Tab** the next page there, and **Esc** leaves a profile's form.
+- The two small buttons in the bottom right corner are **Minimize to tray** and **Mini window**. The **Mini window**, also in the tray menu, is a small always-on-top view with your exit, latency and a Connect button. Drag it anywhere.
 - **Settings → App → Look** has a light theme and text sizes up to 150%. Both follow Windows unless you choose.
 - Point at an **i**, or press it, for more about a setting. Groups with an arrow say what is set and open when you press them.
 
 ![Overview in the light theme](docs/images/desktop-light.png)
 
-**Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. If Obscura’s service did not start with Windows, connecting starts it. The tray icon shows a green dot when connected and an amber one for a warning. Right-click it to connect, disconnect, change exit or entry, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
+**Settings** also has **Start with Windows**, which opens Hopscura in the tray, and **Close to tray**. Add **Connect when Hopscura starts** to be on the VPN soon after you sign in. It uses the profile you last connected with, and leaves a linked network’s profile in charge. If Obscura’s service did not start with Windows, connecting starts it. The tray icon shows a light dot when connected and an amber one for a warning. Right-click it to connect, disconnect, change exit or entry, or choose a profile or favourite. If the kill switch is blocking the internet, you can turn it off there too.
 
-The panel at the top of **Overview** says **VPN is on** and is green, or **VPN is off** and is grey. It is amber while the kill switch blocks the internet. The wide button connects or disconnects. In the middle are the entry and exit servers, or what Connect will use while you are off. Press the entry for **Change entry** and its rules, or the exit for **Change exit**, **Other server in Amsterdam**, with the name of the city you are in, and **Choose a city or server**. While it finds a new server, that one says **Choosing…**, and the steps are in the row below.
+**Overview** says **VPN is on** or **VPN is off** in large letters, with the profile under it. It says **Internet blocked** in amber while the kill switch blocks the internet. The largest button is an orange **Connect** or a light **Disconnect**. Left of it are the entry and exit servers, or what Connect will use while you are off. Press the entry for **Change entry** and its rules, or the exit for **Change exit**, **Other server in Amsterdam**, with the name of the city you are in, and **Choose a city or server**. While it finds a new server, that one says **Choosing…**, and the steps are under the large letters.
 
 Every other page has the same state and button in the bar at the bottom.
 
-**To pause the VPN**, press the round button beside **Disconnect** and choose 5, 15 or 30 minutes, an hour, or **Another length…** of up to 24 hours. It is also in the tray menu and in search. The VPN disconnects, and Hopscura connects again by itself with the profile or exit you had. The panel says when.
+**To pause the VPN**, press **Pause** beside **Disconnect** and choose 5, 15 or 30 minutes, an hour, or **Another length…** of up to 24 hours. It is also in the tray menu and in search. The VPN disconnects, and Hopscura connects again by itself with the profile or exit you had. **Overview** says when, and **Options** there makes the pause longer or keeps the VPN off.
 
 - Programs use your normal connection during a pause, also with the kill switch on.
 - **Add 15 minutes**, under **Options** beside **Connect**, makes the pause longer. A minute before the VPN comes back you get a notification, also when other notifications are off.
@@ -69,19 +69,19 @@ Every other page has the same state and button in the bar at the bottom.
 
 **Wi-Fi with a sign-in page**, as in a hotel or café, often does not work until you turn the VPN off. When Hopscura notices such a network, **Overview** and the tray menu offer **Sign in**. That opens the page in your browser. If Obscura is in the way, the VPN is paused first, for 10 minutes at most, and comes back soon after the system sees the internet. Until then you are not protected. Hopscura goes by what Windows or NetworkManager says about the network. If that says nothing, it asks when Obscura cannot connect on a network you just joined.
 
-The line under the panel has the kill switch, DNS, latency and privacy check. Choose one to open its page. **Turn on** and **Check now** there do that at once.
+The line at the bottom has the kill switch, DNS, latency and privacy check. Choose one to open its page. **Check now** there does that at once. On Windows, the switch beside **Kill switch** turns it on or off.
 
-Below that are your profiles and favourites, each with **Connect**. **⋯** shows more about one, with **Edit** for a profile, and **Rename…** and **Remove from favourites** for a favourite. The one in use is green and says **In use**. The first four are shown, with the one in use on top. **Show all** has the rest.
+Your profiles and favourites are under the large buttons. Press one to connect with it. Point at it for **⋯**, or right-click it, to see more about it, with **Edit** for a profile, and **Rename…** and **Remove from favourites** for a favourite. The one in use has an orange light and comes first. Pressing it shows its menu. If there are more than four profiles or two favourites, **Show all** has the rest.
 
 **Privacy check** says how many checks passed, such as **4 of 4 passed**. Press it to see them. **Check now** runs a check when this exit has none. A [privacy check](#check-your-privacy) counts for the exit and DNS provider it was made with, for a day. After that, or when you move, it says **Check now** again.
 
-**Overview** also has a map with your country, the entry server and the exit. It is under the lists and fills the rest of the window. While the VPN is off it shows your last route. It zooms in on short routes. When there is no map, **Recently** shows the last five events from the **Timeline** there instead. Your country comes from Windows settings. Nothing looks up your location. The map has a switch in **Settings**. The bunny that runs while connecting stays still when animation is turned off in Windows.
+**Overview** also has a map with your country, the entry server and the exit. It is behind the large letters and uses the room that the buttons leave. While the VPN is off it shows your last route. It zooms in on short routes. When the map is turned off, **Recently** shows the last five events from the **Timeline** there instead. Your country comes from Windows settings. Nothing looks up your location. The map has a switch in **Settings**. The bunny that runs while connecting stays still when animation is turned off in Windows.
 
-While the kill switch is off, it is amber on Overview. On Windows, **Turn on** beside it turns it on. The line beside the title says what happens next, such as a schedule or a change of exit. On other pages it is in the bar at the bottom.
+While the kill switch is off, **Off** is amber on Overview. The bar at the bottom of the other pages also says what happens next, such as a schedule or a change of exit.
 
-The sidebar has seven places. **Automation** holds **Programs and times**, for programs, schedules and changing exit regularly, and **Networks**. **Protection** holds **Kill switch** and **DNS**. **Activity** holds **Route history** and **Timeline**. Each is a tab beside the title. **Tests** is one page, with the privacy check, the site check and the speed tests.
+There are five places at the top. **Profiles** holds your profiles and when each is used: **Programs and times**, for programs, schedules and changing exit regularly, and **Networks**. **Protection** holds **Kill switch** and **DNS**. **Activity** holds **History** and **Tests**. Each is a tab beside the title. **Tests** is one page, with the privacy check, the site check and the speed tests.
 
-**My settings** is the route used when no profile is chosen. Choose **⋯** beside it on **Overview**, then **Edit**, to change it. Changes are saved at once, for the next time you connect. If you are connected with it, **Reconnect** appears beside it to use them now. **Save as profile** keeps a copy under a name, for a network, a program or a Stream Deck key. **Use as My settings**, at the end of a profile’s form, copies its options the other way. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
+**My settings** is the route used when no profile is chosen. Choose **⋯** on it on **Overview**, then **Edit**, to change it. Changes are saved at once, for the next time you connect. If you are connected with it, it then says **Reconnect**. Press it to use them now. **Save as profile** keeps a copy under a name, for a network, a program or a Stream Deck key. **Use as My settings**, at the end of a profile’s form, copies its options the other way. A key can also use these settings directly: enter `My-settings` as its **Saved profile**.
 
 ## A one-press route outside your country
 
@@ -120,9 +120,9 @@ The bunny runs and hops across two servers while a key is connecting or testing.
 
 ### Apply a travel profile automatically
 
-![Profiles page listing My settings, Gaming, Travel and Work with what each one does, and Travel marked In use](docs/images/desktop-profiles.png)
+![Profiles page with My settings and Travel, each with a map of the cities where it can exit and what it does, and Travel marked In use](docs/images/desktop-profiles.png)
 
-**Profiles** lists what you have, with **Connect** and **Edit** for each. **In use** marks the one you are connected with, and its button says **Reconnect**. **Delete profile** is at the end of a profile's form. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Automation → Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network, unless you are already connected with `Travel`. A network name alone cannot establish trust. **Your networks** lists every network you have linked or trusted. **Remove** takes one off the list.
+**Profiles** lists what you have. Each card says the route, the entry server, the DNS provider, the other options, and when the profile is used: on a network, with a program or at a time. With room to spare, a map at the top of each card shows the cities where that profile can exit. It is there after your first connection, and is drawn from the server list that Hopscura already has. **Connect** and **Edit** are under it. **In use** marks the one you are connected with, and its button says **Reconnect**. **Delete profile** is at the end of a profile's form. Choose **New profile**, name it `Travel`, choose **Both hops outside my country**, search for any other countries to avoid and save. The app asks before discarding unsaved changes. In **Profiles → Networks**, select `Travel` and choose **Link profile**. This can reconnect immediately and whenever the monitor recognises that network, unless you are already connected with `Travel`. A network name alone cannot establish trust. **Your networks** lists every network you have linked or trusted. **Remove** takes one off the list.
 
 ![The form of a profile with its route, countries chosen by name, a switch for different countries, and closed groups for the entry server, exit servers, DNS and advanced options](docs/images/desktop-profile.png)
 
@@ -181,12 +181,12 @@ Mullvad owns some of its servers and rents the rest. A rented server belongs to 
 - Assign **Favourite exit** to a particular server, or use **Instant connect** to reuse a known good exit. **VPN timer** can disconnect or pause the VPN for a set period. A pause that ends while the PC is asleep reconnects when it wakes, and a failed reconnection is tried up to ten times.
 - On Stream Deck +, turn **Exit picker** to highlight a server and press to connect. Turn **Session dashboard** to page 7 for the live route, 8 for route history or 9 for recent measurements. Press on a history page to browse entries.
 - The **Latency graph** key shows the last ten minutes. Press it for jitter and lost pings.
-- **Route history** shows your last seven days and how each exit does at different times of day. Ranking uses the time of day unless you turn that off there.
-- In the desktop app, compare **Route history** with the measurements on **Tests**. Look at jitter and failures alongside latency.
+- **Activity → History** shows your latency, what happened, your last seven days and how each exit does at different times of day. Ranking uses the time of day unless you turn that off there.
+- In the desktop app, compare **History** with the measurements on **Tests**, both under **Activity**. Look at jitter and failures alongside latency.
 
 ### Measure download and upload speed
 
-On **Tests**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. The table names the cities of each route. Point at them to see the servers. To compare exits, turn on **Also test download and upload** before **Compare routes**. That uses about 105 MB for three exits and stays on the one with the fastest download.
+On **Activity → Tests**, **Test speed** measures the current exit without reconnecting. It uses about 35 MB. The table names the cities of each route. Point at them to see the servers. To compare exits, turn on **Also test download and upload** before **Compare routes**. That uses about 105 MB for three exits and stays on the one with the fastest download.
 
 ### Know why a connection gets a warning
 
@@ -207,7 +207,7 @@ Exits that were slow are skipped for 30 minutes, unless every exit you allow was
 
 ![Tests page with a passed privacy check, the site check, the speed of the current exit and recent measurements](docs/images/desktop-checks.png)
 
-**Tests → Check privacy** tests four things and says what to do about any that fail:
+**Activity → Tests → Check privacy** tests four things and says what to do about any that fail:
 
 | Check | Passes when |
 | --- | --- |
@@ -222,9 +222,9 @@ If the site seems to refuse your exit, choose **Find an exit that works**. Hopsc
 
 ### See what happened and why
 
-![Timeline with connections, a drop, a DNS change and what caused each one](docs/images/desktop-timeline.png)
+![History with a latency graph, and under it a timeline of connections, a drop, a DNS change and what caused each one](docs/images/desktop-timeline.png)
 
-**Timeline** lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It never names the network, program or profile. Choose a kind at the top to see only problems, connections, drops, DNS changes, the kill switch or Obscura settings. It records while the app or Stream Deck is open, stays on this PC, and can be cleared at the bottom of the page. Turn it off under **Settings → App**.
+**Activity → History** has your latency at the top and the **Timeline** under it. It lists connections, drops, warnings, DNS changes and blocked traffic. Each says what caused it, such as a schedule, a program, a network or Stream Deck. It never names the network, program or profile. Choose a kind beside its name to see only problems, connections, drops, DNS changes, the kill switch or Obscura settings. It records while the app or Stream Deck is open, stays on this PC, and can be cleared at the bottom of the page. Turn it off under **Settings → App**.
 
 **Show notifications**, also under **Settings → App**, tells you when the VPN drops, even with the kill switch off, and when checks start failing. Kill switch warnings always appear.
 
@@ -251,12 +251,12 @@ Turn on the **kill switch** under **Protection → Kill switch** in the app. Whi
 
 These work while the app, including in the tray, or Stream Deck is open.
 
-- **Untrusted networks.** In **Automation → Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join, or when Hopscura starts there, and starts Obscura’s service if that has stopped. If connecting fails, it tries four more times over about 18 minutes. Networks are recognised by name, and a name can be copied.
+- **Untrusted networks.** In **Profiles → Networks**, trust your own network, then turn on **Connect automatically on networks I have not trusted**. It connects once each time you join, or when Hopscura starts there, and starts Obscura’s service if that has stopped. If connecting fails, it tries four more times over about 18 minutes. Networks are recognised by name, and a name can be copied.
 - **Trusted networks.** On the same page, turn on **Disconnect on networks I trust** to turn the VPN off when you get home. It does so once each time you join, and not when a profile is linked to that network. If you connect there yourself, the VPN stays on. Programs then use your normal connection, also with the kill switch on.
-- **Programs.** In **Automation**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected, so what opens or closes during a pause counts after it.
+- **Programs.** In **Profiles → Programs and times**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected, so what opens or closes during a pause counts after it.
 - **Schedule.** Connect with a profile, disconnect, pause the VPN or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped. If Obscura is reconnecting at that moment, a planned pause waits for it. If the VPN is paused already, the pause is made longer when needed. **Edit** changes a schedule or a program, and **Turn off** keeps it without using it.
 - **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
-- **Move away from a slow exit.** Off until you turn it on in **Automation → Programs and times**. After a minute of SLOW or LOSS, Hopscura moves to another exit within the same profile. If you chose a city or server yourself, it moves to another server in that city. It waits for five quiet seconds, unless data is being lost. It moves at most every 10 minutes, and less often when moving does not help. It holds off while a program with its own profile is open.
+- **Move away from a slow exit.** Off until you turn it on in **Profiles → Programs and times**. After a minute of SLOW or LOSS, Hopscura moves to another exit within the same profile. If you chose a city or server yourself, it moves to another server in that city. It waits for five quiet seconds, unless data is being lost. It moves at most every 10 minutes, and less often when moving does not help. It holds off while a program with its own profile is open.
 - **Keyboard shortcuts.** In **Settings → App**, set your own for connecting, changing exit or entry, moving within the city, pausing the DNS filter and pausing the VPN for 15 minutes. These need the app open or in the tray.
 
 ## Choose your DNS
@@ -296,7 +296,7 @@ Obscura uses Mullvad's DNS inside the VPN. The **DNS** page can use another prov
 
 **WireGuard key** gives you a new key once a day or every time Hopscura connects. Obscura does it every 30 days by itself. The exit server sees this key, so changing it makes your connections harder to link. A new key is used from the next connection. **Change it now** makes one straight away.
 
-**Reach local networks behind your router**, also under **Connection problems and extras**, is Hopscura’s own setting. Devices on your own network already work without it. Turn it on for others, such as a second router, a guest network or an office range. That traffic goes outside the VPN, so leave it off on public Wi-Fi. If the kill switch is set to block your local network, it still does.
+**Protection → Kill switch** has both settings for your **local network**. **Keep printers and other devices on my network working** is about the kill switch: with it off, the kill switch blocks those too. You can choose it before you turn the kill switch on, and while the kill switch is off they always work. **Reach local networks behind your router** is for others, such as a second router, a guest network or an office range. That traffic goes outside the VPN, so leave it off on public Wi-Fi. If the kill switch is set to block your local network, it still does.
 
 ![Obscura settings page with the tunnel switches, how often the WireGuard key changes and the official app](docs/images/desktop-obscura.png)
 
@@ -312,7 +312,7 @@ Strict mode and **Don't ping servers to choose an exit** are separate settings. 
 
 **Entry server** in a profile picks the exact first server, such as `BRU-001`. Hopscura blocks the others in Windows Firewall, so this also affects the official app. If that server goes down, you cannot connect until you choose another. Use **More → Restore defaults** under **Protection → Kill switch → Allowed entry servers** to let Obscura pick again.
 
-Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. **Activity → Route history** shows the transport, such as **QUIC**, and the port in use.
+Obscura chooses a port each time it connects. If it picks 53, which is meant for DNS, **Overview** says so and offers to reconnect. It may pick 53 again. **Activity → History** shows the transport, such as **QUIC**, and the port in use.
 
 **Protection → Kill switch → Allowed entry servers** has your entry server rules. **Change rules** opens them in the profile they come from. Connect with it again to use what you changed. **Check blocked servers** shows which ones Obscura cannot use. **More** has **Update server list** and **Restore defaults**. On Stream Deck, set **Entry server firewall** to **Restore defaults** and hold for two seconds. This clears the active policy and keeps saved profiles.
 
@@ -404,7 +404,7 @@ streamdeck validate com.nimloft.obscura.sdPlugin
 
 `package` builds the programs for Windows and Linux, fetches dnsproxy and checks it against a fixed SHA-256, checks that every file has the same version, and creates the Windows ZIP, the `.streamDeckPlugin` file and the Linux archive. It prints their SHA-256 fingerprints.
 
-`src/Tests` runs the engine on a stand-in for the system, the internet and Obscura. `ui` presses every button, list, search result and tray item in a copy of the app that reaches nothing. On Linux it needs `Xvfb`. With `docs=<folder>` it makes this page's pictures of the app instead. `copy <system> <folder>` makes that copy for another computer. `tests/deck.test.js` runs the plugin as Stream Deck does, presses its keys and dials and changes its settings pages in Edge. `tests/linux-install.sh` installs, tries and removes the Linux download, on a computer you can throw away.
+`src/Tests` runs the engine on a stand-in for the system, the internet and Obscura. `ui` presses every button, list, search result and tray item in a copy of the app that reaches nothing. On Linux it needs `Xvfb`. With `usual-views=<folder>`, and the same with `small` or `large`, it presses everything in a real window and reports what opens out of view, is covered or is cut short. With `reach=<folder>` it draws **Profiles** with its maps. With `docs=<folder>` it makes this page's pictures of the app instead. `copy <system> <folder>` makes that copy for another computer. `tests/deck.test.js` runs the plugin as Stream Deck does, presses its keys and dials and changes its settings pages in Edge. `tests/linux-install.sh` installs, tries and removes the Linux download, on a computer you can throw away.
 
 `dotnet run --project src/Live` tests the installed Hopscura with your real VPN. It connects and disconnects many times for about 20 minutes, and puts your setup back at the end. Close Hopscura and Stream Deck first.
 

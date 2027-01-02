@@ -61,7 +61,7 @@ partial class Desktop {
   dialog.ContentRendered+=(o,e)=>{field.Focus();field.SelectAll();};dialog.ShowDialog();return typed;
  }
  static Border TypeCard(string title,string about,string value,string action,Action<string> check,Action<string> done,out TextBox typed,string example=""){
-  var body=new StackPanel();Text(body,title,18,White,true);Text(body,about,14,"#C9C5C2").Margin=new Thickness(0,10,0,12);
+  var body=new StackPanel();Text(body,title,18,White,true);Text(body,about,14,"#CFC9C0").Margin=new Thickness(0,10,0,12);
   // The example is in the field until something is typed.
   var place=Add(body,new Grid());var field=typed=Named(Add(place,new TextBox{Text=value,MaxLength=60}),title);
   var hint=Text(place,example,14,Muted);hint.Margin=new Thickness(13,0,12,0);hint.VerticalAlignment=VerticalAlignment.Center;hint.IsHitTestVisible=false;
@@ -69,9 +69,9 @@ partial class Desktop {
   var wrong=Text(body,"",13,Amber);wrong.Margin=new Thickness(0,8,0,0);wrong.Visibility=Visibility.Collapsed;
   var row=Line(body);row.HorizontalAlignment=HorizontalAlignment.Right;row.Margin=new Thickness(0,20,0,0);
   var cancel=Add(row,new Button{Content="Cancel",IsCancel=true,MinWidth=88});cancel.Click+=(o,e)=>done(null);
-  var go=Add(row,new Button{Content=action,MinWidth=88,Margin=new Thickness(9,0,0,0),IsDefault=true,Background=B("#FF6025"),Foreground=B("#180E0B")});
+  var go=Add(row,new Button{Content=action,MinWidth=88,Margin=new Thickness(9,0,0,0),IsDefault=true,Background=B("#FF6A33"),Foreground=B("#171310")});
   go.Click+=(o,e)=>{string t=field.Text.Trim();try{check(t);}catch(Exception x){wrong.Text=x.Message;wrong.Visibility=Visibility.Visible;field.Focus();return;}done(t);};
-  return new Border{Margin=new Thickness(24),Padding=new Thickness(24,22,24,20),CornerRadius=new CornerRadius(14),Background=B("#242426"),BorderBrush=B("#454447"),BorderThickness=new Thickness(1),Child=body,Effect=new DropShadowEffect{BlurRadius=24,ShadowDepth=4,Opacity=.55}};
+  return new Border{Margin=new Thickness(24),Padding=new Thickness(24,22,24,20),CornerRadius=new CornerRadius(14),Background=B("#1B1918"),BorderBrush=B("#3A3735"),BorderThickness=new Thickness(1),Child=body,Effect=new DropShadowEffect{BlurRadius=24,ShadowDepth=4,Opacity=.55}};
  }
  static string[] Heading(string message){
   int blank=message.IndexOf("\n\n"),question=message.IndexOf('?');
@@ -81,15 +81,15 @@ partial class Desktop {
  static Border DialogCard(string message,bool danger,string[] actions,Action<int> done,out Button cancelIt){
   var body=new StackPanel();var words=Heading(message);
   Text(body,words[0],18,White,true);
-  if(words[1]!="")Text(body,words[1],14,"#C9C5C2").Margin=new Thickness(0,10,0,0);
+  if(words[1]!="")Text(body,words[1],14,"#CFC9C0").Margin=new Thickness(0,10,0,0);
   var row=Line(body);row.HorizontalAlignment=HorizontalAlignment.Right;row.Margin=new Thickness(0,22,0,0);
   cancelIt=Add(row,new Button{Content="Cancel",IsCancel=true,MinWidth=88});cancelIt.Click+=(o,e)=>done(-1);
   for(int i=actions.Length-1;i>=0;i--){
    int n=i;var b=Add(row,new Button{Content=actions[i],MinWidth=88,Margin=new Thickness(9,0,0,0),IsDefault=i==0 && !danger});
-   if(i==0){b.Background=B(danger?"#FF7A6B":"#FF6025");b.Foreground=B("#180E0B");}
+   if(i==0){b.Background=B(danger?"#F2555A":"#FF6A33");b.Foreground=B("#171310");}
    b.Click+=(o,e)=>done(n);
   }
-  return new Border{Margin=new Thickness(24),Padding=new Thickness(26,22,26,22),CornerRadius=new CornerRadius(14),Background=B("#242426"),BorderBrush=B("#454447"),BorderThickness=new Thickness(1),Child=body,
+  return new Border{Margin=new Thickness(24),Padding=new Thickness(26,22,26,22),CornerRadius=new CornerRadius(14),Background=B("#1B1918"),BorderBrush=B("#3A3735"),BorderThickness=new Thickness(1),Child=body,
    Effect=new DropShadowEffect{BlurRadius=24,ShadowDepth=4,Opacity=.55}};
  }
 

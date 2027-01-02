@@ -153,7 +153,7 @@ static partial class Tests {
   var a=new Auto();var t=a.T;var items=Js.Rows(Js.Parse("[{\"id\":\"a\",\"time\":\"20:00\",\"days\":\"1000000\",\"kind\":\"connect\",\"profile\":\"Travel\",\"on\":true},{\"id\":\"b\",\"time\":\"23:55\",\"days\":\"0000001\",\"kind\":\"dns\",\"provider\":\"quad9\",\"on\":true}]"));string stamp;
   Func<DateTime,string,string> due=(at,done)=>Automation.Due(items,at,Js.Parse(done),out stamp).S("id");
   Same("a",due(t.AddMinutes(9),""),"Not due");foreach(int m in new[]{10,-1,1440})Same("",due(t.AddMinutes(m),""),"At the wrong time");Same("b",due(new DateTime(2026,12,21,0,3,0),""),"Lost over midnight");Same("",due(t,"{\"a\":\"2026-12-21 20:00\"}"),"Ran twice");
-  foreach(var bad in new[]{"\"time\":\"25:00\"","\"days\":\"1\"","\"kind\":\"dns\",\"provider\":\"network\"","\"kind\":\"run\"","\"profile\":\"a b\"","\"on\":false","\"id\":\"../x\""}){
+  foreach(var bad in new[]{"\"time\":\"25:00\"","\"days\":\"1\"","\"kind\":\"dns\",\"provider\":\"network\"","\"kind\":\"run\"","\"profile\":\"a.b\"","\"on\":false","\"id\":\"../x\""}){
    var x=Js.Object("{\"id\":\"a\",\"time\":\"20:00\",\"days\":\"1111111\",\"kind\":\"connect\",\"profile\":\"Travel\",\"on\":true}");foreach(var f in Js.Object("{"+bad+"}"))x[f.Key]=f.Value?.DeepClone();Must(Automation.Due(new List<JsonObject>{x},t,null,out stamp)==null,"Bad schedule accepted: "+bad);
   }
   a.E.User.Set("Schedules",Js.Of(items));a.Accept=false;a.A.Schedule(Off1,"",t);a.Accept=true;for(int i=0;i<4;i++)a.A.Schedule(Off1,"",t.AddMinutes(i));Must(a.Sent.Count==1 && a.Sent[0].S("profile")=="Travel" && a.Sent[0].S("about")=="20:00","Must run once, and wait its turn");
@@ -366,6 +366,11 @@ static partial class Tests {
   foreach(var c in new[]{("UK","GB"),("England","GB"),("USA","US"),("Netherlands","NL"),("nl","NL"),("ZZ",""),("Nowhere","")})Same(c.Item2,Countries.Of(c.Item1)?.TwoLetterISORegionName??"","Country "+c.Item1);Refused(()=>Countries.Set("DE,Germany","x"),"a name in a list of codes");
   // Saved values
   var v=new Values(Fresh());v.Set("KeyChange","daily");Same("daily",v.Text("keychange"),"Capitals");Refused(()=>v.Set("../evil","x"),"a name that leaves the folder");v.Delete("KEYCHANGE");Same("",v.Get("KeyChange"),"Deleted");
+  // A profile can have spaces in its name, but not where a file name would lose them.
+  v.Set("Max Privacy","{}");Same("Max Privacy",string.Join(",",v.Names()),"A name with a space");Must(v.Has("max privacy"),"It is not found again");
+  foreach(var good in new[]{"Max Privacy","Max-privacy","a b c",new string('a',32)})Must(System.Text.RegularExpressions.Regex.IsMatch(good,Engine.ProfilePattern),"Not allowed: "+good);
+  foreach(var bad in new[]{""," a","a ","a  b","a\tb","a\n","a.b","../a","a/b",new string('a',33)}){Must(!System.Text.RegularExpressions.Regex.IsMatch(bad,Engine.ProfilePattern),"Allowed: '"+bad+"'");if(bad.Length<33)Refused(()=>v.Set(bad,"{}"),"the name '"+bad+"'");}
+  v.Delete("Max Privacy");
   // Updating from a version before 1.6.0: everything is taken over, and nothing that is newer is replaced
   var to=new Values(Fresh());var profiles=new Values(Fresh());to.Set("Theme","\"light\"");Import.Copy(new Dictionary<string,string>{{"Theme","\"dark\""},{"NetworkGuard","1"},{"Schedules","[{\"id\":\"a\"}]"},{"NextDnsProfile","abc123"},{"Hotkeys","{}"},{"LastProfile","\"Work\""},{"../x","1"},{"profiles/Work","{\"where\":\"Local\",\"dns\":{\"provider\":\"nextdns\",\"id\":\"abc123\"}}"},{"profiles/bad","no"},{"profiles/../x","{}"}},to,profiles);
   Same("Hotkeys,LastProfile,NetworkGuard,NextDnsProfile,Schedules,Theme",string.Join(",",to.Names()),"Taken over");Same("light",to.Text("Theme"),"A newer value stays");Same("Work",to.Text("LastProfile"),"The profile in use");Same("Work",string.Join(",",profiles.Names()),"Profiles");Same("abc123",profiles.Object("Work").O("dns").S("id"),"A profile's DNS");

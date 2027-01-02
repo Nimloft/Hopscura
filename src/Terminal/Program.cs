@@ -280,7 +280,7 @@ static class Program {
   e.User.Set("Networks",Js.Of(all));Print(name==""?"This network has no profile now.":"The background helper connects with "+name+" on this network.","good");
  }
  static void SaveProfile(Engine e,Route r){
-  string name=Ask("Profile name (letters, digits, underscore or dash)");if(!Regex.IsMatch(name,Engine.ProfilePattern))throw new Exception("Invalid name.");if(Values.Reserved(name))throw new Exception("Windows keeps the name "+name+" for itself. Choose another.");
+  string name=Ask("Profile name (letters, digits, underscores, dashes or single spaces)");if(!Regex.IsMatch(name,Engine.ProfilePattern))throw new Exception("Invalid name.");if(name.Equals("My settings",StringComparison.OrdinalIgnoreCase))throw new Exception("The app uses that name. Choose another.");if(Values.Reserved(name))throw new Exception("Windows keeps the name "+name+" for itself. Choose another.");
   if(e.Profiles.Has(name) && !Yes("Overwrite this profile?"))return;
   string mode=Ask("Exit selection: Local, International, Countries, Abroad (both hops) or Exclude (both hops). Private fills in everything for maximum privacy");
   if(mode.Equals("Private",StringComparison.OrdinalIgnoreCase)){

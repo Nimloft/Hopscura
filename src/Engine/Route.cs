@@ -30,7 +30,8 @@ public sealed class Route {
 }
 
 public sealed partial class Engine {
- public const string ProfilePattern=@"\A[A-Za-z0-9_-]{1,32}\z";
+ // Single spaces between words, as a space at either end would be lost in a file name. The plugin has the same rule (PROFILE_NAME in bin/logic.js, and ui/pi.html).
+ public const string ProfilePattern=@"\A(?=.{1,32}\z)[A-Za-z0-9_-]+( [A-Za-z0-9_-]+)*\z";
  // The app lists the old names of renamed profiles. Keys, scripts and jobs that are already running may still use one.
  public string ProfileNow(string name){
   if(string.IsNullOrEmpty(name) || !Regex.IsMatch(name,ProfilePattern))return name??"";

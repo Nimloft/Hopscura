@@ -15,6 +15,7 @@ partial class Desktop {
   var b=Named(new Button{Content=glyph,Background=Brushes.Transparent,MinHeight=0,Padding=new Thickness(5,3,5,4),Margin=new Thickness(5,0,0,0),VerticalAlignment=VerticalAlignment.Center,ToolTip=about.Text},"About "+of);
   ToolTipService.SetShowOnDisabled(b,true);            // A switch that cannot be used yet can still be read about.
   b.Click+=(o,e)=>about.Visibility=about.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
+  b.Click+=(o,e)=>{if(about.Visibility==Visibility.Visible)Reveal(about);};
   return b;
  }
  static TextBlock Tucked(string about){return new TextBlock{Text=about,FontSize=13,Foreground=B(Muted),Margin=new Thickness(0,6,0,4),Visibility=Visibility.Collapsed};}
@@ -28,6 +29,17 @@ partial class Desktop {
  // The switch has room for it after its name (see its style).
  static CheckBox Explain(CheckBox box,Panel p,string about){var t=Tucked(about);t.Margin=new Thickness(0,0,60,6);box.Tag=Info(box.Content as string,t);Add(p,t);return box;}
 
+ // What has just opened comes into view, with the page moved as little as possible. When it is taller than the page, its top is at the top.
+ static void Reveal(Control what){
+  Dispatcher.UIThread.Post(()=>{
+   var scroll=Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(what).OfType<Avalonia.Controls.ScrollViewer>().FirstOrDefault();if(scroll==null || !what.IsEffectivelyVisible)return;
+   scroll.UpdateLayout();double y=what.TranslatePoint(new Point(0,0),scroll).Y;
+   const double edge=12;double top=y-edge,below=y+what.Bounds.Height+edge-scroll.Viewport.Height,move=top<0?top:below>0?Math.Min(below,top):0;
+   if(move!=0)scroll.Offset=new Vector(scroll.Offset.X,Math.Max(0,scroll.Offset.Y+move));
+  },DispatcherPriority.Background);
+ }
+ // Fields that belong to a choice. They come into view when someone makes it, not when the page opens with it.
+ static void Unveil(Control what,bool on){bool opens=on && !what.IsVisible && what.IsLoaded;what.IsVisible=on;if(opens)Reveal(what);}
  // A card that is closed until its heading is pressed. Closed, it still says what is set.
  sealed class Fold {
   public StackPanel Body;public Border Card;public Button Head;public Action Changed;public Func<string> Says;public TextBlock Words,Mark;
@@ -49,7 +61,7 @@ partial class Desktop {
   var name=Text(line,title,17,White,true);name.TextWrapping=TextWrapping.NoWrap;
   f.Words=Text(line,"",13,Muted);f.Words.FontWeight=FontWeights.Normal;f.Words.Margin=new Thickness(16,2,0,0);f.Words.TextAlignment=TextAlignment.Right;f.Words.TextWrapping=TextWrapping.NoWrap;f.Words.TextTrimming=TextTrimming.CharacterEllipsis;
   f.Body=Add(box,new StackPanel{Margin=new Thickness(13,2,13,12),Visibility=Visibility.Collapsed});
-  f.Body.Tag=f.Head.Tag=new Action(()=>f.Show(true));f.Head.Click+=(o,e)=>f.Show(!f.Shown);f.Update();return f;
+  f.Body.Tag=f.Head.Tag=new Action(()=>f.Show(true));f.Head.Click+=(o,e)=>{f.Show(!f.Shown);Reveal(f.Card);};f.Update();return f;
  }
 
  // A button with a menu under it.
@@ -78,22 +90,14 @@ partial class Desktop {
   var line=Line(at);var form=Add(p,new StackPanel{Margin=new Thickness(0,2,0,12),Visibility=Visibility.Collapsed});
   Button b=null;
   Action<bool> see=on=>{form.Visibility=on?Visibility.Visible:Visibility.Collapsed;line.Visibility=on?Visibility.Collapsed:Visibility.Visible;};
-  b=Btn(line,open,()=>{see(true);form.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));});b.Margin=new Thickness(0);
+  b=Btn(line,open,()=>{see(true);form.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));Reveal(form);});b.Margin=new Thickness(0);
   form.Tag=new Action(()=>see(true));close=()=>{see(false);b.Focus();};return form;
  }
 
- // ---- What is set, as a few short tags
+ // ---- What is set, in short and in full
  sealed class Trait {public string Short,Full;}
- const int TagsShown=3;
  static Border Pill(Panel p,string text,string full){
-  var t=new TextBlock{Text=text,FontSize=12,Foreground=B("#C9C5C2"),TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=190};
-  return Add(p,new Border{Child=t,CornerRadius=new CornerRadius(6),Background=B("#373031"),Padding=new Thickness(8,3,8,4),Margin=new Thickness(0,0,6,6),VerticalAlignment=VerticalAlignment.Center,ToolTip=full});
- }
- // The first few, and the rest behind "+2 more".
- static void Tags(Panel p,List<Trait> all){
-  if(all.Count==0)return;
-  var row=Add(p,new WrapPanel{Margin=new Thickness(0,8,0,-4)});var rest=all.Skip(TagsShown).ToList();
-  foreach(var t in all.Take(TagsShown))Pill(row,t.Short,t.Full);
-  if(rest.Count>0)Pill(row,"+"+rest.Count+" more",string.Join("\n",rest.Select(t=>t.Full)));
+  var t=new TextBlock{Text=text,FontSize=12,Foreground=B("#CFC9C0"),TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=190};
+  return Add(p,new Border{Child=t,CornerRadius=new CornerRadius(6),Background=B("#2A2826"),Padding=new Thickness(8,3,8,4),Margin=new Thickness(0,0,6,6),VerticalAlignment=VerticalAlignment.Center,ToolTip=full});
  }
 }

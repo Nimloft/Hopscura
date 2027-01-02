@@ -151,6 +151,7 @@ static class Tools {
    File.WriteAllText(Path.Combine(to,name),t);
   }
   foreach(var (a,b) in changes)if(!used.Contains(a))throw new Exception("The app no longer has: "+a);
+  foreach(var f in Tree(At("src","App","fonts"),"fonts")){string font=Path.Combine(to,f.Key);Directory.CreateDirectory(Path.GetDirectoryName(font));File.Copy(f.Value,font);}
   foreach(var f in Directory.GetFiles(At("src","Tests","Ui")))File.Copy(f,Path.Combine(to,Path.GetFileName(f)));
  }
  // Beside the engine, as in the source folder.

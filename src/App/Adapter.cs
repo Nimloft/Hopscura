@@ -214,8 +214,8 @@ public sealed class Sketch:IDisposable {
  readonly Stack<Avalonia.Media.DrawingContext.PushedState> pushed=new Stack<Avalonia.Media.DrawingContext.PushedState>();
  readonly Action after;
  public Sketch(Avalonia.Media.DrawingContext to,bool own=false,Action after=null){this.to=to;this.own=own;this.after=after;}
- public void DrawRectangle(IBrush fill,IPen pen,Rect r){to.DrawRectangle(fill,pen,r);}
  public void DrawRoundedRectangle(IBrush fill,IPen pen,Rect r,double x,double y){to.DrawRectangle(fill,pen,r,x,y);}
+ public void DrawRectangle(IBrush fill,IPen pen,Rect r){to.DrawRectangle(fill,pen,r);}
  public void DrawEllipse(IBrush fill,IPen pen,Point at,double x,double y){to.DrawEllipse(fill,pen,at,x,y);}
  public void DrawGeometry(IBrush fill,IPen pen,Outline shape){to.DrawGeometry(fill,pen,shape.Shape);}
  public void DrawText(FormattedText text,Point at){to.DrawText(text,at);}
@@ -315,7 +315,7 @@ public sealed class RegistryKey:IDisposable {
   return null;
  }
  string FileOf(string name){
-  if(!System.Text.RegularExpressions.Regex.IsMatch(name,@"\A[A-Za-z0-9_-]{1,64}\z"))throw new Exception("Not a setting: "+name);
+  if(!System.Text.RegularExpressions.Regex.IsMatch(name,Hopscura.Values.Form))throw new Exception("Not a setting: "+name);
   return Files().FirstOrDefault(f=>Path.GetFileNameWithoutExtension(f).Equals(name,StringComparison.OrdinalIgnoreCase))??Path.Combine(folder,name+".json");
  }
  IEnumerable<string> Files(){return folder==null || !Directory.Exists(folder)?new string[0]:Directory.EnumerateFiles(folder,"*.json");}
@@ -448,9 +448,9 @@ public static class Toast {
  public static void Show(int ms,string title,string text,Action pressed){
   if(open!=null)open.Close();
   Func<string,string,IBrush> shade=(dark,light)=>new SolidColorBrush(Color.Parse(Application.Current.ActualThemeVariant==Avalonia.Styling.ThemeVariant.Light?light:dark));
-  var words=new StackPanel{Spacing=4};words.Children.Add(new TextBlock{Text=title,FontWeight=FontWeight.SemiBold,FontSize=14,Foreground=shade("#F8F7F6","#1E1B1A")});words.Children.Add(new TextBlock{Text=text,FontSize=13,TextWrapping=TextWrapping.Wrap,Foreground=shade("#B5B2B4","#5F5A57")});
+  var words=new StackPanel{Spacing=4};words.Children.Add(new TextBlock{Text=title,FontWeight=FontWeight.SemiBold,FontSize=14,Foreground=shade("#F5F1EA","#1E1B1A")});words.Children.Add(new TextBlock{Text=text,FontSize=13,TextWrapping=TextWrapping.Wrap,Foreground=shade("#A8A29A","#5F5A57")});
   var w=open=new PlainWindow{Title="Hopscura",WindowStyle=WindowStyle.None,AllowsTransparency=true,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,ShowActivated=false,Topmost=true,Background=Brushes.Transparent,SizeToContent=SizeToContent.Height,Width=360,
-   Content=new Border{Margin=new Thickness(8),Padding=new Thickness(16,12,16,14),CornerRadius=new CornerRadius(10),BorderThickness=new Thickness(1),Background=shade("#242426","#FFFFFF"),BorderBrush=shade("#454447","#C9C3BE"),Child=words}};
+   Content=new Border{Margin=new Thickness(8),Padding=new Thickness(16,12,16,14),CornerRadius=new CornerRadius(10),BorderThickness=new Thickness(1),Background=shade("#1B1918","#FFFFFF"),BorderBrush=shade("#3A3735","#C9C3BE"),Child=words}};
   w.PointerPressed+=(o,e)=>{w.Close();if(pressed!=null)pressed();};w.Closed+=(o,e)=>{if(open==w)open=null;};
   w.Opened+=(o,e)=>{var room=SystemParameters.WorkArea;w.Left=room.Right-w.Bounds.Width-8;w.Top=room.Bottom-w.Bounds.Height-8;};
   w.Show();DispatcherTimer.RunOnce(()=>{if(open==w)w.Close();},TimeSpan.FromMilliseconds(ms));

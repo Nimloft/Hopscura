@@ -9,7 +9,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 partial class Desktop {
  const int ActivityPage=10;
  DateTime activityFrom;int activityKind;
- // How many are on the page at first, and with each press of Show more. All of them at once made the page slow to open.
+ // How many more with each press of Show more. All of them at once made the page slow to open.
  const int ActivityStep=40;
  static readonly string[] ActivityKinds={"Everything","Problems only","Connections","Drops and slow connections","DNS","Kill switch","Obscura settings"};
  // The events of each kind. The first two go by something else.
@@ -80,37 +80,55 @@ partial class Desktop {
   return null;
  }
  static string DayName(DateTime d){return d.Date==DateTime.Today?"Today":d.Date==DateTime.Today.AddDays(-1)?"Yesterday":d.ToString("dddd d MMMM");}
+ // Latency on top, then what happened, then the longer view.
  void ActivityView(){
+  LoadPlaces();weekLook=hourLook=reachLook=null;historyEmpty=RouteData().Count==0;
+  LatencyCard();TimelineCard();
+  weekHost=Add(content,new StackPanel());if(!historyEmpty)RouteCards();
+  var clear=Line(content);
+  if(File.Exists(EventFile) || preview)Btn(clear,"Clear timeline",()=>{if(Ask("Clear the timeline? It cannot be undone.","Clear",true)){File.Delete(EventFile);Open(ActivityPage);}});
+  if(!historyEmpty)Btn(clear,"Clear route data",ClearRoutes);
+  UpdateHistory();
+ }
+ // The first few, so what is under them is not far away.
+ const int FirstEvents=8;StackPanel eventList;int eventsShown;
+ void TimelineCard(){
+  var box=Box(content);var head=Add(box,new DockPanel());var right=Line(head);DockPanel.SetDock(right,Dock.Right);
+  var kinds=Named(Choice(right,ActivityKinds,activityKind),"Show");kinds.MinWidth=165;
+  kinds.SelectionChanged+=(o,e)=>{activityKind=kinds.SelectedIndex;eventsShown=FirstEvents;FillEvents();Reveal((Border)box.Parent);};
+  Text(head,"Timeline",17,White,true).VerticalAlignment=VerticalAlignment.Center;
+  eventList=Add(box,new StackPanel());eventsShown=FirstEvents;FillEvents();
+ }
+ // In place, so the rest of the page stays where it is.
+ void FillEvents(){
   try{activityFrom=File.GetLastWriteTimeUtc(EventFile);}catch(IOException){}
-  bool keep=Value("Timeline")!="0";
-  var kinds=Named(Choice(Find<StackPanel>("PageActions"),ActivityKinds,activityKind),"Show");kinds.MinWidth=165;
-  kinds.SelectionChanged+=(o,e)=>{activityKind=kinds.SelectedIndex;Open(ActivityPage);};
-  var all=Events().Where(e=>OfKind(e,activityKind)).ToList();
-  if(all.Count==0)Empty(content,Icons[ActivityPage],activityKind==1?"No problems":activityKind>1?"Nothing of this kind":"Nothing yet",!keep?"The timeline is off. Turn it on under "+PathOf(6)+".":activityKind==1?"Drops, warnings and failed connections appear here.":activityKind>1?"Choose Everything to see the rest.":"Connections, drops, DNS changes and what caused them appear here.");
-  var list=Add(content,new StackPanel());StackPanel box=null;DateTime day=DateTime.MinValue;int shown=0;
-  Action some=()=>{
-   foreach(var item in all.Skip(shown).Take(ActivityStep)){
+  eventList.Children.Clear();var all=Events().Where(e=>OfKind(e,activityKind)).ToList();
+  if(all.Count==0){
+   Hint(eventList,Value("Timeline")=="0"?"The timeline is off. Turn it on under "+PathOf(6)+".":activityKind==1?"No problems. Drops, warnings and failed connections appear here.":activityKind>1?"Nothing of this kind. Choose Everything to see the rest.":"Nothing yet. Connections, drops, DNS changes and what caused them appear here.");return;
+  }
+  var list=Add(eventList,new StackPanel());DateTime day=DateTime.MinValue;int shown=0;
+  Action<int> upTo=most=>{
+   foreach(var item in all.Skip(shown).Take(most-shown)){
     var e=new{When=DateTimeOffset.FromUnixTimeMilliseconds(Num(item,"t")).LocalDateTime,Words=Tell(item)};
-    if(e.When.Date!=day){day=e.When.Date;box=Box(list);Text(box,DayName(day),17,White,true);Gap(box,6);}
-    var row=Add(box,new DockPanel{Margin=new Thickness(0,4,0,4)});
+    if(e.When.Date!=day){day=e.When.Date;Text(list,DayName(day),13,Muted,true).Margin=new Thickness(0,shown==0 && list.Children.Count==0?8:14,0,4);}
+    var row=Add(list,new DockPanel{Margin=new Thickness(0,4,0,4)});
     var time=Mono(row,e.When.ToString("HH:mm"));time.Width=52;time.VerticalAlignment=VerticalAlignment.Center;
-    Add(row,new Ellipse{Width=9,Height=9,Fill=B(e.Words[0]=="ok"?Good:e.Words[0]=="look"?Amber:"#7C787A"),Margin=new Thickness(2,1,14,0),VerticalAlignment=VerticalAlignment.Center});
+    Add(row,new Ellipse{Width=9,Height=9,Fill=B(e.Words[0]=="ok"?Good:e.Words[0]=="look"?Amber:"#8A847C"),Margin=new Thickness(2,1,14,0),VerticalAlignment=VerticalAlignment.Center});
     // All of it is in the tip where the window is too narrow for it.
     var what=Small(Text(row,e.Words[1],14,White,true));DockPanel.SetDock(what,Dock.Left);
     var more1=Small(Text(row,e.Words[2],13,Muted));more1.Margin=new Thickness(14,1,0,0);
     row.Background=Brushes.Transparent;row.ToolTip=e.Words[1]+(e.Words[2]==""?"":"\n"+e.Words[2]);
    }
-   shown+=ActivityStep;
+   shown=eventsShown=Math.Max(shown,most);
   };
-  some();
+  upTo(eventsShown);
   if(all.Count>shown){
-   var line=Line(content);line.HorizontalAlignment=HorizontalAlignment.Center;line.Margin=new Thickness(0,0,0,14);Button more=null;
-   more=Btn(line,"Show more",()=>{some();if(shown>=all.Count)line.Visibility=Visibility.Collapsed;});more.Margin=new Thickness(0);
+   var line=Line(eventList);line.HorizontalAlignment=HorizontalAlignment.Center;line.Margin=new Thickness(0,10,0,0);
+   Btn(line,"Show more",()=>{upTo(shown+ActivityStep);if(shown>=all.Count)line.Visibility=Visibility.Collapsed;}).Margin=new Thickness(0);
   }
-  if(File.Exists(EventFile) || preview)Btn(Line(content),"Clear timeline",()=>{if(Ask("Clear the timeline? It cannot be undone.","Clear",true)){File.Delete(EventFile);Open(ActivityPage);}}).Margin=new Thickness(0);
  }
  void UpdateActivity(){
   DateTime now;try{now=File.GetLastWriteTimeUtc(EventFile);}catch(IOException){return;}
-  if(now!=activityFrom && Find<ScrollViewer>("Scroll").VerticalOffset==0)Open(ActivityPage);
+  if(now!=activityFrom)FillEvents();
  }
 }

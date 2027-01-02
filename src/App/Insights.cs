@@ -37,13 +37,13 @@ partial class Desktop {
    var col=Add(bars,new StackPanel{Background=Brushes.Transparent,ToolTip=when.ToString("dddd d MMMM")+"\nOn the VPN: "+Span(on)+"\nNot on the VPN: "+Span(without)});
    var stack=Add(col,new Grid{Height=64});
    var both=Add(stack,new StackPanel{VerticalAlignment=VerticalAlignment.Bottom});
-   if(without>0)Add(both,new Border{Height=Math.Max(2,60*without/most),Background=B("#4B484C"),CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,0,2)});
+   if(without>0)Add(both,new Border{Height=Math.Max(2,60*without/most),Background=B("#45413D"),CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,0,2)});
    if(on>0)Add(both,new Border{Height=Math.Max(2,60*on/most),Background=B(Accent),CornerRadius=new CornerRadius(2)});
    Text(col,when==DateTime.Today?"Today":when.ToString("ddd"),12,Muted).HorizontalAlignment=HorizontalAlignment.Center;
    ((FrameworkElement)col.Children[1]).Margin=new Thickness(0,5,0,0);
   }
   var key=Line(box);key.Margin=new Thickness(0,8,0,0);
-  foreach(var k in new[]{Accent+"|On the VPN","#4B484C|Not on the VPN"}){Add(key,new Border{Width=10,Height=10,CornerRadius=new CornerRadius(2),Background=B(k.Split('|')[0]),Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});Text(key,k.Split('|')[1],12,Muted).Margin=new Thickness(0,0,18,0);}
+  foreach(var k in new[]{Accent+"|On the VPN","#45413D|Not on the VPN"}){Add(key,new Border{Width=10,Height=10,CornerRadius=new CornerRadius(2),Background=B(k.Split('|')[0]),Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});Text(key,k.Split('|')[1],12,Muted).Margin=new Thickness(0,0,18,0);}
   var top=TopExits(days);
   if(top.Length>0){Label(box,"Most used exits");foreach(var e in top){var line=Add(box,new DockPanel{Margin=new Thickness(0,2,0,2)});var time=Text(line,Span(e.Value),13,White);DockPanel.SetDock(time,Dock.Right);Text(line,ExitName(e.Key,top.Select(x=>x.Key)),13,White).ToolTip=e.Key;}}
  }
@@ -58,11 +58,11 @@ partial class Desktop {
   var rest=parts.Where((p,i)=>p!=null && i!=b).ToArray();if(parts[b]==null || rest.Length==0)return false;
   return Real(parts[b],"ms")>1.3*rest.Sum(p=>Real(p,"n")*Real(p,"ms"))/rest.Sum(p=>Real(p,"n"))+10;
  }
- void HourCard(){
-  var fold=Group(content,"Exits by time of day",()=>Value("HourRanking")!="0"?"Used when choosing an exit":"Not used when choosing an exit");var box=fold.Body;
+ Fold HourCard(Panel to){
+  var fold=Group(to,"Exits by time of day",()=>Value("HourRanking")!="0"?"Used when choosing an exit":"Not used when choosing an exit");var box=fold.Body;
   Setting(box,"Use this when choosing an exit","Prefers exits that do well at the current time. Amber marks a time when an exit is clearly slower than usual.",Value("HourRanking")!="0",on=>Save("HourRanking",on?1:0));
   Gap(box,8);
-  hourRows=Add(box,new StackPanel());hourLook=null;
+  hourRows=Add(box,new StackPanel());hourLook=null;return fold;
  }
  void FillHours(){
   string look=Value("ExitHours");if(look==hourLook)return;
@@ -74,7 +74,7 @@ partial class Desktop {
     g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(i==0?2:1,GridUnitType.Star)});
     var t=Text(g,i==0?name:cells[i-1],heading?12:13,i==0?(heading?Muted:White):color(i-1),heading);Grid.SetColumn(t,i);if(i==0)t.ToolTip=server;
    }
-   Add(box,new Border{Height=1,Background=B("#333335")});
+   Add(box,new Border{Height=1,Background=B("#2A2826")});
   };
   row("Exit",null,Parts,i=>Muted,true);
   foreach(var item in rows){var p=item.Value;row(ExitName(item.Key,rows.Select(x=>x.Key)),item.Key,p.Select(x=>x==null?"—":Math.Round(Real(x,"ms"))+" ms").ToArray(),i=>p[i]==null?Muted:SlowPart(p,i)?Amber:White,false);}
@@ -84,12 +84,8 @@ partial class Desktop {
  RouteMap map;
  HareRun hareRun;
  Border mapCard;
- // While off, the route from last time, faded.
+ // While off, the route from last time, without its colour.
  bool OldRoute {get{return S(state,"state")!="connected" && !Hopping;}}
- void PlaceMap(){
-  bool old=OldRoute;map.Opacity=old?.5:1;mapSays.Visibility=old?Visibility.Visible:Visibility.Collapsed;
-  mapCard.Visibility=map.Drawn && (ready || preview) && !Held && (S(state,"state")=="connected" || lastTile.Tag!=null)?Visibility.Visible:Visibility.Collapsed;
- }
  Dictionary<string,RouteMap.Place> cities;
  Dictionary<string,string> relayCity=new Dictionary<string,string>();
 #if !PREVIEW
@@ -119,17 +115,16 @@ partial class Desktop {
  bool Hopping {get{return (busy && !Quiet && !disconnecting && !cancelling) || S(state,"state")=="connecting";}}
  void UpdateMap(){
   if(map==null)return;
-  LoadPlaces();
+  LoadPlaces();mapSays.Visibility=OldRoute && lastTile.Tag!=null?Visibility.Visible:Visibility.Collapsed;
   bool on=S(state,"state")=="connected",hop=Hopping;
   var last=OldRoute?lastTile.Tag as Map:null;
   string server=last!=null?S(last,"exit"):hop && S(Stage(),"server")!=""?S(Stage(),"server"):S(state,"server");
   var m=Regex.Match(server,@"^([a-z]{2}-[a-z]{3})-");string first;
   relayCity.TryGetValue(last!=null?S(last,"relay"):on && !hop?S(state,"relay"):"",out first);
-  map.Show(RouteMap.Country(cities,HomeCode()),PlaceOf(first),m.Success?PlaceOf(m.Groups[1].Value):null);
-  PlaceMap();
+  map.Show(RouteMap.Country(cities,HomeCode()),PlaceOf(first),m.Success?PlaceOf(m.Groups[1].Value):null,on && !hop,hop,hop?1:on?2:0);
  }
 
- // ---- The hare. Runs at the same eight frames a second as the keys, and only while there is something to see.
+ // ---- The bunny. Runs at the same eight frames a second as the keys, and only while there is something to see.
  bool bunny=true;
  int beat;
  DispatcherTimer hareTimer;

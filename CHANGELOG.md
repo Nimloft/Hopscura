@@ -2,15 +2,19 @@
 
 ## Hopscura 1.8.0
 
-Pause the VPN for a while, choose a city or server, sign in to hotel Wi-Fi, and let Hopscura move away from a slow exit. Also eight faults in 1.7.0 fixed, and nine things made clearer. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+A new look in black and orange. Pause the VPN for a while, choose a city or server, sign in to hotel Wi-Fi, and let Hopscura move away from a slow exit. Faults in 1.7.0 are fixed too. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
 
 ### New
 
-- **Pause the VPN** for 5, 15 or 30 minutes, an hour or your own length, with the round button beside **Disconnect** on **Overview**, from the tray menu or from search. Hopscura then connects again by itself, with the profile or exit you had. **Connect** ends the pause early, **Add 15 minutes** makes it longer, and **Stay disconnected** keeps the VPN off. You get a notification a minute before the VPN comes back. Programs use your normal connection during a pause, also with the kill switch on.
+- **A new look.** Black, with one orange for what is in use or comes next. **Overview** has the state in large letters over a pixel map of your route, large buttons for the entry, the exit, **Pause** and **Connect**, and a button for each profile and favourite. On Windows, the top line is also the title bar, so every page has more room. The light theme has the same new look, in warm paper colours. The old look is gone.
+- **Five places instead of seven,** at the top instead of in a sidebar. **Programs and times** and **Networks** are under **Profiles**, and **Tests** is under **Activity**. **Ctrl+1** to **Ctrl+5** open them.
+- **Check now** under **Settings → App** looks for a new version at once, and says what it found.
+- **Turn the kill switch on or off on Overview,** with the switch at the bottom, on Windows.
+- **Pause the VPN** for 5, 15 or 30 minutes, an hour or your own length, with **Pause** beside **Disconnect** on **Overview**, from the tray menu or from search. Hopscura then connects again by itself, with the profile or exit you had. **Connect** ends the pause early, **Add 15 minutes** makes it longer, and **Stay disconnected** keeps the VPN off. You get a notification a minute before the VPN comes back. Programs use your normal connection during a pause, also with the kill switch on.
 - **Choose a city or server.** Press the exit on **Overview** and choose **Choose a city or server…** for a list with a search field. **Ctrl+K** finds them too. A profile with **Choose exit countries** can also have cities, with or without countries.
-- **Move away from a slow exit.** Hopscura can change exit by itself when the connection stays SLOW or LOSS for a minute. It is off until you turn it on under **Automation → Programs and times**. It keeps to your profile, or to the city you chose yourself.
+- **Move away from a slow exit.** Hopscura can change exit by itself when the connection stays SLOW or LOSS for a minute. It is off until you turn it on under **Profiles → Programs and times**. It keeps to your profile, or to the city you chose yourself.
 - **Wi-Fi with a sign-in page.** Hopscura notices when a hotel or café network wants you to sign in, pauses the VPN if it is in the way, opens the page and connects again afterwards.
-- **Disconnect on networks you trust.** The VPN can turn off by itself when you get home. It is off until you turn it on under **Automation → Networks**.
+- **Disconnect on networks you trust.** The VPN can turn off by itself when you get home. It is off until you turn it on under **Profiles → Networks**.
 - **Never use a server.** Press the exit on **Overview** and choose **Never use this server**. **Profiles** has the list, and **Use again**.
 - **Find an exit that works for a site.** When the site check says that a site may refuse your exit, Hopscura can try up to five others and keep the first that loads it.
 - **Scheduled disconnects and pauses,** beside connecting and changing DNS.
@@ -23,13 +27,20 @@ Pause the VPN for a while, choose a city or server, sign in to hotel Wi-Fi, and 
 
 - **Notifications in the welcome guide.** It now offers to tell you when the VPN drops. If you skipped this before, turn on **Show notifications** under **Settings → App**.
 - **Allowed entry servers** is the new name of **Blocked entry servers** under **Protection → Kill switch**. It said **Any country** beside that, as if all of them were blocked.
-- **Programs and times** is the new name of the **Rules** tab under **Automation**. Rules are now only those for entry servers.
-- **A trusted network** says **Trusted** beside its name under **Automation → Networks**.
-- **City names on Overview** are no longer cut short with large text. The entry and exit are under each other when there is no room beside each other.
+- **Programs and times** is the new name of the **Rules** tab, now under **Profiles**. Rules are now only those for entry servers. Its last two cards are side by side where there is room.
+- **Activity → History** has **Route history** and **Timeline** on one page: latency at the top, then what happened, then your last seven days. The graph is taller where there is room.
+- **Protection uses its room better.** **DNS** has the speed test beside the choice of provider, and **Kill switch** opens with **Allowed entry servers** showing.
+- **A trusted network** says **Trusted** beside its name under **Profiles → Networks**.
+- **City names on Overview** are no longer cut short with large text. They get smaller letters when there is little room.
 - **Slow connection warning** says from which latency you get a warning, without the word that Stream Deck keys use for it.
 - **Turn off** and **Turn on** are the new names of **Pause** and **Resume** beside a program or schedule. Pausing is now only about the VPN and the DNS filter, and **Protection → DNS** says **Pause filter for 5 minutes**.
-- **Keep printers and other devices on my network working** can be changed while the kill switch is on, without turning it off. While it is off, the choice does nothing and is grey.
-- **What happens next** has a clock beside it on **Overview**, instead of a dot that looked like the state of the connection. It is shorter, and starts with the time.
+- **Country flags** on **Overview**: on the map, on the entry and exit servers, and on favourites.
+- **One card for your local network,** under **Protection → Kill switch**. **Reach local networks behind your router** moved there from **Settings → Obscura**. **Keep printers and other devices on my network working** can be changed while the kill switch is on, without turning it off, and chosen before you turn it on.
+- **Spaces in profile names,** such as Max Privacy. Stream Deck keys with the old name keep working after you rename a profile.
+- **Settings → App** has the version, the last check and **Check now** on one line under **Updates**. **Keep a timeline** is beside the notifications.
+- **Profiles** shows everything a profile does, and which networks, programs and times use it. Where there is room, a map shows the cities where it can exit.
+- **What you open comes into view.** A group, form or explanation that opened below the edge of the window had to be scrolled to. A page also keeps its place when you remove, save or turn off something in a list.
+- **What happens next,** such as a schedule, is in the bar at the bottom of every page but **Overview**. It is shorter, and starts with the time.
 
 ### Fixed
 

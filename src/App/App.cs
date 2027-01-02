@@ -15,16 +15,16 @@ using Forms=System.Windows.Forms;
 partial class Desktop {
  const string HK=@"Software\Hopscura", Profiles=HK+@"\Profiles", OldHK=@"Software\ObscuraTool";
  const string Job="Hopscura";
- const string Accent="#FF7745", Peach="#FFC7B2", Good="#91DDB1", Muted="#B5B2B4", White="#F8F7F6", Amber="#FFC281";
+ const string Accent="#FF8A5C", Peach="#FFF4D9", Good="#FFF4D9", Muted="#A8A29A", White="#F5F1EA", Amber="#FFC94A";
  static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
- // The numbers stay as they are. 3 was the speed page, which is part of Tests now.
- static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Route history","Kill switch","App","DNS","Programs and times","Tests","Timeline","Welcome","Obscura","Backup and help"};
- // The sidebar's places. One with several pages shows them as tabs.
- static readonly string[] PlaceNames={"Overview","Profiles","Automation","Protection","Tests","Activity","Settings"},PlaceHints={"Your connection","Routes saved under a name","Programs, schedules, networks and changing exit","Kill switch, entry servers and DNS","Privacy, sites and speed","Route history and timeline","The app, Obscura, backup and help"};
- static readonly int[][] Groups={new[]{0},new[]{1},new[]{AutoPage,2},new[]{5,DnsPage},new[]{CheckPage},new[]{4,ActivityPage},new[]{6,ObscuraPage,BackupPage}};
+ // The numbers stay as they are. 3 was the speed page, which is part of Tests now, and 4 the route history, which is part of History.
+ static readonly string[] Pages={"Overview","Profiles","Networks","Speed","Routes","Kill switch","App","DNS","Programs and times","Tests","History","Welcome","Obscura","Backup and help"};
+ // The places at the top. One with several pages shows them as tabs.
+ static readonly string[] PlaceNames={"Overview","Profiles","Protection","Activity","Settings"},PlaceHints={"Your connection","Routes saved under a name, and when each is used: programs, schedules and networks","Kill switch, entry servers and DNS","Latency, what happened, and tests of privacy, sites and speed","The app, Obscura, backup and help"};
+ static readonly int[][] Groups={new[]{0},new[]{1,AutoPage,2},new[]{5,DnsPage},new[]{ActivityPage,CheckPage},new[]{6,ObscuraPage,BackupPage}};
  static readonly int[] NavOrder=Groups.SelectMany(g=>g).ToArray();
  static int GroupOf(int page){return Array.FindIndex(Groups,g=>g.Contains(page));}
- // As the sidebar and tabs name it, such as "Protection → Kill switch".
+ // As the top and tabs name it, such as "Protection → Kill switch".
  static string PathOf(int page){int g=GroupOf(page);return g<0 || Pages[page]==PlaceNames[g]?Pages[page]:PlaceNames[g]+" → "+Pages[page];}
  static readonly string[] Icons={"\U000F0274","\U000F02A4","\U000F0544","\U000F0EC4","\U000F0270","\U000F041C","\U000F0404","\U000F0254","\U000F0168","\U000F16C8","\U000F00C4","\U000F0274"};
  const string AnyExit="Exit outside my country";
@@ -93,14 +93,14 @@ partial class Desktop {
  void ShowNotice(){
   if(Now>feedbackUntil && !preview){
    notice.Foreground=B(Muted);
-   // On Overview the panel says these already.
-   Say(page==0 && (Outdated || !ready || busy)?ready?NextLine():"":Outdated?"Helper update pending   ·   Your settings and profiles are still here.":!ready?"Setup pending   ·   You can create profiles now.":busy?StageText():
+   // Overview says these in large letters already.
+   Say(page==0 && (Outdated || !ready || busy || state.Count==0)?"":Outdated?"Helper update pending   ·   Your settings and profiles are still here.":!ready?"Setup pending   ·   You can create profiles now.":busy?StageText():
     Held && page!=0?"The VPN is down. Obscura keeps trying to reconnect.":
     S(state,"blocked")!=""?"Disconnected by strict mode: a hop was in the wrong country. "+S(state,"blocked"):
     DnsProblem!=""?DnsProblem:
     S(state,"autoNote")!="" && Now-Num(state,"autoNoteAt")<60000?S(state,"autoNote"):
     state.Count==0?"Waiting for the background monitor…":EndsSoon(ObscuraNow,DateTime.Now)!=""?EndsSoon(ObscuraNow,DateTime.Now)+" Manage it in the Obscura app.":FooterText(),Held || S(state,"blocked")!="" || DnsProblem!="");
-   dot.Fill=B(Held || DnsProblem!="" || S(state,"blocked")!="" || S(state,"health")=="slow"?Amber:S(state,"state")=="connected"?Good:"#7C787A");
+   dot.Background=B(Held || DnsProblem!="" || S(state,"blocked")!="" || S(state,"health")=="slow"?Amber:S(state,"state")=="connected"?"#FF6A33":"#45413D");
   }
  }
  // For a moment after its last word, a job still counts as running. That gives the monitor time to follow.
@@ -124,32 +124,35 @@ partial class Desktop {
   if(page==DnsPage)UpdateDns();
   if(page==5)UpdateKill();
   if(page==CheckPage)UpdateChecks();
-  if(page==ActivityPage)UpdateActivity();
+  if(page==ActivityPage){UpdateActivity();if(Num(state,"sampleAt")!=historyTime)UpdateHistory();}
   if(page==AutoPage)UpdateRotation();
   if(page==2)UpdateGuard();
   if(page==2 && networkLabel!=null){networkLabel.Text=S(state,"network")==""?"Waiting for a network…":S(state,"network");UpdateGuard();}
-  if(page==4 && Num(state,"sampleAt")!=historyTime)UpdateHistory();
  }
  string NextLine(){return NextUp(SchedulesIn(Value("Schedules")),Num(state,"rotateAt"),DateTime.Now);}
  string FooterText(){
   string phase=S(state,"state"),network=S(state,"network"),next=NextLine();
-  // On and off are said in larger letters already. On Overview, only what is about to happen.
-  if(page==0)return next;
+  if(page==0)return "";
   return (phase=="disconnected" || phase=="connected" || Held?"":(phase==""?"Monitor active":char.ToUpperInvariant(phase[0])+phase.Substring(1))+"   ·   ")+(network==""?"No network":"Network: "+network)+(next==""?"":"   ·   "+next);
  }
  // False when the person chose to stay with unsaved changes.
  bool Open(int index){
   if(!MayLeave())return false;
   bool inside=content.IsKeyboardFocusWithin;
+  // A page that is made again, such as after removing something from a list, stays where it was.
+  double stay=index==page && editor==null?Find<ScrollViewer>("Scroll").VerticalOffset:0;
   if(dropped!=null && (index!=page || !dropped.Keys.Select(Value).SequenceEqual(dropped.After)))dropped=null;
   undoDrop=null;editor=null;benchmarkStep=null;latencyBars=null;killBox=null;trust=null;speedGo.Clear();map=null;hareRun=null;privacyRows=null;privacyRun=siteRun=null;rotateNext=null;
   Find<StackPanel>("PageActions").Children.Clear();
   page=index;setup.Content=SetupState;setup.Visibility=ready || preview || index==0 || index==WelcomePage?Visibility.Collapsed:Visibility.Visible;content.Children.Clear();Find<ScrollViewer>("Scroll").ScrollToTop();
   int group=GroupOf(index);Find<TextBlock>("TitleText").Text=group<0?Pages[index]:PlaceNames[group];
-  for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].Foreground=B(i==group?Accent:Muted);}
+  for(int i=0;i<places.Length;i++){places[i].Tag=i==group?"on":null;places[i].FontWeight=i==group?FontWeights.SemiBold:FontWeight.Medium;}
+  // Overview has the whole width, for the map.
+  Find<DockPanel>("Heading").IsVisible=index!=0;Find<Grid>("Around").Margin=index==0?new Thickness(0):new Thickness(36,0,36,15);content.MaxWidth=index==0?double.PositiveInfinity:PageWidth;
   ShowTabs(group,index);PlaceNotice();ShowNotice();
-  switch(index){case 0:Overview();break;case 1:ProfileList();break;case 2:Networks();break;case 4:History();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case ObscuraPage:ObscuraCard();break;case BackupPage:ToolCards();break;case WelcomePage:WelcomeView();break;}
+  switch(index){case 0:Overview();break;case 1:ProfileList();break;case 2:Networks();break;case 5:Firewall();break;case 6:Settings();break;case DnsPage:DnsView();break;case AutoPage:AutomationView();break;case CheckPage:ChecksView();break;case ActivityPage:ActivityView();break;case ObscuraPage:ObscuraCard();break;case BackupPage:ToolCards();break;case WelcomePage:WelcomeView();break;}
   UpdateBar();
+  if(stay>0){content.UpdateLayout();Find<ScrollViewer>("Scroll").UpdateLayout();Find<ScrollViewer>("Scroll").ScrollToVerticalOffset(stay);}
   if(inside)IntoPage();
   return true;
  }
@@ -158,19 +161,19 @@ partial class Desktop {
   var strip=Find<StackPanel>("Tabs");
   if(group!=tabsFor){
    tabsFor=group;strip.Children.Clear();
-   if(group>=0 && Groups[group].Length>1)foreach(int i in Groups[group]){int target=i;var b=Btn(strip,Pages[i],()=>Open(target));b.Style=(Style)window.FindResource("TabItem");b.Margin=new Thickness(0,0,22,0);b.DataContext=target;}
+   if(group>=0 && Groups[group].Length>1)foreach(int i in Groups[group]){int target=i;var b=Btn(strip,Pages[i],()=>Open(target));b.Style=(Style)window.FindResource("TabItem");b.Margin=new Thickness(0,0,26,0);b.DataContext=target;}
    strip.Visibility=strip.Children.Count==0?Visibility.Collapsed:Visibility.Visible;
   }
   foreach(Button b in strip.Children){bool here=(int)b.DataContext==index;b.Tag=here?"on":null;b.Foreground=B(here?White:Muted);AutomationProperties.SetItemStatus(b,here?"Selected":"");}
  }
- TextBlock link,relay,exit,latency,verdict,networkLabel,trustedLabel,connectionDetail;FlagMark relayCode,exitCode;
+ TextBlock link,relay,exit,latency,verdict,networkLabel,trustedLabel,connectionDetail;
  TextBlock networkStatus,latencyNote,healthReason,limitExample;
  ComboBox slowLevel;
  Button toggle,switchRoute,addFavourite,runBenchmark,runSpeed;
  bool welcomeReady;
  TextBlock benchmarkStep,filterNote;DockPanel filterRow;
  Border progress,progressFill,benchmarkBar,benchmarkFill;
- StackPanel favouriteList;
+ Cells favouriteList;
  string favouriteLook;
  ComboBox selected;
  long historyTime;

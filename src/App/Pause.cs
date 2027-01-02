@@ -28,6 +28,11 @@ partial class Desktop {
  // Pausing for the sign-in page of a Wi-Fi network ends by itself (Look in src/Engine/Automation.cs).
  bool SigningIn {get{return Paused && Yes(Parse(Value("VpnPause")),"signin");}}
  string PauseEnds(){return PausedTill<=Now?"Reconnects in a moment":(SigningIn?"Reconnects once you have signed in, or at ":"Reconnects at ")+DateTimeOffset.FromUnixTimeMilliseconds(PausedTill).LocalDateTime.ToString("HH:mm");}
+ // The same in large on Overview, where how long it takes matters most.
+ string PauseLeft(){
+  long left=PausedTill-Now;if(left<=0 || SigningIn)return PauseEnds();
+  return "Comes back in "+PauseTime((int)Math.Ceiling(left/60000.0))+", at "+DateTimeOffset.FromUnixTimeMilliseconds(PausedTill).LocalDateTime.ToString("HH:mm");
+ }
  void PauseVpn(int minutes){
   if(S(state,"state")!="connected")throw new Exception("Connect first.");
   Send(new Map{{"action","disconnect"},{"minutes",minutes}});
@@ -86,10 +91,10 @@ partial class Desktop {
  }
  Border signCard;TextBlock signText;
  void SignCard(){
-  var box=Box(content,"#302320");signCard=(Border)box.Parent;var row=Add(box,new DockPanel());var buttons=Line(row);DockPanel.SetDock(buttons,Dock.Right);
+  var box=Box(content,"#241A0E");signCard=(Border)box.Parent;var row=Add(box,new DockPanel());var buttons=Line(row);DockPanel.SetDock(buttons,Dock.Right);
   Btn(buttons,"Sign in",SignInNow,true).ToolTip="Pauses the VPN if it is in the way, and opens the page in your browser. Hopscura connects again once you have signed in, or after 10 minutes.";
   Btn(buttons,"Not now",()=>{signHidden=S(state,"network");UpdateOverview();}).Margin=new Thickness(0);
-  signText=Text(row,"",15,White,true);
+  signText=Text(row,"",15,White,true);signCard.Padding=new Thickness(24,10,12,12);
  }
  void StayOff(){
   using(var key=Registry.CurrentUser.OpenSubKey(HK,true))if(key!=null)key.DeleteValue("VpnPause",false);
@@ -107,21 +112,19 @@ partial class Desktop {
   string name=job==null?"":Called(S(job,"profile"));
   Connect(name!="" && All().Contains(name)?name:LastProfile(),false,false);
  }
- Button pauseGo;StackPanel pauseBars;bool pauseWords;
- void PauseButton(Panel p){
-  pauseGo=Btn(p,"",PauseMenu);Rounded(pauseGo,46);pauseGo.Width=46;pauseGo.MinWidth=46;pauseGo.Padding=new Thickness(0);pauseGo.Margin=new Thickness(0,0,8,0);
-  var bars=new StackPanel{Orientation=Orientation.Horizontal,IsHitTestVisible=false,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
-  foreach(int left in new[]{0,5})Add(bars,new Border{Width=4,Height=15,CornerRadius=new CornerRadius(1),Background=B(White),Margin=new Thickness(left,0,0,0)});
-  pauseGo.Content=pauseBars=bars;pauseWords=false;
+ Button pauseGo;StackPanel pauseBars;TextBlock pauseText;
+ void PauseButton(Grid p){
+  pauseGo=Deck(p,PauseMenu,new CornerRadius(14),PanelHeight);pauseGo.Padding=new Thickness(6,0,6,3);
+  var face=new StackPanel{Orientation=Orientation.Horizontal,IsHitTestVisible=false};pauseBars=Add(face,new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,1,11,0)});
+  foreach(int left in new[]{0,5})Add(pauseBars,new Border{Width=3,Height=15,Background=B(White),Margin=new Thickness(left,0,0,0)});
+  pauseText=Word(face,"Pause",18,White,true);pauseGo.Content=face;
  }
  void UpdatePause(bool on){
   bool shown=!busy && !Held && ready && (on || Paused);pauseGo.Visibility=shown?Visibility.Visible:Visibility.Collapsed;
+  // Without it, the large button has all of the room.
+  Grid.SetColumn(toggle,shown?2:0);Grid.SetColumnSpan(toggle,shown?1:3);
   // During a pause two bars would say that it is not paused yet.
-  if(Paused!=pauseWords){
-   pauseWords=Paused;pauseGo.Width=pauseWords?double.NaN:46;pauseGo.Padding=new Thickness(pauseWords?16:0,0,pauseWords?14:0,0);
-   if(pauseWords){var words=new StackPanel{Orientation=Orientation.Horizontal,IsHitTestVisible=false,VerticalAlignment=VerticalAlignment.Center};Text(words,"Options",14,White,true);Icon(words,"\U000F014C",Muted,10).Margin=new Thickness(8,1,0,0);pauseGo.Content=words;}
-   else pauseGo.Content=pauseBars;
-  }
+  pauseText.Text=Paused?"Options":"Pause";pauseBars.Visibility=Paused?Visibility.Collapsed:Visibility.Visible;
   string says=Paused?"Options for the pause":"Pause the VPN";if(AutomationProperties.GetName(pauseGo)!=says){Named(pauseGo,says);pauseGo.ToolTip=says;}
  }
  void PauseMenu(){

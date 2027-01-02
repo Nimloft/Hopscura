@@ -94,22 +94,22 @@ partial class Desktop {
  PickField Picker(Panel p,string label,string one,string many,string none,List<string> chosen,List<string> served,Func<string,string> parse,Func<string,string> title,string about=null){
   var field=new PickField{Root=Add(p,new StackPanel()),One=one,Chosen=chosen};
   if(about==null)Label(field.Root,label);else Label(field.Root,label,about);
-  var box=Add(field.Root,new Border{Background=B("#141415"),BorderBrush=B("#424245"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(5,3,5,3),MinHeight=40,Cursor=Cursors.IBeam});
+  var box=Add(field.Root,new Border{Background=B("#0B0A0A"),BorderBrush=B("#45413D"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(5,3,5,3),MinHeight=40,Cursor=Cursors.IBeam});
   var wrap=new WrapPanel();box.Child=wrap;
   var entry=new Grid{MinWidth=150,Margin=new Thickness(4,2,0,2)};
-  var hint=Text(entry,"",13,"#8E8A8C");hint.IsHitTestVisible=false;hint.Margin=new Thickness(3,0,0,0);
+  var hint=Text(entry,"",13,"#8A847C");hint.IsHitTestVisible=false;hint.Margin=new Thickness(3,0,0,0);
   var search=field.Search=Add(entry,new TextBox{Style=null,Background=Brushes.Transparent,BorderThickness=new Thickness(0),Foreground=B(White),CaretBrush=B(Accent),MinHeight=27,VerticalContentAlignment=VerticalAlignment.Center,MaxLength=180});
   AutomationProperties.SetName(search,label);
   wrap.Children.Add(entry);
   var rows=new StackPanel();
   var popup=Add(field.Root,new Popup{PlacementTarget=box,Placement=PlacementMode.Bottom,AllowsTransparency=true,StaysOpen=true,Focusable=false});
-  popup.Child=new Border{CornerRadius=new CornerRadius(8),BorderBrush=B("#484344"),BorderThickness=new Thickness(1),Background=B("#242426"),Padding=new Thickness(4),
+  popup.Child=new Border{CornerRadius=new CornerRadius(8),BorderBrush=B("#3A3735"),BorderThickness=new Thickness(1),Background=B("#1B1918"),Padding=new Thickness(4),
    Child=new ScrollViewer{MaxHeight=240,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false,Content=rows}};
   popup.Child.MouseLeftButtonDown+=(o,e)=>e.Handled=true;      // Between the rows. The page behind would take the keyboard.
   int at=-1;long chosenAt=0,goneAt=0;       // No row is marked until something is typed, so Enter in an empty field picks nothing.
   var matches=new List<string>();
   Action<string> choose=null;
-  Action mark=()=>{for(int i=0;i<matches.Count;i++){var row=(Border)rows.Children[i];row.Background=B(i==at?"#503025":"#242426");if(i==at)row.BringIntoView();}};
+  Action mark=()=>{for(int i=0;i<matches.Count;i++){var row=(Border)rows.Children[i];row.Background=B(i==at?"#38221A":"#1B1918");if(i==at)row.BringIntoView();}};
   Action close=()=>popup.IsOpen=false;
   // The keyboard and typing bring a field that is half out of sight into view. The list goes along with that.
   bool settling=false;Action show=()=>{settling=true;popup.IsOpen=true;popup.Dispatcher.BeginInvoke(new Action(()=>settling=false),DispatcherPriority.ApplicationIdle);};
@@ -123,7 +123,7 @@ partial class Desktop {
     var line=new DockPanel();if(title(code)!=code){Mono(line,code,Muted,12);DockPanel.SetDock(line.Children[0],Dock.Right);}Text(line,title(code));
     var row=Add(rows,new Border{Padding=new Thickness(10,7,10,7),CornerRadius=new CornerRadius(5),Cursor=Cursors.Hand,Child=line});
     // Only when the mouse moves. A row that appears under a mouse at rest is not a choice.
-    row.MouseMove+=(o,e)=>{int n=rows.Children.IndexOf((Border)o);if(n==at || n<0)return;at=n;foreach(Border r in rows.Children)r.Background=B(r==o?"#503025":"#242426");};
+    row.MouseMove+=(o,e)=>{int n=rows.Children.IndexOf((Border)o);if(n==at || n<0)return;at=n;foreach(Border r in rows.Children)r.Background=B(r==o?"#38221A":"#1B1918");};
     // Handled on the way down, so the search box keeps the keyboard.
     row.PreviewMouseLeftButtonDown+=(o,e)=>{e.Handled=true;choose(pick);};
    }
@@ -159,8 +159,8 @@ partial class Desktop {
    search.Text=string.Join(", ",left);draw();
    return left.Count==0;
   };
-  search.GotKeyboardFocus+=(o,e)=>{box.BorderBrush=B("#FF7D4F");list();show();};
-  search.LostKeyboardFocus+=(o,e)=>{box.BorderBrush=B("#424245");close();field.Commit();};
+  search.GotKeyboardFocus+=(o,e)=>{box.BorderBrush=B("#FF8A5C");list();show();};
+  search.LostKeyboardFocus+=(o,e)=>{box.BorderBrush=B("#45413D");close();field.Commit();};
   search.PreviewMouseLeftButtonDown+=(o,e)=>{if(search.IsKeyboardFocused && !popup.IsOpen){list();show();}};
   search.TextChanged+=(o,e)=>{
    if(search.Text.EndsWith(",") && field.Commit())return;

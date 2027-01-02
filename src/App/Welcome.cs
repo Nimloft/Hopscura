@@ -19,7 +19,7 @@ partial class Desktop {
   var line=new DockPanel();
   var mark=Icon(line,chosen?"\U000F0144":"\U000F0A68",chosen?Accent:Muted,16);mark.Width=30;mark.Margin=new Thickness(2,0,0,0);
   var words=Add(line,new StackPanel());Text(words,title,15,White,true);Text(words,about,13,Muted).Margin=new Thickness(0,3,0,0);
-  var b=Btn(p,"",pick);b.Content=line;b.Background=B(chosen?"#3F2922":"#19191B");b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Padding=new Thickness(14,12,16,13);b.Margin=new Thickness(0,8,0,0);
+  var b=Btn(p,"",pick);b.Content=line;b.Background=B(chosen?"#2C1A12":"#211F1E");b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Padding=new Thickness(14,12,16,13);b.Margin=new Thickness(0,8,0,0);
   Named(b,title+(chosen?", chosen":""));
  }
  // On in the guide, unless it was turned off before. Nothing is saved until the guide sets things up, or the switch is pressed.

@@ -8,7 +8,8 @@ SkiaSharp, HarfBuzzSharp   MIT   Copyright (c) Microsoft Corporation, Xamarin, I
 ANGLE (Windows)            BSD   Copyright 2018 The ANGLE Project Authors   (its license is in this folder)
 FluentIcons                MIT   Copyright (c) davidxuang
 Fluent System Icons        MIT   Copyright (c) Microsoft Corporation
-Inter (font)               OFL   Copyright (c) The Inter Project Authors (https://github.com/rsms/inter)
+Barlow (font)              OFL   Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+Pixelify Sans (font)       OFL   Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
 
 
 The MIT License

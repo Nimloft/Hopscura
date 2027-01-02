@@ -55,7 +55,7 @@ partial class Desktop {
 #if PREVIEW
  static string[] Names(){return new[]{"Gaming","Travel","Work"};}
 #else
- static string[] Names(){using(var key=Registry.CurrentUser.OpenSubKey(Profiles)){return key==null?new string[0]:key.GetValueNames().Where(n=>Regex.IsMatch(n,@"^[a-zA-Z0-9_-]{1,32}$") && !IsMine(n)).OrderBy(n=>n).ToArray();}}
+ static string[] Names(){using(var key=Registry.CurrentUser.OpenSubKey(Profiles)){return key==null?new string[0]:key.GetValueNames().Where(n=>Regex.IsMatch(n,NamePattern) && !IsMine(n)).OrderBy(n=>n).ToArray();}}
 #endif
 #if PREVIEW
  static Map sampleMine;

@@ -603,7 +603,7 @@ function keep(name, value) {
 function sendInspectorData(action, context) {
     const slowLimits = L.slowLimits({ percent: saved1('SlowPercent'), extra: saved1('SlowExtraMs') }) || { percent: 50, extra: 20 };
     let profiles = [];
-    try { profiles = fs.readdirSync(path.join(SETTINGS, 'profiles')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter((n) => /^[a-z0-9_-]{1,32}$/i.test(n)).sort(); } catch (_) { /* none yet */ }
+    try { profiles = fs.readdirSync(path.join(SETTINGS, 'profiles')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter((n) => L.PROFILE_NAME.test(n)).sort(); } catch (_) { /* none yet */ }
     const baseline = obscura.source === 'monitor' && obscura.state === 'connected' ? obscura.baseline ?? null : null;
     send({ event: 'sendToPropertyInspector', action, context, payload: { profiles, slowLimits, baseline } });
     if (saved1('CheckUpdates') === '0') return;           // Turned off in the app.
@@ -692,7 +692,7 @@ function followRenames() {
     const old = String(a.settings.profile || '').trim().toLowerCase();
     if (!old || (a.action !== KEY && a.action !== DIAL)) continue;
     const now = obscura.renamed.find((r) => r && String(r.from).toLowerCase() === old);
-    if (!now || !/^[a-z0-9_-]{1,32}$/i.test(now.to)) continue;
+    if (!now || !L.PROFILE_NAME.test(now.to)) continue;
     const before = JSON.stringify(a.settings);
     a.settings = { ...a.settings, profile: now.to };
     if (picker.signature === before) picker.signature = JSON.stringify(a.settings);

@@ -52,7 +52,7 @@ Run it in the folder you unpacked. It goes back to Obscura's DNS, unblocks every
 | Encrypted DNS | DNS over TLS instead of DNS over HTTPS. |
 | Custom servers | Enter the provider's DNS over TLS name, such as `dns.quad9.net`, for encryption. |
 | **My network's DNS** | Not available. Obscura blocks DNS outside the VPN. |
-| Local networks | **Settings → Obscura** changes Obscura's own setting. |
+| Local networks | **Protection → Kill switch** changes Obscura's own setting. |
 | Your country | Comes from your time zone. If that has no country, such as UTC, it is guessed from your language, and **Both hops outside my country** and **Private profile** do not work until you set a time zone. |
 | Control D and NextDNS account keys | Kept in your desktop's keyring, which is encrypted. A key saved by an earlier version moves there the next time it is used. Without a keyring, or if it refuses, the key stays in a file that only your user can read, unencrypted. **Protection → DNS** says which. |
 | Wi-Fi sign-in pages | Hopscura asks NetworkManager. Without it, or with its connectivity check turned off, it only offers **Sign in** when Obscura cannot connect on a network you just joined. |
@@ -106,4 +106,4 @@ dotnet run --project src/Tools -- package
 
 That makes the `.tar.gz` and its `.sha256`, beside the downloads for Windows. The [README](../README.md#build-and-test) says more about the source and its tests. `tests/linux-install.sh` installs, tries and removes the package, on a Linux computer you can throw away.
 
-Hopscura for Linux uses .NET, [Avalonia](https://avaloniaui.net/), SkiaSharp, HarfBuzz, FluentIcons and the Inter font. Their licences are in the `licenses` folder of the download.
+Hopscura for Linux uses .NET, [Avalonia](https://avaloniaui.net/), SkiaSharp, HarfBuzz, FluentIcons and the fonts Barlow and Pixelify Sans. Their licences are in the `licenses` folder of the download.

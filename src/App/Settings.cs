@@ -14,6 +14,7 @@ using Forms=System.Windows.Forms;
 
 // Settings → App. The other tabs are in Obscura.cs and Tools.cs.
 partial class Desktop {
+ TextBlock versionText;
  const int ObscuraPage=12,BackupPage=13;
  void Settings(){
   var both=Pair(content);var left=Add(both,new StackPanel());var right=Add(both,new StackPanel());
@@ -22,16 +23,23 @@ partial class Desktop {
   Setting(app,(Os.Win?"Start with Windows":"Start when you sign in"),(Os.Win?"Opens in the tray when you sign in.":"Opens in the tray."),!preview && StartsWithWindows(),StartWithWindows);
   Setting(app,"Connect when Hopscura starts","Uses the last profile, unless the VPN is on or a rule is in charge.",Value("ConnectOnStart")=="1",on=>Save("ConnectOnStart",on?1:0));
   Setting(app,"Close to tray","Closing the window keeps Hopscura running. Quit from the tray menu.",Value("CloseToTray")=="1",on=>Save("CloseToTray",on?1:0));
-  app=Box(left);Text(app,"Notifications",17,White,true);Gap(app,5);
+  app=Box(left);Text(app,"Notifications and timeline",17,White,true);Gap(app,5);
   Setting(app,"Show notifications","For drops, failed checks, strict mode and DNS problems. Kill switch warnings and the end of a pause always appear.",Value("Notifications")=="1",on=>Save("Notifications",on?1:0));
-  WarningCard(left);
+  Setting(app,"Keep a timeline","What happened to your connection. Only on this PC, without network, program or profile names.",Value("Timeline")!="0",on=>Save("Timeline",on?1:0));
+  ShortcutCard(left);
   LookCard(right);
-  app=Box(right);Text(app,"Updates and timeline",17,White,true);Gap(app,5);
+  app=Box(right);Text(app,"Updates",17,White,true);Gap(app,5);
   Setting(app,"Check for updates","Asks GitHub once a day.",Value("CheckUpdates")!="0",on=>{
    Save("CheckUpdates",on?1:0);nextUpdateCheck=0;if(!on)Find<Button>("Update").Visibility=Visibility.Collapsed;});
-  Setting(app,"Keep a timeline","What happened to your connection. Only on this PC, without network, program or profile names.",Value("Timeline")!="0",on=>Save("Timeline",on?1:0));
-  ShortcutCard(right);
+  // The version and what the last check said on the left, in line with the rest. The buttons end where the switches do.
+  var ask=Item(app);var does=Line(ask);DockPanel.SetDock(does,Dock.Right);does.VerticalAlignment=VerticalAlignment.Center;
+  WordOnly(Btn(does,"nimloft.com",()=>Browse("https://nimloft.com/")),true).Margin=new Thickness(0,0,6,0);
+  updateNow=Named(Btn(does,"Check now",CheckNow1),"Check for updates now");updateNow.Margin=new Thickness(0);
+  var has=Add(ask,new StackPanel{VerticalAlignment=VerticalAlignment.Center});versionText=Text(has,"Hopscura "+OwnVersion,15,White);updateText=Text(has,"",13,Muted);updateText.Margin=new Thickness(0,2,12,0);ShowUpdateSays();
+  WarningCard(right);
  }
+ Button updateNow;TextBlock updateText;
+ void ShowUpdateSays(){updateText.Text=updateSays==""?"The version you have.":updateSays;updateNow.IsEnabled=!checkingUpdate;}
  void Setting(Panel p,string name,string about,bool value,Action<bool> save,string more=""){
   var box=Check(p,name,value);
   box.Margin=new Thickness(0,9,0,0);

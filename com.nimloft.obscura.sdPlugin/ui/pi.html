@@ -221,7 +221,7 @@
   function show() {
     const s = { ...DEFAULTS, ...settings };
     for (const k of ['bothHops','avoidCountries','profile','relayMode','relayCountries','excludeRelays','where', 'countries', 'exclude', 'speed', 'method', 'slowAction', 'entryServer', 'holdAction', 'excludeHosts']) $(k).value = s[k];
-    $('profile').classList.toggle('bad',!!s.profile && !/^[a-z0-9_-]{1,32}$/i.test(s.profile.trim()));
+    $('profile').classList.toggle('bad',!!s.profile && !/^(?=.{1,32}$)[a-z0-9_-]+( [a-z0-9_-]+)*$/i.test(s.profile.trim()));
     $('custom').classList.toggle('hidden',!!s.profile.trim());
     const shared = s.bothHops !== 'Separate';
     $('shared').classList.toggle('hidden',!shared);

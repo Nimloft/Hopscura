@@ -12,7 +12,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // (src/Engine/Automation.cs) and checks them again, so they also work while only Stream Deck is running.
 partial class Desktop {
  const int AutoPage=8;
- static readonly string AppPattern=Os.Win?@"\A[^\\/:*?""<>|]{1,100}\.exe\z":@"\A[^\\/:*?""<>|]{1,100}\z",NamePattern=@"\A[a-zA-Z0-9_-]{1,32}\z",TimePattern=@"\A([01][0-9]|2[0-3]):[0-5][0-9]\z";
+ static readonly string AppPattern=Os.Win?@"\A[^\\/:*?""<>|]{1,100}\.exe\z":@"\A[^\\/:*?""<>|]{1,100}\z",NamePattern=Hopscura.Engine.ProfilePattern,TimePattern=@"\A([01][0-9]|2[0-3]):[0-5][0-9]\z";
  static List<Map> AppRules(string raw){return Rows(raw).Where(r=>Regex.IsMatch(S(r,"app"),AppPattern) && Regex.IsMatch(S(r,"profile"),NamePattern)).Take(20).Select(r=>new Map{{"app",S(r,"app")},{"profile",S(r,"profile")},{"auto",Yes(r,"auto")},{"on",!Equals(Val(r,"on"),false)}}).ToList();}
  static bool ScheduleDns(string id){return id!="network" && Known(id);}
  static List<Map> SchedulesIn(string raw){
@@ -56,8 +56,8 @@ partial class Desktop {
  }
 
  void AutomationView(){
-  Hint(content,"These run while this app is open, also in the tray.");((TextBlock)content.Children[0]).Margin=new Thickness(0,0,0,14);
-  ProgramCard();ScheduleCard();RotationCard();SlowCard();
+  Hint(content,"These run while this app is open, also in the tray.");((TextBlock)content.Children[0]).Margin=new Thickness(0,0,0,10);
+  ProgramCard();ScheduleCard();var pair=Pair(content,12);pair.Margin=new Thickness(0,0,0,-14);RotationCard(pair);SlowCard(pair);
  }
  // The entry removed last from one of the lists can be put back, until its page is left or that list changes again.
  sealed class Dropped {public string Key,Says;public string[] Keys,Before,After;public int At;}
@@ -124,7 +124,7 @@ partial class Desktop {
   Btn(last,"Cancel",()=>{editing=null;name.Text="";auto.IsChecked=false;add.Content="Save program";close();});
   edit=r=>{
    editing=r;name.Text=S(r,"app");profile.SelectedIndex=Array.FindIndex(Names(),n=>Same(n,S(r,"profile")));auto.IsChecked=Yes(r,"auto");add.Content="Save changes";
-   ((Action)form.Tag)();form.UpdateLayout();name.Focus();
+   ((Action)form.Tag)();form.UpdateLayout();name.Focus();Reveal(form);
   };
   if(Names().Length==0){add.IsEnabled=false;profile.Items.Add("No profiles saved");profile.SelectedIndex=0;profile.IsEnabled=false;}
  }
@@ -177,7 +177,7 @@ partial class Desktop {
   edit=s=>{
    bool dns=S(s,"kind")=="dns",pause=S(s,"kind")=="pause";editing=s;add.Content="Save changes";
    fill(S(s,"time"),S(s,"days"),Array.IndexOf(ScheduleKinds,S(s,"kind")),S(s,"profile")==""?0:1+Array.FindIndex(Names(),n=>Same(n,S(s,"profile"))),dns?S(s,"provider"):"obscura",PauseTime(pause?(int)Num(s,"minutes"):30));
-   ((Action)form.Tag)();form.UpdateLayout();time.Focus();
+   ((Action)form.Tag)();form.UpdateLayout();time.Focus();Reveal(form);
   };
   ((FrameworkElement)add.Parent).Margin=new Thickness(0,16,0,0);
  }
@@ -186,8 +186,8 @@ partial class Desktop {
  const string SlowTitle="Move away from a slow exit";
  static readonly int[] Hours={0,1,2,4,8,12,24};
  TextBlock rotateNext;
- void RotationCard(){
-  var box=Box(content);Title(box,box,"Change exit regularly","It stays within the same profile and waits for a quiet minute, so calls, games and downloads are not interrupted. After half an hour, a gap of a few seconds is enough. It does not move while a program with its own profile is open.");
+ void RotationCard(Panel to){
+  var box=Box(to);Title(box,box,"Change exit regularly","It stays within the same profile and waits for a quiet minute, so calls, games and downloads are not interrupted. After half an hour, a gap of a few seconds is enough. It does not move while a program with its own profile is open.");
   Hint(box,"Changes your exit, so sites cannot follow one address for long. Each change drops the connection for a few seconds.");
   int now;int.TryParse(Value("RotateHours"),out now);
   Label(box,"Change exit");
@@ -195,8 +195,8 @@ partial class Desktop {
   every.SelectionChanged+=(o,e)=>Safe(()=>{int h=Hours[every.SelectedIndex];Save("RotateHours",h);state.Remove("rotateAt");UpdateRotation();Note(h==0?"Hopscura keeps your exit.":"Saved. Hopscura changes exit "+every.SelectedItem.ToString().ToLowerInvariant()+".");});
   rotateNext=Text(box,"",13,Muted);UpdateRotation();
  }
- void SlowCard(){
-  var box=Box(content);
+ void SlowCard(Panel to){
+  var box=Box(to);Text(box,"Slow exit",17,White,true).Margin=new Thickness(0,0,0,6);
   Setting(box,SlowTitle,"Changes exit when the connection stays slow or loses data for a minute, which drops it for a few seconds.",Value("SlowSwitch")=="1",on=>Save("SlowSwitch",on?1:0),
    "The new exit is within the same profile. If you chose a city or server yourself, it is in the same city. Hopscura waits for a quiet moment unless data is being lost, and moves at most every 10 minutes.");
  }
@@ -305,7 +305,7 @@ partial class Desktop {
   if(trust==null)return;
   string network=S(state,"network");bool safe=network!="" && Trusted().Contains(network);
   trust.IsEnabled=network!="";trust.Visibility=safe?Visibility.Collapsed:Visibility.Visible;trustedLabel.Visibility=safe?Visibility.Visible:Visibility.Collapsed;
-  if(safe){linkHere.ClearValue(Button.BackgroundProperty);linkHere.ClearValue(Button.ForegroundProperty);}else{linkHere.Background=B("#FF6025");linkHere.Foreground=B("#180E0B");}
+  if(safe){linkHere.ClearValue(Button.BackgroundProperty);linkHere.ClearValue(Button.ForegroundProperty);}else{linkHere.Background=B("#FF6A33");linkHere.Foreground=B("#171310");}
  }
 
  // ---- Kill switch
@@ -328,45 +328,51 @@ partial class Desktop {
   switch(S(state,"killSwitch")){case "on":return "On";case "blocking":return "Blocking";case "ready":return "Ready";case "off":return "Off";}
   return Yes(SavedKill(),"on")?"On":"Off";
  }
- // What was chosen about printers and other devices, also while the kill switch is off.
- static bool KeepLan {get{return !Equals(Val(SavedKill(),"lan"),false);}}
+ // What was chosen about printers and other devices. While the kill switch is off, a new choice waits here until it is turned on.
+ const string LanChoice="KillLan";
+ static bool KeepLan {get{var saved=SavedKill();string waits=Value(LanChoice);return waits!="" && !Yes(saved,"on")?waits!="0":!Equals(Val(saved,"lan"),false);}}
  void KillOn(bool lan){
   if(!Os.Win)return;
   MustBeFree();
   if(!Ask("Turn on the kill switch?\n\nIf the VPN drops, this PC has no internet until it reconnects, you choose Disconnect in Hopscura, or you turn the kill switch off. Restarting Windows also removes the block.","Turn on"))return;
   Send(new Map{{"action","killswitch"},{"mode","on"},{"lan",lan}});
  }
+ // From the switch on either page.
+ void FlipKill(bool want,bool lan){
+  bool was=installing;long last=requested;killWanted=want;killAsking=true;
+  Safe(()=>{if(want)KillOn(lan);else KillOff();});
+  killAsking=false;if(requested==last && installing==was)killWanted=null;      // A no, or it could not be asked for.
+ }
  void KillCard(){
   killOwn=false;if(!Os.Win){OwnKillCard();return;}
   var box=Box(content);
   killBox=Check(box,"Kill switch",false);killBox.FontSize=17;killBox.FontWeight=FontWeights.SemiBold;killBox.Margin=new Thickness(0);
   Explain(killBox,box,"When the VPN connects, Hopscura closes connections that were opened before it, so programs reconnect inside. The kill switch also stops the ones Windows cannot close, such as calls and IPv6.");
-  RoutedEventHandler flip=(o,e)=>{
-   if(killSetting)return;
-   bool want=killBox.IsChecked==true,was=installing;long last=requested;
-   killWanted=want;killAsking=true;
-   Safe(()=>{if(want)KillOn(killLan.IsChecked==true);else KillOff();});
-   killAsking=false;if(requested==last && installing==was)killWanted=null;      // A no, or it could not be asked for.
-   UpdateKill();
-  };
+  RoutedEventHandler flip=(o,e)=>{if(killSetting)return;FlipKill(killBox.IsChecked==true,killLan.IsChecked==true);UpdateKill();};
   killBox.Checked+=flip;killBox.Unchecked+=flip;
-  killAbout=Text(box,"",14,Muted);killAbout.Margin=new Thickness(0,6,60,10);
+  killAbout=Text(box,"",14,Muted);killAbout.Margin=new Thickness(0,6,60,0);
+  Hint(box,"Virtual machines, WSL and devices sharing this PC's connection are not covered.");
+  box=LocalCard();
   killLan=Check(box,"Keep printers and other devices on my network working",KeepLan);
   // Windows changes all its filters at once, so nothing is open in between.
   RoutedEventHandler share=(o,e)=>{
    if(killSetting)return;
    bool want=killLan.IsChecked==true;
+   if(!Yes(SavedKill(),"on")){Save(LanChoice,want?1:0);UpdateKill();return;}
    Safe(()=>{Send(new Map{{"action","killswitch"},{"mode","on"},{"lan",want}});lanWanted=want;});UpdateKill();
   };
   killLan.Checked+=share;killLan.Unchecked+=share;
-  killHint=Text(box,"",13,Muted);killHint.Margin=new Thickness(0,6,0,4);
+  killHint=Text(box,"",13,Muted);killHint.Margin=new Thickness(0,2,60,4);
+  ObscuraRow(box,ObscuraRows.Last());
   UpdateKill();
  }
- // The choice above it is about the kill switch, and does nothing without it.
- static string KillHint(bool on){return (on?"":"You can change this once the kill switch is on. ")+"Virtual machines, WSL and devices sharing this PC's connection are not covered.";}
+ // Everything about the local network is in one place.
+ StackPanel LocalCard(){obscuraBoxes.Clear();var box=Box(content);Text(box,"Local network",17,White,true).Margin=new Thickness(0,0,0,6);return box;}
+ static string KillHint(bool on){return on?"Turn this off to let the kill switch block them too.":"With the kill switch off, they always work. Your choice counts once it is on.";}
  // Every second, so a request that is done is not remembered while another page is open.
- void ForgetKill(){if(!killAsking && !installing && !(busy && lastAction=="killswitch")){killWanted=null;lanWanted=null;}}
+ void ForgetKill(){if(!killAsking && !installing && !(busy && lastAction=="killswitch")){killWanted=null;lanWanted=null;}if(Value(LanChoice)!="" && Yes(SavedKill(),"on"))Registry.SetValue(@"HKEY_CURRENT_USER\"+HK,LanChoice,"");}
  void UpdateKill(){
+  SyncObscura();
   if(!Os.Win){UpdateOwnKill();return;}
   if(killBox==null)return;
   bool on=Yes(SavedKill(),"on");string now=S(state,"killSwitch");
@@ -376,7 +382,7 @@ partial class Desktop {
   killAbout.Text=S(state,"killError")!=""?"Windows did not accept the kill switch, so traffic is not protected. "+S(state,"killError")
    :now=="blocking"?"Blocking now. The VPN is down. Only Obscura can use the internet until it reconnects.":now=="ready"?"Ready. Starts with the next connection. Nothing is blocked now."
    :on?"If the VPN drops, only Obscura can use the internet.":"If the VPN drops, programs keep using your normal connection.";
-  killBox.IsEnabled=on || (ready && !busy);killLan.IsEnabled=on && ready && !busy;killHint.Text=KillHint(on);
+  killBox.IsEnabled=on || (ready && !busy);killLan.IsEnabled=!on || (ready && !busy);killHint.Text=KillHint(on);
  }
  // Must work when nothing else does: with the helper busy or missing, it asks Windows for approval and runs the tool directly.
  void KillOff(){

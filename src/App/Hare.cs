@@ -14,8 +14,8 @@ static class Hare {
  public const int Beats=RunBeats+18,HopBeats=6;
  static readonly int[] Levels={0,5,9,0};
  static Brush Paint(string hex){var b=(SolidColorBrush)new BrushConverter().ConvertFromString(hex);b.Freeze();return b;}
- public static readonly Brush Relay=Paint("#FF612B"),Exit=Paint("#55E3BE");
- static readonly Brush Fur=Desktop.B("#FFF4D9"),Dark=Paint("#221936"),Shade=Paint("#FFB071"),Ground=Desktop.B("#6B4B40");
+ public static readonly Brush Relay=Paint("#FF6A33"),Exit=Desktop.B("#CFC9C0");
+ static readonly Brush Fur=Desktop.B("#FFF4DA"),Dark=Paint("#171310"),Shade=Paint("#FFB071"),Ground=Desktop.B("#45413D");
 
  public static void Draw(DrawingContext dc,string[] grid,double x,double y,double cell,Brush fur=null){
   for(int r=0;r<grid.Length;r++){
@@ -28,7 +28,8 @@ static class Hare {
   }
  }
  static double Arc(double t){return 4*t*(1-t);}
- // Standing with its feet at x, ground. "step" 0 to HopBeats-1 is one hop.
+ public static void Standing(DrawingContext dc,double x,double ground,double cell,Brush fur=null){Draw(dc,Stretch,x-12*cell,ground-17*cell,cell,fur);}
+ // Hopping, with its feet at x, ground. "step" 0 to HopBeats-1 is one hop.
  public static void Hopping(DrawingContext dc,int step,double x,double ground,double cell,Brush fur=null){Draw(dc,Hop[step%HopBeats],x-12*cell,ground-17*cell,cell,fur);}
  // The key's scene on a wider stage: a run, then a hop onto the relay, onto the exit and back down.
  public static void Scene(DrawingContext dc,int beat,double width,double ground,double cell,double feet){
@@ -49,7 +50,7 @@ static class Hare {
  }
 }
 
-// The strip beside the steps on Overview. Empty, and costs nothing, unless Hopscura is working.
+// The strip beside the state on Overview when the map is turned off. Empty, and costs nothing, unless Hopscura is working.
 sealed class HareRun : Drawn {
  int beat=-1;
  public int Beat {get{return beat;}set{if(value==beat)return;beat=value;InvalidateVisual();}}

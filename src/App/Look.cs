@@ -19,24 +19,15 @@ partial class Desktop {
  static readonly Dictionary<string,Ink> Inks=new Dictionary<string,Ink>();
  static readonly Dictionary<string,string> Light=new[]{
   // Surfaces
-  "#111112 #F6F4F2","#171719 #EFECE9","#19191B #F0EDEA","#202022 #FFFFFF","#242426 #FFFFFF","#2B2B2E #FFFFFF","#141415 #FBFAF9","#252528 #E2DDD9","#262629 #E3DED9","#303033 #E7E2DE",
-  // Lines
-  "#303032 #DDD8D4","#313133 #DDD8D4","#333335 #DDD8D4","#383739 #DDD8D4","#424245 #918A84","#454447 #C9C3BE","#484344 #C9C3BE","#4A494C #C9C3BE","#5E5D61 #6B655F","#6A686C #6B655F",
-  // Text
-  "#F7F6F5 #1E1B1A","#F8F7F6 #1E1B1A","#FAF8F6 #1E1B1A","#F2EFED #1E1B1A","#C9C5C2 #4F4A46","#C4C0BD #4F4A46","#BEB9B6 #5C5652","#B6B3B1 #5C5652","#B5B2B4 #5C5652","#A8A4A1 #5C5652","#A7A4A1 #5C5652","#A29C9C #5C5652","#8E8A8C #6F6964","#E8D9C4 #5B4522",
-  // Accents. Orange text needs to be darker on white than on black.
-  "#FF7745 #C2410C","#FF7847 #C2410C","#FF946C #B93A08","#FF7D4F #C2410C","#FFB49A #C2410C","#FFD2C1 #8A2D0B","#FFD9CB #8A2D0B","#FFC7B2 #A63A10","#91DDB1 #1B7A43","#FFC281 #8F5200",
-  "#FF6025 #FF6025","#FF7A6B #FF7A6B","#180E0B #180E0B","#190D09 #190D09",
-  // Tints and small parts
-  "#3F2922 #FFE3D8","#4A2C22 #FFE3D8","#503025 #FFE3D8","#3F2B24 #FFE3D8","#373031 #F3E7E1","#302320 #FFEDE5","#3A2A17 #FFF1DC","#A45B40 #D98B6C","#4A3A35 #E8D5CC","#4B484C #B9B2AC",
-  "#464548 #B9B2AC","#787578 #8A837D","#464649 #A8A19B","#E1DDDA #FFFFFF","#7C787A #8A837D","#FFFFFE #000000",
-  // The map
-  "#3D393C #D8D1CB","#FFF4D9 #8A5A34","#D9202022 #D9FFFFFF","#FF612B #D9480F","#55E3BE #0B8A6E",
-  // The panel on Overview: off, its text and figures, the ground the bunny runs on, then on
-  "#201F21 #FFFFFF","#D6CDCA #5C5652","#CC191719 #B3F0EDEA","#6B4B40 #B87A5C","#1A3A28 #DDF2E5","#2F6B4A #A9D8BC","#4F9A70 #8CC7A3","#1A2A20 #E4F4EA",
-  "#311E20 #FDEDE2","#532622 #FEE3D0","#833325 #FFD8BD","#BD4527 #FFCCA8","#F35B25 #FFBF95","#FF702D #FFFFFF","#FFD49E #FFFFFF",
-  "#FFD49D #FFF8E6","#FFC38C #FFEDC8","#FF9063 #FFFFFF","#753529 #FFEEE2","#753528 #F3CDB5","#332023 #E5B598","#191719 #D09A7C",
-  "#9A4431 #FFE2CD","#FF9062 #FFF3E8","#F95F27 #FFD3AC","#FFC38B #FFF9F0"
+  "#000000 #F3EEE6","#0B0A0A #FFFFFF","#141211 #FBF8F3","#1B1918 #FFFFFF","#211F1E #E9E1D5","#2C2927 #DFD5C6","#2C1A12 #FFE2D3","#38221A #FFD6C2","#241A0E #FFF1D6",
+  // Lines and edges
+  "#2A2826 #DED5C8","#3A3735 #CFC5B6","#454240 #F7F2EA","#121110 #CDC2B1","#45413D #8F867A","#8A4023 #E07A4E","#120804 #F0C4AE","#FFA27F #FFB193","#C7461A #C7461A","#FFFFFD #4A443E","#C4BDB2 #000000",
+  // Text. "#010101" is what is drawn on the cream of a switch or of Disconnect, which is dark on paper.
+  "#F5F1EA #1C1815","#FFF4D9 #1C1815","#CFC9C0 #4A443D","#DDD7CD #2B2622","#A8A29A #645D55","#8A847C #7D766D","#171310 #171310","#010101 #F3EEE6","#FEFEFE #000000",
+  // Accents. Orange text needs to be darker on paper than on black.
+  "#FF6A33 #FF6A33","#FF8A5C #B8400F","#FFC94A #8A5A00","#F2555A #F2555A",
+  // The map, and the bunny on it
+  "#2A2827 #DDD4C6","#6B6660 #A89E90","#FFF4DA #8A5A34"
  }.ToDictionary(x=>x.Split(' ')[0],x=>x.Split(' ')[1]);
  static Color Shade(string c){
   string other=c;
@@ -63,13 +54,15 @@ partial class Desktop {
   return Math.Max(100,Math.Min(150,Registered(@"Software\Microsoft\Accessibility","TextScaleFactor",100)))/100.0;
  }
  double zoom=1;
+ internal static Color Ground(){return Shade("#000000");}
+ internal static double Larger=1;internal static bool Still {get{return preview1 || !SystemParameters.ClientAreaAnimation;}}
  static void Recolour(bool on){light=on;foreach(var b in Inks)b.Value.Color=Shade(b.Key);}
  void ApplyLook(){
   string theme=Theme();
   Recolour(theme=="light" || (theme=="" && Registered(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",0)==1));
   // Tooltips open outside the window. The application freezes what it is given, so it gets copies.
   if(Application.Current!=null)foreach(var b in Inks.Where(x=>x.Key[0]=='#').ToList())Application.Current.Resources["c_"+b.Key.Substring(1)]=new SolidColorBrush(b.Value.Color);
-  TitleBar();
+  TitleBar();if(map!=null)map.InvalidateVisual();
   zoom=Zoom();
   Scale(Find<Grid>("Root"));
   var room=SystemParameters.WorkArea;
@@ -77,7 +70,7 @@ partial class Desktop {
   if(mini!=null){mini.Close();mini=null;}
  }
  void Scale(FrameworkElement what){
-  what.LayoutTransform=zoom==1?Transform.Identity:new ScaleTransform(zoom,zoom);
+  Larger=zoom;what.LayoutTransform=zoom==1?Transform.Identity:new ScaleTransform(zoom,zoom);
  }
 
  // ---- Where the window was: left, top, width, height and whether it was maximised
@@ -91,7 +84,8 @@ partial class Desktop {
  }
  void PlaceWindow(){
   var n=Spot(Value("WindowSpot"),new Rect(SystemParameters.VirtualScreenLeft,SystemParameters.VirtualScreenTop,SystemParameters.VirtualScreenWidth,SystemParameters.VirtualScreenHeight),window.MinWidth,window.MinHeight);
-  if(n==null)return;
+  // The usual size may be more than a small screen has.
+  if(n==null){var room=SystemParameters.WorkArea;window.Width=Math.Min(window.Width,room.Width);window.Height=Math.Min(window.Height,room.Height-30);return;}
   window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=n[0];window.Top=n[1];window.Width=n[2];window.Height=n[3];window.RestoreBounds=new Rect(n[0],n[1],n[2],n[3]);
   if(n[4]==1)window.WindowState=WindowState.Maximized;
  }

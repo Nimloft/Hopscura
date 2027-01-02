@@ -164,7 +164,9 @@ partial class Desktop {
   dnsPause.ToolTip="Turns filtering off for a site that will not load. Lookups stay inside the VPN.";
   dnsReset=Btn(bar,"Use Obscura DNS",()=>Send(new Map{{"action","dns"},{"mode","set"},{"provider","obscura"}}));
 
-  var pick=Box(content);
+  // Beside each other, unless the choice has fields that need the room.
+  var sides=Pair(content,12);sides.Whole=c=>dnsPick!=null && (Chosen=="spread" || Chosen=="custom" || Personal(Chosen));
+  var pick=Box(sides);DnsSpeedCard(sides);
   Text(pick,"Choose a provider",17,White,true);Gap(pick,10);
   var row=Add(pick,new DockPanel());
   dnsApply=Btn(Line(row),"Apply",ApplyDns,true);dnsApply.Margin=new Thickness(0);DockPanel.SetDock((UIElement)dnsApply.Parent,Dock.Right);
@@ -192,8 +194,7 @@ partial class Desktop {
   dnsTemplate=Input(Add(both,new StackPanel()),Os.Win?"DNS over HTTPS address (blank for unencrypted)":"DNS over TLS name (blank for unencrypted)");
   accountCard=Box(content);
   Account();
-  DnsSpeedCard(content);
-  dnsPick.Changed=()=>{ShowChoice();UpdateDns();};
+  dnsPick.Changed=()=>{ShowChoice();sides.InvalidateMeasure();UpdateDns();};
   ShowChoice();
 
   // Only for Obscura's own DNS, in use or chosen above. Search can still show it, with a line that says so.
@@ -256,15 +257,15 @@ partial class Desktop {
   if(dnsPick==null || dnsApply==null)return;
   string id=Chosen;bool spread=id=="spread";var picks=spreadPicks.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key).ToArray();
   bool same=Dns.Count>0 && id==S(Dns,"provider") && DnsProblem=="" && !(id=="custom" || Personal(id)) && (!spread || new HashSet<string>(picks).SetEquals(SpreadIds()));
-  dnsApply.Background=B(same?"#303033":"#FF6025");dnsApply.Foreground=B(same?"#F7F6F5":"#180E0B");
+  dnsApply.Background=B(same?"#211F1E":"#FF6A33");dnsApply.Foreground=B(same?"#F5F1EA":"#171310");
   dnsApply.IsEnabled=!same && (ready && !busy || preview) && (!spread || picks.Length>=2);dnsApply.ToolTip=same?"In use now":null;ToolTipService.SetShowOnDisabled(dnsApply,true);
  }
  void ShowChoice(){
   string id=Chosen;
   choiceAbout.Text=dnsPick.About;ShowApply();
-  personalFields.Visibility=Personal(id)?Visibility.Visible:Visibility.Collapsed;
-  spreadFields.Visibility=id=="spread"?Visibility.Visible:Visibility.Collapsed;
-  customFields.Visibility=id=="custom"?Visibility.Visible:Visibility.Collapsed;
+  Unveil(personalFields,Personal(id));
+  Unveil(spreadFields,id=="spread");
+  Unveil(customFields,id=="custom");
   ((FrameworkElement)accountCard.Parent).Visibility=personalFields.Visibility;
   if(Personal(id)){dnsId.Text=SavedId(id);dnsDevice.Text=SavedDevice(id);Account();}
   if(id=="custom" && dnsIps.Text==""){var c=ApprovedDns();dnsIps.Text=string.Join(", ",(Val(c,"servers") as System.Collections.IEnumerable??new object[0]).Cast<object>());Uri named;dnsTemplate.Text=Os.Win?S(c,"template"):Uri.TryCreate(S(c,"template"),UriKind.Absolute,out named)?named.Host:"";}
@@ -474,7 +475,7 @@ partial class Desktop {
   var own=Add(p,new StackPanel());var pair=Columns(own,2);
   f.Id=Input(Add(pair,new StackPanel()),"Profile or resolver ID",S(saved,"id"));
   f.Device=Input(Add(pair,new StackPanel()),"Device name for its logs (optional)",S(saved,"device"));f.Device.MaxLength=40;
-  Action show=()=>own.Visibility=Personal(f.Pick.Id)?Visibility.Visible:Visibility.Collapsed;
+  Action show=()=>Unveil(own,Personal(f.Pick.Id));
   f.Pick.Changed=()=>{var id=f.Pick.Id;if(Personal(id)){f.Id.Text=SavedId(id);f.Device.Text=SavedDevice(id);}show();};
   show();return f;
  }

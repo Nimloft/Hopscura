@@ -1,6 +1,9 @@
 'use strict';
 // Pure functions used by plugin.js, kept apart so they can be tested (StreamDeck/tests).
 
+// The names a profile can have, as in the engine (ProfilePattern in src/Engine/Route.cs). Single spaces between words.
+const PROFILE_NAME = /^(?=.{1,32}$)[a-z0-9_-]+( [a-z0-9_-]+)*$/i;
+
 // Region presets for the settings panel and the "countries" setting.
 const REGIONS = {
   EU: 'AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE',
@@ -49,7 +52,7 @@ function buildRequest(kind, settings = {}, extra = {}) {
   const route = {};
   const profile = String(settings.profile || '').trim();
   if (profile) {
-    if (!/^[a-z0-9_-]{1,32}$/i.test(profile)) throw new Error('Invalid profile name');
+    if (!PROFILE_NAME.test(profile)) throw new Error('Invalid profile name');
     route.profile = profile;
     settings = {};
   } else {
@@ -213,4 +216,4 @@ function dnsPress(settings, dns, held) {
   return provider === 'obscura' ? null : { mode: 'set', provider: 'obscura' };
 }
 
-module.exports = { dnsPress, parseVersion, isNewer, REGIONS, normalizeCountries, normalizeHosts, buildRequest, routesConnected, processAlive, clock, stageView, badgeText, slowLimits };
+module.exports = { PROFILE_NAME, dnsPress, parseVersion, isNewer, REGIONS, normalizeCountries, normalizeHosts, buildRequest, routesConnected, processAlive, clock, stageView, badgeText, slowLimits };

@@ -6,7 +6,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 // Two quick ways in: search (Ctrl+K) and the mini window.
 partial class Desktop {
  sealed class Hit {public string Title,About,Words="";public Action Go;public bool Last;}         // Last: after everything else, and only once something is typed
- // Ctrl+1 to Ctrl+7 open the places in the sidebar, Ctrl+Tab the next page of a place, and Esc leaves a profile's form.
+ // Ctrl+1 to Ctrl+5 open the places at the top, Ctrl+Tab the next page of a place, and Esc leaves a profile's form.
  // Tab is looked at before the page gets it. The others only when nothing on the page wanted them, such as an open list.
  bool OnKey(Key key,ModifierKeys held,bool early){
   int group=GroupOf(page);
@@ -28,10 +28,10 @@ partial class Desktop {
  // Where each setting lives, and other words people may type for it.
  static readonly string[] SettingPlaces={
   (Os.Win?"Start with Windows|6|startup boot":"Start when you sign in|6|startup boot"),"Connect when Hopscura starts|6|automatic auto launch startup boot","Close to tray|6|minimise minimize background","Look|6|appearance theme dark light text size font zoom","Show the route map|6|map",
-  "Check for updates|6|version","Show notifications|6|alerts","Obscura settings|12|post-quantum","Connection problems and extras|12|packet padding tcp tls tunnel small mtu hotel",(Os.Win?"Reach local networks behind your router|12":"Reach local networks outside the VPN|12")+"|lan local network access nas printer","WireGuard key|12|rotate daily change connection","Entry server|1|first hop relay pin choose","Only exit at servers Mullvad owns|1|owned rented hardware","Hosting companies to avoid for your exit|1|datapacket m247 provider datacentre exclude host",(Os.Win?"Official Obscura app|12|close quit hide tray subscription":"Your Obscura account|12|subscription"),"Slow connection warning|6|limit latency","Backup|13|export import restore","Diagnostics|13|bug report log","Remove Hopscura|13|uninstall delete",
+  "Check for updates|6|version","Show notifications|6|alerts","Obscura settings|12|post-quantum","Connection problems and extras|12|packet padding tcp tls tunnel small mtu hotel","Local network|5|lan printers devices sharing",(Os.Win?"Reach local networks behind your router|5":"Reach local networks outside the VPN|5")+"|lan local network access nas printer","WireGuard key|12|rotate daily change connection","Entry server|1|first hop relay pin choose","Only exit at servers Mullvad owns|1|owned rented hardware","Hosting companies to avoid for your exit|1|datapacket m247 provider datacentre exclude host",(Os.Win?"Official Obscura app|12|close quit hide tray subscription":"Your Obscura account|12|subscription"),"Slow connection warning|6|limit latency","Backup|13|export import restore","Diagnostics|13|bug report log","Remove Hopscura|13|uninstall delete",
   "Kill switch|5|block internet drop firewall protection page","Allowed entry servers|5|blocked rules firewall relay first hop country","Choose a provider|7|dns control d nextdns quad9 cloudflare adguard filter spread oblivious hide ip","DNS speed from your exit|7|benchmark","Obscura content blocking|7|ads trackers malware adult",
   GuardTitle+"|2|wifi untrusted public trust protection other networks",TrustOffTitle+"|2|home wifi trusted off automatic","Your networks|2|trusted linked wifi","Profile for a program|8|app game","Schedule|8|time timer","Change exit regularly|8|rotate rotation",SlowTitle+"|8|slow latency loss automatic switch change exit","Keyboard shortcuts|6|hotkey keys",
-  "Privacy check|9|leak ipv6 dns test","Why won't a site load?|9|website blocked","Compare three routes|9|benchmark","Speed of this exit|9|download upload mbps","Last 7 days|4|summary week","Exits by time of day|4|hours","Keep a timeline|6|events log history"};
+  "Privacy check|9|leak ipv6 dns test","Why won't a site load?|9|website blocked","Compare three routes|9|benchmark","Speed of this exit|9|download upload mbps","Timeline|10|events log route history","Last 7 days|10|summary week","Exits by time of day|10|hours","Keep a timeline|6|events log history"};
  List<Hit> Everything(){
   var all=new List<Hit>();Action<string,string,string,Action> add=(t,a,w,g)=>all.Add(new Hit{Title=t,About=a,Words=w,Go=g});
   bool on=S(state,"state")=="connected";
@@ -109,7 +109,7 @@ partial class Desktop {
   Icon(top,"\U000F03F4",Muted,16).Margin=new Thickness(4,0,12,0);
   var box=field=Named(Add(top,new TextBox{MaxLength=80,FontSize=16}),places==null?"Search Hopscura":"City, country or server");
   var rows=new StackPanel();var scroll=Add(body,new ScrollViewer{Content=rows,Margin=new Thickness(0,10,0,0),MaxHeight=372,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false});
-  Action mark=()=>{for(int i=0;i<hits.Count;i++){var row=(Border)rows.Children[i];row.Background=i==at?B("#503025"):Brushes.Transparent;if(i==at)row.BringIntoView();}};
+  Action mark=()=>{for(int i=0;i<hits.Count;i++){var row=(Border)rows.Children[i];row.Background=i==at?B("#38221A"):Brushes.Transparent;if(i==at)row.BringIntoView();}};
   Action list=()=>{
    hits=Match(all,box.Text,places==null?9:100);at=0;rows.Children.Clear();
    foreach(var hit in hits){
@@ -127,7 +127,7 @@ partial class Desktop {
    else if(e.Key==Key.Enter && hits.Count>0){e.Handled=true;pick(hits[at]);}
   };
   list();
-  return new Border{Margin=new Thickness(24),Padding=new Thickness(16),CornerRadius=new CornerRadius(14),Background=B("#242426"),BorderBrush=B("#454447"),BorderThickness=new Thickness(1),Child=body,Effect=new DropShadowEffect{BlurRadius=24,ShadowDepth=4,Opacity=.55}};
+  return new Border{Margin=new Thickness(24),Padding=new Thickness(16),CornerRadius=new CornerRadius(14),Background=B("#1B1918"),BorderBrush=B("#3A3735"),BorderThickness=new Thickness(1),Child=body,Effect=new DropShadowEffect{BlurRadius=24,ShadowDepth=4,Opacity=.55}};
  }
  bool searching;
  void Search(){ShowSearch(null);}
@@ -153,7 +153,7 @@ partial class Desktop {
  }
 
  // ---- Mini window
- Window mini;TextBlock miniName,miniInfo;Button miniGo;Ellipse miniDot;
+ Window mini;TextBlock miniName,miniInfo;Button miniGo;Border miniDot;
  void ToggleVpn(){
   if(!ready){Install();return;}
   if(busy){CancelJob();if(page==0)UpdateOverview();return;}
@@ -165,12 +165,12 @@ partial class Desktop {
   foreach(var x in new[]{"\U000F032C|Open Hopscura","\U000F01C0|Close to the tray"}){
    var b=Btn(right,"",x.StartsWith("\U000F032C")?open:close);b.Content=Glyph(x.Split('|')[0]);b.ToolTip=x.Split('|')[1];Named(b,x.Split('|')[1]);b.Padding=new Thickness(9,8,9,8);b.MinHeight=34;b.Background=Brushes.Transparent;b.Margin=new Thickness(0);
   }
-  miniDot=Add(row,new Ellipse{Width=11,Height=11,Margin=new Thickness(4,0,14,0),VerticalAlignment=VerticalAlignment.Center});
+  miniDot=Add(row,new Border{Width=20,Height=5,CornerRadius=new CornerRadius(3),Margin=new Thickness(4,0,14,0),VerticalAlignment=VerticalAlignment.Center});
   var words=Add(row,new StackPanel{VerticalAlignment=VerticalAlignment.Center});
   miniName=Text(words,"",15,White,true);miniInfo=Text(words,"",12,Muted);
   foreach(var t in new[]{miniName,miniInfo}){t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;}
   UpdateMini();
-  return new Border{Margin=new Thickness(12),Padding=new Thickness(14,11,8,11),CornerRadius=new CornerRadius(12),Background=B("#202022"),BorderBrush=B("#454447"),BorderThickness=new Thickness(1),Child=row,Effect=new DropShadowEffect{BlurRadius=12,ShadowDepth=2,Opacity=.45}};
+  return new Border{Margin=new Thickness(12),Padding=new Thickness(14,11,8,11),CornerRadius=new CornerRadius(12),Background=B("#141211"),BorderBrush=B("#3A3735"),BorderThickness=new Thickness(1),Child=row,Effect=new DropShadowEffect{BlurRadius=12,ShadowDepth=2,Opacity=.45}};
  }
  static TextBlock Glyph(string glyph){var t=new TextBlock{Text=glyph,FontSize=14,FontFamily=Glyphs};t.Foreground=B(Muted);return t;}
  void UpdateMini(){
@@ -179,7 +179,8 @@ partial class Desktop {
   miniName.Text=!ready && !preview?(SetupState):working?StageText():Held?"Internet blocked":on?S(state,"city"):Paused?"VPN is paused":S(state,"state")=="disconnected"?"VPN is off":S(state,"state")=="connecting"?"Connecting…":"Checking…";
   miniInfo.Text=!ready && !preview?(Outdated?"This version needs it":"Approve the background helper"):working?"Working":Held?"Kill switch is on":Paused?PauseEnds():!on?Shown(LastProfile()):(slow?(S(state,"reason")=="loss"?"LOSS  ·  ":"SLOW  ·  "):"")+(Latency(state)==""?"":Latency(state)+"  ·  ")+"via "+S(state,"relayCity",S(state,"relay"));
   miniName.ToolTip=miniName.Text;miniInfo.Foreground=B(slow || Held?Amber:Muted);
-  miniDot.Fill=B(!ready && !preview?"#7C787A":Held || slow?Amber:on?Good:"#7C787A");
+  miniDot.Background=B(!ready && !preview?"#8A847C":Held || slow?Amber:on?"#FF6A33":"#45413D");
+  miniGo.Background=B(!busy && !VpnActive?"#FF6A33":"#211F1E");miniGo.Foreground=B(!busy && !VpnActive?"#171310":White);
   miniGo.Content=!ready && !preview?(Outdated?"Update":"Set up"):busy?"Cancel":VpnActive?"Disconnect":"Connect";
   miniGo.IsEnabled=busy?Stoppable:!installing;
  }

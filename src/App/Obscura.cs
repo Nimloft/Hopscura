@@ -37,8 +37,8 @@ partial class Desktop {
   obscuraReconnect=Btn(line,"Reconnect to apply",Reconnect,true);              // Only there while something waits for it.
   obscuraReconnect.ToolTip="Drops the VPN for a few seconds and connects to the same place again.";
 
-  var extras=ObscuraRows.Skip(1).Where(r=>!Os.Win || r[0]!="autoConnect").ToArray();
-  obscuraExtras=Group(content,ExtrasTitle,()=>{var now=ObscuraNow;var on=extras.Where(r=>Yes(now,r[0])).Select(r=>r[0]=="lan"?"Local networks":r[1]).ToArray();return now.Count==0?"":on.Length==0?"All off":"On: "+string.Join(", ",on);});
+  var extras=ObscuraRows.Skip(1).Where(r=>r[0]!="lan" && (!Os.Win || r[0]!="autoConnect")).ToArray();
+  obscuraExtras=Group(content,ExtrasTitle,()=>{var now=ObscuraNow;var on=extras.Where(r=>Yes(now,r[0])).Select(r=>r[1]).ToArray();return now.Count==0?"":on.Length==0?"All off":"On: "+string.Join(", ",on);});
   foreach(var row in extras)ObscuraRow(obscuraExtras.Body,row);
 
   var keys=Box(content);
@@ -75,16 +75,20 @@ partial class Desktop {
  }
  static readonly string[] KeyTimes={"","daily","connect"},KeyNames={"Every 30 days, by Obscura","Once a day","Every time Hopscura connects"};
  void Reconnect(){Send(new Map{{"action","obscura"},{"name","reconnect"}});lastAction="reconnect";Note("Reconnecting…");}
- void UpdateObscura(){
-  var now=ObscuraNow;bool idle=(ready && !busy && !installing) || preview,on=S(state,"state")=="connected";
-  if(!on)obscuraWaiting.Clear();bool changed=obscuraWaiting.Count>0;                                  // The next connection uses the change.
-  obscuraSync=true;
+ // The switches, here and under the local network, as the monitor read them.
+ void SyncObscura(){
+  var now=ObscuraNow;bool idle=(ready && !busy && !installing) || preview;obscuraSync=true;
   foreach(var b in obscuraBoxes){
    bool known=now.ContainsKey(b.Key);
    if(known && Now>obscuraHeld)b.Value.IsChecked=Yes(now,b.Key);
    b.Value.IsEnabled=known && idle;
   }
-  obscuraSync=false;obscuraExtras.Update();
+  obscuraSync=false;
+ }
+ void UpdateObscura(){
+  var now=ObscuraNow;bool idle=(ready && !busy && !installing) || preview,on=S(state,"state")=="connected";
+  if(!on)obscuraWaiting.Clear();bool changed=obscuraWaiting.Count>0;                                  // The next connection uses the change.
+  SyncObscura();obscuraExtras.Update();
   obscuraNote.Text=now.Count==0?"Waiting for the background monitor…":changed?"This connection does not use your changes yet.":"";
   obscuraNote.Foreground=B(now.Count==0?Muted:Amber);
   obscuraNote.Visibility=obscuraNote.Text==""?Visibility.Collapsed:Visibility.Visible;

@@ -25,10 +25,10 @@ sealed class FlagMark : Drawn {
   {"UA","h 0057B7 FFD700"},{"US","h B22234 FFFFFF B22234 FFFFFF B22234 FFFFFF B22234 FFFFFF B22234 FFFFFF B22234 FFFFFF B22234;r 3C3B6E 0 0 .42 .54"},{"VN","h DA251D;s FFFF00 .5 .5 .32"},{"ZA","h E03C31 FFFFFF*.3 007749 FFFFFF*.3 001489;t FFB81C .5;t 000000 .38"}};
  public static bool Has(string code){return Known.ContainsKey(code);}
  public static IEnumerable<string> Codes {get{return Known.Keys;}}
- string text="";
- public string Text {get{return text;}set{if(value==text)return;text=value;AutomationProperties.SetName(this,Desktop.LandOf(text));ToolTip=Desktop.LandOf(text);InvalidateVisual();}}
- public FlagMark(double width){Width=width;Height=Math.Round(width*2/3);}
- public object ToolTip {set{Avalonia.Controls.ToolTip.SetTip(this,value);}}
+ string code="";
+ // Nothing to show leaves no gap.
+ public string Code {get{return code;}set{value=(value??"").ToUpperInvariant();IsVisible=value.Length==2;if(value==code)return;code=value;InvalidateVisual();}}
+ public FlagMark(double width){Width=width;Height=Math.Round(width*2/3);IsVisible=IsHitTestVisible=false;VerticalAlignment=VerticalAlignment.Center;}
  // The flag's own colours, the same in the light theme.
  static readonly Dictionary<string,Brush> paints=new Dictionary<string,Brush>();
  static Brush Paint(string hex){Brush b;if(!paints.TryGetValue(hex,out b))paints[hex]=b=(SolidColorBrush)new BrushConverter().ConvertFromString("#"+hex);return b;}
@@ -37,12 +37,13 @@ sealed class FlagMark : Drawn {
   var shape=new StreamGeometry();using(var g=shape.Open()){g.BeginFigure(at[0],true,true);foreach(var p in at.Skip(1))g.LineTo(p,true,true);}
   dc.DrawGeometry(color,null,shape);
  }
- protected override void OnRender(DrawingContext dc){
-  double w=ActualWidth,h=ActualHeight;if(w<8 || h<6)return;
-  string spec;var box=new Rect(0,0,w,h);bool known=Known.TryGetValue(text,out spec);
-  if(!known)dc.DrawRoundedRectangle(Desktop.B("#373031"),null,box,4,4);
+ protected override void OnRender(DrawingContext dc){if(ActualWidth>=8 && code.Length==2)Draw(dc,code,ActualWidth,ActualHeight,3);}
+ // From the top left corner. The map has square ones.
+ public static void Draw(DrawingContext dc,string code,double w,double h,double round){
+  string spec;var box=new Rect(0,0,w,h);bool known=Known.TryGetValue(code,out spec);
+  if(!known)dc.DrawRoundedRectangle(Desktop.B("#2A2826"),null,box,round,round);
   else{
-   dc.PushClip(new RectangleGeometry(box,4,4));
+   dc.PushClip(new RectangleGeometry(box,round,round));
    foreach(var part in spec.Split(';')){
     var a=part.Split(' ');
     if(a[0]=="h" || a[0]=="v"){
@@ -63,16 +64,9 @@ sealed class FlagMark : Drawn {
    dc.Pop();
   }
   if(!known){
-   var letters=new FormattedText(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,Os.Win?new Typeface("Segoe UI",FontStyle.Normal,FontWeight.Bold):new Typeface("fonts:Inter#Inter",FontStyle.Normal,FontWeight.Bold),h*.56,Desktop.B("#F8F7F6"));
+   var letters=new FormattedText(code,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface("fonts:Hopscura#Barlow",FontStyle.Normal,FontWeight.SemiBold),h*.7,Desktop.B("#F5F1EA"));
    dc.DrawText(letters,new Point((w-letters.Width)/2,(h-letters.Height)/2));
   }
-  dc.DrawRoundedRectangle(null,new Pen(Desktop.B("#454447"),1),new Rect(.5,.5,w-1,h-1),4,4);
+  dc.DrawRoundedRectangle(null,new Pen(Desktop.B("#45413D"),1),new Rect(.5,.5,w-1,h-1),round,round);
  }
-}
-partial class Desktop {internal static string LandOf(string code){return code.Length==2?CountryName(code):"";}}
-// The dashed line of the route, on the panel of Overview.
-sealed class Wire : Drawn {
- Brush ink;
- public void Show(Brush color){if(ReferenceEquals(color,ink))return;ink=color;InvalidateVisual();}
- protected override void OnRender(DrawingContext dc){if(ink!=null)for(double x=0;x+6<=ActualWidth;x+=10)dc.DrawRectangle(ink,null,new Rect(x,0,6,ActualHeight));}
 }

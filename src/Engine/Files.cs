@@ -75,10 +75,12 @@ public sealed class Values {
  public readonly string Folder;
  // Windows keeps these names for devices, also with an extension. A file with one is lost, at least on Windows 10.
  public static bool Reserved(string name){return Regex.IsMatch(name??"",@"\A(con|prn|aux|nul|com[0-9]|lpt[0-9])\z",RegexOptions.IgnoreCase);}
+ // A setting, or a profile under the name its user gave it.
+ public const string Form=@"\A(?=.{1,64}\z)[A-Za-z0-9_-]+( [A-Za-z0-9_-]+)*\z";
  public Values(string folder){Folder=folder;}
  public Action<string> Saving;                          // The tests listen here.
  string FileOf(string name){
-  if(!Regex.IsMatch(name??"",@"\A[A-Za-z0-9_-]{1,64}\z"))throw new Exception("Not a setting: '"+name+"'.");
+  if(!Regex.IsMatch(name??"",Form))throw new Exception("Not a setting: '"+name+"'.");
   return Found().FirstOrDefault(f=>Path.GetFileNameWithoutExtension(f).Equals(name,StringComparison.OrdinalIgnoreCase))??Path.Combine(Folder,name+".json");
  }
  IEnumerable<string> Found(){return Directory.Exists(Folder)?Directory.EnumerateFiles(Folder,"*.json"):new string[0];}
@@ -107,7 +109,7 @@ public static class Import {
  public static void Copy(Dictionary<string,string> old,Values settings,Values profiles){
   foreach(var x in old){
    bool profile=x.Key.StartsWith("profiles/");string name=profile?x.Key.Substring(9):x.Key;var to=profile?profiles:settings;
-   if(!Regex.IsMatch(name,profile?@"\A[A-Za-z0-9_-]{1,32}\z":@"\A[A-Za-z0-9_-]{1,64}\z") || profile && Js.Object(x.Value)==null || to.Has(name))continue;
+   if(!Regex.IsMatch(name,profile?Engine.ProfilePattern:@"\A[A-Za-z0-9_-]{1,64}\z") || profile && Js.Object(x.Value)==null || to.Has(name))continue;
    to.Set(name,x.Value);
   }
  }

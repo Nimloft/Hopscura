@@ -244,6 +244,10 @@ test('buildRequest: only servers Mullvad owns', () => {
   assert.equal('ownedOnly' in L.buildRequest('connect', { ownedOnly: false }), false);
   assert.equal('ownedOnly' in L.buildRequest('connect', { ownedOnly: true, profile: 'Work' }), false);
 });
+test('buildRequest: profile names', () => {
+  for (const good of ['Max Privacy', 'Max-privacy', 'a b c', 'x'.repeat(32)]) assert.equal(L.buildRequest('connect', { profile: ' ' + good + ' ' }).profile, good);
+  for (const bad of ['Max  Privacy', '../evil', 'a.b', 'a\tb', 'x'.repeat(33)]) assert.throws(() => L.buildRequest('connect', { profile: bad }), /Invalid profile name/);
+});
 test('stageView: going back to the earlier connection', () => {
   const v = L.stageView({ kind: 'connect', phase: 'run', status: { stage: 'connecting', back: true } }, 5000);
   assert.equal(v.label, 'GOING BACK');

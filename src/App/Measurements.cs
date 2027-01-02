@@ -107,13 +107,10 @@ partial class Desktop {
  }
  static string Rate(Map m,string k,bool unit){return m==null || Val(m,k)==null?"—":S(m,k)+(unit?" Mbps":"");}
  static string Ms(Map m,string k){return Val(m,k)==null?"—":S(m,k)+" ms";}
- void History(){
-  LoadPlaces();weekHost=Add(content,new StackPanel());weekLook=hourLook=reachLook=null;latencyBars=null;
-  if(RouteData().Count==0){
-   Empty(content,"\U000F0270","No route history yet",("Keep the app open")+" while connected. The monitor samples your route every 20 seconds.");
-   UpdateHistory();return;
-  }
-  var box=Box(content);
+ // Without samples there are only the lines of the chart, and what will be on it.
+ bool historyEmpty;Grid chartPlot,chartScale;Cells chartBars;const double LeastChart=92,MostChart=240;
+ void LatencyCard(){
+  latencyBars=null;var box=Box(content);
   historyTitle=Text(box,"",17,White,true);
   Gap(box,15);
   var metrics=Columns(box,3);
@@ -121,28 +118,42 @@ partial class Desktop {
   Hint(box,"Through the VPN, checked every 20 seconds. Amber marks a failed check.");
   historyOver=Text(box,"",13,Muted);
   // The scale on the left, with a line at its top, its middle and nothing.
-  var area=Add(box,new DockPanel{Margin=new Thickness(0,18,0,10)});var scale=Add(area,new Grid{Width=54,Height=92});DockPanel.SetDock(scale,Dock.Left);
+  var area=Add(box,new DockPanel{Margin=new Thickness(0,18,0,10)});var scale=Add(area,new Grid{Width=54,Height=LeastChart});DockPanel.SetDock(scale,Dock.Left);
   scaleTop=Text(scale,"",12,Muted);scaleHalf=Text(scale,"",12,Muted);var zero=Text(scale,"0",12,Muted);
   scaleTop.VerticalAlignment=VerticalAlignment.Top;scaleTop.Margin=new Thickness(0,-8,0,0);scaleHalf.VerticalAlignment=VerticalAlignment.Center;zero.VerticalAlignment=VerticalAlignment.Bottom;zero.Margin=new Thickness(0,0,0,-8);
-  var plot=Add(area,new Grid{Height=92});foreach(var at in new[]{VerticalAlignment.Top,VerticalAlignment.Center,VerticalAlignment.Bottom})Add(plot,new Border{Height=1,Background=B("#333335"),VerticalAlignment=at});
-  var chart=Columns(plot,60);chart.Gap=0;chart.Height=92;
+  var plot=Add(area,new Grid{Height=LeastChart});foreach(var at in new[]{VerticalAlignment.Top,VerticalAlignment.Center,VerticalAlignment.Bottom})Add(plot,new Border{Height=1,Background=B("#2A2826"),VerticalAlignment=at});
+  var chart=Columns(plot,60);chart.Gap=0;chart.Height=LeastChart;chartPlot=plot;chartScale=scale;chartBars=chart;box.LayoutUpdated+=(o,e)=>FillChart();
   latencyBars=Enumerable.Range(0,60).Select(i=>Add(chart,new Border{VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(1,0,1,0),CornerRadius=new CornerRadius(2)})).ToArray();
   var axis=Add(box,new DockPanel{Margin=new Thickness(54,0,0,0)});
   var latest=Mono(axis,"Latest",Muted,12);DockPanel.SetDock(latest,Dock.Right);
   historyFrom=Mono(axis,"",Muted,12);
-  HourCard();
-  var table=Group(content,"Route reliability",()=>"Every route, with its failed checks").Body;
+ }
+ // The chart has the room that the rest of the page leaves.
+ void FillChart(){
+  if(page!=ActivityPage || historyEmpty || latencyBars==null)return;
+  double rest=content.DesiredSize.Height-chartPlot.Height,high=Math.Max(LeastChart,Math.Min(MostChart,Math.Floor(Find<ScrollViewer>("Scroll").Viewport.Height-15-rest)));
+  if(rest<=0 || Math.Abs(chartPlot.Height-high)<1)return;
+  chartPlot.Height=chartScale.Height=chartBars.Height=high;foreach(var b in latencyBars)BarHeight(b);
+ }
+ // Its part of the chart is in the tag. A failed check is a low mark.
+ void BarHeight(Border bar){if(bar.Tag is double part)bar.Height=part>0?Math.Max(4,chartPlot.Height*part):6;}
+ void RouteCards(){
+  // Beside each other until one is open, which needs the width.
+  var sides=Pair(content,12);var hours=HourCard(sides);var routes=Group(sides,"Route reliability",()=>"Every route, with its failed checks");
+  sides.Whole=c=>hours.Shown || routes.Shown;hours.Changed=routes.Changed=()=>sides.InvalidateMeasure();var table=routes.Body;
   Hint(table,"Up to 720 samples on this PC. Failed counts checks that got no answer.");Gap(table);
   Header(table,new[]{"Countries","Entry → exit","Average","Samples","Failed"});
   reachRows=Add(table,new StackPanel());
-  Btn(Line(content),"Clear route data",()=>{if(Ask("Clear all route data? This removes route samples, measurements, daily summaries, exit times and entry server times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours","EntryTimings"})Save(k,new object[0]);File.Delete(F("routes.ndjson"));Open(4);}});
-  UpdateHistory();
+ }
+ void ClearRoutes(){
+  if(Ask("Clear all route data? This removes route samples, measurements, daily summaries, exit times and entry server times. It cannot be undone.","Clear data",true)){foreach(var k in new[]{"RouteSamples","Benchmarks","Days","ExitHours","EntryTimings"})Save(k,new object[0]);File.Delete(F("routes.ndjson"));Open(ActivityPage);}
  }
  void UpdateHistory(){
   historyTime=Num(state,"sampleAt");
   string days=Value("Days");if(days!=weekLook){weekLook=days;weekHost.Children.Clear();WeekCard(weekHost);}
   var data=RouteData();
-  if(data.Count==0 || latencyBars==null){if(data.Count>0 || latencyBars!=null)Open(4);return;}
+  if((data.Count==0)!=historyEmpty){Open(ActivityPage);return;}
+  if(historyEmpty){historyTitle.Text="Latency";historyOver.Text="Nothing measured yet. Keep the app open while connected.";foreach(var f in latencyFacts)f.Text="—";return;}
   string over=S(state,"state")=="connected"?S(state,"transport"):"";historyOver.Text=over==""?"":"Connected over "+over+(Num(state,"port")>0?", port "+Num(state,"port"):"")+".";historyOver.Visibility=over==""?Visibility.Collapsed:Visibility.Visible;
   var last=data.Take(60).ToList();
   var points=last.Where(x=>Val(x,"ms")!=null).Select(x=>Num(x,"ms")).ToArray();
@@ -156,7 +167,7 @@ partial class Desktop {
    var bar=latencyBars[59-i];bar.Visibility=i<last.Count?Visibility.Visible:Visibility.Hidden;
    if(i>=last.Count)continue;
    var x=last[i];long ms=Num(x,"ms");
-   bar.Background=B(ms>0?Accent:Amber);bar.Height=ms>0?Math.Max(4,92*ms/max):6;bar.ToolTip=RouteName(x,exits,entries)+" · "+(ms>0?Ms(x,"ms"):"Failed")+"\n"+Stamp(x,"time");
+   bar.Background=B(ms>0?Accent:Amber);bar.Tag=ms>0?ms/max:0.0;BarHeight(bar);bar.ToolTip=RouteName(x,exits,entries)+" · "+(ms>0?Ms(x,"ms"):"Failed")+"\n"+Stamp(x,"time");
   }
   historyFrom.Text=Stamp(last[last.Count-1],"time");
   FillHours();

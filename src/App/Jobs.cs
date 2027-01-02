@@ -18,8 +18,13 @@ partial class Desktop {
  const string Releases="Nimloft/Hopscura/releases/latest";
  long nextUpdateCheck;
  static string NewerRelease(string json,Version current){var r=Hopscura.Release.Of(json,current,Os.Win);return r==null?null:r.Version;}
- void CheckForUpdate(){
-  if(preview || Value("CheckUpdates")=="0" || Now<nextUpdateCheck)return;
+ // What the last check said, for Settings. A check that someone asks for also runs while the daily one is off.
+ string updateSays="";bool checkingUpdate;
+ void CheckNow1(){if(checkingUpdate)return;nextUpdateCheck=0;CheckForUpdate(true);}
+ void UpdateSaid(string says){updateSays=says;if(page==6)ShowUpdateSays();}
+ void CheckForUpdate(bool asked=false){
+  if(!asked && (preview || Value("CheckUpdates")=="0" || Now<nextUpdateCheck))return;
+  if(checkingUpdate)return;checkingUpdate=true;if(asked)UpdateSaid("Checking…");
   nextUpdateCheck=Now+3600000;                           // Without an answer, ask again in an hour.
   var current=Assembly.GetExecutingAssembly().GetName().Version;
   Task.Run(()=>{
@@ -31,12 +36,13 @@ partial class Desktop {
      found=Hopscura.Release.Of(web.DownloadString("https://api.github.com/repos/"+Releases),current,Os.Win);answered=true;
     }
    }catch{}
-   if(!answered)return;
-   window.Dispatcher.BeginInvoke(new Action(()=>{
-    nextUpdateCheck=Now+86400000;if(found==null)return;
-    Offer1(found);
-   }));
+   window.Dispatcher.BeginInvoke(new Action(()=>Checked1(found,answered,asked)));
   });
+ }
+ void Checked1(Hopscura.Release found,bool answered,bool asked){
+  checkingUpdate=false;if(!answered){if(asked)UpdateSaid("GitHub did not answer. Try again later.");return;}
+  nextUpdateCheck=Now+86400000;if(found!=null)Offer1(found);
+  UpdateSaid(found==null?"Up to date. Checked at "+DateTime.Now.ToString("HH:mm")+".":"Version "+found.Version+" is out. Get it at the top right.");
  }
  // One Windows prompt. Throws when the user declines it. "done" gets true when the script succeeded.
  // Before a question too, so nobody answers one for nothing.
