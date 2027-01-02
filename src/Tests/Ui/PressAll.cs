@@ -84,6 +84,10 @@ partial class Desktop {
  void Plain(){if(zoom!=1){zoom=1;Scale(Find<Grid>("Root"));}}
  // Closing the window while it is maximised or minimised keeps the size it goes back to.
  void Place(Action<bool,string> want){
+  // Two screens, the second one higher up and at 150%. Places are in pixels, sizes are not.
+  var two=new[]{(new PixelRect(0,0,2560,1440),1.0),(new PixelRect(2560,-348,1440,2560),1.5)};Func<string,string> at=x=>{var n=Spot(x,two,920,720);return n==null?"none":string.Join(",",n);};
+  foreach(var (saved,opens) in new[]{("500,260,1224,852,0","500,260,1224,852,0"),("2700,300,920,800,0","2700,300,920,800,0"),("2700,-300,1900,800,1","2700,-300,960,800,1"),("-900,100,1200,800,0","-900,100,1200,800,0"),
+   ("500,-300,1200,800,0","none"),("500,1500,1200,800,0","none"),("3900,100,920,800,0","none"),("-1150,100,1200,800,0","none"),("9000,100,1200,800,0","none"),("0,0,1200","none")})want(at(saved)==opens,"A window saved at "+saved+" opens at "+at(saved)+", not "+opens);
   var was=window;const string spot="120,90,900,640,";
   foreach(var c in new[]{new{Start="0",To=WindowState.Maximized,End="1"},new{Start="1",To=WindowState.Maximized,End="1"},new{Start="0",To=WindowState.Minimized,End="0"},new{Start="0",To=WindowState.Normal,End="0"}}){
    Save("WindowSpot",spot+c.Start);window=new Window{Opacity=0,ShowInTaskbar=false,ShowActivated=false,WindowStyle=WindowStyle.None};
@@ -91,6 +95,8 @@ partial class Desktop {
     PlaceWindow();window.Show();Pump();window.WindowState=c.To;Pump();KeepPlace();
     var a=Value("WindowSpot").Trim('"').Split(',').Select(int.Parse).ToArray();var b=(spot+c.End).Split(',').Select(int.Parse).ToArray();
     want(a.Zip(b,(x,y)=>Math.Abs(x-y)).All(d=>d<=2),"The window's place is lost: "+spot+c.Start+", then "+c.To+", was saved as "+string.Join(",",a));
+    // Ending the app tells a window that has closed already to close again. It no longer knows where it was.
+    string kept=Value("WindowSpot");window.Close();Pump();KeepPlace();want(Value("WindowSpot")==kept,"The window's place is lost after closing: "+kept+" became "+Value("WindowSpot"));
    }finally{window.Close();window=was;}
   }
  }

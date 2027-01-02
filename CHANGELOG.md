@@ -1,5 +1,27 @@
 # Release notes
 
+## Hopscura 1.8.1
+
+Hopscura opens where you left it. Faults in 1.8.0 are fixed, and Overview is clearer. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.
+
+### Fixed
+
+- **The window opens where it last was,** at the same size, also on a second screen with another scale. It always opened at the top left. The first time after updating it still does.
+- **A profile with Obscura DNS** could leave you without working lookups when another DNS provider was in use.
+- **Schedules** that are due together run in order of time, and one that waits for Obscura no longer holds up the others.
+- **Changing exit every few hours** stays in the city you chose yourself.
+- **My settings** is used when Hopscura connects by itself and there is no last profile, such as after bringing a backup to a new computer.
+- **Custom DNS servers** that were never filled in can no longer be saved in a schedule or profile.
+- **Dates** are in English, whatever language Windows is in.
+
+### Clearer
+
+- **The route on the map** is broken while the kill switch blocks the internet.
+- **VPN is off** is dimmer than **VPN is on**, and the profile that **Connect** will use has an outline.
+- **Pause** is in the bar at the bottom of every page, and says **Pause options** during a pause.
+- **The latency graph** is cream, so a failed check stands out.
+- **The Stream Deck keys** have the colours of the app, and the logo has its orange and black.
+
 ## Hopscura 1.8.0
 
 A new look in black and orange. Pause the VPN for a while, choose a city or server, sign in to hotel Wi-Fi, and let Hopscura move away from a slow exit. Faults in 1.7.0 are fixed too. If you use the Stream Deck plugin, update it too, and install the new helper when Hopscura asks.

@@ -4,8 +4,8 @@
   <LangVersion>14</LangVersion>
   <Nullable>disable</Nullable>
   <ImplicitUsings>disable</ImplicitUsings>
-  <Version>1.8.0</Version>
-  <InformationalVersion>1.8.0</InformationalVersion>
+  <Version>1.8.1</Version>
+  <InformationalVersion>1.8.1</InformationalVersion>
   <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   <Product>Hopscura</Product>
   <Company>Nimloft</Company>

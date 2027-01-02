@@ -33,7 +33,7 @@ The app has no installer and runs from whichever folder you extract it to. It ad
 Hopscura isn’t code-signed yet, so Windows SmartScreen may say it doesn’t recognise the app. Download it only from this repository or [nimloft.com/downloads](https://nimloft.com/downloads). To check that the file hasn’t changed, compare its SHA-256 fingerprint with the one next to the file on the [release page](https://github.com/Nimloft/Hopscura/releases/latest):
 
 ```bat
-certutil -hashfile Hopscura-1.8.0-Windows-x64.zip SHA256
+certutil -hashfile Hopscura-1.8.1-Windows-x64.zip SHA256
 ```
 
 If they match, choose **More info → Run anyway**.

@@ -74,19 +74,30 @@ partial class Desktop {
  }
 
  // ---- Where the window was: left, top, width, height and whether it was maximised
- static int[] Spot(string text,Rect screens,double minWidth,double minHeight){
+ // The place is in pixels and the size in the app's own units, because each screen has its own scale.
+ (PixelRect Area,double Scale)[] AllScreens(){return window.Screens.All.Select(s=>(s.Bounds,s.Scaling)).ToArray();}
+ // The screen with most of the top of a window at that place. None if it cannot be reached there, such as when a screen was unplugged.
+ static int ScreenAt((PixelRect Area,double Scale)[] screens,int x,int y,double wide){
+  int best=-1;double most=199;
+  for(int i=0;i<screens.Length;i++){
+   var a=screens[i].Area;double part=Math.Min(a.Right,x+wide*screens[i].Scale)-Math.Max(a.X,x);
+   if(part>most && y>=a.Y-10 && y<=a.Bottom-80){best=i;most=part;}
+  }
+  return best;
+ }
+ static int[] Spot(string text,(PixelRect Area,double Scale)[] screens,double minWidth,double minHeight){
   var n=new int[5];var p=text.Trim('"').Split(',');
   if(p.Length!=5)return null;
   for(int i=0;i<5;i++)if(!int.TryParse(p[i],out n[i]))return null;
-  n[2]=(int)Math.Min(screens.Width,Math.Max(minWidth,n[2]));n[3]=(int)Math.Min(screens.Height,Math.Max(minHeight,n[3]));
-  // A screen may have been unplugged. Enough of the title bar must be in reach.
-  return n[0]+n[2]<screens.Left+200 || n[0]>screens.Right-200 || n[1]<screens.Top-10 || n[1]>screens.Bottom-80?null:n;
+  int at=ScreenAt(screens,n[0],n[1],Math.Max(minWidth,n[2]));if(at<0)return null;
+  n[2]=(int)Math.Min(screens[at].Area.Width/screens[at].Scale,Math.Max(minWidth,n[2]));n[3]=(int)Math.Min(screens[at].Area.Height/screens[at].Scale,Math.Max(minHeight,n[3]));
+  return n;
  }
  void PlaceWindow(){
-  var n=Spot(Value("WindowSpot"),new Rect(SystemParameters.VirtualScreenLeft,SystemParameters.VirtualScreenTop,SystemParameters.VirtualScreenWidth,SystemParameters.VirtualScreenHeight),window.MinWidth,window.MinHeight);
+  var n=Spot(Value("WindowSpot"),AllScreens(),window.MinWidth,window.MinHeight);
   // The usual size may be more than a small screen has.
   if(n==null){var room=SystemParameters.WorkArea;window.Width=Math.Min(window.Width,room.Width);window.Height=Math.Min(window.Height,room.Height-30);return;}
-  window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=n[0];window.Top=n[1];window.Width=n[2];window.Height=n[3];window.RestoreBounds=new Rect(n[0],n[1],n[2],n[3]);
+  window.WindowStartupLocation=WindowStartupLocation.Manual;window.Position=new PixelPoint(n[0],n[1]);window.Width=n[2];window.Height=n[3];window.RestoreBounds=new Rect(n[0],n[1],n[2],n[3]);
   if(n[4]==1)window.WindowState=WindowState.Maximized;
  }
  void KeepPlace(){

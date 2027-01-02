@@ -189,13 +189,12 @@ partial class Desktop {
   if(mini==null){
    mini=Plain(424);mini.Topmost=true;
    var card=MiniCard(Restore,()=>mini.Hide());mini.Content=card;Scale(card);
-   card.MouseLeftButtonDown+=(o,e)=>{mini.DragMove();Save("MiniSpot",(int)mini.Left+","+(int)mini.Top);};
+   card.MouseLeftButtonDown+=(o,e)=>{mini.DragMove();Save("MiniSpot",mini.Position.X+","+mini.Position.Y);};
    var shown=mini;shown.Closing+=(o,e)=>{if(!exiting && mini==shown){e.Cancel=true;shown.Hide();}};
    mini.WindowStartupLocation=WindowStartupLocation.Manual;
    var room=SystemParameters.WorkArea;int x,y;var p=Value("MiniSpot").Trim('"').Split(',');
-   bool kept=p.Length==2 && int.TryParse(p[0],out x) && int.TryParse(p[1],out y) && x>=SystemParameters.VirtualScreenLeft-20 && y>=SystemParameters.VirtualScreenTop-20
-    && x+200<SystemParameters.VirtualScreenLeft+SystemParameters.VirtualScreenWidth && y+60<SystemParameters.VirtualScreenTop+SystemParameters.VirtualScreenHeight;
-   mini.Left=kept?int.Parse(p[0]):room.Right-mini.Width-8;mini.Top=kept?int.Parse(p[1]):room.Bottom-104*zoom;
+   bool kept=p.Length==2 && int.TryParse(p[0],out x) && int.TryParse(p[1],out y) && ScreenAt(AllScreens(),x,y,mini.Width)>=0;
+   if(kept)mini.Position=new PixelPoint(int.Parse(p[0]),int.Parse(p[1]));else{mini.Left=room.Right-mini.Width-8;mini.Top=room.Bottom-104*zoom;}
   }
   UpdateMini();mini.Show();window.Hide();
  }

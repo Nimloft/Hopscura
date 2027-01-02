@@ -35,17 +35,9 @@ public static class VisualTreeHelper {
 
 public static class SystemParameters {
  public static bool ClientAreaAnimation=true,HighContrast=false;
- static PixelRect Screens(bool work){
-  var w=PlainWindow.Main;if(w==null || w.Screens.All.Count==0)return new PixelRect(0,0,1920,1080);
-  if(work){var s=w.Screens.Primary??w.Screens.All[0];return s.WorkingArea;}
-  return w.Screens.All.Select(s=>s.Bounds).Aggregate((a,b)=>a.Union(b));
- }
+ static PixelRect Work(){var w=PlainWindow.Main;return w==null || w.Screens.All.Count==0?new PixelRect(0,0,1920,1080):(w.Screens.Primary??w.Screens.All[0]).WorkingArea;}
  static Rect Logical(PixelRect r){double by=PlainWindow.Main==null?1:PlainWindow.Main.DesktopScaling;return new Rect(r.X/by,r.Y/by,r.Width/by,r.Height/by);}
- public static Rect WorkArea {get{return Logical(Screens(true));}}
- public static double VirtualScreenLeft {get{return Logical(Screens(false)).X;}}
- public static double VirtualScreenTop {get{return Logical(Screens(false)).Y;}}
- public static double VirtualScreenWidth {get{return Logical(Screens(false)).Width;}}
- public static double VirtualScreenHeight {get{return Logical(Screens(false)).Height;}}
+ public static Rect WorkArea {get{return Logical(Work());}}
 }
 
 // ---- Events. "x.MouseEnter+=handler" reads the hook, adds the handler and writes the hook back, which does nothing.
@@ -188,8 +180,9 @@ public class PlainWindow:Avalonia.Controls.Window {
  public double Left {get{return Position.X/DesktopScaling;}set{Position=new PixelPoint((int)(value*DesktopScaling),Position.Y);}}
  public double Top {get{return Position.Y/DesktopScaling;}set{Position=new PixelPoint(Position.X,(int)(value*DesktopScaling));}}
  // Avalonia only tells where the window is now, also while it is maximised or minimised. So the last normal place is remembered.
- Rect normal;Rect Here {get{return new Rect(Left,Top,Bounds.Width,Bounds.Height);}}
- public Rect RestoreBounds {get{return WindowState==WindowState.Normal || normal.IsEmpty?Here:normal;}set{normal=value;}}
+ // The place is in pixels and the size is not. A window that is closed or hidden gives no place, or 0,0.
+ Rect normal;Rect Here {get{return new Rect(Position.X,Position.Y,Bounds.Width,Bounds.Height);}}
+ public Rect RestoreBounds {get{if(IsVisible && WindowState==WindowState.Normal && TryGetPlatformHandle()!=null)normal=Here;return normal;}set{normal=value;}}
  // A little later: the size changes before the window says that it is maximised.
  void Moved(){Dispatcher.UIThread.Post(()=>{if(IsVisible && WindowState==WindowState.Normal)normal=Here;},DispatcherPriority.Background);}
  public Hook<EventArgs> StateChanged {get{return Extras.Changed(this,WindowStateProperty);}set{}}

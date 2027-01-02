@@ -166,6 +166,8 @@ static class Live {
   finally{Restore();}
   Console.WriteLine("\n"+passed+" passed, "+failed+" failed");return failed>0?1:0;
  }
+ // A profile for one country.
+ static void Away(string name,string land,string more=""){Profiles.Set(name,"{\"where\":\"International\",\"countries\":\""+land+"\",\"exclude\":\"\",\"relay\":{\"only\":\"\",\"exclude\":\"\"},\"privacy\":true,\"test\":false"+more+"}");}
  static bool Has(JsonObject s,string country){return s.S("country")==country;}
  static void Tests(){
   var by=new Dictionary<string,JsonObject>();
@@ -332,6 +334,36 @@ static class Live {
    }
    var r=Send("disconnect",("minutes",1),("signin",true));long at=Now;Check("a pause to sign in, and back",Ok(r,"disconnected") && Event("pause",at,120) && State().S("state")=="connected",Say(r));
    int code;string said=Run(out code,Tool,"-City","Amsterdam","-RankOnly","-PrivacyMode");Check("-City in the terminal",code==0 && said.Contains("nl-ams-wg-"),"exit code "+code);
+  });
+  if(newer)Part("Order",()=>{
+   // As after the computer slept: two schedules are due, and the list has the later one first.
+   Away("live-test","SE");Away("live-test2","NL");Go(("countries","DE"));State();Thread.Sleep(16000);long from=Now;var t=DateTime.Now;string early=t.AddMinutes(-3).ToString("HH:mm"),late=t.AddMinutes(-2).ToString("HH:mm");
+   User.Set("Schedules","[{\"id\":\"livelate\",\"time\":\""+late+"\",\"days\":\"1111111\",\"kind\":\"connect\",\"on\":true,\"profile\":\"live-test2\"},{\"id\":\"liveearly\",\"time\":\""+early+"\",\"days\":\"1111111\",\"kind\":\"connect\",\"on\":true,\"profile\":\"live-test\"}]");
+   Func<string[]> ran=()=>Files.TryRead(In("events.ndjson")).Split('\n').Select(Js.Object).Where(e=>e.L("t")>from && e.S("why")=="schedule").Select(e=>e.S("about")).ToArray();
+   while(Now-from<90000 && ran().Length<2){Beat();Thread.Sleep(400);}User.Delete("Schedules");Profiles.Delete("live-test","live-test2");
+   var s=State();Check("two schedules run in the order of the clock",string.Join(" ",ran())==early+" "+late && Has(s,"NL"),string.Join(" ",ran())+", ends in "+s.S("country"));
+  });
+  // It runs once in half an hour, because the monitor waits that long after moving.
+  if(newer)Part("Rotate",()=>{
+   Away("live-test","SE");string last=User.Text("LastProfile");User.Set("LastProfile","\"live-test\"");
+   var pick=Js.Rows(Js.Object(Files.TryRead(In(Path.Combine("catalog","exits.json"))))["exits"]).Where(x=>x.S("country_code")=="nl").GroupBy(x=>x.S("city_code")).First(g=>g.Count()>=5).First();
+   var r=Send("connectExit",("exit",pick.S("id")));var w=State("connected",x=>x.S("exit")==pick.S("id"));Thread.Sleep(3000);long from=Now;
+   User.Set("RotateFrom",Js.Of(Js.Make(("exit",w.S("exit")),("time",Now-100*60000))));User.Set("RotateHours","1");
+   bool ok=Event("rotate",from,150);User.Delete("RotateHours","RotateFrom");var s=State();if(last=="")User.Delete("LastProfile");else User.Set("LastProfile",last);Profiles.Delete("live-test");
+   Check("a regular change keeps the city that was chosen",ok && s.S("city")==w.S("city") && s.S("server")!=w.S("server"),w.S("server")+", then "+s.S("server")+" "+s.S("city"));
+  });
+  if(newer)Part("Mine",()=>{
+   string mine=Profiles.Text(Engine.Mine),last=User.Text("LastProfile");
+   try{
+    Away(Engine.Mine,"SE");User.Delete("LastProfile");Send("disconnect");State("disconnected",x=>x.S("network")!="");Thread.Sleep(16000);long from=Now;
+    User.Set("NetworkGuard","1");bool ok=Event("guard",from,60);var s=State();Check("without a last profile, My settings are used",ok && Has(s,"SE"),s.S("server")+" "+s.S("country"));
+   }finally{User.Delete("NetworkGuard");if(mine=="")Profiles.Delete(Engine.Mine);else Profiles.Set(Engine.Mine,mine);if(last!="")User.Set("LastProfile",last);}
+  });
+  if(newer)Part("OwnDns",()=>{
+   Go(("countries","NL"));Send("dns",("mode","set"),("provider","quad9"));var s=State("connected",x=>x.O("dns").S("provider")=="quad9");bool first=s.O("dns").S("provider")=="quad9";
+   Away("live-test","SE",",\"dns\":{\"provider\":\"obscura\"}");var r=Send("connect",("where","International"),("profile","live-test"));s=State("connected",x=>x.O("dns").S("provider")=="obscura");int n=Names();Profiles.Delete("live-test");
+   Check("a profile with Obscura DNS, after another provider",first && Ok(r) && Has(s,"SE") && s.O("dns").S("provider")=="obscura" && n==3,s.O("dns").S("provider")+", "+n+" of 3 found, "+Say(r));
+   Send("dns",("mode","set"),("provider","obscura"));
   });
   Part("Service",()=>{
    if(Os.Win && Admin==""){Note("Left out: this needs administrator rights");return;}

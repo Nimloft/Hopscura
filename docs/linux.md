@@ -13,13 +13,13 @@ It is new, and has only been tested on Ubuntu 26.04 with GNOME. Other distributi
 
 ## Install or update
 
-1. Download `Hopscura-1.8.0-Linux-x64.tar.gz` and the `.sha256` file beside it into one folder.
+1. Download `Hopscura-1.8.1-Linux-x64.tar.gz` and the `.sha256` file beside it into one folder.
 2. Check the download, unpack it and run the installer:
 
 ```sh
-sha256sum -c Hopscura-1.8.0-Linux-x64.tar.gz.sha256
-tar xzf Hopscura-1.8.0-Linux-x64.tar.gz
-cd Hopscura-1.8.0-Linux-x64
+sha256sum -c Hopscura-1.8.1-Linux-x64.tar.gz.sha256
+tar xzf Hopscura-1.8.1-Linux-x64.tar.gz
+cd Hopscura-1.8.1-Linux-x64
 sudo ./install.sh
 ```
 
