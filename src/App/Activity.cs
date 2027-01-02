@@ -79,7 +79,7 @@ partial class Desktop {
   }
   return null;
  }
- static string DayName(DateTime d){return d.Date==DateTime.Today?"Today":d.Date==DateTime.Today.AddDays(-1)?"Yesterday":d.ToString("dddd d MMMM");}
+ static string DayName(DateTime d){return d.Date==DateTime.Today?"Today":d.Date==DateTime.Today.AddDays(-1)?"Yesterday":Dated(d,"dddd d MMMM");}
  // Latency on top, then what happened, then the longer view.
  void ActivityView(){
   LoadPlaces();weekLook=hourLook=reachLook=null;historyEmpty=RouteData().Count==0;

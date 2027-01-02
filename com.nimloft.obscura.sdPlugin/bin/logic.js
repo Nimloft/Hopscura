@@ -139,13 +139,13 @@ function clock(ms) {
 // job: { kind, method, phase, status, cancelling, exitLabel }
 function stageView(job, elapsedMs) {
   const v = { mode: 'busy', timer: clock(elapsedMs), label: 'STARTING', line1: '', line2: '', progress: 0 };
-  if (job.cancelling) return { ...v, label: 'CANCELLING', labelColor: '#ffb020', line1: 'Stopping', line2: 'restoring' };
+  if (job.cancelling) return { ...v, label: 'CANCELLING', labelColor: '#ffc94a', line1: 'Stopping', line2: 'restoring' };
   if (job.phase === 'setup') return { ...v, label: 'SETUP', line1: 'Approve the', line2: 'Windows prompt' };
   if (job.kind === 'firewall') return {...v,label:'FIREWALL',line1:'Entry rules',progress:0.5};
   if (job.kind === 'dns') return {...v,label:'DNS',line1:job.extra?.mode==='set'?'Switching':job.extra?.mode==='pause'?'Pausing':'Resuming',progress:0.5};
   if (job.kind === 'privacy') return {...v,label:'PRIVACY',line1:'Exit + DNS',progress:0.5};
   if (job.kind === 'disconnect') return { ...v, label: 'DISCONNECT', line1: 'Obscura', progress: 0.5 };
-  if (job.status?.back) return { ...v, hop: true, label: 'GOING BACK', labelColor: '#ffb020', line1: 'Earlier', line2: 'connection', progress: 0.8 };
+  if (job.status?.back) return { ...v, hop: true, label: 'GOING BACK', labelColor: '#ffc94a', line1: 'Earlier', line2: 'connection', progress: 0.8 };
   v.hop = true;                 // Finding or making a connection: the hare may run.
   const s = job.status;
   if (job.kind === 'connectExit') {

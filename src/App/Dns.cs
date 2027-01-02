@@ -270,6 +270,8 @@ partial class Desktop {
   if(Personal(id)){dnsId.Text=SavedId(id);dnsDevice.Text=SavedDevice(id);Account();}
   if(id=="custom" && dnsIps.Text==""){var c=ApprovedDns();dnsIps.Text=string.Join(", ",(Val(c,"servers") as System.Collections.IEnumerable??new object[0]).Cast<object>());Uri named;dnsTemplate.Text=Os.Win?S(c,"template"):Uri.TryCreate(S(c,"template"),UriKind.Absolute,out named)?named.Host:"";}
  }
+ // Before something keeps this provider for later: without its ID or servers, the helper would refuse it every time.
+ static void MustBeSetUp(string id){if(id=="custom"?Val(ApprovedDns(),"servers")==null:Personal(id) && SavedId(id)=="")throw new Exception("Set this provider up under "+PathOf(DnsPage)+" first.");}
  static Map ApprovedDns(){
 #if PREVIEW
   return new Map();
@@ -465,7 +467,7 @@ partial class Desktop {
   public Map Read(){
    string provider=Pick.Id;if(provider=="")return null;
    var m=new Map{{"provider",provider}};
-   if(Personal(provider)){m["id"]=CleanId(provider,Id.Text);m["device"]=CleanDevice(Device.Text);}
+   if(Personal(provider)){m["id"]=CleanId(provider,Id.Text);m["device"]=CleanDevice(Device.Text);}else MustBeSetUp(provider);
    return m;
   }
  }

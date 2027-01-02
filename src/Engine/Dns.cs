@@ -169,7 +169,8 @@ public sealed partial class Engine {
  // A profile's DNS, applied once its connection is verified. Returns what went wrong, or "".
  string UseProfileDns(){
   if(R.Dns==null)return "";
-  try{var c=DnsChoice.Of(this,R.Dns);D.Allowed(c.Provider,c.Servers);if(!SameDns(c))D.Set(c,false);return "";}catch(Exception e){Warn("DNS: "+e.Message);return e.Message;}
+  try{var c=DnsChoice.Of(this,R.Dns);if(c.Provider=="obscura"){string why=SameDns(c)?"":D.Reset();if(why!="")Warn("DNS: "+why);return why;}
+   D.Allowed(c.Provider,c.Servers);if(!SameDns(c))D.Set(c,false);return "";}catch(Exception e){Warn("DNS: "+e.Message);return e.Message;}
  }
  public bool SameDns(DnsChoice c){bool temp;var now=D.Current(out temp);return c.Provider=="obscura"?now==null && !temp:!temp && c.Same(now);}
  public void SetDns(DnsChoice c,bool wait=true){

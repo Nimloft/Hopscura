@@ -16,7 +16,9 @@ using Forms=System.Windows.Forms;
 partial class Desktop {
  // Resources for controls made by the static helpers.
  static Window shared;
- static string Stamp(Map m,string k){var d=DateTimeOffset.FromUnixTimeMilliseconds(Num(m,k)).LocalDateTime;return d.ToString(d.Year==DateTime.Now.Year?"d MMM, HH:mm":"d MMM yyyy, HH:mm");}
+ // Dates are in English, as all the other words are, whatever language the computer uses.
+ static string Dated(DateTime d,string how){return d.ToString(how,System.Globalization.CultureInfo.InvariantCulture);}
+ static string Stamp(Map m,string k){var d=DateTimeOffset.FromUnixTimeMilliseconds(Num(m,k)).LocalDateTime;return Dated(d,d.Year==DateTime.Now.Year?"d MMM, HH:mm":"d MMM yyyy, HH:mm");}
  T Find<T>(string n) where T:class{return (T)window.FindName(n);}
  static T Add<T>(Panel p,T t) where T:UIElement{p.Children.Add(t);return t;}
  // Barlow for words and figures, Pixelify Sans for the state and the names of pages. Both come with the app.

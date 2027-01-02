@@ -6,8 +6,8 @@ const { scene, runner } = require('./hop');
 
 const S = 144;
 const FONT = 'font-family="Segoe UI" font-weight="bold"';
-const ORANGE = '#ff6025';
-const AMBER = '#ffb020';
+const ORANGE = '#ff6a33';
+const AMBER = '#ffc94a';
 const RED = '#ff5a4f';
 
 function esc(t) {
@@ -44,7 +44,7 @@ function bar(y, width, p, color = ORANGE, h = 6) {
  *   graph      latency over the last ten minutes: view.value, view.graph (ms per check, null for a failed one)
  *   error      something failed: dark logo with a short message (view.label, view.lines, view.color)
  */
-const NIGHT = '<rect width="144" height="144" fill="#1a1219"/>';
+const NIGHT = '<rect width="144" height="144" fill="#000000"/>';
 function renderKey(view) {
   if (Number.isFinite(view.beat) && view.mode === 'connecting') {
     return svg(NIGHT + scene(view.beat, 96) + text(72, 128, 17, AMBER, view.label || 'CONNECTING', 'letter-spacing="1"'));
@@ -54,7 +54,7 @@ function renderKey(view) {
       text(72, 19, 16, view.labelColor || ORANGE, fit(view.label, 12), 'letter-spacing="1"') +
       text(139, 48, 16, '#ffffff', view.timer, '', 'end') +
       text(72, 114, 18, '#ffffff', fit(view.line1, 13)) +
-      text(72, 131, 14, '#c9c2bf', fit(view.line2, 18)) +
+      text(72, 131, 14, '#cfc9c0', fit(view.line2, 18)) +
       bar(138, S, view.progress));
   }
   switch (view.mode) {
@@ -77,7 +77,7 @@ function renderKey(view) {
         logoRects(PALETTES.on, S) +
         `<rect x="0" y="100" width="${S}" height="44" fill="#000000" fill-opacity="0.78"/>` +
         text(72, 121, 20, '#ffffff', view.line1) +
-        text(72, 139, 14, '#ffc7b2', fit(view.line2, 18)));
+        text(72, 139, 14, '#fff4d9', fit(view.line2, 18)));
     case 'busy':
       return svg(
         logoRects(PALETTES.busy, S) +
@@ -85,10 +85,10 @@ function renderKey(view) {
         text(72, 27, 16, view.labelColor || ORANGE, fit(view.label, 12), 'letter-spacing="1"') +
         text(72, 76, 40, '#ffffff', view.timer) +
         text(72, 106, 19, '#ffffff', fit(view.line1, 13)) +
-        text(72, 127, 14, '#c9c2bf', fit(view.line2, 18)) +
+        text(72, 127, 14, '#cfc9c0', fit(view.line2, 18)) +
         bar(138, S, view.progress));
     case 'graph': {
-      const color = view.slow ? AMBER : '#55e3be';
+      const color = view.slow ? AMBER : '#fff4d9';
       const points = view.graph.slice(-30), peak = Math.max(50, ...points.filter(Number.isFinite));
       return svg(NIGHT +
         text(72, 22, 14, color, view.label, 'letter-spacing="1"') +
@@ -99,7 +99,7 @@ function renderKey(view) {
           const h = v == null ? 6 : Math.max(3, Math.round(v * 50 / peak));
           return `<rect x="${12 + (30 - points.length + i) * 4}" y="${116 - h}" width="3" height="${h}" fill="${v == null ? RED : color}"/>`;
         }).join('') +
-        text(72, 136, 14, '#c9c2bf', fit(view.footer, 17)));
+        text(72, 136, 14, '#cfc9c0', fit(view.footer, 17)));
     }
     case 'error':
       return svg(
@@ -128,14 +128,14 @@ function renderStrip(view) {
       text(moving ? 50 : 36, 23, 14, view.labelColor || ORANGE, fit(view.label, 16), 'letter-spacing="1"', 'start') +
       text(194, 23, 14, '#ffffff', view.timer, '', 'end') +
       text(100, 62, 24, '#ffffff', fit(view.line1, 14)) +
-      text(100, 84, 13, '#c9c2bf', fit(view.line2, 26)) +
+      text(100, 84, 13, '#cfc9c0', fit(view.line2, 26)) +
       bar(94, W, view.progress), W, H);
   }
   if (view.mode === 'dashboard') {
-    const accent = view.color || '#55e3be';
-    let body = '<rect width="200" height="100" rx="8" fill="#10171e"/>' +
+    const accent = view.color || '#fff4d9';
+    let body = '<rect width="200" height="100" rx="8" fill="#000000"/>' +
       text(10,19,12,accent,fit(view.title,20),'letter-spacing="1"','start') +
-      text(190,19,11,'#99acbd',view.index,'','end') +
+      text(190,19,11,'#a8a29a',view.index,'','end') +
       text(10,46,19,'#ffffff',fit(view.value,17),'','start');
     if(view.graph){
       const peak = Math.max(50,...view.graph.filter(Number.isFinite));
@@ -143,8 +143,8 @@ function renderStrip(view) {
         const h = v==null ? 4 : Math.max(2,Math.round(v*23/peak));
         return `<rect x="${10+i*6}" y="${77-h}" width="4" height="${h}" rx="1" fill="${v==null?RED:accent}"/>`;
       }).join('');
-    } else body+=text(10,68,14,'#bed1df',fit(view.detail,23),'','start');
-    return svg(body+text(10,92,12,'#99acbd',fit(view.footer,27),'','start'),W,H);
+    } else body+=text(10,68,14,'#cfc9c0',fit(view.detail,23),'','start');
+    return svg(body+text(10,92,12,'#a8a29a',fit(view.footer,27),'','start'),W,H);
   }
   if (view.mode === 'message') {
     return svg(
@@ -158,14 +158,14 @@ function renderStrip(view) {
   const first = Math.max(0, Math.min(exits.length - 3, sel - 1));
   let body = logo(view.connected ? PALETTES.on : PALETTES.off) +
     text(36, 23, 13, ORANGE, view.title || 'FASTEST EXITS', 'letter-spacing="1"', 'start') +
-    text(194, 23, 12, '#8f8f8f', view.age || '', '', 'end');
+    text(194, 23, 12, '#a8a29a', view.age || '', '', 'end');
   for (let i = 0; i < 3 && first + i < exits.length; i++) {
     const n = first + i, x = exits[n], y = 34 + i * 22;
     const on = n === sel;
     if (on) body += `<rect x="2" y="${y}" width="196" height="21" rx="4" fill="${ORANGE}"/>`;
     const fg = on ? '#000000' : '#ffffff';
     const current = view.current && x.id === view.current;
-    body += text(10, y + 16, 13, on ? '#000000' : '#8f8f8f', `${n + 1}`, '', 'start') +
+    body += text(10, y + 16, 13, on ? '#000000' : '#a8a29a', `${n + 1}`, '', 'start') +
       text(26, y + 16, 13, fg, x.country || '', '', 'start') +
       text(50, y + 16, 13, fg, fit(x.city, 11) + (x.server ? ' ' + String(x.server).split('-').pop() : '') + (current ? ' \u25CF' : ''), '', 'start') +
       text(194, y + 16, 13, fg, x.ms != null ? `${x.ms} ms` : '', '', 'end');

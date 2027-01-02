@@ -318,13 +318,15 @@ partial class Desktop {
    "Fastest",where=="Countries" && ExitsOf(p)!=""?"In "+Lands(ExitsOf(p),"or"):where=="Local"?"In my country":where=="Exclude" && avoid!=""?"Not in "+Lands(avoid,"or"):"Outside my country"};
  }
  // On or off, or what is happening. The same words on every page.
+ // Off, and not for a moment only. The words for it are dimmer than those for a connection.
+ bool IsOff {get{return !Held && !Paused && (S(state,"state")=="disconnected" || ServiceOff(state));}}
  string Headline(bool working){
   string phase=S(state,"state");
   return working?cancelling?"Cancelling…":disconnecting?"Disconnecting…":Yes(Stage(),"back")?"Going back…":Yes(Stage(),"entry") || (lastAction=="entry" && Stage().Count<3)?"Changing entry…":S(Stage(),"stage")=="test"?"Testing exits…":S(Stage(),"stage")=="connecting" || S(Stage(),"stage")=="connected"?"Connecting…":Ended?"Stopping…":"Finding an exit…"
    :Held?"Internet blocked":phase=="connected"?"VPN is on":state.Count==0?"Checking connection":Yes(state,"missing")?"Obscura not found":Paused?"VPN is paused":ServiceOff(state)?"Obscura is not running":phase=="disconnected"?"VPN is off":phase=="disconnecting"?"Disconnecting…":phase=="connecting"?"Connecting…":"Status unavailable";
  }
  // ---- The same button on every other page, in the bar at the bottom
- DockPanel footer,bar;TextBlock barTitle,barText;Button barGo;Border dot,word;
+ DockPanel footer,bar;TextBlock barTitle,barText;Button barGo,barPause;Border dot,word;
  void BuildBar(){
   footer=Find<DockPanel>("Footer");bar=Find<DockPanel>("Bar");word=Find<Border>("Word");
   notice=new TextBlock{VerticalAlignment=VerticalAlignment.Center};
@@ -332,7 +334,8 @@ partial class Desktop {
   barTitle=new TextBlock{FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=B(White),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,18,0)};
   barGo=new Button{MinWidth=128,MinHeight=42,Padding=new Thickness(18,6,18,8),Margin=new Thickness(18,0,0,0),VerticalAlignment=VerticalAlignment.Center};
   barText=new TextBlock();barGo.Click+=(o,e)=>Safe(()=>{ToggleVpn();UpdateBar();});
-  foreach(var x in new Control[]{barGo,dot,barTitle}){Add(bar,x);DockPanel.SetDock(x,x==barGo?Dock.Right:Dock.Left);}
+  barPause=new Button{MinHeight=42,Padding=new Thickness(18,6,18,8),Margin=new Thickness(18,0,-8,0),VerticalAlignment=VerticalAlignment.Center};barPause.Click+=(o,e)=>Safe(()=>PauseMenu(barPause));
+  foreach(var x in new Control[]{barGo,barPause,dot,barTitle}){Add(bar,x);DockPanel.SetDock(x,x==barGo || x==barPause?Dock.Right:Dock.Left);}
   ((Control)bar.Parent).SizeChanged+=(o,e)=>FitFacts();PlaceNotice();
  }
  // Wide windows are used, up to where lines become hard to read. Overview has its map, and uses all of it.
@@ -350,13 +353,16 @@ partial class Desktop {
  void UpdateBar(){
   bool show=page!=0 && page!=WelcomePage && (ready || preview),on=S(state,"state")=="connected",working=busy && !Quiet;
   barTitle.Visibility=barGo.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+  barPause.Visibility=show && MayPause?Visibility.Visible:Visibility.Collapsed;
   if(!show)return;
-  barTitle.Foreground=B(Held && !working?Amber:White);barTitle.Text=Headline(working)+(on && !working && !Held?"  ·  "+S(state,"city"):Paused && !working?"  ·  "+PauseEnds():"");
+  barTitle.Foreground=B(Held && !working?Amber:IsOff && !working?Muted:White);barTitle.Text=Headline(working)+(on && !working && !Held?"  ·  "+S(state,"city"):Paused && !working?"  ·  "+PauseEnds():"");
   string does=busy?"Cancel":VpnActive?"Disconnect":"Connect";bool go=does=="Connect";
   // New words are a new text. One that changes while the button is hidden can keep the width of the old words.
   if(barText.Text!=does)barGo.Content=barText=new TextBlock{Text=does,FontSize=16,FontWeight=FontWeights.SemiBold};
   barText.Foreground=B(go?"#171310":"#010101");barGo.Background=B(go?"#FF6A33":White);barGo.IsEnabled=busy?Stoppable:!installing && (CanConnect || VpnActive);
   Named(barGo,busy?"Cancel the VPN task":does+" the VPN");
+  var old=barPause.Content as TextBlock;if(old==null || old.Text!=PauseWord)barPause.Content=new TextBlock{Text=PauseWord,FontSize=16,FontWeight=FontWeights.SemiBold};
+  NamePause(barPause);
  }
  // ---- The profiles, as places to go
  Cells placeList;string placeLook;bool allPlaces,allFavourites;const int FewPlaces=4,FewFavourites=2;
@@ -397,12 +403,12 @@ partial class Desktop {
   list.Least=all.Max(n=>{var t=new TextBlock{Text=n,FontFamily=Letters,FontSize=KeyFont,FontWeight=FontWeights.SemiBold};t.Measure(Size.Infinity);return t.DesiredSize.Width;})+44+more;
  }
  void UpdatePlaces(){
-  string now=InUse(),last=LastProfile();if(now=="" || !Same(now,edited))edited="";
+  string now=InUse(),last=NextProfile();if(now=="" || !Same(now,edited))edited="";
   var names=new[]{Mine}.Concat(Names()).ToArray();Func<string,Map> made=n=>IsMine(n)?MineNow():Profile(n);const int few=FewPlaces;
-  string look=string.Join(",",names.Select(n=>n+Json.Serialize(made(n))))+"|"+now+"|"+last+"|"+edited+"|"+allPlaces+busy+ready+VpnActive;
+  string look=string.Join(",",names.Select(n=>n+Json.Serialize(made(n))))+"|"+now+"|"+(last??"?")+"|"+edited+"|"+allPlaces+busy+ready+VpnActive;
   if(look==placeLook)return;                          // Rebuilding every second would drop the keyboard focus.
   placeLook=look;placeList.Children.Clear();
-  Func<string,bool> here=n=>now!="" && Same(n,now),next=n=>!VpnActive && (IsMine(n)?last=="" || IsMine(last):Same(n,last));
+  Func<string,bool> here=n=>now!="" && Same(n,now),next=n=>!VpnActive && last!=null && (IsMine(n)?last=="" || IsMine(last):Same(n,last));
   // The one that matters is always in sight.
   var order=names.OrderByDescending(n=>here(n) || next(n)).ToArray();bool long1=names.Length>few;var shown=(allPlaces || !long1?order:order.Take(few-1)).ToList();
   Fit(placeList,few,shown.Select(Shown).Concat(long1?new[]{"Show all 99"}:new string[0]));
@@ -410,8 +416,10 @@ partial class Desktop {
    string name=item;var p=made(name);bool used=here(name),changed=used && edited!="";string gap=RouteGap(p);
    Action go=()=>{string n=IsMine(name)?Own():name;Remember(n);Connect(n,false,false);};
    string tip=(gap!=""?gap+"\n":changed?"Changed since you connected. Press to reconnect with it. The connection drops for a few seconds.\n":"")+RouteLine(p)+string.Concat(Traits(p).Select(x=>"\n"+x.Full))+(next(name)?"\nThe large Connect button uses this.":"");
-   Place(placeList,Shown(name),changed?"Reconnect":gap!=""?"No exit to use":"",changed?"Reconnect with "+Shown(name):used?Shown(name)+", in use":"Connect with "+Shown(name),used,changed || gap!="",tip,used && !changed?null:go,
+   var key=Place(placeList,Shown(name),changed?"Reconnect":gap!=""?"No exit to use":"",changed?"Reconnect with "+Shown(name):used?Shown(name)+", in use":"Connect with "+Shown(name),used,changed || gap!="",tip,used && !changed?null:go,
     "More for "+Shown(name),new[]{used?"You are connected with this profile.":"",RouteLine(p)}.Concat(Traits(p).Select(x=>x.Full)),"",new Act("Edit",()=>{if(Open(1))EditProfile(name);}));
+   // The same orange as Connect, around the one it will use.
+   if(next(name) && ready && !busy)Add((Panel)key.Parent,new Border{Name="next",BorderBrush=B("#FF6A33"),BorderThickness=new Thickness(2),CornerRadius=new CornerRadius(12),IsHitTestVisible=false});
   }
   if(long1)MoreKey(placeList,names.Length,allPlaces,()=>{allPlaces=!allPlaces;UpdatePlaces();});
  }
@@ -557,7 +565,7 @@ partial class Desktop {
   }else ResetBar(progressFill);
   connectionDetail.Visibility=connectionDetail.Text==""?Visibility.Collapsed:Visibility.Visible;connectionDetail.ToolTip=connectionDetail.Text+(phase=="disconnected" && !Paused && NextText(ChosenRules())!=""?"\n"+NextText(ChosenRules()):"");
   jobRow.Visibility=working?Visibility.Visible:Visibility.Collapsed;ShowSteps(working);if(hareRun!=null)hareRun.Visibility=bunny?Visibility.Visible:Visibility.Collapsed;
-  bool stopped=Held && !installingNow;link.Foreground=B(stopped && !working?Amber:"#FFF4D9");
+  bool stopped=Held && !installingNow;link.Foreground=B(working || installingNow?"#FFF4D9":stopped?Amber:IsOff?Muted:"#FFF4D9");
   // The servers in use. Before connecting, what your settings ask for. While choosing, that, and not the old ones as if they were new.
   bool planned=!on && !Held && !working && (phase=="disconnected" || ServiceOff(state));var plan=planned?Planned(NextRules()):new[]{"—","","—",""};
   bool choosing=working && !disconnecting && !cancelling && !Yes(Stage(),"back") && !Ended,entryOnly=choosing && (Yes(Stage(),"entry") || lastAction=="entry"),found=S(Stage(),"stage")=="connecting";
@@ -587,7 +595,7 @@ partial class Desktop {
   tiles.Visibility=installingNow?Visibility.Collapsed:Visibility.Visible;
   string does=installingNow?(!installing?SetupState:Outdated?"Updating…":"Setting up…"):working?"Cancel":VpnActive?"Disconnect":"Connect";
   ShowToggle(does,working?Stoppable:!busy && !installing && (installingNow || phase=="disconnected" || ServiceOff(state) || VpnActive));
-  UpdatePause(on);UpdateHops(on,installingNow);
+  UpdatePause();UpdateHops(on,installingNow);
   bool filtered=S(policy,"only")!="" || S(policy,"exclude")!="",pinned=S(policy,"relay")!="";
   filterNote.Text=LastProfile()!="" || InUse()!=""?"":pinned?"Entry server "+S(policy,"relay")+" is still chosen. Restore the defaults to let Obscura pick.":filtered?"Your entry server countries still apply.":"";
   filterRow.Visibility=filterNote.Text==""?Visibility.Collapsed:Visibility.Visible;

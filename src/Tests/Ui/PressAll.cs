@@ -354,11 +354,11 @@ partial class Desktop {
   }
   if(Os.Win && scene=="connected")Place(want);
   Honest(want);
-  Eight(want,press,named);Clearer(want,press,named);Newest(want,press,named);Ten(want,press,named);Latest(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
+  Eight(want,press,named);Clearer(want,press,named);Newest(want,press,named);Ten(want,press,named);Hunt(want,press);Glance(want);Latest(want,press,named);if(scene!="tips" && scene!="hosts")Layout15(want,press);
   // On or off, in words, in colour and on the button, on every page.
   {Fresh(0,0);string head=scene=="blocked"?"Internet blocked":scene=="disconnected"?"VPN is off":scene=="setup"?"Not set up yet":scene=="busy"?"Finding an exit…":"VPN is on",does=scene=="disconnected"?"Connect":scene=="setup"?"Set up helper":scene=="busy"?"Cancel":"Disconnect";
    want(link.Text==head,"The panel says "+link.Text+", not "+head);want(toggleText.Text==does && AutomationProperties.GetName(toggle)==does,"The large button says "+toggleText.Text+" and is called "+AutomationProperties.GetName(toggle)+", not "+does);
-   want(ReferenceEquals(link.Foreground,B(scene=="blocked"?Amber:"#FFF4D9")),"The colour of the state does not fit "+head);want(ReferenceEquals(toggle.Background,B(does=="Connect" || does=="Set up helper"?"#FF6A33":White)),"The colour of the large button does not fit "+does);
+   want(ReferenceEquals(link.Foreground,B(scene=="blocked"?Amber:scene=="disconnected"?Muted:"#FFF4D9")),"The colour of the state does not fit "+head);want(ReferenceEquals(toggle.Background,B(does=="Connect" || does=="Set up helper"?"#FF6A33":White)),"The colour of the large button does not fit "+does);
    want(toggle.Bounds.Width>=180 && toggle.Bounds.Height==PanelHeight,"The large button is "+toggle.Bounds);want(connectionDetail.Text==(scene=="connected"?"Travel profile":scene=="disconnected"?"Connect uses My settings":connectionDetail.Text),"Under the state it says "+connectionDetail.Text);want(NextText(Parse("{\"test\":true}")).Contains("a few minutes"),"Testing first is not mentioned");if(scene=="connected" || scene=="disconnected")want(hero.Bounds.Height<=92,"The large keys take too much room: "+hero.Bounds.Height);want(!Shows(barGo),"The bar has a second button on Overview");
    if(scene=="disconnected")want(relay.Text=="Fastest" && exit.Text=="Fastest" && Choices(cityA).StartsWith("Entry server|In any country|Edit ") && Choices(cityB).StartsWith("Exit server|Outside my country|Choose a city or server…|Edit "),"What Connect will use: "+relay.Text+" "+Choices(cityA)+", "+exit.Text+" "+Choices(cityB));
    foreach(int p in NavOrder.Where(p=>p!=0)){Fresh(p,0);want(Shows(barGo)==ready,"The bar on "+Pages[p]+(ready?" has no button":" has a button before setup"));

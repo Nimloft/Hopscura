@@ -361,7 +361,9 @@ public sealed partial class Engine {
  }
 
  // ---- What a connection was made for
- public string LastProfile(){string n=ProfileNow(User.Text("LastProfile"));return Regex.IsMatch(n,ProfilePattern) && Profiles.Has(n)?n:"";}
+ public const string Mine="My-settings";                    // What the app keeps for connecting without a profile.
+ // The one the app shows as the choice. Without one, such as on a new computer, that is My settings.
+ public string LastProfile(){string n=ProfileNow(User.Text("LastProfile"));return Regex.IsMatch(n,ProfilePattern) && Profiles.Has(n)?n:Profiles.Has(Mine)?Mine:"";}
  // The profile this connection was made with. The one chosen last if it was made without, or somewhere else.
  public string UsedProfile(ObscuraState s){string n=MadeWith(s);return n!=""?n:LastProfile();}
  // Whether the person chose the place itself, and not through a profile. Of a connection made somewhere else nobody knows, so that counts too.

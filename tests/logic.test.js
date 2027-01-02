@@ -228,7 +228,11 @@ test('the hare runs, hops onto two servers and lands',()=>{
   assert.deepEqual([14,20,26,0].map(b=>lifts[b]),[0,5,9,0]);
   assert.deepEqual(pose(BEATS),pose(0));
   // Without a beat the still key is unchanged.
-  assert.doesNotMatch(renderKey(busy),/#1a1219/);
+  assert.doesNotMatch(renderKey(busy),/<rect width="144" height="144" fill="#000000"\/>/);
+  // The colours of the app: orange, cream and amber on black, and red for a failure. No teal, blue or purple.
+  const own=new Set('ff6a33 fff4d9 ffb98c ffc94a ff5a4f 000000 ffffff a8a29a cfc9c0 2a2827 6b6660 1b1918 45413d'.split(' '));
+  for(const f of ['logo','hop','render','dashboard','plugin','logic'])
+    for(const c of fs.readFileSync(path.join(bin,f+'.js'),'utf8').match(/#[0-9a-f]{6}\b/gi)||[])assert.ok(own.has(c.slice(1).toLowerCase()),f+' uses '+c);
 });
 
 test('buildRequest: hosting companies to avoid', () => {

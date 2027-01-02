@@ -41,17 +41,17 @@ function dashboard(a,s,m,now){
       :page(label,'No samples','','Press to browse');
   }
   if(!live && m.source==='monitor' && m.killSwitch==='blocking')
-    return page('KILL SWITCH','Internet blocked','Waiting for the VPN','Turn off in the Hopscura app',{color:'#ffb020'});
-  if(!live) return page('HOPSCURA',m.source==='monitor'?m.state:'No live data','', 'Press to refresh monitor',{color:'#ffb020'});
+    return page('KILL SWITCH','Internet blocked','Waiting for the VPN','Turn off in the Hopscura app',{color:'#ffc94a'});
+  if(!live) return page('HOPSCURA',m.source==='monitor'?m.state:'No live data','', 'Press to refresh monitor',{color:'#ffc94a'});
   if(n===6) return page('LIVE ROUTE', (m.relayCountry||'?')+' → '+(m.country||'?'),
     (m.transport||'Unknown')+' / '+(m.route||'Unchecked'),(m.relay||'?')+' / '+compact(m.exit),
-    {color:m.route==='Match'?'#55e3be':'#ffb020'});
-  if(n===1) return page(m.health!=='slow'?'LATENCY':m.reason==='loss'?'LOSS '+m.failedProbes+'/'+m.probeWindow:'SLOW / LIMIT '+m.limit+' ms', (latency(m)??'--')+' ms',null,'Jitter '+(stats.jitter??'--')+' ms / Loss '+(stats.loss??'--')+'%',{graph:s.points.map(p=>p.ms),...(m.health==='slow'?{color:'#ffb020'}:{})});
+    {color:m.route==='Match'?'#fff4d9':'#ffc94a'});
+  if(n===1) return page(m.health!=='slow'?'LATENCY':m.reason==='loss'?'LOSS '+m.failedProbes+'/'+m.probeWindow:'SLOW / LIMIT '+m.limit+' ms', (latency(m)??'--')+' ms',null,'Jitter '+(stats.jitter??'--')+' ms / Loss '+(stats.loss??'--')+'%',{graph:s.points.map(p=>p.ms),...(m.health==='slow'?{color:'#ffc94a'}:{})});
   if(n===2) return page('TRAFFIC / Mbps','↓ '+rate(s.speed.rx)+'  ↑ '+rate(s.speed.tx),'Down '+bytes(live.rx),'Up '+bytes(live.tx));
   if(n===5){
     const p=s.privacy;
     return page('PRIVACY',...privacy(p),p?time(p.time)+' / Press to test':'Mullvad + your DNS',
-      {color:isPrivate(p)?'#55e3be':'#ffb020'});
+      {color:isPrivate(p)?'#fff4d9':'#ffc94a'});
   }
   const timer=s.db.timer;
   if(m.route && /mismatch|Incomplete|Same country/.test(m.route)) return page('CHECK ROUTE',m.route,
@@ -62,7 +62,7 @@ function dashboard(a,s,m,now){
 // While the connection is slow, the typical time that the warning is about, as in the app.
 function latency(m){return m.health==='slow' && m.reason!=='loss' && m.recent!=null ? m.recent : m.ms;}
 function utilityKey(type,a,s,m,now){
-  const card=(label,lines,active=false)=>({mode:'error',label,lines,color:active?'#55e3be':'#ffb020'});
+  const card=(label,lines,active=false)=>({mode:'error',label,lines,color:active?'#fff4d9':'#ffc94a'});
   if(type==='graph'){
     const live=m.source==='monitor' && m.state==='connected' && s.active;
     if(!live) return card('LATENCY',m.source!=='monitor'?['No live data','Tap to refresh']:[m.killSwitch==='blocking'?'Internet blocked':m.state==='connecting'?'Connecting':'VPN is off']);

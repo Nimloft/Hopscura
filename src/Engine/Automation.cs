@@ -191,7 +191,8 @@ public sealed class Automation {
   // A program with its own profile is open, or a question about one is waiting.
   if(now<due || now<hold || App!="" || pending!=null)return;
   if(flow>64000 && (now<due.AddMinutes(30) || lull<8))return;
-  var job=Connect(e.UsedProfile(s),"rotate");job["newExit"]=true;job["about"]=hours.ToString();
+  // A place chosen without a profile is kept, as below.
+  var job=Connect(e.ChosenPlace(s)?"":e.UsedProfile(s),"rotate");job[e.ChosenPlace(s)?"sameCity":"newExit"]=true;job["about"]=hours.ToString();
   if(Send(job)){hold=now.AddMinutes(30);Say("Changing exit, as set under Automation.");}
  }
  // Turned on by the person: a connection that stays slow for a minute moves to another exit within the same profile. One that loses
@@ -210,9 +211,10 @@ public sealed class Automation {
   slowWait=slowMoved!=DateTime.MinValue && (now-slowMoved).TotalMinutes<2*Math.Max(30,slowWait)?Math.Min(60,2*slowWait):10;slowMoved=now;slowNext=now.AddMinutes(slowWait);
   Say((q.Reason=="loss"?"The connection keeps losing data":"The connection stays slow")+". Moving to another "+(e.ChosenPlace(s)?"server in the same city.":"exit."));
  }
- // The schedule to run now. One missed by more than 10 minutes, because the computer slept, waits for its next day.
- public static JsonObject Due(List<JsonObject> items,DateTime now,JsonNode done,out string stamp){
-  stamp="";
+ // The schedules to run now, in the order of the clock. One missed by more than 10 minutes, because the computer slept, waits for its next day.
+ public static JsonObject Due(List<JsonObject> items,DateTime now,JsonNode done,out string stamp){var x=AllDue(items,now,done).FirstOrDefault();stamp=x.Stamp??"";return x.Item;}
+ static List<(JsonObject Item,string Stamp)> AllDue(List<JsonObject> items,DateTime now,JsonNode done){
+  var all=new List<(JsonObject Item,string Stamp)>();
   foreach(var x in items){
    if(x.IsFalse("on") || !Regex.IsMatch(x.S("id"),@"\A[a-z0-9]{1,16}\z") || !Regex.IsMatch(x.S("time"),@"\A([01][0-9]|2[0-3]):[0-5][0-9]\z") || !Regex.IsMatch(x.S("days"),@"\A[01]{7}\z"))continue;
    if(x.S("kind")=="connect"){if(x.S("profile")!="" && !Regex.IsMatch(x.S("profile"),Engine.ProfilePattern))continue;}
@@ -222,23 +224,28 @@ public sealed class Automation {
    foreach(var day in new[]{now.Date,now.Date.AddDays(-1)}){
     var at=day+TimeSpan.Parse(x.S("time"));double late=(now-at).TotalMinutes;
     if(late<0 || late>=10 || x.S("days")[((int)day.DayOfWeek+6)%7]!='1')continue;
-    string s=at.ToString("yyyy-MM-dd HH:mm",System.Globalization.CultureInfo.InvariantCulture);if(done.S(x.S("id"))!=s){stamp=s;return x;}
+    string s=at.ToString("yyyy-MM-dd HH:mm",System.Globalization.CultureInfo.InvariantCulture);if(done.S(x.S("id"))!=s){all.Add((x,s));break;}
    }
   }
-  return null;
+  return all.OrderBy(x=>x.Stamp,StringComparer.Ordinal).ToList();
  }
  public void Schedule(ObscuraState s,string dnsNow,DateTime now){
   var items=user.Rows("Schedules");if(items.Count==0)return;
-  var done=user.Object("ScheduleRuns");string stamp;var x=Due(items,now,done,out stamp);if(x==null)return;
+  var done=user.Object("ScheduleRuns");bool waits=false;
+  // One at a time. While one for the VPN has to wait, so do the later ones for the VPN, but not a change of DNS.
+  foreach(var (x,stamp) in AllDue(items,now,done))if(!waits || x.S("kind")=="dns"){if(Run(x,stamp,items,done,s,dnsNow))return;waits=true;}
+ }
+ // False when it has to wait for Obscura.
+ bool Run(JsonObject x,string stamp,List<JsonObject> items,JsonNode done,ObscuraState s,string dnsNow){
   bool skip;JsonObject job;string text;
   if(x.S("kind")=="connect"){
    skip=e.InUse(x.S("profile"),s);job=Connect(x.S("profile"),"schedule");text="Scheduled for "+x.S("time")+": connecting"+(x.S("profile")==""?"":" with "+x.S("profile"))+".";
   }else if(x.S("kind")=="disconnect"){
-   if(s==null)return;                                 // No answer yet: in a moment.
+   if(s==null)return false;                           // No answer yet: in a moment.
    skip=s.State=="disconnected";job=Js.Make(("action","disconnect"),("why","schedule"));text="Scheduled for "+x.S("time")+": disconnecting.";
    if(skip && PausedUntil(e)>0){user.Delete(Engine.PauseName);Say("Scheduled for "+x.S("time")+": the VPN stays off.");}
   }else if(x.S("kind")=="pause"){
-   if(s==null || s.State=="connecting")return;        // Reconnecting: once that is done.
+   if(s==null || s.State=="connecting")return false;  // Reconnecting: once that is done.
    skip=!s.On;
    // Paused already: never shorter than what was planned. The way back stays.
    if(skip && PausedUntil(e)>0){
@@ -248,10 +255,10 @@ public sealed class Automation {
    job=Js.Make(("action","disconnect"),("minutes",x.L("minutes")),("why","schedule"));text="Scheduled for "+x.S("time")+": pausing the VPN.";
   }else{skip=dnsNow==x.S("provider");job=Js.Make(("action","dns"),("mode","set"),("provider",x.S("provider")),("why","schedule"));text="Scheduled for "+x.S("time")+": changing DNS.";}
   job["about"]=x.S("time");
-  if(!skip){if(!Send(job))return;Say(text);}
+  if(!skip){if(!Send(job))return true;Say(text);}
   // Keep only schedules that still exist.
   var runs=new JsonObject();foreach(var i in items)if(i.S("id")!="" && done.S(i.S("id"))!="")runs[i.S("id")]=done.S(i.S("id"));
-  runs[x.S("id")]=stamp;user.Set("ScheduleRuns",runs);
+  runs[x.S("id")]=stamp;user.Set("ScheduleRuns",runs);return true;
  }
 }
 

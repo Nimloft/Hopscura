@@ -143,7 +143,7 @@ partial class Desktop {
    Fresh(DnsPage,0);want(dnsPause.Content as string=="Pause filter for 5 minutes","The DNS page says "+dnsPause.Content);
   }
   // Two bars mean: pause. During a pause the button says that it has options.
-  Func<bool> options=()=>Under(pauseGo).OfType<TextBlock>().Any(t=>t.Text=="Options" && Shows(t));
+  Func<bool> options=()=>Under(pauseGo).OfType<TextBlock>().Any(t=>t.Text=="Pause options" && Shows(t));
   if(scene=="disconnected"){
    Fresh(0,0);state["pausedUntil"]=Now+600000;UpdateOverview();Lay();want(Shows(pauseGo) && options() && pauseGo.Bounds.Width>90,"The button during a pause is "+pauseGo.Bounds.Width+" wide");
    var box=new Func<Control,Rect>(c=>new Rect(c.TranslatePoint(new Point(0,0),hero),c.Bounds.Size));

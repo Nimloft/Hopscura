@@ -27,9 +27,9 @@ const GRID = [
   'aaaaaaaaaaaaaaaaaaaaaaaa',
 ];
 const PALETTES = {
-  on:   { a: '#ff612b', b: '#fff4d9', c: '#221936', d: '#ffb071' },
-  off:  { a: '#302f35', b: '#93919b', c: '#14131a', d: '#63616e' },
-  busy: { a: '#261b22', b: '#594039', c: '#17121b', d: '#45322e' },
+  on:   { a: '#ff6a33', b: '#fff4d9', c: '#000000', d: '#ffb98c' },
+  off:  { a: '#2a2827', b: '#a8a29a', c: '#000000', d: '#6b6660' },
+  busy: { a: '#1b1918', b: '#6b6660', c: '#000000', d: '#45413d' },
 };
 
 // One <rect> per horizontal run of a colour, so the image stays small.

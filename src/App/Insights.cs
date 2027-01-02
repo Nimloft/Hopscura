@@ -34,12 +34,12 @@ partial class Desktop {
   var bars=Columns(box,7);bars.Gap=8;double most=Math.Max(3600,days.Max(d=>Real(d,"up")+Real(d,"off")));
   foreach(var d in days){
    double on=Real(d,"up"),without=Real(d,"off");var when=DateTime.ParseExact(S(d,"d"),"yyyy-MM-dd",CultureInfo.InvariantCulture);
-   var col=Add(bars,new StackPanel{Background=Brushes.Transparent,ToolTip=when.ToString("dddd d MMMM")+"\nOn the VPN: "+Span(on)+"\nNot on the VPN: "+Span(without)});
+   var col=Add(bars,new StackPanel{Background=Brushes.Transparent,ToolTip=Dated(when,"dddd d MMMM")+"\nOn the VPN: "+Span(on)+"\nNot on the VPN: "+Span(without)});
    var stack=Add(col,new Grid{Height=64});
    var both=Add(stack,new StackPanel{VerticalAlignment=VerticalAlignment.Bottom});
    if(without>0)Add(both,new Border{Height=Math.Max(2,60*without/most),Background=B("#45413D"),CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,0,2)});
    if(on>0)Add(both,new Border{Height=Math.Max(2,60*on/most),Background=B(Accent),CornerRadius=new CornerRadius(2)});
-   Text(col,when==DateTime.Today?"Today":when.ToString("ddd"),12,Muted).HorizontalAlignment=HorizontalAlignment.Center;
+   Text(col,when==DateTime.Today?"Today":Dated(when,"ddd"),12,Muted).HorizontalAlignment=HorizontalAlignment.Center;
    ((FrameworkElement)col.Children[1]).Margin=new Thickness(0,5,0,0);
   }
   var key=Line(box);key.Margin=new Thickness(0,8,0,0);
@@ -116,12 +116,12 @@ partial class Desktop {
  void UpdateMap(){
   if(map==null)return;
   LoadPlaces();mapSays.Visibility=OldRoute && lastTile.Tag!=null?Visibility.Visible:Visibility.Collapsed;
-  bool on=S(state,"state")=="connected",hop=Hopping;
+  bool on=S(state,"state")=="connected",hop=Hopping,shut=Held && !busy;
   var last=OldRoute?lastTile.Tag as Map:null;
   string server=last!=null?S(last,"exit"):hop && S(Stage(),"server")!=""?S(Stage(),"server"):S(state,"server");
   var m=Regex.Match(server,@"^([a-z]{2}-[a-z]{3})-");string first;
   relayCity.TryGetValue(last!=null?S(last,"relay"):on && !hop?S(state,"relay"):"",out first);
-  map.Show(RouteMap.Country(cities,HomeCode()),PlaceOf(first),m.Success?PlaceOf(m.Groups[1].Value):null,on && !hop,hop,hop?1:on?2:0);
+  map.Show(RouteMap.Country(cities,HomeCode()),PlaceOf(first),m.Success?PlaceOf(m.Groups[1].Value):null,on && !hop,hop && !shut,hop?1:on?2:0);      // Nothing gets through while the internet is blocked, so the line is broken.
  }
 
  // ---- The bunny. Runs at the same eight frames a second as the keys, and only while there is something to see.

@@ -272,16 +272,16 @@ function finish(status) {
   if(was?.extra.reason==='Pause' && status.stage!=='disconnected') sessions.stop();
   if(was?.extra.reason==='Pause ended' && status.stage==='cancelled'){ sessions.stop(); saveSessions(); }
   if(status.stage==='firewall'){
-    flash={until:Date.now()+6000,view:{mode:'error',label:'FIREWALL',lines:[status.enabled?'Enabled':'Inactive',(status.count||0)+' IPs'],color:'#55e3be'}};
+    flash={until:Date.now()+6000,view:{mode:'error',label:'FIREWALL',lines:[status.enabled?'Enabled':'Inactive',(status.count||0)+' IPs'],color:'#fff4d9'}};
   } else if(status.stage==='dns'){
     const label={set:'DNS SET',pause:'PAUSED',resume:'RESUMED'}[status.mode]||'DNS';
-    flash={until:Date.now()+4000,view:{mode:'error',label:status.ok?label:'CHECK DNS',color:status.ok?'#55e3be':'#ffb020',lines:wrap(status.ok?'Filter: '+(status.mode==='pause'?'off':'on'):'Lookups are failing')}};
+    flash={until:Date.now()+4000,view:{mode:'error',label:status.ok?label:'CHECK DNS',color:status.ok?'#fff4d9':'#ffc94a',lines:wrap(status.ok?'Filter: '+(status.mode==='pause'?'off':'on'):'Lookups are failing')}};
     if(status.mode==='set' && status.ok) flash.view.lines=wrap(String(status.text||'').replace(/^DNS set to /,''));
   } else if(status.stage==='leak'){
     // The monitor may not have seen a new exit yet. The result is for the exit it names, see Sessions.move.
     sessions.privacy=status.connected && status.exit && obscura.source==='monitor' ? status : null;
     const ok=isPrivate(sessions.privacy);
-    flash={until:Date.now()+7000,view:{mode:'error',label:ok?'CHECKED':'REVIEW',color:ok?'#55e3be':'#ffb020',lines:privacy(sessions.privacy)}};
+    flash={until:Date.now()+7000,view:{mode:'error',label:ok?'CHECKED':'REVIEW',color:ok?'#fff4d9':'#ffc94a',lines:privacy(sessions.privacy)}};
   } else if (status.stage === 'connected') {
     pending={at:Date.now(),exit:status.exit,reason:was.extra.reason || (was.method==='test'?'Top five test':'Manual selection'),trial:was.extra.trial};
     lastConnect = { exit: status.exit, server: status.server, city: status.city, country: status.country,
@@ -289,8 +289,8 @@ function finish(status) {
     obscura = { ...obscura, state: 'connected', exit:status.exit, server: status.server, city: status.city, country: status.country };
     const ms = lastConnect.ms != null ? `${lastConnect.ms} ms` : 'Connected';
     flash = { until: Date.now() + 5000, view: { mode: 'ok', line1: ms, line2: status.city || status.server || '' } };
-    if (status.dnsError) flash = { until: Date.now() + 8000, view: { mode: 'error', label: 'CHECK DNS', color: '#ffb020', lines: wrap('Connected, but the DNS was not applied') } };
-    if (status.killError) flash = { until: Date.now() + 8000, view: { mode: 'error', label: 'NO KILL SW.', color: '#ffb020', lines: wrap('Connected, but the kill switch did not start') } };
+    if (status.dnsError) flash = { until: Date.now() + 8000, view: { mode: 'error', label: 'CHECK DNS', color: '#ffc94a', lines: wrap('Connected, but the DNS was not applied') } };
+    if (status.killError) flash = { until: Date.now() + 8000, view: { mode: 'error', label: 'NO KILL SW.', color: '#ffc94a', lines: wrap('Connected, but the kill switch did not start') } };
   } else if (status.stage === 'disconnected') {
     sessions.end(Date.now(),was.extra.reason||'Manual disconnect');
     pending={at:Date.now(),reason:was.extra.reason||'Manual disconnect'};
@@ -298,7 +298,7 @@ function finish(status) {
     obscura = { state: 'disconnected', source: obscura.source };
     flash = null;
   } else if (status.stage === 'cancelled') {
-    flash = { until: Date.now() + 4000, view: { mode: 'error', label: 'CANCELLED', color: '#ffb020', lines: wrap(status.moved ? 'Connected to another exit' : status.connected ? 'Previous connection kept' : 'Nothing changed') } };
+    flash = { until: Date.now() + 4000, view: { mode: 'error', label: 'CANCELLED', color: '#ffc94a', lines: wrap(status.moved ? 'Connected to another exit' : status.connected ? 'Previous connection kept' : 'Nothing changed') } };
   } else {
     if(was?.extra.trial){
       sessions.penalize(was.extra.trial.target,Date.now());
@@ -413,12 +413,12 @@ function keyView(a) {
   if (job) return L.stageView(job, Date.now() - job.pressed);
   if (flash && Date.now() < flash.until) return flash.view;
   if(a.action!==KEY) return utilityKey(a.action.split('.').pop(),a,sessions,obscura,Date.now());
-  if (obscura.missing) return {mode:'error',label:'OBSCURA',lines:['Not','installed'],color:'#ffb020'};
+  if (obscura.missing) return {mode:'error',label:'OBSCURA',lines:['Not','installed'],color:'#ffc94a'};
   if (obscura.blocked) return {mode:'error',label:'STRICT',lines:['Blocked',obscura.blocked],color:'#ff5a4f'};
   if (obscura.state === 'connecting') {
     return { mode: 'connecting', hop: true, pulse: Math.floor(Date.now() / 600) % 2 === 0, label: obscura.killSwitch === 'blocking' ? 'BLOCKED' : obscura.connectError ? 'RETRYING' : 'CONNECTING' };
   }
-  if (obscura.killSwitch === 'blocking') return {mode:'error',label:'BLOCKED',lines:['Kill switch is on','Tap to reconnect'],color:'#ffb020'};
+  if (obscura.killSwitch === 'blocking') return {mode:'error',label:'BLOCKED',lines:['Kill switch is on','Tap to reconnect'],color:'#ffc94a'};
   if (obscura.state === 'connected') {
     if (obscura.route && /mismatch|Incomplete|Same country/.test(obscura.route))
       return {mode:'error',label:'ROUTE',lines:obscura.route.split(' '),color:'#ff5a4f'};

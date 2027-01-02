@@ -55,13 +55,13 @@ The app checks GitHub for a newer version when it opens and once a day. The plug
 
 **Overview** says **VPN is on** or **VPN is off** in large letters, with the profile under it. It says **Internet blocked** in amber while the kill switch blocks the internet. The largest button is an orange **Connect** or a light **Disconnect**. Left of it are the entry and exit servers, or what Connect will use while you are off. Press the entry for **Change entry** and its rules, or the exit for **Change exit**, **Other server in Amsterdam**, with the name of the city you are in, and **Choose a city or server**. While it finds a new server, that one says **Choosing…**, and the steps are under the large letters.
 
-Every other page has the same state and button in the bar at the bottom.
+Every other page has the same state and buttons in the bar at the bottom, also **Pause**.
 
-**To pause the VPN**, press **Pause** beside **Disconnect** and choose 5, 15 or 30 minutes, an hour, or **Another length…** of up to 24 hours. It is also in the tray menu and in search. The VPN disconnects, and Hopscura connects again by itself with the profile or exit you had. **Overview** says when, and **Options** there makes the pause longer or keeps the VPN off.
+**To pause the VPN**, press **Pause** beside **Disconnect** and choose 5, 15 or 30 minutes, an hour, or **Another length…** of up to 24 hours. It is also in the tray menu and in search. The VPN disconnects, and Hopscura connects again by itself with the profile or exit you had. **Overview** says when, and **Pause options** there makes the pause longer or keeps the VPN off.
 
 - Programs use your normal connection during a pause, also with the kill switch on.
-- **Add 15 minutes**, under **Options** beside **Connect**, makes the pause longer. A minute before the VPN comes back you get a notification, also when other notifications are off.
-- **Connect** ends the pause early. **Stay disconnected**, under **Options** and in the tray menu, keeps the VPN off.
+- **Add 15 minutes**, under **Pause options** beside **Connect**, makes the pause longer. A minute before the VPN comes back you get a notification, also when other notifications are off.
+- **Connect** ends the pause early. **Stay disconnected**, under **Pause options** and in the tray menu, keeps the VPN off.
 - Any other connection ends the pause too, such as a schedule or another network you join. Losing the same Wi-Fi for a moment does not.
 - If you were connected without a profile and that exit has gone or stays silent, Hopscura takes another in the same country.
 - The app, including in the tray, or Stream Deck must be open when the pause ends. Otherwise Hopscura connects when you open it again, up to a day later. The app asks before it quits during a pause.
@@ -255,7 +255,7 @@ These work while the app, including in the tray, or Stream Deck is open.
 - **Trusted networks.** On the same page, turn on **Disconnect on networks I trust** to turn the VPN off when you get home. It does so once each time you join, and not when a profile is linked to that network. If you connect there yourself, the VPN stays on. Programs then use your normal connection, also with the kill switch on.
 - **Programs.** In **Profiles → Programs and times**, pair a program such as `game.exe` with a profile. Hopscura asks before switching, or waits for five quiet seconds if you choose that. It switches back when the program closes. It only acts while the VPN is connected, so what opens or closes during a pause counts after it.
 - **Schedule.** Connect with a profile, disconnect, pause the VPN or change DNS at a set time on the days you pick. A time missed by more than ten minutes is skipped. If Obscura is reconnecting at that moment, a planned pause waits for it. If the VPN is paused already, the pause is made longer when needed. **Edit** changes a schedule or a program, and **Turn off** keeps it without using it.
-- **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
+- **Change exit regularly.** Move to a new exit every 1 to 24 hours, within the same profile, or in the same city if you chose a city or server yourself. It waits for a quiet minute, to avoid interrupting a call, game or download. If other programs keep the connection busy for half an hour, a gap of eight seconds is enough. It holds off while a program with its own profile is open.
 - **Move away from a slow exit.** Off until you turn it on in **Profiles → Programs and times**. After a minute of SLOW or LOSS, Hopscura moves to another exit within the same profile. If you chose a city or server yourself, it moves to another server in that city. It waits for five quiet seconds, unless data is being lost. It moves at most every 10 minutes, and less often when moving does not help. It holds off while a program with its own profile is open.
 - **Keyboard shortcuts.** In **Settings → App**, set your own for connecting, changing exit or entry, moving within the city, pausing the DNS filter and pausing the VPN for 15 minutes. These need the app open or in the tray.
 

@@ -45,7 +45,7 @@ partial class Desktop {
   if(first==null)return "";
   int days=(when.Date-now.Date).Days;
   string kind=S(first,"kind");
-  string at1=(days==0?" at ":days==1?" tomorrow ":" "+when.ToString("ddd",System.Globalization.CultureInfo.InvariantCulture)+" ")+S(first,"time");
+  string at1=(days==0?" at ":days==1?" tomorrow ":" "+Dated(when,"ddd")+" ")+S(first,"time");
   return kind=="disconnect"?"Disconnects"+at1:kind=="pause"?"Pauses"+at1+" for "+PauseTime((int)Num(first,"minutes")):kind=="dns"?"DNS changes"+at1+" to "+NameOf(S(first,"provider")).Split(':')[0]:"Connects"+at1+(S(first,"profile")==""?"":" with "+S(first,"profile"));
  }
  static string CleanTime(string text){
@@ -164,7 +164,7 @@ partial class Desktop {
    var s=new Map{{"id",editing==null?Guid.NewGuid().ToString("N").Substring(0,8):S(editing,"id")},{"time",CleanTime(time.Text)},{"days",on},{"kind",ScheduleKinds[kind.SelectedIndex]},{"on",editing==null || Yes(editing,"on")}};
    if(kind.SelectedIndex==1){
     string id=provider.Id;
-    if(Personal(id) && SavedId(id)=="")throw new Exception("Set this provider up under "+PathOf(DnsPage)+" first.");
+    MustBeSetUp(id);
     s["provider"]=id;
    }else if(kind.SelectedIndex==3)s["minutes"]=PauseLength(length.Text);
    else if(kind.SelectedIndex==2){}
@@ -187,7 +187,7 @@ partial class Desktop {
  static readonly int[] Hours={0,1,2,4,8,12,24};
  TextBlock rotateNext;
  void RotationCard(Panel to){
-  var box=Box(to);Title(box,box,"Change exit regularly","It stays within the same profile and waits for a quiet minute, so calls, games and downloads are not interrupted. After half an hour, a gap of a few seconds is enough. It does not move while a program with its own profile is open.");
+  var box=Box(to);Title(box,box,"Change exit regularly","It stays within the same profile, or in the same city if you chose a city or server yourself. It waits for a quiet minute, so calls, games and downloads are not interrupted. After half an hour, a gap of a few seconds is enough. It does not move while a program with its own profile is open.");
   Hint(box,"Changes your exit, so sites cannot follow one address for long. Each change drops the connection for a few seconds.");
   int now;int.TryParse(Value("RotateHours"),out now);
   Label(box,"Change exit");
@@ -257,7 +257,7 @@ partial class Desktop {
 
  // ---- Networks: connect by itself where the user has not said the network is trusted
  static List<string> Trusted(){try{return (Json.Deserialize<List<string>>(Value("TrustedNetworks"))??new List<string>()).Where(n=>!string.IsNullOrEmpty(n)).ToList();}catch{return new List<string>();}}
- Button trust,linkHere;
+ Button trust,linkHere;ComboBox linkPick;string linkFor;
  const string GuardTitle="When you join a network";
  void GuardCard(){
   var box=Box(content);
@@ -306,6 +306,11 @@ partial class Desktop {
   string network=S(state,"network");bool safe=network!="" && Trusted().Contains(network);
   trust.IsEnabled=network!="";trust.Visibility=safe?Visibility.Collapsed:Visibility.Visible;trustedLabel.Visibility=safe?Visibility.Visible:Visibility.Collapsed;
   if(safe){linkHere.ClearValue(Button.BackgroundProperty);linkHere.ClearValue(Button.ForegroundProperty);}else{linkHere.Background=B("#FF6A33");linkHere.Foreground=B("#171310");}
+  // The profile that is linked already, or none until somebody chooses one.
+  if(!linkPick.IsEnabled){linkHere.IsEnabled=false;return;}
+  string linked=S(Rows(Value("Networks")).FirstOrDefault(x=>S(x,"network")==network),"profile");
+  if(linkFor!=network){linkFor=network;linkPick.SelectedItem=Names().FirstOrDefault(n=>Same(n,linked));}
+  linkHere.IsEnabled=network!="" && linkPick.SelectedItem!=null && !Same(linkPick.SelectedItem.ToString(),linked);
  }
 
  // ---- Kill switch

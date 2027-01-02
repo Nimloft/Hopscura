@@ -94,7 +94,7 @@ partial class Desktop {
   obscuraNote.Visibility=obscuraNote.Text==""?Visibility.Collapsed:Visibility.Visible;
   obscuraReconnect.IsEnabled=on && idle;obscuraRotate.IsEnabled=idle && now.Count>0;
   ((FrameworkElement)obscuraReconnect.Parent).Visibility=changed?Visibility.Visible:Visibility.Collapsed;
-  keyText.Text=Num(now,"keyAt")>0?"Hopscura last changed it on "+Day(now,"keyAt").ToString("d MMM, HH:mm")+".":"";
+  keyText.Text=Num(now,"keyAt")>0?"Hopscura last changed it on "+Dated(Day(now,"keyAt"),"d MMM, HH:mm")+".":"";
   keyText.Visibility=keyText.Text==""?Visibility.Collapsed:Visibility.Visible;
   bool open=OfficialOpen;
   officialButton.IsVisible=Os.Win;officialButton.Content=closingOfficial?"Closing…":open?"Close the app":"Open the app";officialButton.IsEnabled=!closingOfficial;
@@ -121,15 +121,15 @@ partial class Desktop {
  static string Subscription(Map now,DateTime today){
   if(now.Count==0)return "";
   if(!Yes(now,"signedIn"))return "Obscura is not signed in.";
-  if(Num(now,"renews")>0 && Day(now,"renews")>today)return "Subscription renews on "+Day(now,"renews").ToString("d MMMM yyyy")+".";
+  if(Num(now,"renews")>0 && Day(now,"renews")>today)return "Subscription renews on "+Dated(Day(now,"renews"),"d MMMM yyyy")+".";
   if(Num(now,"until")<=0)return now.ContainsKey("active") && !Yes(now,"active")?"No active subscription.":"";
-  return (Day(now,"until")<today?"Subscription ended on ":"Subscription ends on ")+Day(now,"until").ToString("d MMMM yyyy")+".";
+  return (Day(now,"until")<today?"Subscription ended on ":"Subscription ends on ")+Dated(Day(now,"until"),"d MMMM yyyy")+".";
  }
  // The official app warns about this. It cannot when it is closed.
  static string EndsSoon(Map now,DateTime today){
   if(Num(now,"until")<=0 || (Num(now,"renews")>0 && Day(now,"renews")>today))return "";
   var left=Day(now,"until")-today;
-  return left.TotalDays>3 || left.TotalDays<-30?"":left.TotalSeconds<0?"Your Obscura subscription has ended.":"Your Obscura subscription ends on "+Day(now,"until").ToString("d MMMM")+".";
+  return left.TotalDays>3 || left.TotalDays<-30?"":left.TotalSeconds<0?"Your Obscura subscription has ended.":"Your Obscura subscription ends on "+Dated(Day(now,"until"),"d MMMM")+".";
  }
 
  // ---- The official app

@@ -35,7 +35,7 @@ function hare(grid, x, y, cell) {
     for (let c = 0; c < 24;) {
       let end = c + 1;
       while (end < 24 && row[end] === row[c]) end++;
-      if (row[c] !== 'a') out.push(rect(x + c * cell, y + r * cell, (end - c) * cell, cell, row[c] === 'c' && c > 19 ? '#ff612b' : PALETTES.on[row[c]]));
+      if (row[c] !== 'a') out.push(rect(x + c * cell, y + r * cell, (end - c) * cell, cell, row[c] === 'c' && c > 19 ? '#ff6a33' : PALETTES.on[row[c]]));
       c = end;
     }
   });
@@ -48,10 +48,10 @@ function scene(beat, ground) {
   let out = '';
   // Things on the ground move left and come round again.
   const at = (x, w, draw) => { const left = (((x - b * STEP) % loop) + loop) % loop; for (const p of [left, left - loop]) if (p < 144 && p + w > 0) out += draw(p); };
-  for (let x = 0; x < loop; x += 32) at(x, 18, (p) => rect(p, ground, 18, 3, '#6b4b40'));
+  for (let x = 0; x < loop; x += 32) at(x, 18, (p) => rect(p, ground, 18, 3, '#45413d'));
   [1, 2].forEach((n) => {
     const h = LEVELS[n], x = feet + (RUN_BEATS + n * HOP.length) * STEP - 15;
-    at(x, 30, (p) => rect(p, ground - h, 30, h + 3, n === 1 ? '#ff612b' : '#55e3be') + rect(p + 4, ground - h + 3, 4, 3, '#221936'));
+    at(x, 30, (p) => rect(p, ground - h, 30, h + 3, n === 1 ? '#ff6a33' : '#fff4d9') + rect(p + 4, ground - h + 3, 4, 3, '#000000'));
   });
   const p = pose(b);
   return out + hare(p.grid, feet - 36, ground - 17 * 3 - p.lift, 3);

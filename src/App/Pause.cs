@@ -105,31 +105,36 @@ partial class Desktop {
  Map NextRules(){string name=Called(S(PauseJob(),"profile"));return name!="" && All().Contains(name)?RulesOf(name):ChosenRules();}
  // The city of the exit to go back to, when it was one the person chose.
  string NextExit(){var job=PauseJob();if(S(job,"action")!="connectExit")return "";var x=ExitServers().FirstOrDefault(e=>e.Id==S(job,"exit"));return x==null?"Your earlier exit":x.City;}
+ // The profile that Connect will use, or nothing when it goes back to an exit.
+ string NextProfile(){var job=PauseJob();if(S(job,"action")=="connectExit")return null;string name=job==null?"":Called(S(job,"profile"));return name!="" && All().Contains(name)?name:LastProfile();}
  // Connect, from everywhere. During a pause it goes back to what was in use, unless another profile was chosen since.
  void ConnectNow(){
   var job=PauseJob();
   if(job!=null && S(job,"action")=="connectExit"){job.Remove("why");Send(job);return;}
-  string name=job==null?"":Called(S(job,"profile"));
-  Connect(name!="" && All().Contains(name)?name:LastProfile(),false,false);
+  Connect(NextProfile(),false,false);
  }
  Button pauseGo;StackPanel pauseBars;TextBlock pauseText;
  void PauseButton(Grid p){
-  pauseGo=Deck(p,PauseMenu,new CornerRadius(14),PanelHeight);pauseGo.Padding=new Thickness(6,0,6,3);
+  pauseGo=Deck(p,()=>PauseMenu(pauseGo),new CornerRadius(14),PanelHeight);pauseGo.Padding=new Thickness(6,0,6,3);
   var face=new StackPanel{Orientation=Orientation.Horizontal,IsHitTestVisible=false};pauseBars=Add(face,new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,1,11,0)});
   foreach(int left in new[]{0,5})Add(pauseBars,new Border{Width=3,Height=15,Background=B(White),Margin=new Thickness(left,0,0,0)});
   pauseText=Word(face,"Pause",18,White,true);pauseGo.Content=face;
  }
- void UpdatePause(bool on){
-  bool shown=!busy && !Held && ready && (on || Paused);pauseGo.Visibility=shown?Visibility.Visible:Visibility.Collapsed;
+ // Connected, or paused already.
+ bool MayPause {get{return !busy && !Held && ready && (S(state,"state")=="connected" || Paused);}}
+ string PauseWord {get{return Paused?"Pause options":"Pause";}}
+ void NamePause(Button b){string says=Paused?"Options for the pause":"Pause the VPN";if(AutomationProperties.GetName(b)!=says){Named(b,says);b.ToolTip=says;}}
+ void UpdatePause(){
+  bool shown=MayPause;pauseGo.Visibility=shown?Visibility.Visible:Visibility.Collapsed;
   // Without it, the large button has all of the room.
   Grid.SetColumn(toggle,shown?2:0);Grid.SetColumnSpan(toggle,shown?1:3);
   // During a pause two bars would say that it is not paused yet.
-  pauseText.Text=Paused?"Options":"Pause";pauseBars.Visibility=Paused?Visibility.Collapsed:Visibility.Visible;
-  string says=Paused?"Options for the pause":"Pause the VPN";if(AutomationProperties.GetName(pauseGo)!=says){Named(pauseGo,says);pauseGo.ToolTip=says;}
+  pauseText.Text=PauseWord;pauseBars.Visibility=Paused?Visibility.Collapsed:Visibility.Visible;
+  NamePause(pauseGo);
  }
- void PauseMenu(){
-  if(Paused)Pop(pauseGo,new[]{"The VPN is paused. "+PauseEnds()+"."},new[]{new Act(AddTitle,PauseLonger)}.Concat(SigningIn?new[]{new Act("Open the sign-in page",()=>Browse(SignPage))}:new Act[0]).Concat(new[]{new Act(StayOffTitle,StayOff,"Ends the pause without connecting.")}).ToArray());
-  else Pop(pauseGo,new[]{"Pause the VPN",PauseAbout},PauseTimes.Select(n=>new Act("For "+PauseTime(n),()=>PauseVpn(n))).Concat(new[]{new Act(OwnTitle,PauseOwn)}).ToArray());
+ void PauseMenu(Button from){
+  if(Paused)Pop(from,new[]{"The VPN is paused. "+PauseEnds()+"."},new[]{new Act(AddTitle,PauseLonger)}.Concat(SigningIn?new[]{new Act("Open the sign-in page",()=>Browse(SignPage))}:new Act[0]).Concat(new[]{new Act(StayOffTitle,StayOff,"Ends the pause without connecting.")}).ToArray());
+  else Pop(from,new[]{"Pause the VPN",PauseAbout},PauseTimes.Select(n=>new Act("For "+PauseTime(n),()=>PauseVpn(n))).Concat(new[]{new Act(OwnTitle,PauseOwn)}).ToArray());
  }
  // Nothing connects again once Hopscura has gone.
  bool MayQuit(){return !Paused || Ask("Quit during the pause? Hopscura connects the VPN again only while it is open, also in the tray. You stay disconnected until you open it.","Quit");}

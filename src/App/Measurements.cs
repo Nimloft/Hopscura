@@ -41,7 +41,9 @@ partial class Desktop {
  }
  void UpdateSpeedGo(){
   string now=S(state,"state")=="connected"?S(state,"server"):"";
-  foreach(var go in speedGo){bool here=go.Key==now;go.Value.Visibility=here?Visibility.Collapsed:Visibility.Visible;((Border)go.Value.Tag).Visibility=here?Visibility.Visible:Visibility.Collapsed;go.Value.IsEnabled=!busy && (ready || preview);}
+  // The newest one with both servers of the route in use. Others with the same exit have nothing to press: you are on it already.
+  var mine=now==""?null:speedGo.Select(g=>g.Value).FirstOrDefault(b=>S(b.DataContext as Map,"exit")==now && S(b.DataContext as Map,"relay")==S(state,"relay"));
+  foreach(var go in speedGo){go.Value.Visibility=go.Key==now?Visibility.Collapsed:Visibility.Visible;((Border)go.Value.Tag).Visibility=go.Value==mine?Visibility.Visible:Visibility.Collapsed;go.Value.IsEnabled=!busy && (ready || preview);}
  }
  List<Map> Measured(){
   var rows=Rows(Value("Benchmarks"));
@@ -90,7 +92,7 @@ partial class Desktop {
    room(line);foreach(var t in line.Children.OfType<TextBlock>())t.VerticalAlignment=VerticalAlignment.Center;
    string id=ExitId(x);if(id=="")continue;
    var go=Soft(Btn(line,"Connect",()=>ConnectExit(new Map{{"id",id}})),"Connect to "+ExitName(S(x,"exit"),exits));WordOnly(go,true);go.MinHeight=26;go.Padding=new Thickness(9,3,0,4);go.HorizontalAlignment=HorizontalAlignment.Right;Grid.SetColumn(go,7);
-   var tag=InUseTag(line,"You are connected to this exit.");line.MinHeight=26;tag.HorizontalAlignment=HorizontalAlignment.Right;tag.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(tag,7);go.Tag=tag;
+   var tag=InUseTag(line,"You are connected through these servers.");line.MinHeight=26;tag.HorizontalAlignment=HorizontalAlignment.Right;tag.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(tag,7);go.Tag=tag;go.DataContext=x;
    speedGo.Add(new KeyValuePair<string,Button>(S(x,"exit"),go));}
    UpdateSpeedGo();};
   show(rows.Take(SpeedShown));
@@ -154,7 +156,7 @@ partial class Desktop {
   var data=RouteData();
   if((data.Count==0)!=historyEmpty){Open(ActivityPage);return;}
   if(historyEmpty){historyTitle.Text="Latency";historyOver.Text="Nothing measured yet. Keep the app open while connected.";foreach(var f in latencyFacts)f.Text="—";return;}
-  string over=S(state,"state")=="connected"?S(state,"transport"):"";historyOver.Text=over==""?"":"Connected over "+over+(Num(state,"port")>0?", port "+Num(state,"port"):"")+".";historyOver.Visibility=over==""?Visibility.Collapsed:Visibility.Visible;
+  string over=S(state,"state")=="connected"?S(state,"transport"):"";historyOver.Text=over==""?"":"Connected over "+(Same(over,"quic")?"QUIC":over)+(Num(state,"port")>0?", port "+Num(state,"port"):"")+".";historyOver.Visibility=over==""?Visibility.Collapsed:Visibility.Visible;
   var last=data.Take(60).ToList();
   var points=last.Where(x=>Val(x,"ms")!=null).Select(x=>Num(x,"ms")).ToArray();
   latencyFacts[0].Text=points.Length==0?"—":Math.Round(points.Average())+" ms";
@@ -167,7 +169,7 @@ partial class Desktop {
    var bar=latencyBars[59-i];bar.Visibility=i<last.Count?Visibility.Visible:Visibility.Hidden;
    if(i>=last.Count)continue;
    var x=last[i];long ms=Num(x,"ms");
-   bar.Background=B(ms>0?Accent:Amber);bar.Tag=ms>0?ms/max:0.0;BarHeight(bar);bar.ToolTip=RouteName(x,exits,entries)+" · "+(ms>0?Ms(x,"ms"):"Failed")+"\n"+Stamp(x,"time");
+   bar.Background=B(ms>0?"#FFF4D9":Amber);bar.Tag=ms>0?ms/max:0.0;BarHeight(bar);bar.ToolTip=RouteName(x,exits,entries)+" · "+(ms>0?Ms(x,"ms"):"Failed")+"\n"+Stamp(x,"time");
   }
   historyFrom.Text=Stamp(last[last.Count-1],"time");
   FillHours();

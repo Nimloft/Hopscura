@@ -158,6 +158,7 @@
    <Setter Property="Template"><ControlTemplate><Panel Name="all">
     <Border Name="field" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource c_45413D}" BorderThickness="1" CornerRadius="10"/>
     <Path Data="M0,0 L4.5,4.5 L9,0" Stroke="{DynamicResource c_A8A29A}" StrokeThickness="1.3" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,1,14,0"/>
+    <TextBlock Text="{Binding PlaceholderText,RelativeSource={RelativeSource TemplatedParent},TargetNullValue=''}" Foreground="{DynamicResource c_A8A29A}" Margin="13,0,34,0" VerticalAlignment="Center" IsHitTestVisible="False" IsVisible="{TemplateBinding SelectionBoxItem,Converter={x:Static ObjectConverters.IsNull}}"/>
     <ContentPresenter Name="ContentPresenter" Margin="13,0,34,0" VerticalAlignment="Center" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding ItemTemplate}"/>
     <ToggleButton Theme="{StaticResource Plain}" Focusable="False" ClickMode="Press" IsChecked="{TemplateBinding IsDropDownOpen,Mode=TwoWay}"/>
     <Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen,Mode=TwoWay}" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}" Placement="Bottom" VerticalOffset="4" MinWidth="{Binding Bounds.Width,RelativeSource={RelativeSource TemplatedParent}}" IsLightDismissEnabled="True" InheritsTransform="True">

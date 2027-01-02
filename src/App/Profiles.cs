@@ -260,7 +260,7 @@ partial class Desktop {
   Gap(box);
   var row=Add(box,new DockPanel());
   var right=Line(row);DockPanel.SetDock(right,Dock.Right);
-  var select=Named(Choice(row,Names()),"Profile for this network");
+  var select=linkPick=Named(Choice(row,Names(),-1),"Profile for this network");select.PlaceholderText="Choose a profile";linkFor=null;select.SelectionChanged+=(o,e)=>UpdateGuard();
   linkHere=Btn(right,"Link profile",()=>{
    var network=S(state,"network");if(network=="" || select.SelectedIndex<0)throw new Exception("Wait for a network and choose a saved profile.");
    var n=select.SelectedItem.ToString();
@@ -268,7 +268,7 @@ partial class Desktop {
    var list=Rows(Value("Networks"));list.RemoveAll(x=>S(x,"network")==network);
    list.Add(new Map{{"network",network},{"profile",n}});Save("Networks",list);Open(2);
   });linkHere.Margin=new Thickness(0);
-  if(select.Items.Count==0){linkHere.IsEnabled=false;select.Items.Add("No profiles saved");select.SelectedIndex=0;select.IsEnabled=false;Btn(Line(box),"Create profile",()=>{if(Open(1))EditProfile("");}).Margin=new Thickness(0,12,0,0);}
+  if(select.Items.Count==0){select.Items.Add("No profiles saved");select.SelectedIndex=0;select.IsEnabled=false;Btn(Line(box),"Create profile",()=>{if(Open(1))EditProfile("");}).Margin=new Thickness(0,12,0,0);}
   trust=Btn(Line(box),"Trust this network",()=>Trust(S(state,"network"),true));trust.Margin=new Thickness(0,12,0,0);
   NetworkCard();GuardCard();UpdateGuard();
  }

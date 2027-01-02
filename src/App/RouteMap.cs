@@ -75,6 +75,8 @@ sealed class RouteMap : Drawn {
  public RouteMap(){AddVisualChild(hare);ClipToBounds=true;}
  protected override int VisualChildrenCount {get{return 1;}}
  protected override Visual GetVisualChild(int index){return hare;}
+ // Drawn without gaps, because it is in use or on its way.
+ public bool Whole {get{return lit || leads;}}
  public int Beat {get{return beat;}set{if(value==beat)return;beat=value;if(beat<0)Settle(true);else DrawHare();}}
  // "on": connected through these. "leads": on the way, so the first part is lit. The bunny stands at home (0), the entry (1) or the exit (2).
  public void Show(Place from,Place first,Place second,bool on,bool leads,int stand){
